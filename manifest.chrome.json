@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "RU/EN T9 Autocomplete",
+  "version": "0.9.5",
+  "description": "Модульный Т9, автокорректор раскладки/опечаток, сниппеты, бэкап JSON, приватность. Совместимо с Firefox и Chromium.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "icons": {
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "RU/EN T9 Autocomplete",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["languages.js", "settings.js", "emoji.js", "content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}

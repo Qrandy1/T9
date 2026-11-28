@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="auto">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RU/EN T9 Autocomplete — Быстрые настройки</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup">
+    <header class="header">
+      <div class="brand">
+        <img class="logo" src="icons/icon-48.png" alt="T9" width="28" height="28">
+        <div>
+          <div class="title-row">
+            <h1 class="title">RU/EN T9</h1>
+            <span class="version">v0.95</span>
+          </div>
+          <p class="dict-meta" id="dict-meta">Загрузка словаря…</p>
+        </div>
+      </div>
+      <span class="status-pill" id="status-pill">Активно</span>
+    </header>
+
+    <section class="card master-card">
+      <label class="toggle-row" for="toggle-enabled">
+        <span class="toggle-text">
+          <span class="toggle-title">Включить расширение везде</span>
+          <span class="toggle-sub">Глобальный переключатель для всех вкладок</span>
+        </span>
+        <span class="switch">
+          <input type="checkbox" id="toggle-enabled" checked>
+          <span class="slider"></span>
+        </span>
+      </label>
+    </section>
+
+    <section class="card site-card">
+      <div class="site-info">
+        <span class="site-label">Текущий сайт</span>
+        <span class="site-domain" id="site-domain">—</span>
+      </div>
+      <button type="button" class="site-btn" id="btn-toggle-site">
+        Отключить на этом сайте
+      </button>
+    </section>
+
+    <section class="card options-card" id="options-card">
+      <label class="toggle-row" for="toggle-typos">
+        <span class="toggle-text">
+          <span class="toggle-title">Автозамена опечаток по пробелу</span>
+          <span class="toggle-sub">Привеи → Привет, teh → the</span>
+        </span>
+        <span class="switch">
+          <input type="checkbox" id="toggle-typos" checked>
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <div class="divider"></div>
+
+      <label class="toggle-row" for="toggle-layout">
+        <span class="toggle-text">
+          <span class="toggle-title">Автоисправление забытой раскладки</span>
+          <span class="toggle-sub">ghbdtn → привет, руддщ → hello</span>
+        </span>
+        <span class="switch">
+          <input type="checkbox" id="toggle-layout" checked>
+          <span class="slider"></span>
+        </span>
+      </label>
+
+      <div class="divider"></div>
+
+      <label class="toggle-row" for="toggle-suggestions">
+        <span class="toggle-text">
+          <span class="toggle-title">Подсказки при наборе</span>
+          <span class="toggle-sub">Всплывающая плашка, биграммы и быстрая вставка</span>
+        </span>
+        <span class="switch">
+          <input type="checkbox" id="toggle-suggestions" checked>
+          <span class="slider"></span>
+        </span>
+      </label>
+    </section>
+
+    <button type="button" class="all-options-btn" id="btn-open-options">
+      <span>Все настройки</span>
+      <span class="all-options-meta" id="all-options-meta">тема, клавиши, словарь →</span>
+    </button>
+  </div>
+
+  <script src="languages.js"></script>
+  <script src="settings.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

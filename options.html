@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="auto">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RU/EN T9 Autocomplete — Центр настроек</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="brand">
+        <img class="logo" src="icons/icon-48.png" alt="T9" width="40" height="40">
+        <div>
+          <div class="title-row">
+            <h1>RU/EN T9 Autocomplete</h1>
+            <span class="badge">v0.95</span>
+          </div>
+          <p class="subtitle" id="stats-summary">Загрузка статистики словаря…</p>
+        </div>
+      </div>
+      <div class="save-badge" id="save-badge">Сохраняется автоматически</div>
+    </header>
+
+    <section class="top-workbench">
+      <div class="presets-card card">
+        <div class="presets-head">
+          <span class="group-label">Быстрые пресеты конфигурации</span>
+          <span class="preset-hint" id="preset-feedback">Мгновенно применяются ко всем вкладкам</span>
+        </div>
+        <div class="presets-row">
+          <button type="button" class="preset-btn" data-preset="iphone">Как на iPhone</button>
+          <button type="button" class="preset-btn" data-preset="quiet">Тихий помощник</button>
+          <button type="button" class="preset-btn" data-preset="maximum">Максимум</button>
+        </div>
+      </div>
+
+      <div class="sandbox-card card" data-t9-sandbox="true">
+        <label class="group-label" for="sandbox-test-input">Проверить настройки здесь</label>
+        <input
+          type="text"
+          id="sandbox-test-input"
+          class="text-input sandbox-input"
+          placeholder="Попробуйте: прив, ghbdtn, елка, тк, ;mail, КАПС, Alt+R…"
+          autocomplete="off"
+        >
+        <p class="sandbox-note">Живой тест: применяет ваши текущие правила, тему, отступы, хоткеи и сниппеты.</p>
+      </div>
+    </section>
+
+    <div class="app-layout">
+      <aside class="sidebar" role="tablist" aria-label="Разделы настроек">
+        <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="typing">
+          <span>Ввод и автокоррекция</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="suggestions">
+          <span>Подсказки и клавиши</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="languages">
+          <span>Языки и раскладка</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="appearance">
+          <span>Внешний вид</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="dictionaries">
+          <span>Словари и сниппеты</span>
+          <span class="tab-count" id="tab-snippets-count">0</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="privacy">
+          <span>Сайты и приватность</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="data">
+          <span>Данные и отладка</span>
+        </button>
+      </aside>
+
+      <main class="panels-col">
+        <!-- 1. Ввод и автокоррекция -->
+        <section class="tab-panel" id="panel-typing" role="tabpanel">
+          <div class="card">
+            <h2>Основные параметры ввода</h2>
+            <div class="toggles-list">
+              <label class="toggle-row" for="opt-enabled">
+                <span class="toggle-text">
+                  <span class="toggle-title">Включить расширение глобально</span>
+                  <span class="toggle-sub">Главный переключатель работы на всех вкладках</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-enabled" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-autocorrect-typos">
+                <span class="toggle-text">
+                  <span class="toggle-title">Автозамена по пробелу и знакам препинания</span>
+                  <span class="toggle-sub">Исправление опечаток при вводе пробела, точки или запятой</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-autocorrect-typos" checked><span class="slider"></span></span>
+              </label>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Агрессивность автокоррекции</span>
+                  <span class="toggle-sub">Влияет на порог частотности и дистанцию замены букв</span>
+                </div>
+                <select id="opt-aggressiveness" class="select-input">
+                  <option value="soft">Мягкая (только явные опечатки)</option>
+                  <option value="normal">Обычная (баланс)</option>
+                  <option value="strict">Строгая (агрессивное исправление)</option>
+                </select>
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <label class="toggle-title" for="opt-min-prefix">Мин. длина слова для подсказок: <strong id="val-min-prefix">1</strong> симв.</label>
+                  <span class="toggle-sub">От 1 до 4 букв перед показом вариантов</span>
+                </div>
+                <input type="range" id="opt-min-prefix" class="range-input" min="1" max="4" step="1" value="1">
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <label class="toggle-title" for="opt-min-autocorrect">Мин. длина слова для автозамены: <strong id="val-min-autocorrect">3</strong> симв.</label>
+                  <span class="toggle-sub">Короткие слова меньше этого порога не автозаменяются (2–5)</span>
+                </div>
+                <input type="range" id="opt-min-autocorrect" class="range-input" min="2" max="5" step="1" value="3">
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Коррекция, пунктуация и исключения</h2>
+            <div class="toggles-list">
+              <label class="toggle-row" for="opt-backspace-undo">
+                <span class="toggle-text">
+                  <span class="toggle-title">Отмена автозамены по Backspace</span>
+                  <span class="toggle-sub">Сразу после автозамены Backspace возвращает исходное слово</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-backspace-undo" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-learn-on-undo">
+                <span class="toggle-text">
+                  <span class="toggle-title">Добавлять отменённое слово в личный словарь</span>
+                  <span class="toggle-sub">Чтобы расширение больше не пыталось «исправить» его снова</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-learn-on-undo" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-keyboard-proximity">
+                <span class="toggle-text">
+                  <span class="toggle-title">Учитывать соседние клавиши клавиатуры</span>
+                  <span class="toggle-sub">Повышает приоритет опечаток в соседние кнопки на раскладке</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-keyboard-proximity" checked><span class="slider"></span></span>
+              </label>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Умная «ё»</span>
+                  <span class="toggle-sub">Эквивалентность «е» и «ё» при поиске и автоподстановка</span>
+                </div>
+                <select id="opt-yo-mode" class="select-input">
+                  <option value="force">Принудительное авто-ё (по пробелу)</option>
+                  <option value="smart">Искать е=ё (без автозамены)</option>
+                  <option value="off">Различать е и ё строго</option>
+                </select>
+              </div>
+
+              <label class="toggle-row" for="opt-hyphen-support">
+                <span class="toggle-text">
+                  <span class="toggle-title">Поддержка дефисных слов</span>
+                  <span class="toggle-sub">Цельные подсказки для «что-то», «по-моему», «e-mail»</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-hyphen-support" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-double-space">
+                <span class="toggle-text">
+                  <span class="toggle-title">Двойной пробел → «. »</span>
+                  <span class="toggle-sub">Быстрое завершение предложения двумя нажатиями пробела</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-double-space" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-auto-cap">
+                <span class="toggle-text">
+                  <span class="toggle-title">Автозаглавная буква</span>
+                  <span class="toggle-sub">Автоматическая заглавная в начале поля и после «. ! ?»</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-auto-cap" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-ignore-uppercase">
+                <span class="toggle-text">
+                  <span class="toggle-title">Не исправлять слова в ВЕРХНЕМ РЕГИСТРЕ (КАПС)</span>
+                  <span class="toggle-sub">Аббревиатуры вроде СССР, HTML или ПРИВЕТ не автоисправляются</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-ignore-uppercase" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-ignore-digits">
+                <span class="toggle-text">
+                  <span class="toggle-title">Не исправлять слова с цифрами</span>
+                  <span class="toggle-sub">Игнорировать токены вроде «mp3», «b2b», «user123»</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-ignore-digits" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-ignore-urls">
+                <span class="toggle-text">
+                  <span class="toggle-title">Игнорировать URL, @упоминания и #хэштеги</span>
+                  <span class="toggle-sub">Не вмешиваться при наборе ссылок, ников и тегов</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-ignore-urls" checked><span class="slider"></span></span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Подсказки и клавиши -->
+        <section class="tab-panel" id="panel-suggestions" role="tabpanel" hidden>
+          <div class="card">
+            <h2>Плашка подсказок и поведение</h2>
+            <div class="toggles-list">
+              <label class="toggle-row" for="opt-show-suggestions">
+                <span class="toggle-text">
+                  <span class="toggle-title">Показывать плашку подсказок</span>
+                  <span class="toggle-sub">Отображать всплывающий список вариантов у текстового курсора</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-show-suggestions" checked><span class="slider"></span></span>
+              </label>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <label class="toggle-title" for="opt-max-suggestions">Максимум подсказок: <strong id="val-max-suggestions">5</strong></label>
+                  <span class="toggle-sub">Количество вариантов в списке (от 3 до 8)</span>
+                </div>
+                <input type="range" id="opt-max-suggestions" class="range-input" min="3" max="8" step="1" value="5">
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <label class="toggle-title" for="opt-popup-delay">Задержка показа плашки: <strong id="val-popup-delay">0 мс</strong></label>
+                  <span class="toggle-sub">Пауза перед показом, чтобы не мелькать при быстром наборе (0–300 мс)</span>
+                </div>
+                <input type="range" id="opt-popup-delay" class="range-input" min="0" max="300" step="10" value="0">
+              </div>
+
+              <label class="toggle-row" for="opt-bigram-suggestions">
+                <span class="toggle-text">
+                  <span class="toggle-title">Подсказка следующего слова (биграммы)</span>
+                  <span class="toggle-sub">Предлагает вероятное следующее слово после пробела</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-bigram-suggestions" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-emoji">
+                <span class="toggle-text">
+                  <span class="toggle-title">Подсказки эмодзи</span>
+                  <span class="toggle-sub">Кнопка эмодзи рядом с плашкой (огонь → 🔥, Alt+E)</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-emoji" checked><span class="slider"></span></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Клавиши вставки и горячие клавиши</h2>
+            <div class="toggles-list">
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Клавиша вставки подсказки</span>
+                  <span class="toggle-sub">Какая клавиша вставляет выбранное слово</span>
+                </div>
+                <select id="opt-accept-key" class="select-input">
+                  <option value="tab">Tab</option>
+                  <option value="enter">Enter</option>
+                  <option value="both">Tab или Enter</option>
+                </select>
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Выбор подсказок цифрами</span>
+                  <span class="toggle-sub">Быстрая вставка варианта по номеру</span>
+                </div>
+                <select id="opt-digit-mode" class="select-input">
+                  <option value="digits">Цифры 1–5 (и до макс.)</option>
+                  <option value="alt_digits">Alt + 1..5 (не мешает цифрам)</option>
+                  <option value="off">Отключено</option>
+                </select>
+              </div>
+
+              <label class="toggle-row" for="opt-insert-space">
+                <span class="toggle-text">
+                  <span class="toggle-title">Автопробел после вставки подсказки</span>
+                  <span class="toggle-sub">Добавляет пробел после принятого слова, если его ещё нет справа</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-insert-space"><span class="slider"></span></span>
+              </label>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Горячая клавиша перевода раскладки</span>
+                  <span class="toggle-sub">Переводит выделенный фрагмент или последнюю фразу</span>
+                </div>
+                <div class="hotkey-controls">
+                  <button type="button" class="btn-secondary hotkey-btn" id="btn-record-layout-hotkey">Alt+R</button>
+                  <button type="button" class="btn-ghost" id="btn-clear-layout-hotkey" title="Отключить">Откл.</button>
+                </div>
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Горячая клавиша паузы на текущей вкладке</span>
+                  <span class="toggle-sub">Временно ставит Т9 на паузу только в активной вкладке</span>
+                </div>
+                <div class="hotkey-controls">
+                  <button type="button" class="btn-secondary hotkey-btn" id="btn-record-pause-hotkey">Alt+Shift+T</button>
+                  <button type="button" class="btn-ghost" id="btn-clear-pause-hotkey" title="Отключить">Откл.</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Языки и раскладка -->
+        <section class="tab-panel" id="panel-languages" role="tabpanel" hidden>
+          <div class="card">
+            <div class="card-header">
+              <h2>Активные языковые пакеты</h2>
+              <span class="count-pill" id="languages-count">2 языка</span>
+            </div>
+            <p class="card-desc">Модульные словари из реестра <code>languages.js</code>. При переключении индекс в памяти пересобирается автоматически.</p>
+            <div class="lang-list" id="languages-list"></div>
+            <div class="feedback" id="lang-feedback"></div>
+          </div>
+
+          <div class="card">
+            <h2>Приоритет и автопереключение раскладки</h2>
+            <div class="toggles-list">
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Приоритетный язык при конфликте</span>
+                  <span class="toggle-sub">Какой язык поднимать выше при близких по весу вариантах</span>
+                </div>
+                <select id="opt-priority-language" class="select-input">
+                  <option value="auto">Авто (по частоте словаря)</option>
+                </select>
+              </div>
+
+              <label class="toggle-row" for="opt-autocorrect-layout">
+                <span class="toggle-text">
+                  <span class="toggle-title">Автоисправление забытой раскладки по пробелу</span>
+                  <span class="toggle-sub">Например: ghbdtn → привет, руддщ → hello</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-autocorrect-layout" checked><span class="slider"></span></span>
+              </label>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Направление исправления раскладки</span>
+                  <span class="toggle-sub">Ограничить конвертацию одним направлением или разрешить оба</span>
+                </div>
+                <select id="opt-layout-direction" class="select-input">
+                  <option value="both">Оба направления (EN ↔ RU)</option>
+                  <option value="en_to_ru">Только EN → RU (ghbdtn → привет)</option>
+                  <option value="ru_to_en">Только RU → EN (руддщ → hello)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Внешний вид -->
+        <section class="tab-panel" id="panel-appearance" role="tabpanel" hidden>
+          <div class="card">
+            <h2>Живое превью плашки</h2>
+            <p class="card-desc">Мгновенно отображает все изменения темы, геометрии, размытия, шрифта и акцентного цвета.</p>
+            <div class="preview-stage" id="preview-stage">
+              <div class="preview-toast" id="preview-toast">
+                <span class="preview-toast-dot"></span>
+                <span id="preview-toast-text">исправлено: превет → привет · Backspace — отмена</span>
+              </div>
+              <div class="preview-caret-line">
+                <span>Набираю прив</span><span class="preview-caret"></span>
+              </div>
+              <div class="preview-popup" id="preview-popup" data-theme="auto" data-layout="vertical" data-density="normal">
+                <ul class="preview-list" id="preview-list"></ul>
+                <div class="preview-footer" id="preview-footer">
+                  <span id="preview-hint">↑↓ · Tab / 1–5 · Esc</span>
+                  <span class="preview-latency">0.42 мс</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Тема, геометрия и цвета</h2>
+            <div class="toggles-list">
+              <div class="field-group">
+                <span class="group-label">Тема плашки и интерфейса</span>
+                <div class="segmented" role="radiogroup" aria-label="Тема оформления">
+                  <label class="seg-option"><input type="radio" name="theme" value="auto" checked><span>Авто</span></label>
+                  <label class="seg-option"><input type="radio" name="theme" value="light"><span>Светлая</span></label>
+                  <label class="seg-option"><input type="radio" name="theme" value="dark"><span>Тёмная</span></label>
+                </div>
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Ориентация плашки</span>
+                  <span class="toggle-sub">Классический вертикальный список или лента как на смартфоне</span>
+                </div>
+                <select id="opt-popup-layout" class="select-input">
+                  <option value="vertical">Вертикальный список</option>
+                  <option value="horizontal">Горизонтальная лента</option>
+                </select>
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Предпочитаемая позиция</span>
+                  <span class="toggle-sub">С автопереворотом, если не хватает места у края экрана</span>
+                </div>
+                <select id="opt-popup-placement" class="select-input">
+                  <option value="below">Под курсором</option>
+                  <option value="above">Над курсором</option>
+                </select>
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <label class="toggle-title" for="opt-popup-font-size">Размер шрифта: <strong id="val-popup-font-size">13 px</strong></label>
+                </div>
+                <input type="range" id="opt-popup-font-size" class="range-input" min="12" max="18" step="1" value="13">
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Плотность отступов</span>
+                </div>
+                <select id="opt-popup-density" class="select-input">
+                  <option value="compact">Компактная</option>
+                  <option value="normal">Обычная</option>
+                  <option value="large">Крупная</option>
+                </select>
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <label class="toggle-title" for="opt-popup-radius">Скругление углов: <strong id="val-popup-radius">12 px</strong></label>
+                </div>
+                <input type="range" id="opt-popup-radius" class="range-input" min="0" max="16" step="1" value="12">
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <label class="toggle-title" for="opt-popup-opacity">Непрозрачность фона: <strong id="val-popup-opacity">90%</strong></label>
+                </div>
+                <input type="range" id="opt-popup-opacity" class="range-input" min="50" max="100" step="2" value="90">
+              </div>
+
+              <label class="toggle-row" for="opt-popup-blur">
+                <span class="toggle-text">
+                  <span class="toggle-title">Размытие фона (backdrop-filter blur)</span>
+                  <span class="toggle-sub">Полупрозрачное «матовое стекло» под плашкой</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-popup-blur" checked><span class="slider"></span></span>
+              </label>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Акцентный цвет</span>
+                  <span class="toggle-sub">Пресет или свой HEX-цвет</span>
+                </div>
+                <div class="accent-picker-wrap">
+                  <button type="button" class="color-swatch" data-color="#2563eb" title="Синий" style="background:#2563eb"></button>
+                  <button type="button" class="color-swatch" data-color="#059669" title="Изумрудный" style="background:#059669"></button>
+                  <button type="button" class="color-swatch" data-color="#7c3aed" title="Фиолетовый" style="background:#7c3aed"></button>
+                  <button type="button" class="color-swatch" data-color="#e11d48" title="Малиновый" style="background:#e11d48"></button>
+                  <button type="button" class="color-swatch" data-color="#d97706" title="Янтарный" style="background:#d97706"></button>
+                  <input type="color" id="opt-accent-color" class="color-input" value="#2563eb" title="Выбрать свой цвет">
+                </div>
+              </div>
+
+              <label class="toggle-row" for="opt-show-key-hints">
+                <span class="toggle-text">
+                  <span class="toggle-title">Показывать подсказки клавиш (Tab / 1–5)</span>
+                  <span class="toggle-sub">Номера клавиш слева и бейджи быстрой вставки справа</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-show-key-hints" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-show-toast">
+                <span class="toggle-text">
+                  <span class="toggle-title">Показывать мини-бейдж автозамены</span>
+                  <span class="toggle-sub">Уведомление «исправлено · Backspace — отмена»</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-show-toast" checked><span class="slider"></span></span>
+              </label>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <label class="toggle-title" for="opt-toast-duration">Время показа мини-бейджа: <strong id="val-toast-duration">1.2 сек</strong></label>
+                </div>
+                <input type="range" id="opt-toast-duration" class="range-input" min="500" max="3000" step="100" value="1200">
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Словари и сниппеты -->
+        <section class="tab-panel" id="panel-dictionaries" role="tabpanel" hidden>
+          <div class="card">
+            <h2>Адаптивное самообучение</h2>
+            <div class="toggles-list">
+              <label class="toggle-row" for="opt-learning-enabled">
+                <span class="toggle-text">
+                  <span class="toggle-title">Самообучение и адаптивный рейтинг</span>
+                  <span class="toggle-sub">Запоминание новых слов, повышение приоритета частых слов и биграммы</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-learning-enabled" checked><span class="slider"></span></span>
+              </label>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <label class="toggle-title" for="opt-learn-threshold">Порог автодобавления нового слова: <strong id="val-learn-threshold">2</strong> вводов</label>
+                  <span class="toggle-sub">После скольких ручных наборов неизвестное слово попадёт в словарь (1–5)</span>
+                </div>
+                <input type="range" id="opt-learn-threshold" class="range-input" min="1" max="5" step="1" value="2">
+              </div>
+
+              <div class="card-actions-between">
+                <div class="feedback inline-fb" id="stats-clear-feedback"></div>
+                <button type="button" class="btn-secondary" id="btn-clear-stats">Очистить биграммы и статистику частот</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Личный словарь</h2>
+              <span class="count-pill" id="dict-count">0 слов</span>
+            </div>
+            <p class="card-desc">Слова защищены от автоисправления и имеют высокий приоритет в подсказках.</p>
+
+            <div class="dict-controls">
+              <input type="search" id="input-search-dict" class="text-input" placeholder="Поиск по личному словарю…" autocomplete="off" data-t9-ignore="true">
+              <form class="inline-form" id="add-word-form">
+                <input type="text" id="input-add-word" class="text-input" placeholder="Добавить слово…" autocomplete="off" data-t9-ignore="true">
+                <button type="submit" class="btn-primary">Добавить</button>
+              </form>
+            </div>
+
+            <div class="bulk-wrap">
+              <textarea id="input-bulk-words" class="text-input snippet-textarea" rows="2" placeholder="Массовый импорт: введите слова через запятую или с новой строки…" data-t9-ignore="true"></textarea>
+              <button type="button" class="btn-secondary" id="btn-bulk-import-words">Импортировать список</button>
+            </div>
+            <div class="feedback" id="dict-feedback"></div>
+
+            <ul class="item-list" id="dict-list"></ul>
+            <div class="card-actions">
+              <button type="button" class="btn-danger" id="btn-clear-dict">Очистить словарь</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Словарь исключений (игнор-лист)</h2>
+              <span class="count-pill" id="ignored-count">0 слов</span>
+            </div>
+            <p class="card-desc">Слова из этого списка <strong>никогда</strong> не автоисправляются и не показываются в подсказках.</p>
+
+            <form class="inline-form" id="add-ignored-form">
+              <input type="text" id="input-add-ignored" class="text-input" placeholder="Слово для игнорирования…" autocomplete="off" data-t9-ignore="true">
+              <button type="submit" class="btn-primary">Добавить</button>
+            </form>
+            <div class="feedback" id="ignored-feedback"></div>
+
+            <ul class="item-list" id="ignored-list"></ul>
+            <div class="card-actions">
+              <button type="button" class="btn-danger" id="btn-clear-ignored">Очистить исключения</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Текстовые сниппеты</h2>
+              <span class="count-pill" id="snippets-count">0 сниппетов</span>
+            </div>
+            <div class="toggles-list compact-toggles">
+              <label class="toggle-row" for="opt-snippets-enabled">
+                <span class="toggle-text">
+                  <span class="toggle-title">Включить текстовые сниппеты («Замена текста»)</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-snippets-enabled" checked><span class="slider"></span></span>
+              </label>
+
+              <div class="control-row">
+                <div class="toggle-text">
+                  <span class="toggle-title">Активация сниппетов</span>
+                  <span class="toggle-sub">По какой клавише разворачивать сокращение</span>
+                </div>
+                <select id="opt-snippet-trigger" class="select-input">
+                  <option value="space">Пробел / знаки препинания</option>
+                  <option value="tab">Tab</option>
+                  <option value="both">Пробел и Tab</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+            <h3 class="subhead" id="snippet-form-title">Добавить сниппет</h3>
+            <form class="snippet-form" id="snippet-form">
+              <div class="snippet-fields">
+                <input type="text" id="input-snippet-trigger" class="text-input" placeholder="Триггер (напр.: ;mail)" autocomplete="off" data-t9-ignore="true">
+                <textarea id="input-snippet-expansion" class="text-input snippet-textarea" rows="2" placeholder="Текст замены (напр.: example@mail.ru)" data-t9-ignore="true"></textarea>
+              </div>
+              <div class="snippet-form-bottom">
+                <label class="check-inline">
+                  <input type="checkbox" id="input-snippet-case-sensitive">
+                  <span>Учитывать регистр триггера</span>
+                </label>
+                <div class="snippet-form-actions">
+                  <button type="submit" class="btn-primary" id="btn-save-snippet">Добавить сниппет</button>
+                  <button type="button" class="btn-secondary" id="btn-cancel-snippet" hidden>Отмена</button>
+                </div>
+              </div>
+            </form>
+            <div class="feedback" id="snippet-feedback"></div>
+
+            <div class="divider"></div>
+            <input type="search" id="input-search-snippets" class="text-input" placeholder="Поиск по сниппетам…" autocomplete="off" data-t9-ignore="true">
+
+            <div class="table-wrap">
+              <table class="snippets-table">
+                <thead>
+                  <tr>
+                    <th>Триггер</th>
+                    <th>Текст замены</th>
+                    <th>Регистр</th>
+                    <th class="col-actions">Действия</th>
+                  </tr>
+                </thead>
+                <tbody id="snippets-table-body"></tbody>
+              </table>
+            </div>
+            <div class="card-actions">
+              <button type="button" class="btn-danger" id="btn-clear-snippets">Очистить сниппеты</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. Сайты и приватность -->
+        <section class="tab-panel" id="panel-privacy" role="tabpanel" hidden>
+          <div class="card">
+            <div class="card-header">
+              <h2>Фильтрация сайтов и маски доменов</h2>
+              <span class="count-pill" id="sites-count">0 доменов</span>
+            </div>
+
+            <div class="control-row">
+              <div class="toggle-text">
+                <span class="toggle-title">Режим фильтрации</span>
+                <span class="toggle-sub">Чёрный список отключает Т9 на указанных сайтах; белый — включает только на них</span>
+              </div>
+              <select id="opt-site-mode" class="select-input">
+                <option value="blacklist">Чёрный список (везде, кроме указанных)</option>
+                <option value="whitelist">Белый список (только на указанных)</option>
+              </select>
+            </div>
+
+            <div class="divider"></div>
+            <p class="card-desc" id="sites-list-title">Список доменов (поддерживаются маски вроде <code>*.example.com</code>):</p>
+
+            <form class="inline-form" id="add-site-form">
+              <input type="text" id="input-add-site" class="text-input" placeholder="vk.com или *.example.com" autocomplete="off" data-t9-ignore="true">
+              <button type="submit" class="btn-primary">Добавить</button>
+            </form>
+            <div class="feedback" id="site-feedback"></div>
+
+            <ul class="item-list" id="sites-list"></ul>
+            <div class="card-actions">
+              <button type="button" class="btn-danger" id="btn-clear-sites">Очистить список</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Защита полей и контекстов</h2>
+            <div class="toggles-list">
+              <label class="toggle-row" for="opt-disable-code-editors">
+                <span class="toggle-text">
+                  <span class="toggle-title">Отключать в редакторах кода</span>
+                  <span class="toggle-sub">Monaco, CodeMirror, Ace, а также теги &lt;pre&gt; и &lt;code&gt;</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-disable-code-editors" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-disable-contenteditable">
+                <span class="toggle-text">
+                  <span class="toggle-title">Отключать в элементах contenteditable</span>
+                  <span class="toggle-sub">Если включено, подсказки работают только в обычных &lt;input&gt; и &lt;textarea&gt;</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-disable-contenteditable"><span class="slider"></span></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="card privacy-card">
+            <div class="card-header">
+              <h2>100% локальная работа и приватность</h2>
+              <span class="count-pill" id="storage-usage-text">Хранилище: …</span>
+            </div>
+            <ul class="privacy-bullets">
+              <li>Все частотные словари находятся локально в пакете расширения — <strong>текст никогда не отправляется в сеть</strong>.</li>
+              <li>Личный словарь, сниппеты, биграммы и настройки хранятся исключительно в локальном хранилище браузера (<code>chrome.storage.local</code>).</li>
+              <li>Поля паролей (<code>type="password"</code>), одноразовых кодов (<code>one-time-code</code>, <code>numeric</code>/<code>tel</code>), банковских карт (<code>cc-*</code>, <code>cvv</code>) и капчи отключены всегда на уровне кода.</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- 7. Данные и отладка -->
+        <section class="tab-panel" id="panel-data" role="tabpanel" hidden>
+          <div class="card">
+            <h2>Выборочный экспорт и импорт (JSON)</h2>
+            <p class="card-desc">Выберите разделы для сохранения в JSON-файл или восстановите профиль из резервной копии.</p>
+
+            <div class="export-checks">
+              <label class="check-inline"><input type="checkbox" id="exp-settings" checked><span>Настройки и тема</span></label>
+              <label class="check-inline"><input type="checkbox" id="exp-dicts" checked><span>Личный словарь, исключения и биграммы</span></label>
+              <label class="check-inline"><input type="checkbox" id="exp-snippets" checked><span>Текстовые сниппеты</span></label>
+              <label class="check-inline"><input type="checkbox" id="exp-sites" checked><span>Списки сайтов (чёрный / белый)</span></label>
+            </div>
+
+            <div class="backup-actions">
+              <button type="button" class="btn-primary" id="btn-export-json">Экспортировать в JSON</button>
+              <button type="button" class="btn-secondary" id="btn-import-json">Импортировать из JSON</button>
+              <input type="file" id="input-import-json" accept=".json,application/json" hidden>
+            </div>
+            <div class="feedback" id="backup-feedback"></div>
+          </div>
+
+          <div class="card">
+            <h2>Сброс конфигурации</h2>
+            <p class="card-desc">«Сбросить только настройки» сохранит ваши словари, сниппеты и домены. Полный сброс очистит всё.</p>
+            <div class="backup-actions">
+              <button type="button" class="btn-secondary" id="btn-reset-settings">Сбросить только настройки</button>
+              <button type="button" class="btn-danger" id="btn-reset-all">Полный сброс всех данных</button>
+            </div>
+            <div class="feedback" id="reset-feedback"></div>
+          </div>
+
+          <div class="card">
+            <h2>Диагностика</h2>
+            <label class="toggle-row" for="opt-debug">
+              <span class="toggle-text">
+                <span class="toggle-title">Режим отладки (DEBUG)</span>
+                <span class="toggle-sub">Выводит в консоль разработчика (F12) причины показа/скрытия плашки и автозамен</span>
+              </span>
+              <span class="switch"><input type="checkbox" id="opt-debug"><span class="slider"></span></span>
+            </label>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="languages.js"></script>
+  <script src="settings.js"></script>
+  <script src="options.js"></script>
+  <script src="emoji.js"></script>
+  <script src="content.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RU/EN T9 Autocomplete — Тестовая песочница (v0.4)</title>
+  <title>RU/EN T9 Autocomplete — Тестовая песочница (v0.9)</title>
   <style>
     * {
       box-sizing: border-box;
@@ -17,7 +17,7 @@
       line-height: 1.5;
     }
     .container {
-      max-width: 780px;
+      max-width: 800px;
       margin: 0 auto;
       background: #ffffff;
       border: 1px solid #e2e8f0;
@@ -51,6 +51,16 @@
       border-radius: 4px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 12px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 640px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
     }
     .field {
       margin-bottom: 20px;
@@ -94,10 +104,10 @@
     }
     textarea {
       resize: vertical;
-      min-height: 140px;
+      min-height: 120px;
     }
     .rich-editor {
-      min-height: 110px;
+      min-height: 100px;
       white-space: pre-wrap;
       word-break: break-word;
     }
@@ -105,26 +115,29 @@
       content: attr(data-placeholder);
       color: #94a3b8;
     }
+    .code-box,
+    .sensitive-box {
+      padding: 14px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+    }
     .code-box {
-      padding: 12px 14px;
       border: 1px solid #cbd5e1;
       background: #f8fafc;
-      border-radius: 10px;
     }
-    .monaco-editor textarea {
+    .monaco-editor textarea,
+    .CodeMirror textarea {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 13px;
       background: #0f172a;
       color: #e2e8f0;
-      min-height: 74px;
+      min-height: 68px;
     }
-    .password-box {
-      padding: 14px;
+    .sensitive-box {
       border: 1px dashed #fca5a5;
       background: #fef2f2;
-      border-radius: 10px;
     }
-    .password-box label {
+    .sensitive-box label {
       color: #991b1b;
     }
     .status-bar {
@@ -139,69 +152,82 @@
 <body>
   <main class="container">
     <h1>RU/EN T9 Autocomplete — Песочница</h1>
-    <p class="subtitle">Версия 0.4 — поддержка <code>contenteditable</code>, React-инпутов, позиции прямо у курсора, <code>iframe</code> и защиты редакторов кода.</p>
+    <p class="subtitle">Версия 0.9 — редактирование в середине слова, сниппеты, усиленная защита редакторов и приватных полей.</p>
 
     <div class="tips">
       <div>
-        <strong>1. Позиционирование у курсора + опечатки:</strong><br>
-        <code>Привеи</code> → <code>Привет</code>, <code>приевт</code> → <code>привет</code>,
-        <code>хорошр</code> → <code>хорошо</code>, <code>teh</code> → <code>the</code>,
-        <code>wrold</code> → <code>world</code>, <code>hellp</code> → <code>hello</code>.
+        <strong>1. Середина слова:</strong><br>
+        Поставьте курсор в слове ниже (например, между <code>прив</code> и <code>ет</code> → <code>прив|ет</code>), выберите подсказку по <code>Tab</code> или <code>1–5</code> — слово заменится целиком без хвоста <code>ет</code>; пробел в середине слова не запускает автозамену.
       </div>
       <div>
-        <strong>2. Забытая раскладка + Ctrl+Z / Backspace Undo:</strong><br>
-        <code>ghbdtn</code> → <code>привет</code>, <code>руддщ</code> → <code>hello</code>.
-        Сразу после автозамены нажмите <code>Backspace</code> для мгновенного возврата слова или проверьте штатный <code>Ctrl+Z</code>.
+        <strong>2. Текстовые сниппеты:</strong><br>
+        Добавьте во вкладке <strong>«Сниппеты»</strong> в настройках (например, <code>;mail</code> → <code>example@mail.ru</code>, <code>тк</code> → <code>так как</code>) и введите триггер + <code>Пробел</code>. Работает отмена по <code>Backspace</code>.
       </div>
       <div>
-        <strong>3. Исключения:</strong><br>
-        Точные слова (<code>привет</code>), &lt; 3 букв (<code>да</code>), цифры (<code>test123</code>), <code>@user</code>, <code>#tag</code>, <code>https://site.ru</code>, пароли и редакторы кода (<code>.monaco-editor</code>) не затрагиваются.
+        <strong>3. Приватность и редакторы кода:</strong><br>
+        Поля пароля, карты (<code>cc-number</code> / <code>cvv</code>), OTP-кода (<code>one-time-code</code> / <code>inputmode="numeric"</code>), капчи и редакторы кода (<code>.monaco-editor</code>, <code>.CodeMirror</code>, <code>&lt;code&gt;</code>) должны строго игнорироваться.
       </div>
     </div>
 
     <div class="field">
-      <label for="plain-input">Обычное поле (&lt;input type="text"&gt;)</label>
-      <span class="hint">Плашка следует прямо за текстовым курсором через mirror-div.</span>
-      <input id="plain-input" type="text" placeholder="Например: Привеи, ghbdtn, teh...">
+      <label for="midword-input">Редактирование в середине слова (&lt;input type="text"&gt;)</label>
+      <span class="hint">Поставьте курсор между «прив» и «ет» и выберите «приветствие» (Tab или 2) — дублирования хвоста не будет.</span>
+      <input id="midword-input" type="text" value="привет и программа">
     </div>
 
     <div class="field">
-      <label for="search-input">Поле поиска (&lt;input type="search"&gt;)</label>
-      <span class="hint">Поддерживает подсказки по Tab и автозамену по пробелу.</span>
-      <input id="search-input" type="search" placeholder="Например: руддщ, wrold, разр...">
+      <label for="snippet-input">Проверка сниппетов и автозамены (&lt;input type="search"&gt;)</label>
+      <span class="hint">Попробуйте: ;mail + Пробел, тк + Пробел, Привеи + Пробел (и Backspace для отмены).</span>
+      <input id="snippet-input" type="search" placeholder="Введите сниппет (;mail, тк) или опечатку (Привеи)...">
     </div>
 
     <div class="field">
-      <label for="big-textarea">Многострочное поле (&lt;textarea&gt;)</label>
-      <span class="hint">Проверьте перенос строк и скролл — плашка привязана к точной позиции каретки.</span>
-      <textarea id="big-textarea" rows="6" placeholder="Наберите несколько строк и посмотрите на точную позицию плашки у каретки..."></textarea>
-    </div>
-
-    <div class="field">
-      <label for="rich-box">Поле чата / редактора (&lt;div contenteditable="true" role="textbox"&gt;)</label>
-      <span class="hint">Имитация Telegram Web / ВК / YouTube-комментариев с Range + execCommand('insertText').</span>
+      <label for="rich-box">Сложный редактор (&lt;div contenteditable="true" role="textbox"&gt;)</label>
+      <span class="hint">Имитация Telegram Web / Discord (Slate) / ВК — защита от зацикливания input, сохранение каретки в конце слова и Ctrl+Z.</span>
       <div
         id="rich-box"
         class="rich-editor"
         contenteditable="true"
         role="textbox"
         aria-multiline="true"
-        data-placeholder="Напишите сообщение, например: Привеи, как дела? ghbdtn!"
+        data-placeholder="Напишите сообщение, проверьте сниппеты, эмодзи, середину слова и Alt+R..."
       ></div>
     </div>
 
-    <div class="field code-box">
-      <label for="monaco-sim">Имитация редактора кода (.monaco-editor)</label>
-      <span class="hint">Расширение обязано игнорировать редакторы кода (Monaco / CodeMirror) — плашка и автозамена не должны появляться.</span>
-      <div class="monaco-editor">
-        <textarea id="monaco-sim" placeholder="const fn = (pr) => teh; // здесь T9 отключён"></textarea>
+    <div class="sensitive-box">
+      <label>Приватные и чувствительные поля (T9 обязан молчать везде ниже)</label>
+      <span class="hint">Ни подсказки, ни автозамена, ни сниппеты, ни автозаглавные не должны срабатывать.</span>
+      <div class="grid-2">
+        <div class="field">
+          <label for="secret-password">Пароль (type="password")</label>
+          <input id="secret-password" type="password" autocomplete="current-password" placeholder="Пароль...">
+        </div>
+        <div class="field">
+          <label for="otp-input">Код из SMS (one-time-code / numeric)</label>
+          <input id="otp-input" type="text" inputmode="numeric" autocomplete="one-time-code" name="otp_code" placeholder="Напр. 123456 или ghb">
+        </div>
+        <div class="field">
+          <label for="card-input">Номер карты и CVV (cc-number / cvv)</label>
+          <input id="card-input" type="text" autocomplete="cc-number" name="card_cvv" placeholder="pr / Привеи...">
+        </div>
+        <div class="field">
+          <label for="captcha-input">Капча (name/id="captcha")</label>
+          <input id="captcha-input" type="text" name="captcha" placeholder="ghbdtn / teh...">
+        </div>
       </div>
     </div>
 
-    <div class="field password-box">
-      <label for="secret-password">Поле пароля (&lt;input type="password"&gt;)</label>
-      <span class="hint">Расширение строго игнорирует поля паролей.</span>
-      <input id="secret-password" type="password" placeholder="Пароль не подсказывается и не исправляется...">
+    <div class="code-box">
+      <label>Онлайн-редакторы кода (.monaco-editor / .CodeMirror)</label>
+      <span class="hint">Расширение полностью отключено внутри редакторов кода и тегов &lt;code&gt;/&lt;pre&gt;.</span>
+      <div class="grid-2">
+        <div class="monaco-editor">
+          <textarea id="monaco-sim" placeholder=".monaco-editor: const fn = teh;"></textarea>
+        </div>
+        <div class="CodeMirror">
+          <textarea id="cm-sim" placeholder=".CodeMirror: let pr = ghbdtn;"></textarea>
+        </div>
+      </div>
     </div>
 
     <div class="status-bar" id="status-bar">

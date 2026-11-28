@@ -1,0 +1,1805 @@
+(function () {
+  'use strict';
+
+  const REGISTRY =
+    typeof globalThis !== 'undefined' &&
+    globalThis.T9_LANGUAGE_REGISTRY &&
+    typeof globalThis.T9_LANGUAGE_REGISTRY === 'object'
+      ? globalThis.T9_LANGUAGE_REGISTRY
+      : null;
+
+  const SETTINGS_MOD =
+    typeof globalThis !== 'undefined' &&
+    globalThis.T9_SETTINGS &&
+    typeof globalThis.T9_SETTINGS === 'object'
+      ? globalThis.T9_SETTINGS
+      : null;
+
+  const LANGUAGES_LIST = REGISTRY
+    ? REGISTRY.languages
+    : [
+        { id: 'ru', name: 'Русский', shortLabel: 'RU' },
+        { id: 'en', name: 'English', shortLabel: 'EN' }
+      ];
+
+  const DEFAULT_SETTINGS = SETTINGS_MOD ? SETTINGS_MOD.DEFAULT_SETTINGS : {};
+  const SETTING_KEYS = SETTINGS_MOD ? SETTINGS_MOD.SETTING_KEYS : Object.keys(DEFAULT_SETTINGS);
+  const SETTING_PRESETS = SETTINGS_MOD ? SETTINGS_MOD.SETTING_PRESETS : {};
+
+  const MAX_BIGRAMS = 2000;
+  const MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024;
+  const COMBINED_PATTERNS = REGISTRY ? REGISTRY.buildCombinedPatterns(LANGUAGES_LIST) : null;
+  const PURE_LEARNABLE_RE = COMBINED_PATTERNS
+    ? COMBINED_PATTERNS.learnableWordRe
+    : /^(?:[а-яё]+(?:-[а-яё]+)*|[a-z]+(?:-[a-z]+)*)$/i;
+  const ALNUM_LEARNABLE_RE = COMBINED_PATTERNS
+    ? new RegExp(`^[${COMBINED_PATTERNS.lowerClass}0-9]+(?:-[${COMBINED_PATTERNS.lowerClass}0-9]+)*$`)
+    : /^[a-zа-яё0-9]+(?:-[a-zа-яё0-9]+)*$/i;
+
+  const statsSummaryEl = document.getElementById('stats-summary');
+  const saveBadgeEl = document.getElementById('save-badge');
+  const presetBtns = Array.from(document.querySelectorAll('.preset-btn'));
+  const presetFeedbackEl = document.getElementById('preset-feedback');
+
+  const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+  const tabSnippetsCountEl = document.getElementById('tab-snippets-count');
+  const panelsByTab = {
+    typing: document.getElementById('panel-typing'),
+    suggestions: document.getElementById('panel-suggestions'),
+    languages: document.getElementById('panel-languages'),
+    appearance: document.getElementById('panel-appearance'),
+    dictionaries: document.getElementById('panel-dictionaries'),
+    privacy: document.getElementById('panel-privacy'),
+    data: document.getElementById('panel-data')
+  };
+
+  // Tab 1 controls
+  const optEnabledEl = document.getElementById('opt-enabled');
+  const optTyposEl = document.getElementById('opt-autocorrect-typos');
+  const optAggressivenessEl = document.getElementById('opt-aggressiveness');
+  const optMinPrefixEl = document.getElementById('opt-min-prefix');
+  const valMinPrefixEl = document.getElementById('val-min-prefix');
+  const optMinAutocorrectEl = document.getElementById('opt-min-autocorrect');
+  const valMinAutocorrectEl = document.getElementById('val-min-autocorrect');
+  const optBackspaceUndoEl = document.getElementById('opt-backspace-undo');
+  const optLearnOnUndoEl = document.getElementById('opt-learn-on-undo');
+  const optKeyboardProximityEl = document.getElementById('opt-keyboard-proximity');
+  const optYoModeEl = document.getElementById('opt-yo-mode');
+  const optHyphenSupportEl = document.getElementById('opt-hyphen-support');
+  const optDoubleSpaceEl = document.getElementById('opt-double-space');
+  const optAutoCapEl = document.getElementById('opt-auto-cap');
+  const optIgnoreUppercaseEl = document.getElementById('opt-ignore-uppercase');
+  const optIgnoreDigitsEl = document.getElementById('opt-ignore-digits');
+  const optIgnoreUrlsEl = document.getElementById('opt-ignore-urls');
+
+  // Tab 2 controls
+  const optSuggestionsEl = document.getElementById('opt-show-suggestions');
+  const optMaxSuggestionsEl = document.getElementById('opt-max-suggestions');
+  const valMaxSuggestionsEl = document.getElementById('val-max-suggestions');
+  const optPopupDelayEl = document.getElementById('opt-popup-delay');
+  const valPopupDelayEl = document.getElementById('val-popup-delay');
+  const optBigramSuggestionsEl = document.getElementById('opt-bigram-suggestions');
+  const optEmojiEl = document.getElementById('opt-emoji');
+  const optAcceptKeyEl = document.getElementById('opt-accept-key');
+  const optDigitModeEl = document.getElementById('opt-digit-mode');
+  const optInsertSpaceEl = document.getElementById('opt-insert-space');
+  const btnRecordLayoutHotkeyEl = document.getElementById('btn-record-layout-hotkey');
+  const btnClearLayoutHotkeyEl = document.getElementById('btn-clear-layout-hotkey');
+  const btnRecordPauseHotkeyEl = document.getElementById('btn-record-pause-hotkey');
+  const btnClearPauseHotkeyEl = document.getElementById('btn-clear-pause-hotkey');
+
+  // Tab 3 controls
+  const languagesCountEl = document.getElementById('languages-count');
+  const languagesListEl = document.getElementById('languages-list');
+  const langFeedbackEl = document.getElementById('lang-feedback');
+  const optPriorityLanguageEl = document.getElementById('opt-priority-language');
+  const optLayoutEl = document.getElementById('opt-autocorrect-layout');
+  const optLayoutDirectionEl = document.getElementById('opt-layout-direction');
+
+  // Tab 4 controls + Live Preview
+  const themeRadios = Array.from(document.querySelectorAll('input[name="theme"]'));
+  const optPopupLayoutEl = document.getElementById('opt-popup-layout');
+  const optPopupPlacementEl = document.getElementById('opt-popup-placement');
+  const optPopupFontSizeEl = document.getElementById('opt-popup-font-size');
+  const valPopupFontSizeEl = document.getElementById('val-popup-font-size');
+  const optPopupDensityEl = document.getElementById('opt-popup-density');
+  const optPopupRadiusEl = document.getElementById('opt-popup-radius');
+  const valPopupRadiusEl = document.getElementById('val-popup-radius');
+  const optPopupOpacityEl = document.getElementById('opt-popup-opacity');
+  const valPopupOpacityEl = document.getElementById('val-popup-opacity');
+  const optPopupBlurEl = document.getElementById('opt-popup-blur');
+  const colorSwatches = Array.from(document.querySelectorAll('.color-swatch'));
+  const optAccentColorEl = document.getElementById('opt-accent-color');
+  const optShowKeyHintsEl = document.getElementById('opt-show-key-hints');
+  const optShowToastEl = document.getElementById('opt-show-toast');
+  const optToastDurationEl = document.getElementById('opt-toast-duration');
+  const valToastDurationEl = document.getElementById('val-toast-duration');
+  const previewPopupEl = document.getElementById('preview-popup');
+  const previewListEl = document.getElementById('preview-list');
+  const previewFooterEl = document.getElementById('preview-footer');
+  const previewHintEl = document.getElementById('preview-hint');
+  const previewToastEl = document.getElementById('preview-toast');
+
+  // Tab 5 controls
+  const optLearningEnabledEl = document.getElementById('opt-learning-enabled');
+  const optLearnThresholdEl = document.getElementById('opt-learn-threshold');
+  const valLearnThresholdEl = document.getElementById('val-learn-threshold');
+  const btnClearStatsEl = document.getElementById('btn-clear-stats');
+  const statsClearFeedbackEl = document.getElementById('stats-clear-feedback');
+
+  const dictCountEl = document.getElementById('dict-count');
+  const inputSearchDictEl = document.getElementById('input-search-dict');
+  const addWordFormEl = document.getElementById('add-word-form');
+  const inputAddWordEl = document.getElementById('input-add-word');
+  const inputBulkWordsEl = document.getElementById('input-bulk-words');
+  const btnBulkImportWordsEl = document.getElementById('btn-bulk-import-words');
+  const dictFeedbackEl = document.getElementById('dict-feedback');
+  const dictListEl = document.getElementById('dict-list');
+  const btnClearDictEl = document.getElementById('btn-clear-dict');
+
+  const ignoredCountEl = document.getElementById('ignored-count');
+  const addIgnoredFormEl = document.getElementById('add-ignored-form');
+  const inputAddIgnoredEl = document.getElementById('input-add-ignored');
+  const ignoredFeedbackEl = document.getElementById('ignored-feedback');
+  const ignoredListEl = document.getElementById('ignored-list');
+  const btnClearIgnoredEl = document.getElementById('btn-clear-ignored');
+
+  const optSnippetsEnabledEl = document.getElementById('opt-snippets-enabled');
+  const optSnippetTriggerEl = document.getElementById('opt-snippet-trigger');
+  const snippetsCountEl = document.getElementById('snippets-count');
+  const snippetFormTitleEl = document.getElementById('snippet-form-title');
+  const snippetFormEl = document.getElementById('snippet-form');
+  const inputSnippetTriggerEl = document.getElementById('input-snippet-trigger');
+  const inputSnippetExpansionEl = document.getElementById('input-snippet-expansion');
+  const inputSnippetCaseSensitiveEl = document.getElementById('input-snippet-case-sensitive');
+  const btnSaveSnippetEl = document.getElementById('btn-save-snippet');
+  const btnCancelSnippetEl = document.getElementById('btn-cancel-snippet');
+  const snippetFeedbackEl = document.getElementById('snippet-feedback');
+  const inputSearchSnippetsEl = document.getElementById('input-search-snippets');
+  const snippetsTableBodyEl = document.getElementById('snippets-table-body');
+  const btnClearSnippetsEl = document.getElementById('btn-clear-snippets');
+
+  // Tab 6 controls
+  const optSiteModeEl = document.getElementById('opt-site-mode');
+  const sitesListTitleEl = document.getElementById('sites-list-title');
+  const sitesCountEl = document.getElementById('sites-count');
+  const addSiteFormEl = document.getElementById('add-site-form');
+  const inputAddSiteEl = document.getElementById('input-add-site');
+  const siteFeedbackEl = document.getElementById('site-feedback');
+  const sitesListEl = document.getElementById('sites-list');
+  const btnClearSitesEl = document.getElementById('btn-clear-sites');
+  const optDisableCodeEditorsEl = document.getElementById('opt-disable-code-editors');
+  const optDisableContentEditableEl = document.getElementById('opt-disable-contenteditable');
+  const storageUsageTextEl = document.getElementById('storage-usage-text');
+
+  // Tab 7 controls
+  const expSettingsEl = document.getElementById('exp-settings');
+  const expDictsEl = document.getElementById('exp-dicts');
+  const expSnippetsEl = document.getElementById('exp-snippets');
+  const expSitesEl = document.getElementById('exp-sites');
+  const btnExportJsonEl = document.getElementById('btn-export-json');
+  const btnImportJsonEl = document.getElementById('btn-import-json');
+  const inputImportJsonEl = document.getElementById('input-import-json');
+  const backupFeedbackEl = document.getElementById('backup-feedback');
+  const btnResetSettingsEl = document.getElementById('btn-reset-settings');
+  const btnResetAllEl = document.getElementById('btn-reset-all');
+  const resetFeedbackEl = document.getElementById('reset-feedback');
+  const optDebugEl = document.getElementById('opt-debug');
+
+  let currentSettings = SETTINGS_MOD ? SETTINGS_MOD.mergeSettings({}) : {};
+  let currentUserDict = {};
+  let currentIgnoredWords = {};
+  let currentSnippets = {};
+  let currentLangCounts = {};
+  let editingSnippetKey = null;
+  let confirmClearDictArmed = false;
+  let confirmResetAllArmed = false;
+  let recordingTarget = null; // 'layoutHotkey' | 'pauseTabHotkey' | null
+
+  function normalizeSettings(raw) {
+    return SETTINGS_MOD ? SETTINGS_MOD.mergeSettings(raw) : { ...DEFAULT_SETTINGS, ...(raw || {}) };
+  }
+
+  function isPlainObject(val) {
+    return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+  }
+
+  function pluralize(count, one, few, many) {
+    const mod100 = count % 100;
+    const mod10 = count % 10;
+    if (mod100 >= 11 && mod100 <= 14) return `${count} ${many}`;
+    if (mod10 === 1) return `${count} ${one}`;
+    if (mod10 >= 2 && mod10 <= 4) return `${count} ${few}`;
+    return `${count} ${many}`;
+  }
+
+  function normalizeSiteInput(raw) {
+    if (SETTINGS_MOD) return SETTINGS_MOD.normalizeSitePattern(raw);
+    return String(raw || '').trim().toLowerCase();
+  }
+
+  function setFeedback(el, text, kind) {
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.remove('is-error', 'is-ok');
+    if (kind === 'error') el.classList.add('is-error');
+    if (kind === 'ok') el.classList.add('is-ok');
+  }
+
+  function flashSaved() {
+    if (!saveBadgeEl) return;
+    saveBadgeEl.textContent = 'Сохранено';
+    setTimeout(() => {
+      if (saveBadgeEl) saveBadgeEl.textContent = 'Сохраняется автоматически';
+    }, 1000);
+  }
+
+  function updateStorageUsage() {
+    if (!storageUsageTextEl || !chrome.storage || !chrome.storage.local) return;
+    if (typeof chrome.storage.local.getBytesInUse === 'function') {
+      try {
+        chrome.storage.local.getBytesInUse(null, (bytes) => {
+          if (!chrome.runtime.lastError && typeof bytes === 'number') {
+            storageUsageTextEl.textContent = `Хранилище: ${(bytes / 1024).toFixed(1)} КБ`;
+          }
+        });
+        return;
+      } catch (_) {}
+    }
+    chrome.storage.local.get(null, (items) => {
+      const json = JSON.stringify(items || {});
+      const kb = (json.length / 1024).toFixed(1);
+      storageUsageTextEl.textContent = `Хранилище: ~${kb} КБ`;
+    });
+  }
+
+  function savePatch(patch) {
+    currentSettings = normalizeSettings({ ...currentSettings, ...patch });
+    renderAll();
+    if (chrome.storage && chrome.storage.local) {
+      chrome.storage.local.set(patch, () => {
+        flashSaved();
+        updateStorageUsage();
+      });
+    }
+  }
+
+  function switchTab(tabName) {
+    const target = panelsByTab[tabName] ? tabName : 'typing';
+    for (let i = 0; i < tabBtns.length; i += 1) {
+      const btn = tabBtns[i];
+      const active = btn.dataset.tab === target;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    for (const key of Object.keys(panelsByTab)) {
+      if (panelsByTab[key]) {
+        panelsByTab[key].hidden = key !== target;
+      }
+    }
+  }
+
+  function detectMatchingPreset() {
+    for (const key of Object.keys(SETTING_PRESETS)) {
+      const patch = SETTING_PRESETS[key].patch;
+      let allMatch = true;
+      for (const field of Object.keys(patch)) {
+        if (currentSettings[field] !== patch[field]) {
+          allMatch = false;
+          break;
+        }
+      }
+      if (allMatch) return key;
+    }
+    return '';
+  }
+
+  function populatePriorityLanguageOptions() {
+    if (!optPriorityLanguageEl) return;
+    const prev = currentSettings.priorityLanguage;
+    optPriorityLanguageEl.textContent = '';
+
+    const autoOpt = document.createElement('option');
+    autoOpt.value = 'auto';
+    autoOpt.textContent = 'Авто (по частоте словаря)';
+    optPriorityLanguageEl.appendChild(autoOpt);
+
+    for (let i = 0; i < LANGUAGES_LIST.length; i += 1) {
+      const lang = LANGUAGES_LIST[i];
+      const opt = document.createElement('option');
+      opt.value = lang.id;
+      opt.textContent = `${lang.name} (${lang.shortLabel || lang.id.toUpperCase()})`;
+      optPriorityLanguageEl.appendChild(opt);
+    }
+    optPriorityLanguageEl.value = prev;
+  }
+
+  function renderLanguages() {
+    if (!languagesListEl || !languagesCountEl) return;
+    const enabledSet = new Set(currentSettings.enabledLanguages || []);
+    languagesCountEl.textContent = pluralize(enabledSet.size, 'язык', 'языка', 'языков');
+    languagesListEl.textContent = '';
+
+    for (let i = 0; i < LANGUAGES_LIST.length; i += 1) {
+      const lang = LANGUAGES_LIST[i];
+      const isEnabled = enabledSet.has(lang.id);
+      const label = document.createElement('label');
+      label.className = 'lang-row';
+
+      const left = document.createElement('span');
+      left.className = 'lang-left';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = isEnabled;
+      cb.dataset.langId = lang.id;
+
+      const pill = document.createElement('span');
+      pill.className = 'lang-pill';
+      pill.textContent = lang.shortLabel || lang.id.toUpperCase();
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'lang-name';
+      nameSpan.textContent = lang.name || lang.id;
+
+      left.appendChild(cb);
+      left.appendChild(pill);
+      left.appendChild(nameSpan);
+
+      const meta = document.createElement('span');
+      meta.className = 'lang-meta';
+      const count = currentLangCounts && typeof currentLangCounts[lang.id] === 'number'
+        ? currentLangCounts[lang.id]
+        : null;
+      if (!isEnabled) {
+        meta.textContent = 'выключен';
+      } else if (count !== null && count > 0) {
+        meta.textContent = `${count.toLocaleString('ru-RU')} слов`;
+      } else {
+        meta.textContent = 'активен';
+      }
+
+      label.appendChild(left);
+      label.appendChild(meta);
+      languagesListEl.appendChild(label);
+    }
+  }
+
+  function isDarkResolvedTheme() {
+    if (currentSettings.theme === 'dark') return true;
+    if (currentSettings.theme === 'light') return false;
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    );
+  }
+
+  function renderLivePreview() {
+    if (!previewPopupEl || !previewListEl) return;
+    const accent = currentSettings.accentColor || '#2563eb';
+    const alpha = Math.min(1, Math.max(0.5, (Number(currentSettings.popupOpacity) || 90) / 100));
+    const dark = isDarkResolvedTheme();
+    const bg = dark ? `rgba(24, 33, 49, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+    const rgba = (hex, a) => (SETTINGS_MOD ? SETTINGS_MOD.hexToRgba(hex, a) : `rgba(37,99,235,${a})`);
+
+    previewPopupEl.setAttribute('data-theme', currentSettings.theme);
+    previewPopupEl.setAttribute('data-layout', currentSettings.popupLayout);
+    previewPopupEl.setAttribute('data-density', currentSettings.popupDensity);
+    previewPopupEl.style.setProperty('--t9-font-size', `${currentSettings.popupFontSize}px`);
+    previewPopupEl.style.setProperty('--t9-radius', `${currentSettings.popupRadius}px`);
+    previewPopupEl.style.setProperty('--t9-bg', bg);
+    previewPopupEl.style.setProperty('--t9-backdrop', currentSettings.popupBlur ? 'blur(14px)' : 'none');
+    previewPopupEl.style.setProperty('--t9-active-text', accent);
+    previewPopupEl.style.setProperty('--t9-active-bg', rgba(accent, dark ? 0.24 : 0.12));
+    previewPopupEl.style.setProperty('--t9-badge-bg', rgba(accent, dark ? 0.2 : 0.1));
+    previewPopupEl.style.setProperty('--t9-badge-border', rgba(accent, 0.34));
+    previewPopupEl.style.setProperty('--t9-badge-text', dark ? '#e2e8f0' : accent);
+
+    if (previewToastEl) {
+      previewToastEl.hidden = !currentSettings.showAutocorrectToast;
+      previewToastEl.style.setProperty('--toast-dot', accent);
+      previewToastEl.style.setProperty('--toast-border', rgba(accent, 0.4));
+    }
+
+    const acceptLabel =
+      currentSettings.acceptKey === 'both'
+        ? 'Tab / Enter'
+        : currentSettings.acceptKey === 'enter'
+          ? 'Enter'
+          : 'Tab';
+    const sampleWords = ['привет', 'привычка', 'привести', 'пример', 'приветствие', 'привлечь', 'привод', 'приём'];
+    const count = Math.min(Math.max(Number(currentSettings.maxSuggestions) || 5, 3), 8);
+    const showHints = currentSettings.showKeyHints !== false;
+    const digitMode = currentSettings.digitSelectionMode;
+
+    previewListEl.textContent = '';
+    for (let i = 0; i < count; i += 1) {
+      const li = document.createElement('li');
+      li.className = 'preview-item';
+      if (i === 0) li.classList.add('is-active');
+
+      const left = document.createElement('span');
+      left.className = 'preview-item-left';
+
+      if (showHints && digitMode !== 'off') {
+        const num = document.createElement('span');
+        num.className = 'preview-num';
+        num.textContent = digitMode === 'alt_digits' ? `⌥${i + 1}` : String(i + 1);
+        left.appendChild(num);
+      }
+
+      const w = document.createElement('span');
+      w.textContent = sampleWords[i];
+      left.appendChild(w);
+      li.appendChild(left);
+
+      if (showHints && i === 0) {
+        const badge = document.createElement('span');
+        badge.className = 'preview-badge';
+        badge.textContent = acceptLabel;
+        li.appendChild(badge);
+      }
+      previewListEl.appendChild(li);
+    }
+
+    if (previewFooterEl && previewHintEl) {
+      previewFooterEl.hidden = !showHints;
+      const posWord = currentSettings.popupPlacement === 'above' ? 'Над курсором' : 'Под курсором';
+      previewHintEl.textContent = `${posWord} · ${acceptLabel} · Esc`;
+    }
+  }
+
+  function renderSites() {
+    if (!sitesListEl || !sitesCountEl) return;
+    const isWhitelist = currentSettings.siteFilterMode === 'whitelist';
+    const sites = isWhitelist ? currentSettings.allowedSites : currentSettings.disabledSites;
+
+    sitesCountEl.textContent = pluralize(sites.length, 'домен', 'домена', 'доменов');
+    if (sitesListTitleEl) {
+      sitesListTitleEl.textContent = isWhitelist
+        ? 'Разрешённые домены (белый список, поддерживается *.example.com):'
+        : 'Заблокированные домены (чёрный список, поддерживается *.example.com):';
+    }
+    if (btnClearSitesEl) btnClearSitesEl.disabled = sites.length === 0;
+    sitesListEl.textContent = '';
+
+    if (sites.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty-row';
+      li.textContent = isWhitelist
+        ? 'Белый список пуст — добавьте хотя бы один домен'
+        : 'Чёрный список пуст';
+      sitesListEl.appendChild(li);
+      return;
+    }
+
+    for (let i = 0; i < sites.length; i += 1) {
+      const site = sites[i];
+      const li = document.createElement('li');
+      li.className = 'list-row';
+
+      const name = document.createElement('span');
+      name.className = 'row-main';
+      name.textContent = site === 'local-file' ? 'local-file (локальные файлы)' : site;
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'row-del';
+      delBtn.dataset.site = site;
+      delBtn.title = `Убрать ${site}`;
+      delBtn.textContent = '×';
+
+      li.appendChild(name);
+      li.appendChild(delBtn);
+      sitesListEl.appendChild(li);
+    }
+  }
+
+  function formatSource(source) {
+    if (source === 'undo') return 'Backspace Undo';
+    if (source === 'auto') return 'авто';
+    if (source === 'bulk') return 'импорт списком';
+    return 'вручную';
+  }
+
+  function renderDict() {
+    if (!dictListEl || !dictCountEl) return;
+    const query = String((inputSearchDictEl && inputSearchDictEl.value) || '').trim().toLowerCase();
+    const allEntries = Object.values(currentUserDict || {}).filter(
+      (item) => item && typeof item.word === 'string'
+    );
+    allEntries.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+
+    const filtered = query
+      ? allEntries.filter((item) => item.word.toLowerCase().includes(query))
+      : allEntries;
+
+    dictCountEl.textContent = query
+      ? `${filtered.length} из ${pluralize(allEntries.length, 'слова', 'слов', 'слов')}`
+      : pluralize(allEntries.length, 'слово', 'слова', 'слов');
+
+    if (btnClearDictEl) {
+      btnClearDictEl.disabled = allEntries.length === 0;
+      if (!confirmClearDictArmed) {
+        btnClearDictEl.textContent = 'Очистить словарь';
+      }
+    }
+
+    dictListEl.textContent = '';
+
+    if (filtered.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty-row';
+      li.textContent = allEntries.length === 0 ? 'Личный словарь пока пуст' : 'Ничего не найдено';
+      dictListEl.appendChild(li);
+      return;
+    }
+
+    for (let i = 0; i < filtered.length; i += 1) {
+      const entry = filtered[i];
+      const li = document.createElement('li');
+      li.className = 'list-row';
+
+      const wordSpan = document.createElement('span');
+      wordSpan.className = 'row-main';
+      wordSpan.textContent = entry.word;
+
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'row-meta';
+
+      const tagSpan = document.createElement('span');
+      tagSpan.className = 'row-tag';
+      tagSpan.textContent = `${formatSource(entry.source)} · ${entry.count || 1}×`;
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'row-del';
+      delBtn.dataset.word = entry.word;
+      delBtn.title = `Удалить «${entry.word}»`;
+      delBtn.textContent = '×';
+
+      metaSpan.appendChild(tagSpan);
+      metaSpan.appendChild(delBtn);
+      li.appendChild(wordSpan);
+      li.appendChild(metaSpan);
+      dictListEl.appendChild(li);
+    }
+  }
+
+  function renderIgnoredWords() {
+    if (!ignoredListEl || !ignoredCountEl) return;
+    const allEntries = Object.values(currentIgnoredWords || {}).filter(
+      (item) => item && typeof item.word === 'string'
+    );
+    allEntries.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+
+    ignoredCountEl.textContent = pluralize(allEntries.length, 'слово', 'слова', 'слов');
+    if (btnClearIgnoredEl) btnClearIgnoredEl.disabled = allEntries.length === 0;
+    ignoredListEl.textContent = '';
+
+    if (allEntries.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty-row';
+      li.textContent = 'Список исключений пуст';
+      ignoredListEl.appendChild(li);
+      return;
+    }
+
+    for (let i = 0; i < allEntries.length; i += 1) {
+      const entry = allEntries[i];
+      const li = document.createElement('li');
+      li.className = 'list-row';
+
+      const wordSpan = document.createElement('span');
+      wordSpan.className = 'row-main';
+      wordSpan.textContent = entry.word;
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'row-del';
+      delBtn.dataset.ignoredWord = entry.word;
+      delBtn.title = `Удалить «${entry.word}»`;
+      delBtn.textContent = '×';
+
+      li.appendChild(wordSpan);
+      li.appendChild(delBtn);
+      ignoredListEl.appendChild(li);
+    }
+  }
+
+  function resetSnippetEditForm() {
+    editingSnippetKey = null;
+    if (snippetFormTitleEl) snippetFormTitleEl.textContent = 'Добавить сниппет';
+    if (btnSaveSnippetEl) btnSaveSnippetEl.textContent = 'Добавить сниппет';
+    if (btnCancelSnippetEl) btnCancelSnippetEl.hidden = true;
+    if (inputSnippetTriggerEl) inputSnippetTriggerEl.value = '';
+    if (inputSnippetExpansionEl) inputSnippetExpansionEl.value = '';
+    if (inputSnippetCaseSensitiveEl) inputSnippetCaseSensitiveEl.checked = false;
+  }
+
+  function renderSnippets() {
+    if (!snippetsTableBodyEl || !snippetsCountEl || !tabSnippetsCountEl) return;
+    const query = String((inputSearchSnippetsEl && inputSearchSnippetsEl.value) || '').trim().toLowerCase();
+    const allEntries = Object.entries(currentSnippets || {})
+      .filter(([, item]) => item && typeof item.trigger === 'string' && typeof item.expansion === 'string')
+      .map(([key, item]) => ({ key, ...item }));
+    allEntries.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+    tabSnippetsCountEl.textContent = String(allEntries.length);
+    snippetsCountEl.textContent = pluralize(allEntries.length, 'сниппет', 'сниппета', 'сниппетов');
+    if (btnClearSnippetsEl) btnClearSnippetsEl.disabled = allEntries.length === 0;
+
+    const filtered = query
+      ? allEntries.filter(
+          (item) =>
+            item.trigger.toLowerCase().includes(query) ||
+            item.expansion.toLowerCase().includes(query)
+        )
+      : allEntries;
+
+    snippetsTableBodyEl.textContent = '';
+
+    if (filtered.length === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 4;
+      td.className = 'empty-row';
+      td.textContent =
+        allEntries.length === 0
+          ? 'Сниппетов пока нет. Добавьте первый выше (например, ;mail или тк).'
+          : 'Ничего не найдено';
+      tr.appendChild(td);
+      snippetsTableBodyEl.appendChild(tr);
+      return;
+    }
+
+    for (let i = 0; i < filtered.length; i += 1) {
+      const item = filtered[i];
+      const tr = document.createElement('tr');
+
+      const tdTrig = document.createElement('td');
+      tdTrig.className = 'snippet-trigger';
+      tdTrig.textContent = item.trigger;
+
+      const tdExp = document.createElement('td');
+      tdExp.textContent = item.expansion;
+
+      const tdCase = document.createElement('td');
+      tdCase.className = 'row-tag';
+      tdCase.textContent = item.caseSensitive ? 'точный' : 'авто';
+
+      const tdActions = document.createElement('td');
+      tdActions.className = 'col-actions';
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'row-edit';
+      editBtn.dataset.key = item.key;
+      editBtn.title = `Редактировать «${item.trigger}»`;
+      editBtn.textContent = '✎';
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'row-del';
+      delBtn.dataset.key = item.key;
+      delBtn.title = `Удалить «${item.trigger}»`;
+      delBtn.textContent = '×';
+
+      tdActions.appendChild(editBtn);
+      tdActions.appendChild(delBtn);
+
+      tr.appendChild(tdTrig);
+      tr.appendChild(tdExp);
+      tr.appendChild(tdCase);
+      tr.appendChild(tdActions);
+      snippetsTableBodyEl.appendChild(tr);
+    }
+  }
+
+  function renderAll() {
+    if (document.documentElement) {
+      document.documentElement.setAttribute('data-theme', currentSettings.theme);
+    }
+
+    // Active preset highlight
+    const activePreset = detectMatchingPreset();
+    for (let i = 0; i < presetBtns.length; i += 1) {
+      presetBtns[i].classList.toggle('is-selected', presetBtns[i].dataset.preset === activePreset);
+    }
+
+    // Tab 1
+    optEnabledEl.checked = currentSettings.enabled;
+    optTyposEl.checked = currentSettings.autocorrectTypos;
+    optAggressivenessEl.value = currentSettings.autocorrectAggressiveness;
+    optMinPrefixEl.value = String(currentSettings.minPrefixLength);
+    valMinPrefixEl.textContent = String(currentSettings.minPrefixLength);
+    optMinAutocorrectEl.value = String(currentSettings.minAutocorrectLength);
+    valMinAutocorrectEl.textContent = String(currentSettings.minAutocorrectLength);
+    optBackspaceUndoEl.checked = currentSettings.backspaceUndoEnabled;
+    optLearnOnUndoEl.checked = currentSettings.learnOnUndo;
+    optKeyboardProximityEl.checked = currentSettings.keyboardProximity;
+    optYoModeEl.value = currentSettings.yoMode;
+    optHyphenSupportEl.checked = currentSettings.hyphenSupport;
+    optDoubleSpaceEl.checked = currentSettings.doubleSpaceDot;
+    optAutoCapEl.checked = currentSettings.autoCapitalize;
+    optIgnoreUppercaseEl.checked = currentSettings.ignoreUppercase;
+    optIgnoreDigitsEl.checked = currentSettings.ignoreWordsWithDigits;
+    optIgnoreUrlsEl.checked = currentSettings.ignoreUrlsAndTags;
+
+    // Tab 2
+    optSuggestionsEl.checked = currentSettings.showSuggestions;
+    optMaxSuggestionsEl.value = String(currentSettings.maxSuggestions);
+    valMaxSuggestionsEl.textContent = String(currentSettings.maxSuggestions);
+    optPopupDelayEl.value = String(currentSettings.popupDelayMs);
+    valPopupDelayEl.textContent = `${currentSettings.popupDelayMs} мс`;
+    optBigramSuggestionsEl.checked = currentSettings.bigramSuggestions;
+    optEmojiEl.checked = currentSettings.emojiSuggestions;
+    optAcceptKeyEl.value = currentSettings.acceptKey;
+    optDigitModeEl.value = currentSettings.digitSelectionMode;
+    optInsertSpaceEl.checked = currentSettings.insertSpaceAfterAccept;
+    if (btnRecordLayoutHotkeyEl && recordingTarget !== 'layoutHotkey') {
+      btnRecordLayoutHotkeyEl.textContent = currentSettings.layoutHotkey || 'Отключено';
+    }
+    if (btnRecordPauseHotkeyEl && recordingTarget !== 'pauseTabHotkey') {
+      btnRecordPauseHotkeyEl.textContent = currentSettings.pauseTabHotkey || 'Отключено';
+    }
+
+    // Tab 3
+    populatePriorityLanguageOptions();
+    renderLanguages();
+    optLayoutEl.checked = currentSettings.autocorrectLayout;
+    optLayoutDirectionEl.value = currentSettings.layoutDirection;
+
+    // Tab 4
+    for (let i = 0; i < themeRadios.length; i += 1) {
+      themeRadios[i].checked = themeRadios[i].value === currentSettings.theme;
+    }
+    optPopupLayoutEl.value = currentSettings.popupLayout;
+    optPopupPlacementEl.value = currentSettings.popupPlacement;
+    optPopupFontSizeEl.value = String(currentSettings.popupFontSize);
+    valPopupFontSizeEl.textContent = `${currentSettings.popupFontSize} px`;
+    optPopupDensityEl.value = currentSettings.popupDensity;
+    optPopupRadiusEl.value = String(currentSettings.popupRadius);
+    valPopupRadiusEl.textContent = `${currentSettings.popupRadius} px`;
+    optPopupOpacityEl.value = String(currentSettings.popupOpacity);
+    valPopupOpacityEl.textContent = `${currentSettings.popupOpacity}%`;
+    optPopupBlurEl.checked = currentSettings.popupBlur;
+    optAccentColorEl.value = currentSettings.accentColor;
+    for (let i = 0; i < colorSwatches.length; i += 1) {
+      colorSwatches[i].classList.toggle(
+        'is-active',
+        (colorSwatches[i].dataset.color || '').toLowerCase() === currentSettings.accentColor.toLowerCase()
+      );
+    }
+    optShowKeyHintsEl.checked = currentSettings.showKeyHints;
+    optShowToastEl.checked = currentSettings.showAutocorrectToast;
+    optToastDurationEl.value = String(currentSettings.toastDurationMs);
+    valToastDurationEl.textContent = `${(currentSettings.toastDurationMs / 1000).toFixed(1)} сек`;
+    renderLivePreview();
+
+    // Tab 5
+    optLearningEnabledEl.checked = currentSettings.learningEnabled;
+    optLearnThresholdEl.value = String(currentSettings.autoLearnThreshold);
+    valLearnThresholdEl.textContent = String(currentSettings.autoLearnThreshold);
+    optSnippetsEnabledEl.checked = currentSettings.snippetsEnabled;
+    optSnippetTriggerEl.value = currentSettings.snippetTriggerMode;
+    renderDict();
+    renderIgnoredWords();
+    renderSnippets();
+
+    // Tab 6
+    optSiteModeEl.value = currentSettings.siteFilterMode;
+    optDisableCodeEditorsEl.checked = currentSettings.disableInCodeEditors;
+    optDisableContentEditableEl.checked = currentSettings.disableInContentEditable;
+    renderSites();
+
+    // Tab 7
+    optDebugEl.checked = currentSettings.debug;
+  }
+
+  function fetchStats(overrideLangIds) {
+    if (!chrome.runtime || !chrome.runtime.sendMessage) return;
+    try {
+      const msg = { type: 'T9_STATS' };
+      if (Array.isArray(overrideLangIds)) {
+        msg.enabledLanguages = overrideLangIds;
+      }
+      chrome.runtime.sendMessage(msg, (res) => {
+        if (chrome.runtime.lastError || !res || !res.ok) {
+          if (statsSummaryEl) statsSummaryEl.textContent = 'Системный словарь загружен';
+          return;
+        }
+        currentLangCounts = res.langCounts && typeof res.langCounts === 'object' ? res.langCounts : {};
+        const parts = [];
+        for (let i = 0; i < LANGUAGES_LIST.length; i += 1) {
+          const lang = LANGUAGES_LIST[i];
+          const count = currentLangCounts[lang.id];
+          if (typeof count === 'number' && count > 0) {
+            parts.push(`${lang.shortLabel || lang.id.toUpperCase()}: ${count.toLocaleString('ru-RU')}`);
+          }
+        }
+        const langsDetail = parts.length > 0 ? ` (${parts.join(', ')})` : '';
+        if (statsSummaryEl) {
+          statsSummaryEl.textContent = `В базе ${res.totalWords.toLocaleString('ru-RU')} слов${langsDetail} · биграмм: ${res.bigramCount || 0}`;
+        }
+        renderLanguages();
+      });
+    } catch (_) {
+      if (statsSummaryEl) statsSummaryEl.textContent = 'Системный словарь';
+    }
+  }
+
+  function sanitizeUserDict(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    const allowDigits = !currentSettings.ignoreWordsWithDigits;
+    const re = allowDigits ? ALNUM_LEARNABLE_RE : PURE_LEARNABLE_RE;
+    for (const k of Object.keys(raw)) {
+      const entry = raw[k];
+      if (!isPlainObject(entry) || typeof entry.word !== 'string') continue;
+      const word = entry.word.trim().toLowerCase();
+      if (!re.test(word)) continue;
+      const count = Number(entry.count);
+      const addedAt = Number(entry.addedAt);
+      const source = typeof entry.source === 'string' && entry.source.trim() ? entry.source.trim() : 'manual';
+      out[word] = {
+        word,
+        count: Number.isFinite(count) && count >= 1 ? Math.round(count) : 1,
+        source,
+        addedAt: Number.isFinite(addedAt) && addedAt > 0 ? addedAt : Date.now()
+      };
+    }
+    return out;
+  }
+
+  function sanitizeIgnoredWords(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    for (const k of Object.keys(raw)) {
+      const entry = raw[k];
+      const rawWord = isPlainObject(entry) && typeof entry.word === 'string' ? entry.word : k;
+      const word = String(rawWord || '').trim().toLowerCase();
+      if (!word || /\s/.test(word)) continue;
+      const addedAt = isPlainObject(entry) ? Number(entry.addedAt) : 0;
+      out[word] = { word, addedAt: Number.isFinite(addedAt) && addedAt > 0 ? addedAt : Date.now() };
+    }
+    return out;
+  }
+
+  function sanitizeUserBoosts(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    for (const k of Object.keys(raw)) {
+      const word = String(k || '').trim().toLowerCase();
+      if (!word || /\s/.test(word)) continue;
+      const val = Number(raw[k]);
+      if (Number.isFinite(val) && val > 0) {
+        out[word] = Math.min(Math.round(val), 10000);
+      }
+    }
+    return out;
+  }
+
+  function sanitizeUserBigrams(raw) {
+    if (!Array.isArray(raw)) return [];
+    const dedup = new Map();
+    for (let i = 0; i < raw.length; i += 1) {
+      const item = raw[i];
+      if (!Array.isArray(item) || item.length < 2) continue;
+      const prev = String(item[0] || '').trim().toLowerCase();
+      const next = String(item[1] || '').trim().toLowerCase();
+      if (!ALNUM_LEARNABLE_RE.test(prev) || !ALNUM_LEARNABLE_RE.test(next)) continue;
+      const count = Number(item[2]);
+      const updatedAt = Number(item[3]);
+      const safeCount = Number.isFinite(count) && count > 0 ? Math.round(count) : 1;
+      const safeUpdated = Number.isFinite(updatedAt) && updatedAt > 0 ? updatedAt : Date.now();
+      const key = `${prev}\t${next}`;
+      const existing = dedup.get(key);
+      if (!existing || safeCount > existing[2]) {
+        dedup.set(key, [prev, next, safeCount, safeUpdated]);
+      }
+    }
+    const list = Array.from(dedup.values());
+    if (list.length > MAX_BIGRAMS) {
+      list.sort((a, b) => b[2] - a[2] || b[3] - a[3]);
+      list.length = MAX_BIGRAMS;
+    }
+    return list;
+  }
+
+  function sanitizeUserSnippets(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    for (const k of Object.keys(raw)) {
+      const item = raw[k];
+      if (!isPlainObject(item) || typeof item.trigger !== 'string' || typeof item.expansion !== 'string') {
+        continue;
+      }
+      const trigger = item.trigger.trim();
+      const expansion = item.expansion.trim();
+      if (!trigger || /\s/.test(trigger) || !expansion) continue;
+      const updatedAt = Number(item.updatedAt);
+      const caseSensitive = item.caseSensitive === true;
+      const mapKey = caseSensitive ? trigger : trigger.toLowerCase();
+      out[mapKey] = {
+        trigger,
+        expansion,
+        caseSensitive,
+        updatedAt: Number.isFinite(updatedAt) && updatedAt > 0 ? updatedAt : Date.now()
+      };
+    }
+    return out;
+  }
+
+  function parseAndValidateBackup(rawText) {
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (_) {
+      return { ok: false, error: 'Некорректный JSON-файл (ошибка синтаксиса)' };
+    }
+
+    if (!isPlainObject(parsed)) {
+      return { ok: false, error: 'Неверная структура файла: ожидается JSON-объект' };
+    }
+    if (parsed.format !== 'ru-en-t9-backup') {
+      return { ok: false, error: 'Файл не является резервной копией T9 (неверный формат)' };
+    }
+    if (
+      typeof parsed.schemaVersion !== 'number' ||
+      !Number.isFinite(parsed.schemaVersion) ||
+      parsed.schemaVersion < 1
+    ) {
+      return { ok: false, error: 'Неподдерживаемая версия схемы резервной копии' };
+    }
+    if (!isPlainObject(parsed.data)) {
+      return { ok: false, error: 'Отсутствует раздел data в резервной копии' };
+    }
+
+    const data = parsed.data;
+    const hasAnyKnownSection =
+      'settings' in data ||
+      'disabledSites' in data ||
+      'allowedSites' in data ||
+      'siteFilterMode' in data ||
+      'userDict' in data ||
+      'ignoredWords' in data ||
+      'userBoosts' in data ||
+      'userBigrams' in data ||
+      'userSnippets' in data;
+    if (!hasAnyKnownSection) {
+      return { ok: false, error: 'В резервной копии нет поддерживаемых разделов данных' };
+    }
+
+    if ('settings' in data && !isPlainObject(data.settings)) {
+      return { ok: false, error: 'Повреждён раздел settings' };
+    }
+    if ('disabledSites' in data && !Array.isArray(data.disabledSites)) {
+      return { ok: false, error: 'Повреждён раздел disabledSites' };
+    }
+    if ('allowedSites' in data && !Array.isArray(data.allowedSites)) {
+      return { ok: false, error: 'Повреждён раздел allowedSites' };
+    }
+    if ('userDict' in data && !isPlainObject(data.userDict)) {
+      return { ok: false, error: 'Повреждён раздел userDict' };
+    }
+    if ('ignoredWords' in data && !isPlainObject(data.ignoredWords)) {
+      return { ok: false, error: 'Повреждён раздел ignoredWords' };
+    }
+    if ('userBoosts' in data && !isPlainObject(data.userBoosts)) {
+      return { ok: false, error: 'Повреждён раздел userBoosts' };
+    }
+    if ('userBigrams' in data && !Array.isArray(data.userBigrams)) {
+      return { ok: false, error: 'Повреждён раздел userBigrams' };
+    }
+    if ('userSnippets' in data && !isPlainObject(data.userSnippets)) {
+      return { ok: false, error: 'Повреждён раздел userSnippets' };
+    }
+
+    const patchToSave = {};
+    const summaryParts = [];
+
+    if ('settings' in data) {
+      const merged = normalizeSettings({ ...currentSettings, ...data.settings });
+      // Если сайты не включены в выборочный экспорт, не затираем их случайными значениями из settings.
+      if (!('disabledSites' in data) && !('disabledSites' in data.settings)) {
+        merged.disabledSites = currentSettings.disabledSites;
+      }
+      if (!('allowedSites' in data) && !('allowedSites' in data.settings)) {
+        merged.allowedSites = currentSettings.allowedSites;
+      }
+      if (!('siteFilterMode' in data) && !('siteFilterMode' in data.settings)) {
+        merged.siteFilterMode = currentSettings.siteFilterMode;
+      }
+      Object.assign(patchToSave, merged);
+      summaryParts.push('настройки');
+    }
+
+    if ('siteFilterMode' in data) {
+      patchToSave.siteFilterMode = data.siteFilterMode === 'whitelist' ? 'whitelist' : 'blacklist';
+    }
+    if ('disabledSites' in data) {
+      patchToSave.disabledSites = SETTINGS_MOD
+        ? SETTINGS_MOD.sanitizeSiteList(data.disabledSites)
+        : data.disabledSites;
+    }
+    if ('allowedSites' in data) {
+      patchToSave.allowedSites = SETTINGS_MOD
+        ? SETTINGS_MOD.sanitizeSiteList(data.allowedSites)
+        : data.allowedSites;
+    }
+    if ('disabledSites' in data || 'allowedSites' in data || 'siteFilterMode' in data) {
+      summaryParts.push('сайты');
+    }
+
+    if ('userDict' in data) {
+      patchToSave.userDict = sanitizeUserDict(data.userDict);
+      patchToSave.unknownCounts = {};
+      summaryParts.push(`слов: ${Object.keys(patchToSave.userDict).length}`);
+    }
+    if ('ignoredWords' in data) {
+      patchToSave.ignoredWords = sanitizeIgnoredWords(data.ignoredWords);
+      summaryParts.push(`исключений: ${Object.keys(patchToSave.ignoredWords).length}`);
+    }
+    if ('userBoosts' in data) {
+      patchToSave.userBoosts = sanitizeUserBoosts(data.userBoosts);
+    }
+    if ('userBigrams' in data) {
+      patchToSave.userBigrams = sanitizeUserBigrams(data.userBigrams);
+      summaryParts.push(`биграмм: ${patchToSave.userBigrams.length}`);
+    }
+    if ('userSnippets' in data) {
+      patchToSave.userSnippets = sanitizeUserSnippets(data.userSnippets);
+      summaryParts.push(`сниппетов: ${Object.keys(patchToSave.userSnippets).length}`);
+    }
+
+    return { ok: true, payload: patchToSave, summaryText: summaryParts.join(', ') };
+  }
+
+  function loadInitial() {
+    if (chrome.storage && chrome.storage.local) {
+      chrome.storage.local.get(
+        { ...DEFAULT_SETTINGS, userDict: {}, ignoredWords: {}, userSnippets: {} },
+        (items) => {
+          currentSettings = normalizeSettings(items);
+          currentUserDict = isPlainObject(items && items.userDict) ? items.userDict : {};
+          currentIgnoredWords = isPlainObject(items && items.ignoredWords) ? items.ignoredWords : {};
+          currentSnippets = isPlainObject(items && items.userSnippets) ? items.userSnippets : {};
+          renderAll();
+          fetchStats(currentSettings.enabledLanguages);
+          updateStorageUsage();
+        }
+      );
+    } else {
+      fetchStats();
+    }
+  }
+
+  // Navigation
+  for (let i = 0; i < tabBtns.length; i += 1) {
+    tabBtns[i].addEventListener('click', () => {
+      switchTab(tabBtns[i].dataset.tab);
+    });
+  }
+
+  // Quick Presets
+  for (let i = 0; i < presetBtns.length; i += 1) {
+    presetBtns[i].addEventListener('click', () => {
+      const presetKey = presetBtns[i].dataset.preset;
+      const preset = SETTING_PRESETS[presetKey];
+      if (!preset) return;
+      savePatch(preset.patch);
+      if (presetFeedbackEl) {
+        presetFeedbackEl.textContent = `Применён пресет «${preset.label}»`;
+      }
+    });
+  }
+
+  // Hotkey Recorder
+  function startShortcutRecording(settingKey, btnEl) {
+    if (!btnEl) return;
+    if (recordingTarget && recordingTarget !== settingKey) {
+      renderAll();
+    }
+    recordingTarget = settingKey;
+    btnEl.classList.add('is-recording');
+    btnEl.textContent = 'Нажмите клавиши…';
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (!recordingTarget) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (event.key === 'Escape') {
+      recordingTarget = null;
+      if (btnRecordLayoutHotkeyEl) btnRecordLayoutHotkeyEl.classList.remove('is-recording');
+      if (btnRecordPauseHotkeyEl) btnRecordPauseHotkeyEl.classList.remove('is-recording');
+      renderAll();
+      return;
+    }
+
+    const combo = SETTINGS_MOD ? SETTINGS_MOD.formatShortcutFromEvent(event) : '';
+    if (!combo) return;
+
+    const targetKey = recordingTarget;
+    recordingTarget = null;
+    if (btnRecordLayoutHotkeyEl) btnRecordLayoutHotkeyEl.classList.remove('is-recording');
+    if (btnRecordPauseHotkeyEl) btnRecordPauseHotkeyEl.classList.remove('is-recording');
+    savePatch({ [targetKey]: combo });
+  }, true);
+
+  if (btnRecordLayoutHotkeyEl) {
+    btnRecordLayoutHotkeyEl.addEventListener('click', () =>
+      startShortcutRecording('layoutHotkey', btnRecordLayoutHotkeyEl)
+    );
+  }
+  if (btnClearLayoutHotkeyEl) {
+    btnClearLayoutHotkeyEl.addEventListener('click', () => {
+      recordingTarget = null;
+      savePatch({ layoutHotkey: '' });
+    });
+  }
+  if (btnRecordPauseHotkeyEl) {
+    btnRecordPauseHotkeyEl.addEventListener('click', () =>
+      startShortcutRecording('pauseTabHotkey', btnRecordPauseHotkeyEl)
+    );
+  }
+  if (btnClearPauseHotkeyEl) {
+    btnClearPauseHotkeyEl.addEventListener('click', () => {
+      recordingTarget = null;
+      savePatch({ pauseTabHotkey: '' });
+    });
+  }
+
+  // Tab 1 bindings
+  optEnabledEl.addEventListener('change', () => savePatch({ enabled: optEnabledEl.checked }));
+  optTyposEl.addEventListener('change', () => savePatch({ autocorrectTypos: optTyposEl.checked }));
+  optAggressivenessEl.addEventListener('change', () =>
+    savePatch({ autocorrectAggressiveness: optAggressivenessEl.value })
+  );
+  optMinPrefixEl.addEventListener('input', () =>
+    savePatch({ minPrefixLength: Number(optMinPrefixEl.value) })
+  );
+  optMinAutocorrectEl.addEventListener('input', () =>
+    savePatch({ minAutocorrectLength: Number(optMinAutocorrectEl.value) })
+  );
+  optBackspaceUndoEl.addEventListener('change', () =>
+    savePatch({ backspaceUndoEnabled: optBackspaceUndoEl.checked })
+  );
+  optLearnOnUndoEl.addEventListener('change', () =>
+    savePatch({ learnOnUndo: optLearnOnUndoEl.checked })
+  );
+  optKeyboardProximityEl.addEventListener('change', () =>
+    savePatch({ keyboardProximity: optKeyboardProximityEl.checked })
+  );
+  optYoModeEl.addEventListener('change', () => savePatch({ yoMode: optYoModeEl.value }));
+  optHyphenSupportEl.addEventListener('change', () =>
+    savePatch({ hyphenSupport: optHyphenSupportEl.checked })
+  );
+  optDoubleSpaceEl.addEventListener('change', () =>
+    savePatch({ doubleSpaceDot: optDoubleSpaceEl.checked })
+  );
+  optAutoCapEl.addEventListener('change', () =>
+    savePatch({ autoCapitalize: optAutoCapEl.checked })
+  );
+  optIgnoreUppercaseEl.addEventListener('change', () =>
+    savePatch({ ignoreUppercase: optIgnoreUppercaseEl.checked })
+  );
+  optIgnoreDigitsEl.addEventListener('change', () =>
+    savePatch({ ignoreWordsWithDigits: optIgnoreDigitsEl.checked })
+  );
+  optIgnoreUrlsEl.addEventListener('change', () =>
+    savePatch({ ignoreUrlsAndTags: optIgnoreUrlsEl.checked })
+  );
+
+  // Tab 2 bindings
+  optSuggestionsEl.addEventListener('change', () =>
+    savePatch({ showSuggestions: optSuggestionsEl.checked })
+  );
+  optMaxSuggestionsEl.addEventListener('input', () =>
+    savePatch({ maxSuggestions: Number(optMaxSuggestionsEl.value) })
+  );
+  optPopupDelayEl.addEventListener('input', () =>
+    savePatch({ popupDelayMs: Number(optPopupDelayEl.value) })
+  );
+  optBigramSuggestionsEl.addEventListener('change', () =>
+    savePatch({ bigramSuggestions: optBigramSuggestionsEl.checked })
+  );
+  optEmojiEl.addEventListener('change', () =>
+    savePatch({ emojiSuggestions: optEmojiEl.checked })
+  );
+  optAcceptKeyEl.addEventListener('change', () => savePatch({ acceptKey: optAcceptKeyEl.value }));
+  optDigitModeEl.addEventListener('change', () =>
+    savePatch({ digitSelectionMode: optDigitModeEl.value })
+  );
+  optInsertSpaceEl.addEventListener('change', () =>
+    savePatch({ insertSpaceAfterAccept: optInsertSpaceEl.checked })
+  );
+
+  // Tab 3 bindings
+  if (languagesListEl) {
+    languagesListEl.addEventListener('change', (event) => {
+      const target = event.target;
+      if (!target || !target.dataset || !target.dataset.langId) return;
+      const checkboxes = Array.from(languagesListEl.querySelectorAll('input[data-lang-id]'));
+      const nextIds = checkboxes
+        .filter((cb) => cb.checked && cb.dataset.langId)
+        .map((cb) => cb.dataset.langId);
+
+      if (nextIds.length === 0) {
+        target.checked = true;
+        setFeedback(langFeedbackEl, 'Должен оставаться включённым хотя бы один язык', 'error');
+        return;
+      }
+
+      setFeedback(langFeedbackEl, 'Пересборка словаря…', 'ok');
+      savePatch({ enabledLanguages: nextIds });
+      fetchStats(nextIds);
+    });
+  }
+  optPriorityLanguageEl.addEventListener('change', () =>
+    savePatch({ priorityLanguage: optPriorityLanguageEl.value })
+  );
+  optLayoutEl.addEventListener('change', () =>
+    savePatch({ autocorrectLayout: optLayoutEl.checked })
+  );
+  optLayoutDirectionEl.addEventListener('change', () =>
+    savePatch({ layoutDirection: optLayoutDirectionEl.value })
+  );
+
+  // Tab 4 bindings
+  for (let i = 0; i < themeRadios.length; i += 1) {
+    themeRadios[i].addEventListener('change', (ev) => {
+      if (ev.target.checked) savePatch({ theme: ev.target.value });
+    });
+  }
+  optPopupLayoutEl.addEventListener('change', () =>
+    savePatch({ popupLayout: optPopupLayoutEl.value })
+  );
+  optPopupPlacementEl.addEventListener('change', () =>
+    savePatch({ popupPlacement: optPopupPlacementEl.value })
+  );
+  optPopupFontSizeEl.addEventListener('input', () =>
+    savePatch({ popupFontSize: Number(optPopupFontSizeEl.value) })
+  );
+  optPopupDensityEl.addEventListener('change', () =>
+    savePatch({ popupDensity: optPopupDensityEl.value })
+  );
+  optPopupRadiusEl.addEventListener('input', () =>
+    savePatch({ popupRadius: Number(optPopupRadiusEl.value) })
+  );
+  optPopupOpacityEl.addEventListener('input', () =>
+    savePatch({ popupOpacity: Number(optPopupOpacityEl.value) })
+  );
+  optPopupBlurEl.addEventListener('change', () =>
+    savePatch({ popupBlur: optPopupBlurEl.checked })
+  );
+  for (let i = 0; i < colorSwatches.length; i += 1) {
+    colorSwatches[i].addEventListener('click', () => {
+      const hex = colorSwatches[i].dataset.color;
+      if (hex) savePatch({ accentColor: hex });
+    });
+  }
+  optAccentColorEl.addEventListener('input', () =>
+    savePatch({ accentColor: optAccentColorEl.value })
+  );
+  optShowKeyHintsEl.addEventListener('change', () =>
+    savePatch({ showKeyHints: optShowKeyHintsEl.checked })
+  );
+  optShowToastEl.addEventListener('change', () =>
+    savePatch({ showAutocorrectToast: optShowToastEl.checked })
+  );
+  optToastDurationEl.addEventListener('input', () =>
+    savePatch({ toastDurationMs: Number(optToastDurationEl.value) })
+  );
+
+  // Tab 5 bindings
+  optLearningEnabledEl.addEventListener('change', () =>
+    savePatch({ learningEnabled: optLearningEnabledEl.checked })
+  );
+  optLearnThresholdEl.addEventListener('input', () =>
+    savePatch({ autoLearnThreshold: Number(optLearnThresholdEl.value) })
+  );
+  btnClearStatsEl.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: 'T9_CLEAR_STATS' }, (res) => {
+      if (chrome.runtime.lastError || !res || !res.ok) {
+        setFeedback(statsClearFeedbackEl, 'Не удалось очистить статистику', 'error');
+        return;
+      }
+      setFeedback(statsClearFeedbackEl, 'Биграммы и статистика частот очищены', 'ok');
+      fetchStats(currentSettings.enabledLanguages);
+      updateStorageUsage();
+    });
+  });
+
+  inputSearchDictEl.addEventListener('input', renderDict);
+
+  addWordFormEl.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const word = String(inputAddWordEl.value || '').trim().toLowerCase();
+    const allowDigits = !currentSettings.ignoreWordsWithDigits;
+    const re = allowDigits ? ALNUM_LEARNABLE_RE : PURE_LEARNABLE_RE;
+    if (!re.test(word)) {
+      setFeedback(dictFeedbackEl, 'Введите корректное слово без пробелов и спецсимволов', 'error');
+      return;
+    }
+
+    chrome.runtime.sendMessage({ type: 'T9_USER_DICT_ADD', word, allowDigits }, (res) => {
+      if (chrome.runtime.lastError || !res || !res.ok) {
+        setFeedback(
+          dictFeedbackEl,
+          res && res.reason === 'ignored' ? 'Это слово находится в исключениях' : 'Не удалось сохранить слово',
+          'error'
+        );
+        return;
+      }
+      currentUserDict = res.userDict || currentUserDict;
+      inputAddWordEl.value = '';
+      setFeedback(dictFeedbackEl, res.alreadyExisted ? `Слово «${word}» обновлено` : `Слово «${word}» добавлено`, 'ok');
+      renderDict();
+      flashSaved();
+      updateStorageUsage();
+    });
+  });
+
+  btnBulkImportWordsEl.addEventListener('click', () => {
+    const raw = String((inputBulkWordsEl && inputBulkWordsEl.value) || '').trim();
+    if (!raw) {
+      setFeedback(dictFeedbackEl, 'Введите список слов через запятую или с новой строки', 'error');
+      return;
+    }
+    const words = raw.split(/[\s,;]+/).filter(Boolean);
+    chrome.runtime.sendMessage(
+      { type: 'T9_USER_DICT_BULK_ADD', words, allowDigits: !currentSettings.ignoreWordsWithDigits },
+      (res) => {
+        if (chrome.runtime.lastError || !res || !res.ok) {
+          setFeedback(dictFeedbackEl, 'Не удалось импортировать список слов', 'error');
+          return;
+        }
+        currentUserDict = res.userDict || currentUserDict;
+        inputBulkWordsEl.value = '';
+        setFeedback(
+          dictFeedbackEl,
+          `Добавлено: ${res.addedCount}, обновлено: ${res.updatedCount}, пропущено: ${res.skippedCount}`,
+          'ok'
+        );
+        renderDict();
+        flashSaved();
+        updateStorageUsage();
+      }
+    );
+  });
+
+  dictListEl.addEventListener('click', (event) => {
+    const btn = event.target && typeof event.target.closest === 'function' ? event.target.closest('.row-del') : null;
+    if (!btn || !btn.dataset.word) return;
+    const word = btn.dataset.word;
+    chrome.runtime.sendMessage({ type: 'T9_USER_DICT_REMOVE', word }, (res) => {
+      if (chrome.runtime.lastError || !res || !res.ok) return;
+      currentUserDict = res.userDict || currentUserDict;
+      setFeedback(dictFeedbackEl, `Удалено: «${word}»`, 'ok');
+      renderDict();
+      flashSaved();
+      updateStorageUsage();
+    });
+  });
+
+  btnClearDictEl.addEventListener('click', () => {
+    if (!confirmClearDictArmed) {
+      confirmClearDictArmed = true;
+      btnClearDictEl.textContent = 'Нажмите ещё раз для очистки';
+      return;
+    }
+    confirmClearDictArmed = false;
+    chrome.runtime.sendMessage({ type: 'T9_USER_DICT_CLEAR' }, (res) => {
+      if (chrome.runtime.lastError || !res || !res.ok) return;
+      currentUserDict = res.userDict || {};
+      setFeedback(dictFeedbackEl, 'Личный словарь очищен', 'ok');
+      renderDict();
+      flashSaved();
+      updateStorageUsage();
+    });
+  });
+
+  // Ignored Words CRUD
+  addIgnoredFormEl.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const word = String(inputAddIgnoredEl.value || '').trim().toLowerCase();
+    if (!word || /\s/.test(word)) {
+      setFeedback(ignoredFeedbackEl, 'Введите одно слово без пробелов', 'error');
+      return;
+    }
+    chrome.runtime.sendMessage({ type: 'T9_IGNORED_ADD', word }, (res) => {
+      if (chrome.runtime.lastError || !res || !res.ok) {
+        setFeedback(ignoredFeedbackEl, 'Не удалось добавить исключение', 'error');
+        return;
+      }
+      currentIgnoredWords = res.ignoredWords || currentIgnoredWords;
+      inputAddIgnoredEl.value = '';
+      setFeedback(ignoredFeedbackEl, `Слово «${word}» добавлено в исключения`, 'ok');
+      renderIgnoredWords();
+      flashSaved();
+      updateStorageUsage();
+    });
+  });
+
+  ignoredListEl.addEventListener('click', (event) => {
+    const btn = event.target && typeof event.target.closest === 'function' ? event.target.closest('.row-del') : null;
+    if (!btn || !btn.dataset.ignoredWord) return;
+    const word = btn.dataset.ignoredWord;
+    chrome.runtime.sendMessage({ type: 'T9_IGNORED_REMOVE', word }, (res) => {
+      if (chrome.runtime.lastError || !res || !res.ok) return;
+      currentIgnoredWords = res.ignoredWords || currentIgnoredWords;
+      setFeedback(ignoredFeedbackEl, `Удалено из исключений: «${word}»`, 'ok');
+      renderIgnoredWords();
+      flashSaved();
+      updateStorageUsage();
+    });
+  });
+
+  btnClearIgnoredEl.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: 'T9_IGNORED_CLEAR' }, (res) => {
+      if (chrome.runtime.lastError || !res || !res.ok) return;
+      currentIgnoredWords = {};
+      setFeedback(ignoredFeedbackEl, 'Список исключений очищен', 'ok');
+      renderIgnoredWords();
+      flashSaved();
+      updateStorageUsage();
+    });
+  });
+
+  // Snippets CRUD
+  optSnippetsEnabledEl.addEventListener('change', () =>
+    savePatch({ snippetsEnabled: optSnippetsEnabledEl.checked })
+  );
+  optSnippetTriggerEl.addEventListener('change', () =>
+    savePatch({ snippetTriggerMode: optSnippetTriggerEl.value })
+  );
+
+  snippetFormEl.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const trigger = String(inputSnippetTriggerEl.value || '').trim();
+    const expansion = String(inputSnippetExpansionEl.value || '').trim();
+    const caseSensitive = Boolean(inputSnippetCaseSensitiveEl && inputSnippetCaseSensitiveEl.checked);
+
+    if (!trigger || /\s/.test(trigger)) {
+      setFeedback(snippetFeedbackEl, 'Триггер должен быть без пробелов (например: ;mail или тк)', 'error');
+      return;
+    }
+    if (!expansion) {
+      setFeedback(snippetFeedbackEl, 'Укажите текст замены', 'error');
+      return;
+    }
+
+    const nextKey = caseSensitive ? trigger : trigger.toLowerCase();
+    const nextMap = { ...currentSnippets };
+    if (editingSnippetKey && editingSnippetKey !== nextKey) {
+      delete nextMap[editingSnippetKey];
+    }
+    nextMap[nextKey] = {
+      trigger,
+      expansion,
+      caseSensitive,
+      updatedAt: Date.now()
+    };
+
+    currentSnippets = nextMap;
+    chrome.storage.local.set({ userSnippets: nextMap }, () => {
+      flashSaved();
+      updateStorageUsage();
+    });
+    setFeedback(
+      snippetFeedbackEl,
+      editingSnippetKey ? `Сниппет «${trigger}» обновлён` : `Сниппет «${trigger}» добавлен`,
+      'ok'
+    );
+    resetSnippetEditForm();
+    renderSnippets();
+  });
+
+  btnCancelSnippetEl.addEventListener('click', () => {
+    resetSnippetEditForm();
+    setFeedback(snippetFeedbackEl, '', '');
+  });
+
+  inputSearchSnippetsEl.addEventListener('input', renderSnippets);
+
+  snippetsTableBodyEl.addEventListener('click', (event) => {
+    const editBtn = event.target && typeof event.target.closest === 'function' ? event.target.closest('.row-edit') : null;
+    if (editBtn && editBtn.dataset.key) {
+      const entry = currentSnippets[editBtn.dataset.key];
+      if (!entry) return;
+      editingSnippetKey = editBtn.dataset.key;
+      snippetFormTitleEl.textContent = `Редактировать «${entry.trigger}»`;
+      btnSaveSnippetEl.textContent = 'Сохранить изменения';
+      btnCancelSnippetEl.hidden = false;
+      inputSnippetTriggerEl.value = entry.trigger;
+      inputSnippetExpansionEl.value = entry.expansion;
+      if (inputSnippetCaseSensitiveEl) {
+        inputSnippetCaseSensitiveEl.checked = entry.caseSensitive === true;
+      }
+      inputSnippetTriggerEl.focus();
+      return;
+    }
+
+    const delBtn = event.target && typeof event.target.closest === 'function' ? event.target.closest('.row-del') : null;
+    if (!delBtn || !delBtn.dataset.key) return;
+    const key = delBtn.dataset.key;
+    const removedTrigger = currentSnippets[key] ? currentSnippets[key].trigger : key;
+    const nextMap = { ...currentSnippets };
+    delete nextMap[key];
+    currentSnippets = nextMap;
+    if (editingSnippetKey === key) resetSnippetEditForm();
+    chrome.storage.local.set({ userSnippets: nextMap }, () => {
+      flashSaved();
+      updateStorageUsage();
+    });
+    setFeedback(snippetFeedbackEl, `Сниппет «${removedTrigger}» удалён`, 'ok');
+    renderSnippets();
+  });
+
+  btnClearSnippetsEl.addEventListener('click', () => {
+    currentSnippets = {};
+    resetSnippetEditForm();
+    chrome.storage.local.set({ userSnippets: {} }, () => {
+      flashSaved();
+      updateStorageUsage();
+    });
+    setFeedback(snippetFeedbackEl, 'Все сниппеты удалены', 'ok');
+    renderSnippets();
+  });
+
+  // Tab 6 bindings
+  optSiteModeEl.addEventListener('change', () => savePatch({ siteFilterMode: optSiteModeEl.value }));
+
+  addSiteFormEl.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const site = normalizeSiteInput(inputAddSiteEl.value);
+    if (!site) {
+      setFeedback(siteFeedbackEl, 'Укажите домен или маску, например: vk.com или *.example.com', 'error');
+      return;
+    }
+    const isWhitelist = currentSettings.siteFilterMode === 'whitelist';
+    const fieldKey = isWhitelist ? 'allowedSites' : 'disabledSites';
+    const list = currentSettings[fieldKey].slice();
+    if (!list.includes(site)) {
+      list.push(site);
+      savePatch({ [fieldKey]: list });
+      setFeedback(siteFeedbackEl, `Домен «${site}» добавлен`, 'ok');
+    } else {
+      setFeedback(siteFeedbackEl, `Домен «${site}» уже в списке`, 'ok');
+    }
+    inputAddSiteEl.value = '';
+  });
+
+  sitesListEl.addEventListener('click', (event) => {
+    const btn = event.target && typeof event.target.closest === 'function' ? event.target.closest('.row-del') : null;
+    if (!btn || !btn.dataset.site) return;
+    const site = btn.dataset.site;
+    const isWhitelist = currentSettings.siteFilterMode === 'whitelist';
+    const fieldKey = isWhitelist ? 'allowedSites' : 'disabledSites';
+    const next = currentSettings[fieldKey].filter((s) => s !== site);
+    savePatch({ [fieldKey]: next });
+    setFeedback(siteFeedbackEl, `Домен «${site}» удалён`, 'ok');
+  });
+
+  btnClearSitesEl.addEventListener('click', () => {
+    const isWhitelist = currentSettings.siteFilterMode === 'whitelist';
+    const fieldKey = isWhitelist ? 'allowedSites' : 'disabledSites';
+    savePatch({ [fieldKey]: [] });
+    setFeedback(siteFeedbackEl, 'Список доменов очищен', 'ok');
+  });
+
+  optDisableCodeEditorsEl.addEventListener('change', () =>
+    savePatch({ disableInCodeEditors: optDisableCodeEditorsEl.checked })
+  );
+  optDisableContentEditableEl.addEventListener('change', () =>
+    savePatch({ disableInContentEditable: optDisableContentEditableEl.checked })
+  );
+
+  // Tab 7 bindings: selective Export / Import / Resets / Debug
+  btnExportJsonEl.addEventListener('click', () => {
+    if (!chrome.storage || !chrome.storage.local) return;
+    const wantSettings = !expSettingsEl || expSettingsEl.checked;
+    const wantDicts = !expDictsEl || expDictsEl.checked;
+    const wantSnippets = !expSnippetsEl || expSnippetsEl.checked;
+    const wantSites = !expSitesEl || expSitesEl.checked;
+
+    if (!wantSettings && !wantDicts && !wantSnippets && !wantSites) {
+      setFeedback(backupFeedbackEl, 'Выберите хотя бы один раздел для экспорта', 'error');
+      return;
+    }
+
+    chrome.storage.local.get(
+      {
+        ...DEFAULT_SETTINGS,
+        userDict: {},
+        ignoredWords: {},
+        userBoosts: {},
+        userBigrams: [],
+        userSnippets: {}
+      },
+      (items) => {
+        const cleanSettings = normalizeSettings(items);
+        const exportData = {};
+
+        if (wantSettings) {
+          const settingsCopy = { ...cleanSettings };
+          if (!wantSites) {
+            delete settingsCopy.disabledSites;
+            delete settingsCopy.allowedSites;
+            delete settingsCopy.siteFilterMode;
+          }
+          exportData.settings = settingsCopy;
+        }
+        if (wantSites) {
+          exportData.siteFilterMode = cleanSettings.siteFilterMode;
+          exportData.disabledSites = cleanSettings.disabledSites.slice();
+          exportData.allowedSites = cleanSettings.allowedSites.slice();
+        }
+        if (wantDicts) {
+          exportData.userDict = sanitizeUserDict(items ? items.userDict : {});
+          exportData.ignoredWords = sanitizeIgnoredWords(items ? items.ignoredWords : {});
+          exportData.userBoosts = sanitizeUserBoosts(items ? items.userBoosts : {});
+          exportData.userBigrams = sanitizeUserBigrams(items ? items.userBigrams : []);
+        }
+        if (wantSnippets) {
+          exportData.userSnippets = sanitizeUserSnippets(items ? items.userSnippets : {});
+        }
+
+        const payload = {
+          format: 'ru-en-t9-backup',
+          schemaVersion: 1,
+          appVersion: '0.9.5',
+          exportedAt: new Date().toISOString(),
+          data: exportData
+        };
+
+        const jsonText = JSON.stringify(payload, null, 2);
+        const dateTag = new Date().toISOString().slice(0, 10);
+        const fileName = `t9-backup-${dateTag}.json`;
+        const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        if (document.body) document.body.appendChild(a);
+        if (typeof a.click === 'function') a.click();
+        if (a.parentNode) a.parentNode.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setFeedback(backupFeedbackEl, `Резервная копия сохранена в ${fileName}`, 'ok');
+      }
+    );
+  });
+
+  btnImportJsonEl.addEventListener('click', () => {
+    inputImportJsonEl.value = '';
+    if (typeof inputImportJsonEl.click === 'function') {
+      inputImportJsonEl.click();
+    }
+  });
+
+  inputImportJsonEl.addEventListener('change', () => {
+    const files = inputImportJsonEl.files;
+    const file = files && files[0];
+    if (!file) return;
+
+    if (typeof file.size === 'number' && file.size > MAX_BACKUP_FILE_BYTES) {
+      setFeedback(backupFeedbackEl, 'Файл слишком большой (лимит 10 МБ)', 'error');
+      return;
+    }
+
+    const handleRawText = (rawText) => {
+      const result = parseAndValidateBackup(rawText);
+      if (!result.ok) {
+        setFeedback(backupFeedbackEl, result.error, 'error');
+        return;
+      }
+      if (!chrome.storage || !chrome.storage.local) return;
+
+      chrome.storage.local.set(result.payload, () => {
+        if ('userDict' in result.payload) currentUserDict = result.payload.userDict;
+        if ('ignoredWords' in result.payload) currentIgnoredWords = result.payload.ignoredWords;
+        if ('userSnippets' in result.payload) currentSnippets = result.payload.userSnippets;
+        currentSettings = normalizeSettings({ ...currentSettings, ...result.payload });
+        resetSnippetEditForm();
+        renderAll();
+        fetchStats(currentSettings.enabledLanguages);
+        flashSaved();
+        updateStorageUsage();
+        setFeedback(backupFeedbackEl, `Импорт успешен (${result.summaryText})`, 'ok');
+      });
+    };
+
+    if (typeof file.text === 'function') {
+      file.text().then(handleRawText).catch(() => setFeedback(backupFeedbackEl, 'Не удалось прочитать файл', 'error'));
+      return;
+    }
+    if (typeof FileReader !== 'undefined') {
+      const reader = new FileReader();
+      reader.onload = () => handleRawText(String(reader.result || ''));
+      reader.onerror = () => setFeedback(backupFeedbackEl, 'Не удалось прочитать файл', 'error');
+      reader.readAsText(file);
+    }
+  });
+
+  btnResetSettingsEl.addEventListener('click', () => {
+    const preserved = {
+      disabledSites: currentSettings.disabledSites,
+      allowedSites: currentSettings.allowedSites,
+      siteFilterMode: currentSettings.siteFilterMode
+    };
+    const next = normalizeSettings({ ...DEFAULT_SETTINGS, ...preserved });
+    savePatch(next);
+    fetchStats(next.enabledLanguages);
+    setFeedback(resetFeedbackEl, 'Настройки сброшены до значений по умолчанию (словари и сниппеты сохранены)', 'ok');
+  });
+
+  btnResetAllEl.addEventListener('click', () => {
+    if (!confirmResetAllArmed) {
+      confirmResetAllArmed = true;
+      btnResetAllEl.textContent = 'Нажмите ещё раз для полного сброса';
+      setFeedback(resetFeedbackEl, 'Будут удалены все настройки, словари, биграммы, сниппеты и списки сайтов', 'error');
+      return;
+    }
+    confirmResetAllArmed = false;
+    btnResetAllEl.textContent = 'Полный сброс всех данных';
+
+    const freshSettings = normalizeSettings({});
+    const resetPayload = {
+      ...freshSettings,
+      userDict: {},
+      ignoredWords: {},
+      userBoosts: {},
+      userBigrams: [],
+      unknownCounts: {},
+      userSnippets: {}
+    };
+
+    chrome.storage.local.set(resetPayload, () => {
+      currentSettings = freshSettings;
+      currentUserDict = {};
+      currentIgnoredWords = {};
+      currentSnippets = {};
+      resetSnippetEditForm();
+      renderAll();
+      chrome.runtime.sendMessage({ type: 'T9_FULL_RESET' }, () => {
+        fetchStats(freshSettings.enabledLanguages);
+        updateStorageUsage();
+      });
+      setFeedback(resetFeedbackEl, 'Выполнен полный сброс всех данных', 'ok');
+    });
+  });
+
+  optDebugEl.addEventListener('change', () => savePatch({ debug: optDebugEl.checked }));
+
+  if (chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== 'local') return;
+      const patch = {};
+      let languagesChanged = false;
+      for (const key of Object.keys(changes)) {
+        if (key === 'userDict') {
+          currentUserDict = isPlainObject(changes.userDict.newValue) ? changes.userDict.newValue : {};
+        } else if (key === 'ignoredWords') {
+          currentIgnoredWords = isPlainObject(changes.ignoredWords.newValue) ? changes.ignoredWords.newValue : {};
+        } else if (key === 'userSnippets') {
+          currentSnippets = isPlainObject(changes.userSnippets.newValue) ? changes.userSnippets.newValue : {};
+        } else if (SETTING_KEYS.includes(key)) {
+          if (key === 'enabledLanguages') languagesChanged = true;
+          patch[key] = changes[key].newValue;
+        }
+      }
+      currentSettings = normalizeSettings({ ...currentSettings, ...patch });
+      renderAll();
+      updateStorageUsage();
+      if (languagesChanged) {
+        fetchStats(currentSettings.enabledLanguages);
+      }
+    });
+  }
+
+  loadInitial();
+})();
