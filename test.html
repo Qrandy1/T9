@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RU/EN T9 Autocomplete — Тестовая песочница (v0.4)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 40px 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 28px 32px;
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06);
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .subtitle {
+      margin: 0 0 20px;
+      color: #475569;
+      font-size: 14px;
+    }
+    .tips {
+      background: #f1f5f9;
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 24px;
+      font-size: 13px;
+      color: #334155;
+      display: grid;
+      gap: 8px;
+    }
+    .tips code {
+      background: #e2e8f0;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .field {
+      margin-bottom: 20px;
+    }
+    .field:last-child {
+      margin-bottom: 0;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 6px;
+    }
+    .hint {
+      display: block;
+      font-size: 12px;
+      color: #64748b;
+      margin-bottom: 8px;
+    }
+    input[type="text"],
+    input[type="search"],
+    input[type="password"],
+    textarea,
+    .rich-editor {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 15px;
+      color: #0f172a;
+      background: #ffffff;
+      transition: border-color 120ms ease, box-shadow 120ms ease;
+    }
+    input:focus,
+    textarea:focus,
+    .rich-editor:focus {
+      outline: none;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+    textarea {
+      resize: vertical;
+      min-height: 140px;
+    }
+    .rich-editor {
+      min-height: 110px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .rich-editor:empty::before {
+      content: attr(data-placeholder);
+      color: #94a3b8;
+    }
+    .code-box {
+      padding: 12px 14px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      border-radius: 10px;
+    }
+    .monaco-editor textarea {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 74px;
+    }
+    .password-box {
+      padding: 14px;
+      border: 1px dashed #fca5a5;
+      background: #fef2f2;
+      border-radius: 10px;
+    }
+    .password-box label {
+      color: #991b1b;
+    }
+    .status-bar {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 12px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>RU/EN T9 Autocomplete — Песочница</h1>
+    <p class="subtitle">Версия 0.4 — поддержка <code>contenteditable</code>, React-инпутов, позиции прямо у курсора, <code>iframe</code> и защиты редакторов кода.</p>
+
+    <div class="tips">
+      <div>
+        <strong>1. Позиционирование у курсора + опечатки:</strong><br>
+        <code>Привеи</code> → <code>Привет</code>, <code>приевт</code> → <code>привет</code>,
+        <code>хорошр</code> → <code>хорошо</code>, <code>teh</code> → <code>the</code>,
+        <code>wrold</code> → <code>world</code>, <code>hellp</code> → <code>hello</code>.
+      </div>
+      <div>
+        <strong>2. Забытая раскладка + Ctrl+Z / Backspace Undo:</strong><br>
+        <code>ghbdtn</code> → <code>привет</code>, <code>руддщ</code> → <code>hello</code>.
+        Сразу после автозамены нажмите <code>Backspace</code> для мгновенного возврата слова или проверьте штатный <code>Ctrl+Z</code>.
+      </div>
+      <div>
+        <strong>3. Исключения:</strong><br>
+        Точные слова (<code>привет</code>), &lt; 3 букв (<code>да</code>), цифры (<code>test123</code>), <code>@user</code>, <code>#tag</code>, <code>https://site.ru</code>, пароли и редакторы кода (<code>.monaco-editor</code>) не затрагиваются.
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="plain-input">Обычное поле (&lt;input type="text"&gt;)</label>
+      <span class="hint">Плашка следует прямо за текстовым курсором через mirror-div.</span>
+      <input id="plain-input" type="text" placeholder="Например: Привеи, ghbdtn, teh...">
+    </div>
+
+    <div class="field">
+      <label for="search-input">Поле поиска (&lt;input type="search"&gt;)</label>
+      <span class="hint">Поддерживает подсказки по Tab и автозамену по пробелу.</span>
+      <input id="search-input" type="search" placeholder="Например: руддщ, wrold, разр...">
+    </div>
+
+    <div class="field">
+      <label for="big-textarea">Многострочное поле (&lt;textarea&gt;)</label>
+      <span class="hint">Проверьте перенос строк и скролл — плашка привязана к точной позиции каретки.</span>
+      <textarea id="big-textarea" rows="6" placeholder="Наберите несколько строк и посмотрите на точную позицию плашки у каретки..."></textarea>
+    </div>
+
+    <div class="field">
+      <label for="rich-box">Поле чата / редактора (&lt;div contenteditable="true" role="textbox"&gt;)</label>
+      <span class="hint">Имитация Telegram Web / ВК / YouTube-комментариев с Range + execCommand('insertText').</span>
+      <div
+        id="rich-box"
+        class="rich-editor"
+        contenteditable="true"
+        role="textbox"
+        aria-multiline="true"
+        data-placeholder="Напишите сообщение, например: Привеи, как дела? ghbdtn!"
+      ></div>
+    </div>
+
+    <div class="field code-box">
+      <label for="monaco-sim">Имитация редактора кода (.monaco-editor)</label>
+      <span class="hint">Расширение обязано игнорировать редакторы кода (Monaco / CodeMirror) — плашка и автозамена не должны появляться.</span>
+      <div class="monaco-editor">
+        <textarea id="monaco-sim" placeholder="const fn = (pr) => teh; // здесь T9 отключён"></textarea>
+      </div>
+    </div>
+
+    <div class="field password-box">
+      <label for="secret-password">Поле пароля (&lt;input type="password"&gt;)</label>
+      <span class="hint">Расширение строго игнорирует поля паролей.</span>
+      <input id="secret-password" type="password" placeholder="Пароль не подсказывается и не исправляется...">
+    </div>
+
+    <div class="status-bar" id="status-bar">
+      Последнее событие <code>input</code>: ещё не зафиксировано.
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const statusBar = document.getElementById('status-bar');
+      document.addEventListener('input', (event) => {
+        const target = event.target;
+        if (!target || !target.id) return;
+        const text = typeof target.value === 'string' ? target.value : target.textContent || '';
+        statusBar.textContent = `Последнее событие input: #${target.id} (символов: ${text.length})`;
+      });
+    })();
+  </script>
+</body>
+</html>
