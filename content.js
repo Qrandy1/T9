@@ -193,6 +193,7 @@
   let dismissedSignature = null;
   let undoneSignature = null;
   let lastAutocorrect = null;
+  let lastAcceptedSuggestion = null;
   let lastAutoInsertedSpace = null; // { kind, el, caretAfterSpace }
   let lastCommittedTokenSig = null;
   let sessionTopicWords = []; // Только в RAM: недавние слова текущей переписки (>= 4 букв)
@@ -353,6 +354,7 @@
     dismissedSignature = null;
     undoneSignature = null;
     lastAutocorrect = null;
+    lastAcceptedSuggestion = null;
     lastAutoInsertedSpace = null;
     lastCommittedTokenSig = null;
     lastCompletedByT9Sig = null;
@@ -3197,6 +3199,7 @@
   function convertLayoutByHotkey(target) {
     latestRequestId += 1;
     lastAutocorrect = null;
+    lastAcceptedSuggestion = null;
     hidePopup();
 
     if (target.kind === 'input') {
@@ -3372,6 +3375,7 @@
 
     latestRequestId += 1;
     lastAutocorrect = null;
+    lastAcceptedSuggestion = null;
     lastAutoInsertedSpace = null;
     undoneSignature = null;
 
@@ -3426,6 +3430,19 @@
         },
         () => {}
       );
+      lastAcceptedSuggestion = {
+        kind: activeTarget.kind,
+        el: activeTarget.el,
+        word,
+        prevWord: wordInfo.prevWord || null,
+        prev2Word: wordInfo.prev2Word || null,
+        start: wordInfo.start,
+        endWithSpace: activeTarget.kind === 'input' ? wordInfo.start + insertText.length : -1,
+        learned: true,
+        timestamp: Date.now()
+      };
+    } else {
+      lastAcceptedSuggestion = null;
     }
 
     lastCompletedByT9Sig = `${wordInfo.start}:${wordInfo.start + word.length}:${word}`;
@@ -3560,6 +3577,7 @@
     latestRequestId += 1;
     latestAutocorrectRequestId += 1;
     pendingAutoTrigger = null;
+    lastAcceptedSuggestion = null;
     ignoreScrollUntil = performance.now() + 80;
     const textWithTrigger = replacement + triggerChar;
 
@@ -3696,6 +3714,46 @@
         showAutocorrectToast(target, wordInfo.prefix, replacement);
       }
     );
+  }
+
+  function tryRollbackAcceptedSelection(target) {
+    const rec = lastAcceptedSuggestion;
+    if (!rec || !rec.learned || !target || !target.el) return false;
+    if (rec.el !== target.el || rec.kind !== target.kind) {
+      lastAcceptedSuggestion = null;
+      return false;
+    }
+    if (Date.now() - rec.timestamp > 8000) {
+      lastAcceptedSuggestion = null;
+      return false;
+    }
+
+    if (target.kind === 'input') {
+      const el = target.el;
+      if (el.selectionStart !== el.selectionEnd) return false;
+      if (el.selectionStart <= rec.start || el.selectionStart > rec.endWithSpace) {
+        return false;
+      }
+    } else {
+      const sel = getSelectionForNode(target.el);
+      if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+      const caretRange = sel.getRangeAt(0);
+      if (!target.el.contains(caretRange.startContainer)) return false;
+    }
+
+    lastAcceptedSuggestion = null;
+    lastCompletedByT9Sig = null;
+    sendBackgroundMessage(
+      {
+        type: 'T9_ROLLBACK_SELECTION',
+        word: rec.word,
+        prevWord: rec.prevWord || null,
+        prev2Word: rec.prev2Word || null
+      },
+      () => {}
+    );
+    debugLog('Откат обучения принятой подсказки (Backspace):', rec.word);
+    return true;
   }
 
   function tryUndoLastAutocorrect(target, options = {}) {
@@ -3985,13 +4043,15 @@
 
     if (!target) return;
 
-    // Мгновенная отмена (Undo) по Backspace сразу после автозамены.
+    // Мгновенная отмена (Undo) по Backspace сразу после автозамены,
+    // либо откат обучения при удалении только что принятой подсказки.
     if (event.key === 'Backspace' && !event.shiftKey) {
       if (tryUndoLastAutocorrect(target)) {
         event.preventDefault();
         event.stopPropagation();
         return;
       }
+      tryRollbackAcceptedSelection(target);
     }
 
     // Умная пунктуация: если сразу после подсказки с автопробелом нажата запятая/точка/скобка,
@@ -4300,6 +4360,7 @@
     }
 
     lastAutocorrect = null;
+    lastAcceptedSuggestion = null;
     requestAnimationFrame(() => {
       if (isTargetFocused(target) && isExtensionActiveOnSite(target.el)) {
         updateForTarget(target, { ignoreDismissed: true });
@@ -4317,6 +4378,7 @@
         mirrorStyleCache = null;
         dismissedSignature = null;
         lastAutocorrect = null;
+        lastAcceptedSuggestion = null;
         flushClientLatency();
         hidePopup();
       }
@@ -4349,6 +4411,7 @@
     });
     window.addEventListener('blur', () => {
       lastAutocorrect = null;
+      lastAcceptedSuggestion = null;
       flushClientLatency();
       handleImmediateDismiss();
     });

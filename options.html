@@ -588,6 +588,24 @@
 
           <div class="card">
             <div class="card-header">
+              <h2>Контекстная память (биграммы и триграммы)</h2>
+              <span class="count-pill" id="ngrams-count">0 связок</span>
+            </div>
+            <p class="card-desc">Персональные связки слов, которые запомнились во время набора. Удалите лишнюю связку кнопкой «×».</p>
+
+            <div class="dict-controls">
+              <input type="search" id="input-search-ngrams" class="text-input" placeholder="Поиск по выученным связкам (напр.: финский)…" autocomplete="off" data-t9-ignore="true">
+            </div>
+            <div class="feedback" id="ngrams-feedback"></div>
+
+            <ul class="item-list" id="ngrams-list"></ul>
+            <div class="card-actions">
+              <button type="button" class="btn-danger" id="btn-clear-ngrams">Очистить связки</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
               <h2>Текстовые сниппеты</h2>
               <span class="count-pill" id="snippets-count">0 сниппетов</span>
             </div>

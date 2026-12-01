@@ -1119,6 +1119,60 @@ function recordSelectionBoost(rawWord) {
   invalidateQueryCache();
 }
 
+function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
+  const word = String(rawWord || '').trim().toLowerCase();
+  if (!word) return;
+
+  if (Object.prototype.hasOwnProperty.call(userBoosts, word)) {
+    const nextBoost = (Number(userBoosts[word]) || 0) - 1;
+    if (nextBoost <= 0) {
+      delete userBoosts[word];
+    } else {
+      userBoosts[word] = nextBoost;
+    }
+    schedulePersistBoosts();
+  }
+
+  if (userDict[word]) {
+    const curCount = Number(userDict[word].count) || 1;
+    if (curCount > 1) {
+      userDict[word].count = curCount - 1;
+      rebuildUserDictCache();
+      persistUserDictImmediate();
+    }
+  }
+
+  const prev = String(rawPrev || '').trim().toLowerCase();
+  if (prev) {
+    const biKey = `${prev}\t${word}`;
+    const biRec = flatBigrams.get(biKey);
+    if (biRec) {
+      biRec.count = (Number(biRec.count) || 1) - 1;
+      if (biRec.count <= 0) {
+        flatBigrams.delete(biKey);
+      }
+      rebuildBigramCache(serializeBigrams());
+      schedulePersistBigrams();
+    }
+
+    const prev2 = String(rawPrev2 || '').trim().toLowerCase();
+    if (prev2) {
+      const triKey = `${prev2}\t${prev}\t${word}`;
+      const triRec = flatTrigrams.get(triKey);
+      if (triRec) {
+        triRec.count = (Number(triRec.count) || 1) - 1;
+        if (triRec.count <= 0) {
+          flatTrigrams.delete(triKey);
+        }
+        rebuildTrigramCache(serializeTrigrams());
+        schedulePersistTrigrams();
+      }
+    }
+  }
+
+  invalidateQueryCache();
+}
+
 function recordBigramPair(rawPrev, rawNext) {
   if (!bgSettings.learningEnabled) return;
   const prev = String(rawPrev || '').trim().toLowerCase();
@@ -1618,6 +1672,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'T9_ROLLBACK_SELECTION') {
+    ensureReady()
+      .then(() => {
+        rollbackSelectionLearning(message.word, message.prevWord, message.prev2Word);
+        sendResponse({ ok: true });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
   if (message.type === 'T9_COMMIT_WORD') {
     ensureReady()
       .then((index) => {
@@ -1763,6 +1829,60 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           chrome.storage.local.set({ ignoredWords: {} });
         }
         sendResponse({ ok: true, ignoredWords });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
+  if (message.type === 'T9_NGRAM_REMOVE') {
+    ensureReady()
+      .then(() => {
+        const kind = message.kind === 'trigram' ? 'trigram' : 'bigram';
+        const prev = String(message.prev || '').trim().toLowerCase();
+        const prev2 = String(message.prev2 || '').trim().toLowerCase();
+        const next = String(message.next || '').trim().toLowerCase();
+
+        if (kind === 'trigram') {
+          if (prev2 && prev && next) {
+            flatTrigrams.delete(`${prev2}\t${prev}\t${next}`);
+            const nextTris = serializeTrigrams();
+            rebuildTrigramCache(nextTris);
+            invalidateQueryCache();
+            if (chrome.storage && chrome.storage.local) {
+              chrome.storage.local.set({ userTrigrams: nextTris });
+            }
+          }
+        } else if (prev && next) {
+          flatBigrams.delete(`${prev}\t${next}`);
+          const nextBis = serializeBigrams();
+          rebuildBigramCache(nextBis);
+          invalidateQueryCache();
+          if (chrome.storage && chrome.storage.local) {
+            chrome.storage.local.set({ userBigrams: nextBis });
+          }
+        }
+        sendResponse({ ok: true, userBigrams: serializeBigrams(), userTrigrams: serializeTrigrams() });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
+  if (message.type === 'T9_NGRAMS_CLEAR') {
+    ensureReady()
+      .then(() => {
+        flatBigrams = new Map();
+        bigramsByPrev = new Map();
+        flatTrigrams = new Map();
+        trigramsByPair = new Map();
+        invalidateQueryCache();
+        if (chrome.storage && chrome.storage.local) {
+          chrome.storage.local.set({ userBigrams: [], userTrigrams: [] });
+        }
+        sendResponse({ ok: true, userBigrams: [], userTrigrams: [] });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });

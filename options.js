@@ -148,6 +148,12 @@
   const ignoredListEl = document.getElementById('ignored-list');
   const btnClearIgnoredEl = document.getElementById('btn-clear-ignored');
 
+  const ngramsCountEl = document.getElementById('ngrams-count');
+  const inputSearchNgramsEl = document.getElementById('input-search-ngrams');
+  const ngramsFeedbackEl = document.getElementById('ngrams-feedback');
+  const ngramsListEl = document.getElementById('ngrams-list');
+  const btnClearNgramsEl = document.getElementById('btn-clear-ngrams');
+
   const optSnippetsEnabledEl = document.getElementById('opt-snippets-enabled');
   const optSnippetTriggerEl = document.getElementById('opt-snippet-trigger');
   const snippetsCountEl = document.getElementById('snippets-count');
@@ -204,6 +210,8 @@
   let currentSettings = SETTINGS_MOD ? SETTINGS_MOD.mergeSettings({}) : {};
   let currentUserDict = {};
   let currentIgnoredWords = {};
+  let currentUserBigrams = [];
+  let currentUserTrigrams = [];
   let currentSnippets = {};
   let currentLangCounts = {};
   let currentAutocorrectLog = [];
@@ -628,6 +636,109 @@
     }
   }
 
+  function renderNgrams() {
+    if (!ngramsListEl || !ngramsCountEl) return;
+    const query = String((inputSearchNgramsEl && inputSearchNgramsEl.value) || '').trim().toLowerCase();
+    const combined = [];
+
+    if (Array.isArray(currentUserTrigrams)) {
+      for (let i = 0; i < currentUserTrigrams.length; i += 1) {
+        const item = currentUserTrigrams[i];
+        if (!Array.isArray(item) || item.length < 3) continue;
+        const prev2 = String(item[0] || '').trim().toLowerCase();
+        const prev = String(item[1] || '').trim().toLowerCase();
+        const next = String(item[2] || '').trim().toLowerCase();
+        if (!prev2 || !prev || !next) continue;
+        combined.push({
+          kind: 'trigram',
+          prev2,
+          prev,
+          next,
+          label: `${prev2} ${prev} → ${next}`,
+          count: Number(item[3]) || 1,
+          updatedAt: Number(item[4]) || 0
+        });
+      }
+    }
+
+    if (Array.isArray(currentUserBigrams)) {
+      for (let i = 0; i < currentUserBigrams.length; i += 1) {
+        const item = currentUserBigrams[i];
+        if (!Array.isArray(item) || item.length < 2) continue;
+        const prev = String(item[0] || '').trim().toLowerCase();
+        const next = String(item[1] || '').trim().toLowerCase();
+        if (!prev || !next) continue;
+        combined.push({
+          kind: 'bigram',
+          prev2: '',
+          prev,
+          next,
+          label: `${prev} → ${next}`,
+          count: Number(item[2]) || 1,
+          updatedAt: Number(item[3]) || 0
+        });
+      }
+    }
+
+    combined.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
+
+    const filtered = query
+      ? combined.filter((item) => item.label.includes(query))
+      : combined;
+
+    ngramsCountEl.textContent = query
+      ? `${filtered.length} из ${pluralize(combined.length, 'связки', 'связок', 'связок')}`
+      : pluralize(combined.length, 'связка', 'связки', 'связок');
+
+    if (btnClearNgramsEl) {
+      btnClearNgramsEl.disabled = combined.length === 0;
+    }
+
+    ngramsListEl.textContent = '';
+
+    if (filtered.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty-row';
+      li.textContent = combined.length === 0 ? 'Контекстных связок пока нет' : 'Ничего не найдено';
+      ngramsListEl.appendChild(li);
+      return;
+    }
+
+    const visibleLimit = Math.min(filtered.length, 120);
+    for (let i = 0; i < visibleLimit; i += 1) {
+      const entry = filtered[i];
+      const li = document.createElement('li');
+      li.className = 'list-row';
+
+      const mainSpan = document.createElement('span');
+      mainSpan.className = 'row-main';
+      mainSpan.textContent = entry.label;
+
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'row-meta';
+
+      const tagSpan = document.createElement('span');
+      tagSpan.className = 'row-tag';
+      tagSpan.textContent = `${entry.kind === 'trigram' ? 'триграмма' : 'биграмма'} · ${entry.count}×`;
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'row-del';
+      delBtn.dataset.ngramKind = entry.kind;
+      delBtn.dataset.prev2 = entry.prev2;
+      delBtn.dataset.prev = entry.prev;
+      delBtn.dataset.next = entry.next;
+      delBtn.title = `Удалить связку «${entry.label}»`;
+      delBtn.textContent = '×';
+
+      metaSpan.appendChild(tagSpan);
+      metaSpan.appendChild(delBtn);
+      li.appendChild(mainSpan);
+      li.appendChild(metaSpan);
+      ngramsListEl.appendChild(li);
+    }
+  }
+
   function resetSnippetEditForm() {
     editingSnippetKey = null;
     if (snippetFormTitleEl) snippetFormTitleEl.textContent = 'Добавить сниппет';
@@ -806,6 +917,7 @@
     optSnippetTriggerEl.value = currentSettings.snippetTriggerMode;
     renderDict();
     renderIgnoredWords();
+    renderNgrams();
     renderSnippets();
 
     // Tab 6
@@ -1247,11 +1359,21 @@
   function loadInitial() {
     if (chrome.storage && chrome.storage.local) {
       chrome.storage.local.get(
-        { ...DEFAULT_SETTINGS, userDict: {}, ignoredWords: {}, userSnippets: {}, autocorrectLog: [] },
+        {
+          ...DEFAULT_SETTINGS,
+          userDict: {},
+          ignoredWords: {},
+          userBigrams: [],
+          userTrigrams: [],
+          userSnippets: {},
+          autocorrectLog: []
+        },
         (items) => {
           currentSettings = normalizeSettings(items);
           currentUserDict = isPlainObject(items && items.userDict) ? items.userDict : {};
           currentIgnoredWords = isPlainObject(items && items.ignoredWords) ? items.ignoredWords : {};
+          currentUserBigrams = Array.isArray(items && items.userBigrams) ? items.userBigrams : [];
+          currentUserTrigrams = Array.isArray(items && items.userTrigrams) ? items.userTrigrams : [];
           currentSnippets = isPlainObject(items && items.userSnippets) ? items.userSnippets : {};
           currentAutocorrectLog = Array.isArray(items && items.autocorrectLog) ? items.autocorrectLog : [];
           renderAll();
@@ -1497,6 +1619,9 @@
         setFeedback(statsClearFeedbackEl, 'Не удалось очистить статистику', 'error');
         return;
       }
+      currentUserBigrams = [];
+      currentUserTrigrams = [];
+      renderNgrams();
       setFeedback(statsClearFeedbackEl, 'Биграммы и статистика частот очищены', 'ok');
       fetchStats(currentSettings.enabledLanguages);
       updateStorageUsage();
@@ -1638,6 +1763,53 @@
       updateStorageUsage();
     });
   });
+
+  // Personal N-grams Manager
+  if (inputSearchNgramsEl) {
+    inputSearchNgramsEl.addEventListener('input', renderNgrams);
+  }
+
+  if (ngramsListEl) {
+    ngramsListEl.addEventListener('click', (event) => {
+      const btn =
+        event.target && typeof event.target.closest === 'function' ? event.target.closest('.row-del') : null;
+      if (!btn || !btn.dataset.ngramKind) return;
+      chrome.runtime.sendMessage(
+        {
+          type: 'T9_NGRAM_REMOVE',
+          kind: btn.dataset.ngramKind,
+          prev2: btn.dataset.prev2 || '',
+          prev: btn.dataset.prev || '',
+          next: btn.dataset.next || ''
+        },
+        (res) => {
+          if (chrome.runtime.lastError || !res || !res.ok) return;
+          currentUserBigrams = Array.isArray(res.userBigrams) ? res.userBigrams : currentUserBigrams;
+          currentUserTrigrams = Array.isArray(res.userTrigrams) ? res.userTrigrams : currentUserTrigrams;
+          setFeedback(ngramsFeedbackEl, 'Связка удалена', 'ok');
+          renderNgrams();
+          fetchStats(currentSettings.enabledLanguages);
+          flashSaved();
+          updateStorageUsage();
+        }
+      );
+    });
+  }
+
+  if (btnClearNgramsEl) {
+    btnClearNgramsEl.addEventListener('click', () => {
+      chrome.runtime.sendMessage({ type: 'T9_NGRAMS_CLEAR' }, (res) => {
+        if (chrome.runtime.lastError || !res || !res.ok) return;
+        currentUserBigrams = [];
+        currentUserTrigrams = [];
+        setFeedback(ngramsFeedbackEl, 'Контекстные связки очищены', 'ok');
+        renderNgrams();
+        fetchStats(currentSettings.enabledLanguages);
+        flashSaved();
+        updateStorageUsage();
+      });
+    });
+  }
 
   // Snippets CRUD
   optSnippetsEnabledEl.addEventListener('change', () =>
@@ -1893,6 +2065,8 @@
       chrome.storage.local.set(result.payload, () => {
         if ('userDict' in result.payload) currentUserDict = result.payload.userDict;
         if ('ignoredWords' in result.payload) currentIgnoredWords = result.payload.ignoredWords;
+        if ('userBigrams' in result.payload) currentUserBigrams = result.payload.userBigrams;
+        if ('userTrigrams' in result.payload) currentUserTrigrams = result.payload.userTrigrams;
         if ('userSnippets' in result.payload) currentSnippets = result.payload.userSnippets;
         currentSettings = normalizeSettings({ ...currentSettings, ...result.payload });
         resetSnippetEditForm();
@@ -1955,6 +2129,8 @@
       currentSettings = freshSettings;
       currentUserDict = {};
       currentIgnoredWords = {};
+      currentUserBigrams = [];
+      currentUserTrigrams = [];
       currentSnippets = {};
       currentAutocorrectLog = [];
       resetSnippetEditForm();
@@ -2045,6 +2221,10 @@
           currentUserDict = isPlainObject(changes.userDict.newValue) ? changes.userDict.newValue : {};
         } else if (key === 'ignoredWords') {
           currentIgnoredWords = isPlainObject(changes.ignoredWords.newValue) ? changes.ignoredWords.newValue : {};
+        } else if (key === 'userBigrams') {
+          currentUserBigrams = Array.isArray(changes.userBigrams.newValue) ? changes.userBigrams.newValue : [];
+        } else if (key === 'userTrigrams') {
+          currentUserTrigrams = Array.isArray(changes.userTrigrams.newValue) ? changes.userTrigrams.newValue : [];
         } else if (key === 'userSnippets') {
           currentSnippets = isPlainObject(changes.userSnippets.newValue) ? changes.userSnippets.newValue : {};
         } else if (key === 'autocorrectLog') {

@@ -1001,6 +1001,20 @@
     };
   }
 
+  function isOneCharShift2(a, b) {
+    if (a.length !== b.length || a.length < 4) return false;
+    const len = a.length;
+    let l = 0;
+    while (l < len && a[l] === b[l]) l += 1;
+    let r = len - 1;
+    while (r >= 0 && a[r] === b[r]) r -= 1;
+    if (r - l !== 2) return false;
+    return (
+      (a[l] === b[l + 1] && a[l + 1] === b[l + 2] && a[l + 2] === b[l]) ||
+      (a[l] === b[l + 2] && a[l + 1] === b[l] && a[l + 2] === b[l + 1])
+    );
+  }
+
   function isIgnored(word, ignoredWordsSet) {
     if (!word || !ignoredWordsSet || ignoredWordsSet.size === 0) return false;
     return ignoredWordsSet.has(String(word).trim().toLowerCase());
@@ -1871,6 +1885,46 @@
         overrideMode = true;
         overrideMinRatio = 1000;
       } else {
+        if (allowTypos && !inUser && activeMatchEarly && normQuery.length >= 6 && knownFreq <= 2500) {
+          const splitCtxEarly = {
+            bigramsByPrev: context.bigramsByPrev,
+            starterBigramsByPrev: context.starterBigramsByPrev,
+            starterBigramsByNorm: context.starterBigramsByNorm,
+            corpusBigramsByPrev: context.corpusBigramsByPrev,
+            corpusBigramsByNorm: context.corpusBigramsByNorm,
+            ignoredWordsSet,
+            hyphenSupport,
+            yoMode
+          };
+          let bestCompound = null;
+          for (let k = 2; k <= normQuery.length - 2; k += 1) {
+            const pair = resolveSplitPairWords(
+              index,
+              normQuery.slice(0, k),
+              normQuery.slice(k),
+              activeMatchEarly.id,
+              strictYoEnabled,
+              splitCtxEarly,
+              foldCfg
+            );
+            if (!pair || !pair.bgType) continue;
+            const pairFreq = Math.min(pair.f1, pair.f2);
+            if (pairFreq < 200000 || pairFreq < knownFreq * 250) continue;
+            if (!bestCompound || pairFreq > bestCompound.freq) {
+              bestCompound = { word: `${pair.w1} ${pair.w2}`, freq: pairFreq };
+            }
+          }
+          if (bestCompound) {
+            return {
+              autocorrect: {
+                word: bestCompound.word,
+                reason: 'typo',
+                freq: bestCompound.freq
+              },
+              extras: [bestCompound.word]
+            };
+          }
+        }
         return { autocorrect: null, extras: [] };
       }
     }
@@ -2054,7 +2108,12 @@
         normQuery[0] === targetNorm[1] &&
         normQuery[1] === targetNorm[0];
       const firstPenalty = sameFirst || firstTwoSwap ? 0 : normQuery.length <= 4 ? 0.15 : 0.25;
-      const adjCost = dl.cost + firstPenalty;
+      let adjCost = dl.cost + firstPenalty;
+      let effKindFlags = sourceKind || '';
+      if (dl.edits === 2 && isOneCharShift2(normQuery, targetNorm)) {
+        adjCost = 0.55 + firstPenalty;
+        effKindFlags = effKindFlags || 'rollover';
+      }
 
       let word = rawWord;
       if (
@@ -2067,7 +2126,7 @@
       }
       if (isIgnored(word, ignoredWordsSet) || isIgnored(rawWord, ignoredWordsSet)) return;
 
-      pushScoredCandidate(word, freq, adjCost, dl.edits, langId, sourceKind || '', targetNorm);
+      pushScoredCandidate(word, freq, adjCost, dl.edits, langId, effKindFlags, targetNorm);
     }
 
     function evaluateIndex(idx, sourceKind) {
