@@ -1049,9 +1049,56 @@ function addIgnoredWord(rawWord) {
   const existed = Object.prototype.hasOwnProperty.call(ignoredWords, word);
   ignoredWords[word] = { word, addedAt: Date.now() };
   rebuildIgnoredWordsCache();
+
+  const storagePatch = { ignoredWords: { ...ignoredWords } };
+
+  if (Object.prototype.hasOwnProperty.call(userDict, word)) {
+    delete userDict[word];
+    rebuildUserDictCache();
+    storagePatch.userDict = { ...userDict };
+  }
+  if (Object.prototype.hasOwnProperty.call(userBoosts, word)) {
+    delete userBoosts[word];
+    storagePatch.userBoosts = { ...userBoosts };
+  }
+  if (Object.prototype.hasOwnProperty.call(unknownCounts, word)) {
+    delete unknownCounts[word];
+    storagePatch.unknownCounts = { ...unknownCounts };
+  }
+
+  const deadBiKeys = [];
+  for (const [key, rec] of flatBigrams.entries()) {
+    if (rec && (rec.prev === word || rec.next === word)) {
+      deadBiKeys.push(key);
+    }
+  }
+  if (deadBiKeys.length > 0) {
+    for (let i = 0; i < deadBiKeys.length; i += 1) {
+      flatBigrams.delete(deadBiKeys[i]);
+    }
+    const nextBigrams = serializeBigrams();
+    rebuildBigramCache(nextBigrams);
+    storagePatch.userBigrams = nextBigrams;
+  }
+
+  const deadTriKeys = [];
+  for (const [key, rec] of flatTrigrams.entries()) {
+    if (rec && (rec.prev2 === word || rec.prev1 === word || rec.next === word)) {
+      deadTriKeys.push(key);
+    }
+  }
+  if (deadTriKeys.length > 0) {
+    for (let i = 0; i < deadTriKeys.length; i += 1) {
+      flatTrigrams.delete(deadTriKeys[i]);
+    }
+    const nextTrigrams = serializeTrigrams();
+    rebuildTrigramCache(nextTrigrams);
+    storagePatch.userTrigrams = nextTrigrams;
+  }
+
   invalidateQueryCache();
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-    chrome.storage.local.set({ ignoredWords: { ...ignoredWords } });
+    chrome.storage.local.set(storagePatch);
   }
   return { added: true, alreadyExisted: existed, word };
 }

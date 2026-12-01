@@ -35,7 +35,7 @@
     bigramSuggestions: true,
     emojiSuggestions: true,
     acceptKey: 'tab', // 'tab' | 'enter' | 'both'
-    digitSelectionMode: 'digits', // 'off' | 'digits' | 'alt_digits'
+    digitSelectionMode: 'alt_digits', // 'off' | 'digits' | 'alt_digits'
     insertSpaceAfterAccept: false,
     layoutHotkey: 'Alt+R',
     pauseTabHotkey: 'Alt+Shift+T',
@@ -182,7 +182,7 @@
         bigramSuggestions: true,
         emojiSuggestions: true,
         acceptKey: 'both',
-        digitSelectionMode: 'digits',
+        digitSelectionMode: 'alt_digits',
         insertSpaceAfterAccept: false,
         autocorrectLayout: true,
         layoutDirection: 'both',

@@ -50,7 +50,7 @@
         bigramSuggestions: true,
         emojiSuggestions: true,
         acceptKey: 'tab',
-        digitSelectionMode: 'digits',
+        digitSelectionMode: 'alt_digits',
         insertSpaceAfterAccept: false,
         layoutHotkey: 'Alt+R',
         pauseTabHotkey: 'Alt+Shift+T',
@@ -2214,9 +2214,10 @@
     const hasWords = suggestions.length > 0;
     const acceptLabel = getAcceptKeyLabel();
     const showKeyHints = settings.showKeyHints !== false;
-    const digitMode = settings.digitSelectionMode || 'digits';
+    const digitMode = settings.digitSelectionMode || 'alt_digits';
     const maxDigitShortcuts = Math.min(settings.maxSuggestions || 5, 8);
-    const showNums = showKeyHints && digitMode !== 'off';
+    const bareDigitsActive = digitMode === 'digits' && currentMode !== 'next';
+    const showNums = showKeyHints && (digitMode === 'alt_digits' || bareDigitsActive);
 
     const nextRenderKey = [
       suggestions.join('\u0001'),
@@ -2226,6 +2227,7 @@
       currentAutocorrect ? `${currentAutocorrect.word}:${currentAutocorrect.reason}` : '',
       showKeyHints ? '1' : '0',
       digitMode,
+      bareDigitsActive ? '1' : '0',
       maxDigitShortcuts,
       acceptLabel,
       settings.snippetTriggerMode || 'space',
@@ -2381,7 +2383,7 @@
         const digitLabel =
           digitMode === 'alt_digits'
             ? `Alt+1–${maxDigitShortcuts}`
-            : digitMode === 'digits'
+            : bareDigitsActive
               ? `1–${maxDigitShortcuts}`
               : '';
         const quickKeys = digitLabel ? `${acceptLabel} / ${digitLabel}` : acceptLabel;
@@ -4206,19 +4208,32 @@
     }
 
     const maxDigits = Math.min(settings.maxSuggestions || 5, 8);
-    if (
-      settings.digitSelectionMode === 'digits' &&
+    const isDigitKey =
       !event.shiftKey &&
-      event.key >= '1' &&
-      event.key <= String(maxDigits)
-    ) {
-      const digitIdx = Number(event.key) - 1;
-      if (digitIdx >= 0 && digitIdx < suggestions.length) {
-        event.preventDefault();
-        event.stopPropagation();
-        applySuggestion(digitIdx);
-        return;
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey &&
+      ((event.key >= '0' && event.key <= '9') || /^Numpad[0-9]$/.test(event.code || ''));
+    if (isDigitKey) {
+      const isNumpad = /^Numpad/.test(event.code || '');
+      if (
+        settings.digitSelectionMode === 'digits' &&
+        currentMode !== 'next' &&
+        !isNumpad &&
+        event.key >= '1' &&
+        event.key <= String(maxDigits)
+      ) {
+        const digitIdx = Number(event.key) - 1;
+        if (digitIdx >= 0 && digitIdx < suggestions.length) {
+          event.preventDefault();
+          event.stopPropagation();
+          applySuggestion(digitIdx);
+          return;
+        }
       }
+      // Цифра не перехватывается (режим после пробела, Numpad или alt_digits/off):
+      // она введётся в поле как обычный символ, а input сам обновит/скроет плашку.
+      return;
     }
 
     if (event.key === 'ArrowDown') {
