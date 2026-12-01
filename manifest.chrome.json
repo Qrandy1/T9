@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RU/EN T9 Autocomplete",
-  "version": "0.9.5",
+  "version": "0.9.8",
   "description": "Модульный Т9, автокорректор раскладки/опечаток, сниппеты, бэкап JSON, приватность. Совместимо с Firefox и Chromium.",
   "permissions": [
     "storage",

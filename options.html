@@ -14,12 +14,15 @@
         <div>
           <div class="title-row">
             <h1>RU/EN T9 Autocomplete</h1>
-            <span class="badge">v0.95</span>
+            <span class="badge">v0.98</span>
           </div>
           <p class="subtitle" id="stats-summary">Загрузка статистики словаря…</p>
         </div>
       </div>
-      <div class="save-badge" id="save-badge">Сохраняется автоматически</div>
+      <div class="header-actions">
+        <button type="button" class="btn-secondary btn-compact" id="btn-ui-mode" title="Переключить между простым и полным набором настроек">Экспертный режим</button>
+        <div class="save-badge" id="save-badge">Сохраняется автоматически</div>
+      </div>
     </header>
 
     <section class="top-workbench">
@@ -108,7 +111,7 @@
                 </select>
               </div>
 
-              <div class="control-row">
+              <div class="control-row" data-expert-only="true">
                 <div class="toggle-text">
                   <label class="toggle-title" for="opt-min-prefix">Мин. длина слова для подсказок: <strong id="val-min-prefix">1</strong> симв.</label>
                   <span class="toggle-sub">От 1 до 4 букв перед показом вариантов</span>
@@ -116,7 +119,7 @@
                 <input type="range" id="opt-min-prefix" class="range-input" min="1" max="4" step="1" value="1">
               </div>
 
-              <div class="control-row">
+              <div class="control-row" data-expert-only="true">
                 <div class="toggle-text">
                   <label class="toggle-title" for="opt-min-autocorrect">Мин. длина слова для автозамены: <strong id="val-min-autocorrect">3</strong> симв.</label>
                   <span class="toggle-sub">Короткие слова меньше этого порога не автозаменяются (2–5)</span>
@@ -131,8 +134,8 @@
             <div class="toggles-list">
               <label class="toggle-row" for="opt-backspace-undo">
                 <span class="toggle-text">
-                  <span class="toggle-title">Отмена автозамены по Backspace</span>
-                  <span class="toggle-sub">Сразу после автозамены Backspace возвращает исходное слово</span>
+                  <span class="toggle-title">Отмена автозамены по Backspace и кнопке в тосте</span>
+                  <span class="toggle-sub">Сразу после автозамены Backspace или клик «Отменить» возвращает исходное слово</span>
                 </span>
                 <span class="switch"><input type="checkbox" id="opt-backspace-undo" checked><span class="slider"></span></span>
               </label>
@@ -145,7 +148,7 @@
                 <span class="switch"><input type="checkbox" id="opt-learn-on-undo" checked><span class="slider"></span></span>
               </label>
 
-              <label class="toggle-row" for="opt-keyboard-proximity">
+              <label class="toggle-row" for="opt-keyboard-proximity" data-expert-only="true">
                 <span class="toggle-text">
                   <span class="toggle-title">Учитывать соседние клавиши клавиатуры</span>
                   <span class="toggle-sub">Повышает приоритет опечаток в соседние кнопки на раскладке</span>
@@ -165,7 +168,7 @@
                 </select>
               </div>
 
-              <label class="toggle-row" for="opt-hyphen-support">
+              <label class="toggle-row" for="opt-hyphen-support" data-expert-only="true">
                 <span class="toggle-text">
                   <span class="toggle-title">Поддержка дефисных слов</span>
                   <span class="toggle-sub">Цельные подсказки для «что-то», «по-моему», «e-mail»</span>
@@ -189,7 +192,7 @@
                 <span class="switch"><input type="checkbox" id="opt-auto-cap" checked><span class="slider"></span></span>
               </label>
 
-              <label class="toggle-row" for="opt-ignore-uppercase">
+              <label class="toggle-row" for="opt-ignore-uppercase" data-expert-only="true">
                 <span class="toggle-text">
                   <span class="toggle-title">Не исправлять слова в ВЕРХНЕМ РЕГИСТРЕ (КАПС)</span>
                   <span class="toggle-sub">Аббревиатуры вроде СССР, HTML или ПРИВЕТ не автоисправляются</span>
@@ -197,7 +200,7 @@
                 <span class="switch"><input type="checkbox" id="opt-ignore-uppercase" checked><span class="slider"></span></span>
               </label>
 
-              <label class="toggle-row" for="opt-ignore-digits">
+              <label class="toggle-row" for="opt-ignore-digits" data-expert-only="true">
                 <span class="toggle-text">
                   <span class="toggle-title">Не исправлять слова с цифрами</span>
                   <span class="toggle-sub">Игнорировать токены вроде «mp3», «b2b», «user123»</span>
@@ -205,7 +208,7 @@
                 <span class="switch"><input type="checkbox" id="opt-ignore-digits" checked><span class="slider"></span></span>
               </label>
 
-              <label class="toggle-row" for="opt-ignore-urls">
+              <label class="toggle-row" for="opt-ignore-urls" data-expert-only="true">
                 <span class="toggle-text">
                   <span class="toggle-title">Игнорировать URL, @упоминания и #хэштеги</span>
                   <span class="toggle-sub">Не вмешиваться при наборе ссылок, ников и тегов</span>
@@ -237,7 +240,7 @@
                 <input type="range" id="opt-max-suggestions" class="range-input" min="3" max="8" step="1" value="5">
               </div>
 
-              <div class="control-row">
+              <div class="control-row" data-expert-only="true">
                 <div class="toggle-text">
                   <label class="toggle-title" for="opt-popup-delay">Задержка показа плашки: <strong id="val-popup-delay">0 мс</strong></label>
                   <span class="toggle-sub">Пауза перед показом, чтобы не мелькать при быстром наборе (0–300 мс)</span>
@@ -292,8 +295,8 @@
 
               <label class="toggle-row" for="opt-insert-space">
                 <span class="toggle-text">
-                  <span class="toggle-title">Автопробел после вставки подсказки</span>
-                  <span class="toggle-sub">Добавляет пробел после принятого слова, если его ещё нет справа</span>
+                  <span class="toggle-title">Автопробел после вставки подсказки (с умной пунктуацией)</span>
+                  <span class="toggle-sub">Добавляет пробел после принятого слова и автоматически убирает его перед «, . ! ? : ; )»</span>
                 </span>
                 <span class="switch"><input type="checkbox" id="opt-insert-space"><span class="slider"></span></span>
               </label>
@@ -751,7 +754,10 @@
           </div>
 
           <div class="card">
-            <h2>Диагностика</h2>
+            <div class="card-actions-between">
+              <h2>Диагностика и телеметрия</h2>
+              <button type="button" class="btn-secondary btn-compact" id="btn-refresh-diag">Обновить метрики</button>
+            </div>
             <label class="toggle-row" for="opt-debug">
               <span class="toggle-text">
                 <span class="toggle-title">Режим отладки (DEBUG)</span>
@@ -759,6 +765,56 @@
               </span>
               <span class="switch"><input type="checkbox" id="opt-debug"><span class="slider"></span></span>
             </label>
+
+            <div class="diag-grid">
+              <div class="diag-tile">
+                <span class="diag-label">Загрузка словарей</span>
+                <strong class="diag-value" id="diag-load-time">—</strong>
+              </div>
+              <div class="diag-tile">
+                <span class="diag-label">Размер баз</span>
+                <strong class="diag-value" id="diag-db-size">—</strong>
+              </div>
+              <div class="diag-tile">
+                <span class="diag-label">Сборка SymSpell</span>
+                <strong class="diag-value" id="diag-symspell">—</strong>
+              </div>
+              <div class="diag-tile">
+                <span class="diag-label">Средний пинг</span>
+                <strong class="diag-value" id="diag-avg-ping">—</strong>
+              </div>
+              <div class="diag-tile">
+                <span class="diag-label">LRU-кэш (1500)</span>
+                <strong class="diag-value" id="diag-cache-stats">—</strong>
+              </div>
+              <div class="diag-tile">
+                <span class="diag-label">Журнал автозамен</span>
+                <strong class="diag-value" id="diag-autocorrect-summary">—</strong>
+              </div>
+            </div>
+
+            <div class="diag-log-toolbar">
+              <label class="check-pill" for="filter-undone-only">
+                <input type="checkbox" id="filter-undone-only">
+                <span>Только отменённые (Backspace)</span>
+              </label>
+              <button type="button" class="btn-secondary btn-compact" id="btn-copy-undone-json">Скопировать отменённые в JSON</button>
+            </div>
+            <div class="feedback" id="diag-feedback"></div>
+
+            <div class="table-wrap diag-table-wrap">
+              <table class="snippets-table diag-table">
+                <thead>
+                  <tr>
+                    <th>Было</th>
+                    <th>Стало</th>
+                    <th>Контекст</th>
+                    <th>Статус</th>
+                  </tr>
+                </thead>
+                <tbody id="autocorrect-log-body"></tbody>
+              </table>
+            </div>
           </div>
         </section>
       </main>

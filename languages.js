@@ -39,11 +39,11 @@
       id: 'ru',
       name: 'Русский',
       shortLabel: 'RU',
-      dictPath: 'data/ru_50k.txt',
+      dictPath: 'data/ru_dict.txt.gz',
       enabledByDefault: true,
       lowerLetters: 'а-яё',
       upperLetters: 'А-ЯЁ',
-      wordPattern: /^[а-яё]{2,}(?:-[а-яё]{2,})*$|^[а-яё]-(?:[а-яё]{2,})$/,
+      wordPattern: /^(?:[абвжикосуя]|[а-яё]{2,}(?:-[а-яё]{2,})*|[а-яё]-(?:[а-яё]{2,}))$/,
       keyboardRows: ['йцукенгшщзхъ', 'фывапролджэ', 'ячсмитьбю'],
       keyAliases: { 'ё': 'е' },
       foldMap: { 'ё': 'е' },
@@ -69,11 +69,12 @@
       id: 'en',
       name: 'English',
       shortLabel: 'EN',
-      dictPath: 'data/en_50k.txt',
+      dictPath: 'data/en_dict.txt.gz',
       enabledByDefault: true,
+      allowApostrophe: true,
       lowerLetters: 'a-z',
       upperLetters: 'A-Z',
-      wordPattern: /^[a-z]{2,}(?:-[a-z]{2,})*$/,
+      wordPattern: /^(?:[ai]|[a-z]{2,}(?:-[a-z]{2,})*(?:'[a-z]+)?|[a-z]+'[a-z]+)$/,
       keyboardRows: ['qwertyuiop[]', "asdfghjkl;'", 'zxcvbnm,.'],
       keyAliases: {},
       foldMap: null,
@@ -101,13 +102,15 @@
     }
 
     const bothLetters = `${spec.lowerLetters || ''}${spec.upperLetters || ''}`;
+    const allowApostrophe = Boolean(spec.allowApostrophe);
+    const joinChars = allowApostrophe ? "[-']" : '-';
     const wordPattern =
       spec.wordPattern && typeof spec.wordPattern.test === 'function'
         ? spec.wordPattern
-        : new RegExp(`^[${spec.lowerLetters}]{2,}(?:-[${spec.lowerLetters}]{2,})*$`);
+        : new RegExp(`^[${spec.lowerLetters}]{2,}(?:${joinChars}[${spec.lowerLetters}]{2,})*$`);
 
     const singleLangLowerRe = new RegExp(
-      `^[${spec.lowerLetters}]+(?:-[${spec.lowerLetters}]+)*$`
+      `^[${spec.lowerLetters}]+(?:${joinChars}[${spec.lowerLetters}]+)*$`
     );
     const singleLangAnyRe = new RegExp(`[${bothLetters}]`);
     const singleLangLayoutTokensRe = new RegExp(
@@ -126,6 +129,7 @@
     return {
       ...spec,
       bothLetters,
+      allowApostrophe,
       wordPattern,
       singleLangLowerRe,
       singleLangAnyRe,
@@ -184,29 +188,37 @@
     const langs = Array.isArray(langList) && langList.length > 0 ? langList : T9_LANGUAGES;
     let lowerClass = '';
     let bothClass = '';
+    let hasApostrophe = false;
     const learnableBranches = [];
 
     for (let i = 0; i < langs.length; i += 1) {
       const lang = langs[i];
       lowerClass += lang.lowerLetters || '';
       bothClass += lang.bothLetters || '';
+      if (lang.allowApostrophe) {
+        hasApostrophe = true;
+      }
       if (lang.lowerLetters) {
-        learnableBranches.push(`[${lang.lowerLetters}]+(?:-[${lang.lowerLetters}]+)*`);
+        const join = lang.allowApostrophe ? "[-']" : '-';
+        learnableBranches.push(`[${lang.lowerLetters}]+(?:${join}[${lang.lowerLetters}]+)*`);
       }
     }
+
+    const joinCls = hasApostrophe ? "[-']" : '-';
 
     return {
       lowerClass,
       bothClass,
+      hasApostrophe,
       letterStartRe: new RegExp(`^[${bothClass}]`),
       singleLowerLetterRe: new RegExp(`^[${lowerClass}]$`),
-      pureWordRe: new RegExp(`^[${bothClass}]+(?:-[${bothClass}]+)*$`),
+      pureWordRe: new RegExp(`^[${bothClass}]+(?:${joinCls}[${bothClass}]+)*$`),
       learnableWordRe: new RegExp(`^(?:${learnableBranches.join('|')})$`),
       wordTailRe: new RegExp(
-        `^(?:[${bothClass}]+(?:-[${bothClass}]+)*|-[${bothClass}]+(?:-[${bothClass}]+)*)`
+        `^(?:[${bothClass}]+(?:${joinCls}[${bothClass}]+)*|${joinCls}[${bothClass}]+(?:${joinCls}[${bothClass}]+)*)`
       ),
-      afterSpaceWordRe: new RegExp(`([${bothClass}]+(?:-[${bothClass}]+)*)[ \\t]$`),
-      prevWordRe: new RegExp(`([${bothClass}]+(?:-[${bothClass}]+)*)[ \\t]+$`)
+      afterSpaceWordRe: new RegExp(`([${bothClass}]+(?:${joinCls}[${bothClass}]+)*)[ \\t]$`),
+      prevWordRe: new RegExp(`([${bothClass}]+(?:${joinCls}[${bothClass}]+)*)[ \\t]+$`)
     };
   }
 

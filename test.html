@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RU/EN T9 Autocomplete — Тестовая песочница (v0.9)</title>
+  <title>RU/EN T9 Autocomplete — Тестовая песочница (v1.0)</title>
   <style>
     * {
       box-sizing: border-box;
@@ -152,20 +152,24 @@
 <body>
   <main class="container">
     <h1>RU/EN T9 Autocomplete — Песочница</h1>
-    <p class="subtitle">Версия 0.9 — редактирование в середине слова, сниппеты, усиленная защита редакторов и приватных полей.</p>
+    <p class="subtitle">Версия 1.0 — словари ~450k RU / 120k EN (DecompressionStream), SymSpell (d=2), взвешенный Damerau-Levenshtein, биграммы и Edge-кейсы.</p>
 
     <div class="tips">
       <div>
-        <strong>1. Середина слова:</strong><br>
-        Поставьте курсор в слове ниже (например, между <code>прив</code> и <code>ет</code> → <code>прив|ет</code>), выберите подсказку по <code>Tab</code> или <code>1–5</code> — слово заменится целиком без хвоста <code>ет</code>; пробел в середине слова не запускает автозамену.
+        <strong>1. Двойные опечатки и iOS-автокоррект:</strong><br>
+        Попробуйте ввести с пробелом: <code>привеик</code> → <code>привет</code>, <code>првиет</code> → <code>привет</code>, <code>нормаоьнл</code> → <code>нормально</code>, <code>dont</code> → <code>don't</code>, <code>коментарий</code> → <code>комментарий</code>. Незнакомые редкие слова и имена не должны превращаться в случайные замены.
       </div>
       <div>
-        <strong>2. Текстовые сниппеты:</strong><br>
-        Добавьте во вкладке <strong>«Сниппеты»</strong> в настройках (например, <code>;mail</code> → <code>example@mail.ru</code>, <code>тк</code> → <code>так как</code>) и введите триггер + <code>Пробел</code>. Работает отмена по <code>Backspace</code>.
+        <strong>2. Редкие словоформы, разговорный сленг и биграммы:</strong><br>
+        Проверьте сленг (<code>вайб</code>, <code>кринж</code>, <code>деплой</code>, <code>коммит</code>) и редкие падежные формы; после <code>привет </code> или <code>how </code> появятся встроенные стартовые подсказки следующего слова из <code>data/bigrams.json</code> (личные фразы приоритетнее).
       </div>
       <div>
-        <strong>3. Приватность и редакторы кода:</strong><br>
-        Поля пароля, карты (<code>cc-number</code> / <code>cvv</code>), OTP-кода (<code>one-time-code</code> / <code>inputmode="numeric"</code>), капчи и редакторы кода (<code>.monaco-editor</code>, <code>.CodeMirror</code>, <code>&lt;code&gt;</code>) должны строго игнорироваться.
+        <strong>3. Середина слова и сниппеты:</strong><br>
+        Поставьте курсор в слове ниже (<code>прив|ет</code>), выберите подсказку по <code>Tab</code> или <code>1–5</code> — слово заменится целиком без дублирования хвоста; добавьте сниппет (<code>;mail</code> → <code>example@mail.ru</code>, <code>тк</code> → <code>так как</code>) + <code>Пробел</code>.
+      </div>
+      <div>
+        <strong>4. Приватность и редакторы кода:</strong><br>
+        Поля пароля, карты (<code>cc-number</code> / <code>cvv</code>), OTP-кода (<code>one-time-code</code> / <code>inputmode="numeric"</code>), капчи и редакторы кода (<code>.monaco-editor</code>, <code>.CodeMirror</code>, <code>&lt;code&gt;</code>) строго игнорируются.
       </div>
     </div>
 

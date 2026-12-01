@@ -80,12 +80,14 @@
       };
 
   let WORD_CHAR_RE = /^[a-zA-Zа-яА-ЯёЁ]/;
-  let PURE_WORD_RE = /^[a-zA-Zа-яА-ЯёЁ]+(?:-[a-zA-Zа-яА-ЯёЁ]+)*$/;
+  let PURE_WORD_RE = /^[a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*$/;
   let LOWERCASE_LETTER_RE = /^[a-zа-яё]$/;
   let WORD_TAIL_RE =
-    /^(?:[a-zA-Zа-яА-ЯёЁ]+(?:-[a-zA-Zа-яА-ЯёЁ]+)*|-[a-zA-Zа-яА-ЯёЁ]+(?:-[a-zA-Zа-яА-ЯёЁ]+)*)/;
-  let AFTER_SPACE_WORD_RE = /([a-zA-Zа-яА-ЯёЁ]+(?:-[a-zA-Zа-яА-ЯёЁ]+)*)[ \t]$/;
-  let PREV_WORD_RE = /([a-zA-Zа-яА-ЯёЁ]+(?:-[a-zA-Zа-яА-ЯёЁ]+)*)[ \t]+$/;
+    /^(?:[a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*|[-'][a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*)/;
+  let AFTER_SPACE_WORD_RE = /([a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*)[ \t]$/;
+  let PREV_WORD_RE = /([a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*)[ \t]+$/;
+  let TOPIC_WORD_EXTRACT_RE = /[a-zA-Zа-яА-ЯёЁ]{4,}(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*/g;
+  let HAS_APOSTROPHE = true;
 
   function rebuildLanguagePatterns() {
     const activeLangs = REGISTRY
@@ -95,26 +97,35 @@
     const lowerCls = patterns ? patterns.lowerClass : 'a-zа-яё';
     const baseCls = patterns ? patterns.bothClass : 'a-zA-Zа-яА-ЯёЁ';
     const cls = settings.ignoreWordsWithDigits ? baseCls : `${baseCls}0-9`;
+    HAS_APOSTROPHE = patterns ? Boolean(patterns.hasApostrophe) : true;
 
     WORD_CHAR_RE = patterns ? patterns.letterStartRe : new RegExp(`^[${baseCls}]`);
     LOWERCASE_LETTER_RE = patterns
       ? patterns.singleLowerLetterRe
       : new RegExp(`^[${lowerCls}]$`);
 
-    if (settings.hyphenSupport) {
-      PURE_WORD_RE = new RegExp(`^[${cls}]+(?:-[${cls}]+)*$`);
-      WORD_TAIL_RE = new RegExp(`^(?:[${cls}]+(?:-[${cls}]+)*|-[${cls}]+(?:-[${cls}]+)*)`);
-      AFTER_SPACE_WORD_RE = new RegExp(`([${cls}]+(?:-[${cls}]+)*)[ \\t]$`);
-      PREV_WORD_RE = new RegExp(`([${cls}]+(?:-[${cls}]+)*)[ \\t]+$`);
+    const joinCls = settings.hyphenSupport
+      ? (HAS_APOSTROPHE ? "[-']" : '-')
+      : (HAS_APOSTROPHE ? "'" : '');
+
+    if (joinCls) {
+      PURE_WORD_RE = new RegExp(`^[${cls}]+(?:${joinCls}[${cls}]+)*$`);
+      WORD_TAIL_RE = new RegExp(`^(?:[${cls}]+(?:${joinCls}[${cls}]+)*|${joinCls}[${cls}]+(?:${joinCls}[${cls}]+)*)`);
+      AFTER_SPACE_WORD_RE = new RegExp(`([${cls}]+(?:${joinCls}[${cls}]+)*)[ \\t]$`);
+      PREV_WORD_RE = new RegExp(`([${cls}]+(?:${joinCls}[${cls}]+)*)[ \\t]+$`);
+      TOPIC_WORD_EXTRACT_RE = new RegExp(`[${baseCls}]+(?:${joinCls}[${baseCls}]+)*`, 'g');
     } else {
       PURE_WORD_RE = new RegExp(`^[${cls}]+$`);
       WORD_TAIL_RE = new RegExp(`^[${cls}]+`);
       AFTER_SPACE_WORD_RE = new RegExp(`([${cls}]+)[ \\t]$`);
       PREV_WORD_RE = new RegExp(`([${cls}]+)[ \\t]+$`);
+      TOPIC_WORD_EXTRACT_RE = new RegExp(`[${baseCls}]+`, 'g');
     }
   }
 
   const AUTOCORRECT_TRIGGERS = new Set([' ', '.', ',', '!', '?', ';', ':']);
+  const SMART_PUNCT_WITH_SPACE = new Set([',', '.', '!', '?', ':', ';']);
+  const SMART_PUNCT_NO_SPACE = new Set([')', ']', '»']);
   const SENSITIVE_NAME_ID_RE =
     /(captcha|otp|cvv|cvc|one[-_]?time[-_]?code|cc[-_]?(?:num|number|exp|csc|cvv|cvc)|card[-_]?num(?:ber)?|pass(?:word|wd|code))/i;
   const SENSITIVE_AUTOCOMPLETE_RE =
@@ -159,14 +170,21 @@
   let hintEl = null;
   let latencyEl = null;
   let mirrorEl = null;
+  let mirrorTextNode = null;
+  let mirrorMarkerEl = null;
+  let mirrorStyleCache = null;
+  let lastRenderedKey = '';
   let toastEl = null;
   let toastTextEl = null;
+  let toastUndoBtnEl = null;
   let toastTimer = null;
+  let toastHovered = false;
   let popupDelayTimer = null;
 
   let activeTarget = null; // { kind: 'input' | 'contenteditable', el: HTMLElement }
   let suggestions = [];
   let selectedIndex = 0;
+  let lastRenderedPrefix = '';
   let isOpen = false;
   let currentMode = 'prefix'; // 'prefix' | 'next'
   let currentEmoji = null;
@@ -175,9 +193,19 @@
   let dismissedSignature = null;
   let undoneSignature = null;
   let lastAutocorrect = null;
+  let lastAutoInsertedSpace = null; // { kind, el, caretAfterSpace }
   let lastCommittedTokenSig = null;
+  let sessionTopicWords = []; // Только в RAM: недавние слова текущей переписки (>= 4 букв)
+  let topicCacheState = { el: null, len: -1, caretBucket: -1, at: 0, words: [] };
   let lastCompletedByT9Sig = null;
   let latestRequestId = 0;
+  let latestAutocorrectRequestId = 0;
+  let pendingAutoTrigger = null;
+  let autocorrectLogSeq = 0;
+  let pendingLatencySumMs = 0;
+  let pendingLatencyCount = 0;
+  let latencyFlushTimer = null;
+  let runtimeActivated = false;
   let ignoreScrollUntil = 0;
   let isProgrammaticEdit = false;
   let isTabPaused = false;
@@ -315,6 +343,9 @@
 
   function resetRuntimeState() {
     latestRequestId += 1;
+    latestAutocorrectRequestId += 1;
+    pendingAutoTrigger = null;
+    mirrorStyleCache = null;
     if (popupDelayTimer) {
       clearTimeout(popupDelayTimer);
       popupDelayTimer = null;
@@ -322,8 +353,11 @@
     dismissedSignature = null;
     undoneSignature = null;
     lastAutocorrect = null;
+    lastAutoInsertedSpace = null;
     lastCommittedTokenSig = null;
     lastCompletedByT9Sig = null;
+    sessionTopicWords = [];
+    topicCacheState = { el: null, len: -1, caretBucket: -1, at: 0, words: [] };
     hidePopup();
   }
 
@@ -596,11 +630,18 @@
 
     let token = rawChunk;
     const sepRe = settings.hyphenSupport
-      ? /(?:^|.*[,;!?(\["'«{])([^,;!?(\["'«{]+)$/
-      : /(?:^|.*[,;!?(\["'«{\-])([^,;!?(\["'«{\-]+)$/;
+      ? (HAS_APOSTROPHE
+          ? /(?:^|.*[,;!?(\["«{])([^,;!?(\["«{]+)$/
+          : /(?:^|.*[,;!?(\["'«{])([^,;!?(\["'«{]+)$/)
+      : (HAS_APOSTROPHE
+          ? /(?:^|.*[,;!?(\["«{\-])([^,;!?(\["«{\-]+)$/
+          : /(?:^|.*[,;!?(\["'«{\-])([^,;!?(\["'«{\-]+)$/);
     const sepMatch = token.match(sepRe);
     if (sepMatch) {
       token = sepMatch[1];
+    }
+    if (HAS_APOSTROPHE && token) {
+      token = token.replace(/^'+/, '');
     }
 
     if (!token) return null;
@@ -697,6 +738,137 @@
     return expansion;
   }
 
+  function extractPrevTwoWords(beforeCurrent) {
+    if (!beforeCurrent) return { prevWord: null, prev2Word: null };
+    const prevMatch = beforeCurrent.match(PREV_WORD_RE);
+    if (!prevMatch) return { prevWord: null, prev2Word: null };
+
+    const prevEnd = prevMatch.index + prevMatch[1].length;
+    const rawPrevChunk = beforeCurrent.slice(0, prevEnd).match(/([^\s]+)$/);
+    const parsedPrev = rawPrevChunk ? parseChunkToToken(rawPrevChunk[1], prevEnd) : null;
+    if (!parsedPrev || !parsedPrev.prefix) {
+      return { prevWord: null, prev2Word: null };
+    }
+
+    const prevWord = parsedPrev.prefix;
+    let prev2Word = null;
+    const beforePrev = beforeCurrent.slice(0, Math.max(0, parsedPrev.start));
+    const prev2Match = beforePrev.match(PREV_WORD_RE);
+    if (prev2Match) {
+      const prev2End = prev2Match.index + prev2Match[1].length;
+      const gap = beforePrev.slice(prev2End);
+      if (!/[.!?;:,\n\r]/.test(gap)) {
+        const rawPrev2Chunk = beforePrev.slice(0, prev2End).match(/([^\s]+)$/);
+        const parsedPrev2 = rawPrev2Chunk ? parseChunkToToken(rawPrev2Chunk[1], prev2End) : null;
+        if (parsedPrev2 && parsedPrev2.prefix) {
+          prev2Word = parsedPrev2.prefix;
+        }
+      }
+    }
+
+    return { prevWord, prev2Word };
+  }
+
+  function recordSessionTopicWord(rawWord) {
+    const w = String(rawWord || '').trim().toLowerCase();
+    if (!w || w.length < 4 || /\d/.test(w) || !PURE_WORD_RE.test(w)) return;
+    if (ignoredWordsSet.has(w)) return;
+    const next = [w];
+    for (let i = 0; i < sessionTopicWords.length && next.length < 24; i += 1) {
+      if (sessionTopicWords[i] !== w) next.push(sessionTopicWords[i]);
+    }
+    sessionTopicWords = next;
+    topicCacheState.at = 0;
+  }
+
+  function collectTopicWords(target, excludeLower) {
+    if (!target || !target.el || isSensitiveField(target.el)) return [];
+
+    let fullText = '';
+    let caret = 0;
+    if (target.kind === 'input') {
+      fullText = target.el.value || '';
+      caret = typeof target.el.selectionStart === 'number' ? target.el.selectionStart : fullText.length;
+    } else {
+      fullText = target.el.textContent || '';
+      caret = fullText.length;
+    }
+
+    const len = fullText.length;
+    const caretBucket = Math.floor(caret / 32);
+    const now = performance.now();
+
+    let baseList;
+    if (
+      topicCacheState.el === target.el &&
+      topicCacheState.len === len &&
+      topicCacheState.caretBucket === caretBucket &&
+      now - topicCacheState.at < 250
+    ) {
+      baseList = topicCacheState.words;
+    } else {
+      const winStart = Math.max(0, caret - 2500);
+      const winEnd = Math.min(len, caret + 2500);
+      const windowText = fullText.slice(winStart, winEnd);
+      const counts = new Map();
+      const lastPos = new Map();
+
+      if (windowText) {
+        TOPIC_WORD_EXTRACT_RE.lastIndex = 0;
+        let m;
+        while ((m = TOPIC_WORD_EXTRACT_RE.exec(windowText)) !== null) {
+          const w = m[0].toLowerCase();
+          if (w.length < 4 || ignoredWordsSet.has(w)) continue;
+          // Исключаем незаконченное слово прямо под курсором в input
+          if (target.kind === 'input') {
+            const absEnd = winStart + m.index + w.length;
+            const absStart = winStart + m.index;
+            if (caret >= absStart && caret <= absEnd) continue;
+          }
+          counts.set(w, (counts.get(w) || 0) + 1);
+          lastPos.set(w, m.index);
+        }
+      }
+
+      const scored = [];
+      for (const [w, cnt] of counts.entries()) {
+        const dist = Math.abs((caret - winStart) - (lastPos.get(w) || 0));
+        const recency = Math.max(0, 1 - dist / 2500);
+        scored.push({ word: w, score: cnt * 2 + recency });
+      }
+      scored.sort((a, b) => b.score - a.score);
+
+      const combined = [];
+      const seen = new Set();
+      for (let i = 0; i < scored.length && combined.length < 24; i += 1) {
+        const w = scored[i].word;
+        if (!seen.has(w)) {
+          seen.add(w);
+          combined.push(w);
+        }
+      }
+      for (let i = 0; i < sessionTopicWords.length && combined.length < 32; i += 1) {
+        const w = sessionTopicWords[i];
+        if (!seen.has(w) && !ignoredWordsSet.has(w)) {
+          seen.add(w);
+          combined.push(w);
+        }
+      }
+
+      topicCacheState = { el: target.el, len, caretBucket, at: now, words: combined };
+      baseList = combined;
+    }
+
+    if (!excludeLower) return baseList.slice();
+    const out = [];
+    for (let i = 0; i < baseList.length; i += 1) {
+      if (baseList[i] !== excludeLower) {
+        out.push(baseList[i]);
+      }
+    }
+    return out;
+  }
+
   function getInputTokenBeforeCursor(el) {
     if (!isEligibleInputEl(el)) return null;
     if (typeof el.selectionStart !== 'number' || typeof el.selectionEnd !== 'number') {
@@ -717,17 +889,15 @@
     if (!isMidWord) {
       const afterSpaceMatch = before.match(AFTER_SPACE_WORD_RE);
       if (afterSpaceMatch) {
-        const prevWord = afterSpaceMatch[1];
-        const beforePrevIdx = caret - 1 - prevWord.length;
-        const chunkBeforeSpace = before.slice(0, caret - 1).match(/([^\s]+)$/);
-        const prevToken = chunkBeforeSpace ? parseChunkToToken(chunkBeforeSpace[1], caret - 1) : null;
-        if (prevToken && beforePrevIdx >= 0) {
+        const ctxPrev = extractPrevTwoWords(before);
+        if (ctxPrev.prevWord) {
           return {
             mode: 'next',
             prefix: '',
             fullWord: '',
             isMidWord: false,
-            prevWord: prevToken.prefix,
+            prevWord: ctxPrev.prevWord,
+            prev2Word: ctxPrev.prev2Word,
             start: caret,
             end: caret,
             canAutocorrect: false,
@@ -752,6 +922,7 @@
         fullWord: snippet.rawTrigger,
         isMidWord: false,
         prevWord: null,
+        prev2Word: null,
         start: caret - snippet.triggerStartOffsetFromEnd,
         end: caret,
         canAutocorrect: false,
@@ -761,15 +932,7 @@
 
     const prefixStart = parsed.start;
     const beforeCurrent = before.slice(0, prefixStart);
-    const prevMatch = beforeCurrent.match(PREV_WORD_RE);
-    let prevWord = null;
-    if (prevMatch) {
-      const rawPrevChunk = beforeCurrent.slice(0, prevMatch.index + prevMatch[1].length).match(/([^\s]+)$/);
-      const parsedPrev = rawPrevChunk ? parseChunkToToken(rawPrevChunk[1], prevMatch.index + prevMatch[1].length) : null;
-      if (parsedPrev) {
-        prevWord = parsedPrev.prefix;
-      }
-    }
+    const { prevWord, prev2Word } = extractPrevTwoWords(beforeCurrent);
 
     const wordEnd = isMidWord ? caret + afterTail.length : parsed.end;
     const fullWord = isMidWord ? parsed.prefix + afterTail : parsed.prefix;
@@ -780,6 +943,7 @@
       fullWord,
       isMidWord,
       prevWord,
+      prev2Word,
       start: parsed.start,
       end: wordEnd,
       canAutocorrect: !isMidWord && parsed.canAutocorrect,
@@ -1082,12 +1246,8 @@
     if (!isMidWord) {
       const afterSpaceMatch = cleanText.match(AFTER_SPACE_WORD_RE);
       if (afterSpaceMatch) {
-        const beforeSpace = cleanText.slice(0, -1);
-        const prevChunkMatch = beforeSpace.match(/([^\s]+)$/);
-        const parsedPrev = prevChunkMatch
-          ? parseChunkToToken(prevChunkMatch[1], beforeSpace.length)
-          : null;
-        if (parsedPrev) {
+        const ctxPrev = extractPrevTwoWords(cleanText);
+        if (ctxPrev.prevWord) {
           const emptyRange = caretRange.cloneRange();
           emptyRange.collapse(true);
           return {
@@ -1095,7 +1255,8 @@
             prefix: '',
             fullWord: '',
             isMidWord: false,
-            prevWord: parsedPrev.prefix,
+            prevWord: ctxPrev.prevWord,
+            prev2Word: ctxPrev.prev2Word,
             start: fullText.length,
             end: fullText.length,
             canAutocorrect: false,
@@ -1129,6 +1290,7 @@
         fullWord: snippet.rawTrigger,
         isMidWord: false,
         prevWord: null,
+        prev2Word: null,
         start: fullText.length - snippet.triggerStartOffsetFromEnd,
         end: fullText.length,
         canAutocorrect: false,
@@ -1153,19 +1315,7 @@
     }
 
     const beforeCurrent = cleanText.slice(0, cleanText.length - parsed.prefix.length);
-    const prevMatch = beforeCurrent.match(PREV_WORD_RE);
-    let prevWord = null;
-    if (prevMatch) {
-      const rawPrevChunk = beforeCurrent
-        .slice(0, prevMatch.index + prevMatch[1].length)
-        .match(/([^\s]+)$/);
-      const parsedPrev = rawPrevChunk
-        ? parseChunkToToken(rawPrevChunk[1], prevMatch.index + prevMatch[1].length)
-        : null;
-      if (parsedPrev) {
-        prevWord = parsedPrev.prefix;
-      }
-    }
+    const { prevWord, prev2Word } = extractPrevTwoWords(beforeCurrent);
 
     return {
       mode: 'prefix',
@@ -1173,6 +1323,7 @@
       fullWord: expectedSpanText,
       isMidWord,
       prevWord,
+      prev2Word,
       start: parsed.start,
       end: parsed.end + afterTail.length,
       canAutocorrect: !isMidWord && parsed.canAutocorrect,
@@ -1314,7 +1465,51 @@
       }
 
       // Если редактор (например, Slate/Draft.js) перехватил beforeinput и уже обновил DOM, не вставляем повторно.
-      const editorHandledItself = !executed && root.textContent !== beforeSnapshot;
+      let editorHandledItself = !executed && root.textContent !== beforeSnapshot;
+
+      // Адаптер для современных редакторов (Lexical/Slate/ProseMirror), слушающих beforeinput insertReplacementText.
+      if (!executed && !editorHandledItself && typeof InputEvent === 'function') {
+        try {
+          const biEv = new InputEvent('beforeinput', {
+            bubbles: true,
+            cancelable: true,
+            inputType: 'insertReplacementText',
+            data: replacement
+          });
+          try {
+            Object.defineProperty(biEv, 'getTargetRanges', {
+              value: () => [wordRange],
+              configurable: true
+            });
+          } catch (_) {}
+          const notCanceled = root.dispatchEvent(biEv);
+          if (!notCanceled || root.textContent !== beforeSnapshot) {
+            editorHandledItself = true;
+          }
+        } catch (_) {}
+      }
+
+      // Запасной адаптер через синтетический paste (для редакторов вроде Discord/Slate без execCommand).
+      if (
+        !executed &&
+        !editorHandledItself &&
+        typeof ClipboardEvent === 'function' &&
+        typeof DataTransfer === 'function'
+      ) {
+        try {
+          const dt = new DataTransfer();
+          dt.setData('text/plain', replacement);
+          const pasteEv = new ClipboardEvent('paste', {
+            bubbles: true,
+            cancelable: true,
+            clipboardData: dt
+          });
+          const notCanceled = root.dispatchEvent(pasteEv);
+          if (!notCanceled || root.textContent !== beforeSnapshot) {
+            editorHandledItself = true;
+          }
+        } catch (_) {}
+      }
 
       if (!executed && !editorHandledItself) {
         wordRange.deleteContents();
@@ -1605,6 +1800,12 @@
       .t9-autocorrect-word {
         font-weight: 700;
       }
+      .t9-item-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
       .t9-badge {
         flex-shrink: 0;
         font-size: 10px;
@@ -1625,6 +1826,34 @@
         border-color: rgba(5, 150, 105, 0.35);
         background: rgba(16, 185, 129, 0.14);
         color: var(--t9-auto-text);
+      }
+      .t9-item-ignore {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--t9-muted);
+        font-family: inherit;
+        font-size: 13px;
+        line-height: 1;
+        width: 18px;
+        height: 18px;
+        padding: 0;
+        border-radius: 4px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity 90ms ease, background 90ms ease, color 90ms ease;
+      }
+      .t9-item:hover .t9-item-ignore,
+      .t9-item.is-active .t9-item-ignore {
+        opacity: 0.72;
+      }
+      .t9-item-ignore:hover {
+        opacity: 1 !important;
+        background: rgba(239, 68, 68, 0.14);
+        color: #ef4444;
       }
       .t9-footer {
         margin-top: 4px;
@@ -1680,6 +1909,30 @@
         opacity: 1;
         transform: translateY(0) scale(1);
         transition: opacity 140ms ease, transform 140ms ease, visibility 0s linear 0s;
+      }
+      .t9-toast.is-interactive.is-visible {
+        pointer-events: auto;
+      }
+      .t9-toast-undo {
+        appearance: none;
+        border: 1px solid var(--toast-border);
+        background: rgba(16, 185, 129, 0.12);
+        color: var(--toast-text);
+        font-family: inherit;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 1;
+        padding: 3px 7px;
+        margin-left: 2px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: background 100ms ease, border-color 100ms ease;
+      }
+      .t9-toast-undo:hover {
+        background: rgba(16, 185, 129, 0.24);
+      }
+      .t9-toast-undo[hidden] {
+        display: none;
       }
       .t9-toast-dot {
         width: 6px;
@@ -1755,6 +2008,12 @@
     mirrorEl = document.createElement('div');
     mirrorEl.className = 't9-mirror';
     mirrorEl.setAttribute('aria-hidden', 'true');
+    if (typeof document.createTextNode === 'function') {
+      mirrorTextNode = document.createTextNode('');
+      mirrorEl.appendChild(mirrorTextNode);
+    }
+    mirrorMarkerEl = document.createElement('span');
+    mirrorEl.appendChild(mirrorMarkerEl);
 
     popupEl = document.createElement('div');
     popupEl.className = 't9-popup';
@@ -1814,13 +2073,58 @@
     const toastDot = document.createElement('span');
     toastDot.className = 't9-toast-dot';
     toastTextEl = document.createElement('span');
+    toastUndoBtnEl = document.createElement('button');
+    toastUndoBtnEl.type = 'button';
+    toastUndoBtnEl.className = 't9-toast-undo';
+    toastUndoBtnEl.textContent = 'Отменить';
+    toastUndoBtnEl.title = 'Отменить автозамену (Backspace)';
+    toastUndoBtnEl.hidden = true;
     toastEl.appendChild(toastDot);
     toastEl.appendChild(toastTextEl);
+    toastEl.appendChild(toastUndoBtnEl);
 
     shadowRoot.appendChild(style);
     shadowRoot.appendChild(mirrorEl);
     shadowRoot.appendChild(popupEl);
     shadowRoot.appendChild(toastEl);
+
+    toastEl.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+    });
+
+    toastEl.addEventListener('mouseenter', () => {
+      toastHovered = true;
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+    });
+
+    toastEl.addEventListener('mouseleave', () => {
+      toastHovered = false;
+      if (toastEl && toastEl.classList.contains('is-visible')) {
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastTimer = null;
+          if (toastEl && !toastHovered) {
+            toastEl.classList.remove('is-visible', 'is-interactive');
+          }
+        }, 900);
+      }
+    });
+
+    toastUndoBtnEl.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!lastAutocorrect || !lastAutocorrect.el) {
+        hideAutocorrectToast(true);
+        return;
+      }
+      const undoTarget = { kind: lastAutocorrect.kind, el: lastAutocorrect.el };
+      if (!tryUndoLastAutocorrect(undoTarget, { fromToastClick: true })) {
+        hideAutocorrectToast(true);
+      }
+    });
 
     popupEl.addEventListener('mousedown', (event) => {
       event.preventDefault();
@@ -1828,6 +2132,18 @@
 
     popupEl.addEventListener('click', (event) => {
       const target = event.target;
+      const ignoreBtn =
+        target && typeof target.closest === 'function' ? target.closest('.t9-item-ignore') : null;
+      if (ignoreBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        const ignoreIdx = Number(ignoreBtn.dataset.index);
+        if (Number.isInteger(ignoreIdx) && ignoreIdx >= 0 && ignoreIdx < suggestions.length) {
+          ignoreSuggestionAtIndex(ignoreIdx);
+        }
+        return;
+      }
+
       const emojiBtn = target && typeof target.closest === 'function' ? target.closest('.t9-emoji-btn') : null;
       if (emojiBtn) {
         applyEmojiSuggestion();
@@ -1860,7 +2176,7 @@
 
   function updateSelectionClasses() {
     if (!listEl) return;
-    const items = listEl.children;
+    const items = listEl.children || listEl.childNodes || [];
     for (let i = 0; i < items.length; i += 1) {
       const active = i === selectedIndex;
       items[i].classList.toggle('is-active', active);
@@ -1894,7 +2210,6 @@
     if (!ensurePopup()) return;
 
     applyThemeAttributes();
-    listEl.textContent = '';
     const hasAutocorrect = Boolean(currentAutocorrect);
     const hasWords = suggestions.length > 0;
     const acceptLabel = getAcceptKeyLabel();
@@ -1902,6 +2217,36 @@
     const digitMode = settings.digitSelectionMode || 'digits';
     const maxDigitShortcuts = Math.min(settings.maxSuggestions || 5, 8);
     const showNums = showKeyHints && digitMode !== 'off';
+
+    const nextRenderKey = [
+      suggestions.join('\u0001'),
+      prefix,
+      currentMode,
+      currentEmoji || '',
+      currentAutocorrect ? `${currentAutocorrect.word}:${currentAutocorrect.reason}` : '',
+      showKeyHints ? '1' : '0',
+      digitMode,
+      maxDigitShortcuts,
+      acceptLabel,
+      settings.snippetTriggerMode || 'space',
+      timingText ? '1' : '0'
+    ].join('\u0002');
+
+    const renderedItems = listEl ? listEl.children || listEl.childNodes : null;
+    if (
+      nextRenderKey === lastRenderedKey &&
+      renderedItems &&
+      renderedItems.length === suggestions.length
+    ) {
+      updateSelectionClasses();
+      if (latencyEl) {
+        latencyEl.textContent = timingText || '';
+      }
+      return;
+    }
+    lastRenderedKey = nextRenderKey;
+
+    listEl.textContent = '';
 
     listEl.hidden = !hasWords;
     listEl.style.display = hasWords ? 'flex' : 'none';
@@ -1979,6 +2324,9 @@
       leftWrap.appendChild(numSpan);
       leftWrap.appendChild(wordSpan);
 
+      const rightWrap = document.createElement('span');
+      rightWrap.className = 't9-item-right';
+
       const badge = document.createElement('span');
       badge.className = 't9-badge';
       if (isAutocorrectRow) {
@@ -1989,6 +2337,8 @@
           badge.textContent = 'раскл. · Space';
         } else if (currentAutocorrectReason === 'yo') {
           badge.textContent = 'ё · Space';
+        } else if (currentAutocorrectReason === 'context') {
+          badge.textContent = 'контекст · Space';
         } else {
           badge.textContent = 'авто · Space';
         }
@@ -2001,10 +2351,23 @@
         badge.textContent = acceptLabel;
       }
 
+      rightWrap.appendChild(badge);
+      if (!(isAutocorrectRow && currentAutocorrectReason === 'snippet')) {
+        const ignoreBtn = document.createElement('button');
+        ignoreBtn.type = 'button';
+        ignoreBtn.className = 't9-item-ignore';
+        ignoreBtn.dataset.index = String(i);
+        ignoreBtn.textContent = '×';
+        ignoreBtn.title = 'Скрыть слово навсегда (в игнор) · Shift+Del';
+        ignoreBtn.setAttribute('aria-label', `Скрыть «${word}»`);
+        rightWrap.appendChild(ignoreBtn);
+      }
+
       li.appendChild(leftWrap);
-      li.appendChild(badge);
+      li.appendChild(rightWrap);
       listEl.appendChild(li);
     }
+    lastRenderedPrefix = prefix || '';
 
     const footerEl = popupEl.querySelector('.t9-footer');
     if (footerEl) {
@@ -2043,35 +2406,59 @@
       return fieldRect;
     }
 
-    const computed = window.getComputedStyle(el);
-    const isTextarea = (el.tagName || '').toUpperCase() === 'TEXTAREA';
+    const w = fieldRect.width;
+    const h = fieldRect.height;
+    const tag = (el.tagName || '').toUpperCase();
+    const isTextarea = tag === 'TEXTAREA';
 
-    for (let i = 0; i < MIRROR_STYLE_PROPS.length; i += 1) {
-      const prop = MIRROR_STYLE_PROPS[i];
-      mirrorEl.style[prop] = computed[prop] || '';
+    if (
+      !mirrorStyleCache ||
+      mirrorStyleCache.el !== el ||
+      mirrorStyleCache.width !== w ||
+      mirrorStyleCache.height !== h ||
+      mirrorStyleCache.tag !== tag
+    ) {
+      const computed = window.getComputedStyle(el);
+      for (let i = 0; i < MIRROR_STYLE_PROPS.length; i += 1) {
+        const prop = MIRROR_STYLE_PROPS[i];
+        mirrorEl.style[prop] = computed[prop] || '';
+      }
+
+      mirrorEl.style.boxSizing = 'border-box';
+      mirrorEl.style.width = `${w}px`;
+      mirrorEl.style.height = isTextarea ? 'auto' : `${h}px`;
+      mirrorEl.style.whiteSpace = isTextarea ? 'pre-wrap' : 'pre';
+      mirrorEl.style.overflowWrap = isTextarea ? 'break-word' : 'normal';
+      mirrorEl.style.wordWrap = isTextarea ? 'break-word' : 'normal';
+
+      mirrorStyleCache = {
+        el,
+        width: w,
+        height: h,
+        tag,
+        lineHeightNum:
+          parseFloat(computed.lineHeight) ||
+          (parseFloat(computed.fontSize) || 14) * 1.25
+      };
     }
-
-    mirrorEl.style.boxSizing = 'border-box';
-    mirrorEl.style.width = `${fieldRect.width}px`;
-    mirrorEl.style.height = isTextarea ? 'auto' : `${fieldRect.height}px`;
-    mirrorEl.style.whiteSpace = isTextarea ? 'pre-wrap' : 'pre';
-    mirrorEl.style.overflowWrap = isTextarea ? 'break-word' : 'normal';
-    mirrorEl.style.wordWrap = isTextarea ? 'break-word' : 'normal';
 
     const caretPos = typeof el.selectionStart === 'number' ? el.selectionStart : 0;
     const val = el.value || '';
-    mirrorEl.textContent = val.slice(0, caretPos);
 
-    const marker = document.createElement('span');
-    marker.textContent = val.slice(caretPos, caretPos + 1) || '.';
-    mirrorEl.appendChild(marker);
+    if (mirrorTextNode && mirrorMarkerEl && mirrorMarkerEl.parentNode === mirrorEl) {
+      mirrorTextNode.nodeValue = val.slice(0, caretPos);
+      mirrorMarkerEl.textContent = val.slice(caretPos, caretPos + 1) || '.';
+    } else {
+      mirrorEl.textContent = val.slice(0, caretPos);
+      const marker = document.createElement('span');
+      marker.textContent = val.slice(caretPos, caretPos + 1) || '.';
+      mirrorEl.appendChild(marker);
+      mirrorMarkerEl = marker;
+    }
 
-    const rawX = fieldRect.left + marker.offsetLeft - (el.scrollLeft || 0);
-    const rawY = fieldRect.top + marker.offsetTop - (el.scrollTop || 0);
-    const lineH =
-      marker.offsetHeight ||
-      parseFloat(computed.lineHeight) ||
-      (parseFloat(computed.fontSize) || 14) * 1.25;
+    const rawX = fieldRect.left + mirrorMarkerEl.offsetLeft - (el.scrollLeft || 0);
+    const rawY = fieldRect.top + mirrorMarkerEl.offsetTop - (el.scrollTop || 0);
+    const lineH = mirrorMarkerEl.offsetHeight || mirrorStyleCache.lineHeightNum;
 
     const clampedX = Math.min(Math.max(rawX, fieldRect.left), fieldRect.right);
     const clampedY = Math.min(Math.max(rawY, fieldRect.top), Math.max(fieldRect.top, fieldRect.bottom - lineH));
@@ -2135,11 +2522,15 @@
   function positionPopup(target, wordRange) {
     if (!popupEl || !target || !target.el) return;
 
+    const vv = window.visualViewport;
+    const viewportW = vv && vv.width > 0 ? Math.min(window.innerWidth, vv.width) : window.innerWidth;
+    const viewportH = vv && vv.height > 0 ? Math.min(window.innerHeight, vv.height) : window.innerHeight;
+
     const fieldRect = target.el.getBoundingClientRect();
     if (
       (fieldRect.width === 0 && fieldRect.height === 0) ||
       fieldRect.bottom < 0 ||
-      fieldRect.top > window.innerHeight
+      fieldRect.top > viewportH
     ) {
       hidePopup(true);
       return;
@@ -2149,7 +2540,7 @@
     const margin = 10;
     const gap = 6;
 
-    popupEl.style.maxWidth = `${Math.max(180, window.innerWidth - margin * 2)}px`;
+    popupEl.style.maxWidth = `${Math.max(180, viewportW - margin * 2)}px`;
     const wasOpen = popupEl.classList.contains('is-open');
 
     popupEl.classList.add('is-measuring');
@@ -2157,7 +2548,7 @@
     const popupWidth = popupRect.width || 244;
     const popupHeight = popupRect.height || 140;
 
-    const spaceBelow = window.innerHeight - caretRect.bottom - margin;
+    const spaceBelow = viewportH - caretRect.bottom - margin;
     const spaceAbove = caretRect.top - margin;
 
     let placement = 'bottom';
@@ -2173,11 +2564,11 @@
       top = caretRect.top - gap - popupHeight;
     }
 
-    const maxTop = Math.max(margin, window.innerHeight - popupHeight - margin);
+    const maxTop = Math.max(margin, viewportH - popupHeight - margin);
     top = Math.min(Math.max(top, margin), maxTop);
 
     let left = caretRect.left;
-    const maxLeft = Math.max(margin, window.innerWidth - popupWidth - margin);
+    const maxLeft = Math.max(margin, viewportW - popupWidth - margin);
     left = Math.min(Math.max(left, margin), maxLeft);
 
     popupEl.setAttribute('data-placement', placement);
@@ -2196,14 +2587,15 @@
       clearTimeout(toastTimer);
       toastTimer = null;
     }
+    toastHovered = false;
     if (!toastEl) return;
     if (immediate) {
       toastEl.style.transition = 'none';
-      toastEl.classList.remove('is-visible');
+      toastEl.classList.remove('is-visible', 'is-interactive');
       void toastEl.offsetWidth;
       toastEl.style.transition = '';
     } else {
-      toastEl.classList.remove('is-visible');
+      toastEl.classList.remove('is-visible', 'is-interactive');
     }
   }
 
@@ -2211,6 +2603,8 @@
     if (!ensurePopup() || !toastEl || !toastTextEl) return;
     applyThemeAttributes();
     toastTextEl.textContent = text;
+    if (toastUndoBtnEl) toastUndoBtnEl.hidden = true;
+    toastEl.classList.remove('is-interactive');
 
     const top = 14;
     const left = Math.max(12, Math.round((window.innerWidth - 260) / 2));
@@ -2225,7 +2619,7 @@
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastTimer = null;
-      if (toastEl) toastEl.classList.remove('is-visible');
+      if (toastEl) toastEl.classList.remove('is-visible', 'is-interactive');
     }, durationMs || 1400);
   }
 
@@ -2235,8 +2629,12 @@
 
     applyThemeAttributes();
     const label = isSnippet ? 'сниппет' : 'исправлено';
-    const undoHint = settings.backspaceUndoEnabled ? ' · Backspace — отмена' : '';
-    toastTextEl.textContent = `${label}: ${originalWord} → ${replacedWord}${undoHint}`;
+    toastTextEl.textContent = `${label}: ${originalWord} → ${replacedWord}`;
+    const canInteractiveUndo = Boolean(lastAutocorrect);
+    if (toastUndoBtnEl) {
+      toastUndoBtnEl.hidden = !canInteractiveUndo;
+    }
+    toastEl.classList.toggle('is-interactive', canInteractiveUndo);
 
     const fieldRect = target.el.getBoundingClientRect();
     const caretRect = getCaretRectForTarget(target, fieldRect, null);
@@ -2246,8 +2644,8 @@
     toastEl.style.transition = 'none';
     toastEl.classList.remove('is-visible');
     const toastRect = toastEl.getBoundingClientRect();
-    const toastW = toastRect.width || 240;
-    const toastH = toastRect.height || 24;
+    const toastW = toastRect.width || 250;
+    const toastH = toastRect.height || 26;
 
     // Ставим индикатор над курсором, чтобы не мешать возможной плашке биграмм снизу; если сверху тесно — снизу.
     let top = caretRect.top - gap - toastH;
@@ -2267,8 +2665,8 @@
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastTimer = null;
-      if (toastEl) {
-        toastEl.classList.remove('is-visible');
+      if (toastEl && !toastHovered) {
+        toastEl.classList.remove('is-visible', 'is-interactive');
       }
     }, Math.min(Math.max(Number(settings.toastDurationMs) || 1200, 500), 3000));
   }
@@ -2279,6 +2677,7 @@
       popupDelayTimer = null;
     }
     isOpen = false;
+    lastRenderedKey = '';
     suggestions = [];
     selectedIndex = 0;
     currentMode = 'prefix';
@@ -2314,6 +2713,52 @@
     } catch (_) {
       callback(null);
     }
+  }
+
+  function flushClientLatency() {
+    if (latencyFlushTimer) {
+      clearTimeout(latencyFlushTimer);
+      latencyFlushTimer = null;
+    }
+    if (pendingLatencyCount <= 0) return;
+    const sumMs = pendingLatencySumMs;
+    const count = pendingLatencyCount;
+    pendingLatencySumMs = 0;
+    pendingLatencyCount = 0;
+    sendBackgroundMessage({ type: 'T9_REPORT_LATENCY', sumMs, count }, () => {});
+  }
+
+  function reportClientLatency(ms) {
+    if (!Number.isFinite(ms) || ms < 0 || ms > 60000) return;
+    pendingLatencySumMs += ms;
+    pendingLatencyCount += 1;
+    if (pendingLatencyCount >= 8) {
+      flushClientLatency();
+      return;
+    }
+    if (!latencyFlushTimer) {
+      latencyFlushTimer = setTimeout(() => {
+        latencyFlushTimer = null;
+        flushClientLatency();
+      }, 1500);
+    }
+  }
+
+  function getCursorContextSnapshot(target) {
+    if (!target || !target.el) return null;
+    if (target.kind === 'input') {
+      const el = target.el;
+      if (el.selectionStart !== el.selectionEnd) return null;
+      const pos = typeof el.selectionStart === 'number' ? el.selectionStart : 0;
+      const val = el.value || '';
+      return `in:${pos}:${val.slice(Math.max(0, pos - 64), pos)}`;
+    }
+    const sel = getSelectionForNode(target.el);
+    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return null;
+    const caretRange = sel.getRangeAt(0);
+    if (!target.el.contains(caretRange.startContainer)) return null;
+    const segments = collectBackwardSegments(target.el, caretRange, 64);
+    return `ce:${segments.map((s) => s.text).join('')}`;
   }
 
   function updateForTarget(target, { ignoreDismissed = false } = {}) {
@@ -2374,12 +2819,16 @@
 
       const dispatchNextQuery = () => {
         const reqId = ++latestRequestId;
+        const expectedCursorSnap = getCursorContextSnapshot(target);
         const queryStartedAt = performance.now();
+        const topicWords = collectTopicWords(target, null);
 
         sendBackgroundMessage(
           {
             type: 'T9_NEXT_WORD',
             prevWord: wordInfo.prevWord,
+            prev2Word: wordInfo.prev2Word || '',
+            topicWords,
             limit
           },
           (response) => {
@@ -2390,6 +2839,7 @@
             }
             if (!isTargetFocused(target)) return;
             if (dismissedSignature === expectedSignature) return;
+            if (expectedCursorSnap && getCursorContextSnapshot(target) !== expectedCursorSnap) return;
 
             const currentWordInfo = getTokenBeforeCursor(target);
             if (
@@ -2406,6 +2856,7 @@
             }
 
             const roundTripMs = performance.now() - queryStartedAt;
+            reportClientLatency(roundTripMs);
             const searchMs = typeof response.tookMs === 'number' ? response.tookMs : roundTripMs;
 
             activeTarget = target;
@@ -2498,12 +2949,17 @@
 
     const executeQuery = () => {
       const reqId = ++latestRequestId;
+      const expectedCursorSnap = getCursorContextSnapshot(target);
       const queryStartedAt = performance.now();
+      const topicWords = collectTopicWords(target, wordInfo.prefix.toLowerCase());
 
       const messagePayload = wantSuggestions
         ? {
             type: 'T9_QUERY',
             prefix: wordInfo.prefix,
+            prevWord: wordInfo.prevWord || '',
+            prev2Word: wordInfo.prev2Word || '',
+            topicWords,
             limit,
             allowAutocorrect,
             allowTypos: wantTypos,
@@ -2520,6 +2976,9 @@
         : {
             type: 'T9_AUTOCORRECT',
             word: wordInfo.prefix,
+            prevWord: wordInfo.prevWord || '',
+            prev2Word: wordInfo.prev2Word || '',
+            topicWords,
             allowTypos: wantTypos,
             allowLayout: wantLayout,
             autoYo: wantYo,
@@ -2540,6 +2999,7 @@
         }
         if (!isTargetFocused(target)) return;
         if (dismissedSignature === expectedSignature) return;
+        if (expectedCursorSnap && getCursorContextSnapshot(target) !== expectedCursorSnap) return;
 
         const currentWordInfo = getTokenBeforeCursor(target);
         if (
@@ -2616,6 +3076,7 @@
         }
 
         const roundTripMs = performance.now() - queryStartedAt;
+        reportClientLatency(roundTripMs);
         const searchMs = typeof response.tookMs === 'number' ? response.tookMs : roundTripMs;
         const timingText = `${searchMs.toFixed(2)} мс`;
 
@@ -2909,6 +3370,7 @@
 
     latestRequestId += 1;
     lastAutocorrect = null;
+    lastAutoInsertedSpace = null;
     undoneSignature = null;
 
     let appendSpace = '';
@@ -2938,12 +3400,27 @@
       replaceContentEditableText(activeTarget.el, wordInfo.wordRange, insertText);
     }
 
+    if (appendSpace === ' ') {
+      lastAutoInsertedSpace = {
+        kind: activeTarget.kind,
+        el: activeTarget.el,
+        caretAfterSpace: activeTarget.kind === 'input' ? wordInfo.start + insertText.length : -1
+      };
+    } else {
+      lastAutoInsertedSpace = null;
+    }
+
+    if (!isSensitiveField(activeTarget.el)) {
+      recordSessionTopicWord(word);
+    }
+
     if (settings.learningEnabled) {
       sendBackgroundMessage(
         {
           type: 'T9_RECORD_SELECTION',
           word,
-          prevWord: wordInfo.prevWord || null
+          prevWord: wordInfo.prevWord || null,
+          prev2Word: wordInfo.prev2Word || null
         },
         () => {}
       );
@@ -2954,9 +3431,104 @@
     hidePopup();
   }
 
+  function ignoreSuggestionAtIndex(index) {
+    if (index < 0 || index >= suggestions.length) return;
+    const rawWord = String(suggestions[index] || '').trim();
+    if (!rawWord) return;
+    if (index === 0 && currentAutocorrect && currentAutocorrectReason === 'snippet') {
+      return;
+    }
+
+    const lower = rawWord.toLowerCase();
+    ignoredWordsSet.add(lower);
+    sendBackgroundMessage({ type: 'T9_IGNORED_ADD', word: lower }, () => {});
+
+    if (currentAutocorrect && currentAutocorrect.word && currentAutocorrect.word.toLowerCase() === lower) {
+      currentAutocorrect = null;
+      currentAutocorrectReason = null;
+    }
+
+    suggestions = suggestions.filter((_, idx) => idx !== index);
+    lastRenderedKey = '';
+    if (suggestions.length === 0 && !currentEmoji) {
+      hidePopup();
+    } else {
+      selectedIndex = Math.min(selectedIndex, Math.max(0, suggestions.length - 1));
+      renderSuggestions(lastRenderedPrefix, '');
+    }
+    showStatusToast(`«${rawWord}» скрыто (в исключениях)`, 1400);
+    debugLog('Слово добавлено в исключения из плашки:', lower);
+  }
+
+  function trySmartPunctuation(target, key) {
+    if (!lastAutoInsertedSpace || !target || !target.el) return false;
+    if (lastAutoInsertedSpace.el !== target.el || lastAutoInsertedSpace.kind !== target.kind) {
+      return false;
+    }
+    const appendTrailingSpace = SMART_PUNCT_WITH_SPACE.has(key);
+    const keepTight = SMART_PUNCT_NO_SPACE.has(key);
+    if (!appendTrailingSpace && !keepTight) return false;
+
+    const replacement = appendTrailingSpace ? `${key} ` : key;
+
+    if (target.kind === 'input') {
+      const el = target.el;
+      if (typeof el.selectionStart !== 'number' || el.selectionStart !== el.selectionEnd) {
+        return false;
+      }
+      const caret = el.selectionStart;
+      if (lastAutoInsertedSpace.caretAfterSpace >= 0 && caret !== lastAutoInsertedSpace.caretAfterSpace) {
+        return false;
+      }
+      const before = (el.value || '').slice(0, caret);
+      if (!/[^\s.,!?;:…\-—–(\[«] $/.test(before)) {
+        return false;
+      }
+      replaceInputFieldText(el, replacement, caret - 1, caret);
+      lastAutoInsertedSpace = null;
+      debugLog('Умная пунктуация (input): съеден автопробел перед', key);
+      return true;
+    }
+
+    const sel = getSelectionForNode(target.el);
+    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+    const caretRange = sel.getRangeAt(0);
+    if (!target.el.contains(caretRange.startContainer)) return false;
+
+    const segments = collectBackwardSegments(target.el, caretRange, 6);
+    if (segments.length === 0) return false;
+    const rawText = segments.map((s) => s.text).join('').replace(/\u00A0/g, ' ');
+    if (!/[^\s.,!?;:…\-—–(\[«] $/.test(rawText)) {
+      return false;
+    }
+
+    const spaceRange = buildRangeForSuffix(segments, caretRange, 1);
+    if (!spaceRange) return false;
+    replaceContentEditableText(target.el, spaceRange, replacement);
+    lastAutoInsertedSpace = null;
+    debugLog('Умная пунктуация (CE): съеден автопробел перед', key);
+    return true;
+  }
+
   function recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet) {
+    const logId = !isSnippet ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
+    if (logId) {
+      sendBackgroundMessage(
+        {
+          type: 'T9_LOG_AUTOCORRECT',
+          id: logId,
+          original: wordInfo.prefix,
+          replaced: replacement,
+          prevWord: wordInfo.prevWord || '',
+          timestamp: Date.now()
+        },
+        () => {}
+      );
+    }
+
     if (target.kind === 'input') {
       lastAutocorrect = {
+        logId,
         kind: 'input',
         el: target.el,
         originalWord: wordInfo.prefix,
@@ -2971,6 +3543,7 @@
     }
 
     lastAutocorrect = {
+      logId,
       kind: 'contenteditable',
       el: target.el,
       originalWord: wordInfo.prefix,
@@ -2983,6 +3556,8 @@
 
   function applyAutocorrectNow(target, wordInfo, replacement, triggerChar, isSnippet) {
     latestRequestId += 1;
+    latestAutocorrectRequestId += 1;
+    pendingAutoTrigger = null;
     ignoreScrollUntil = performance.now() + 80;
     const textWithTrigger = replacement + triggerChar;
 
@@ -2993,12 +3568,17 @@
       replaceContentEditableText(target.el, wordInfo.wordRange, textWithTrigger);
     }
 
+    if (!isSnippet && !isSensitiveField(target.el)) {
+      recordSessionTopicWord(replacement);
+    }
+
     if (!isSnippet && settings.learningEnabled) {
       sendBackgroundMessage(
         {
           type: 'T9_COMMIT_WORD',
           word: replacement,
           prevWord: wordInfo.prevWord || null,
+          prev2Word: wordInfo.prev2Word || null,
           learningEnabled: settings.learningEnabled,
           autoLearnThreshold: settings.autoLearnThreshold
         },
@@ -3022,11 +3602,28 @@
   function tryAsyncAutocorrectAfterTrigger(target, wordInfo, triggerChar) {
     const expectedSignature = getFieldSignature(target, wordInfo);
     const wantYo = settings.yoMode === 'force';
+    const autoReqId = ++latestAutocorrectRequestId;
+    const expectedContextPrefix =
+      target.kind === 'input'
+        ? (target.el.value || '').slice(Math.max(0, wordInfo.start - 48), wordInfo.start)
+        : null;
+
+    pendingAutoTrigger = {
+      id: autoReqId,
+      kind: target.kind,
+      el: target.el,
+      start: wordInfo.start,
+      endWithTrigger: wordInfo.end + triggerChar.length,
+      slice: wordInfo.prefix + triggerChar
+    };
 
     sendBackgroundMessage(
       {
         type: 'T9_AUTOCORRECT',
         word: wordInfo.prefix,
+        prevWord: wordInfo.prevWord || '',
+        prev2Word: wordInfo.prev2Word || '',
+        topicWords: collectTopicWords(target, wordInfo.prefix.toLowerCase()),
         allowTypos: settings.autocorrectTypos,
         allowLayout: settings.autocorrectLayout,
         autoYo: wantYo,
@@ -3039,6 +3636,10 @@
         layoutDirection: settings.layoutDirection
       },
       (response) => {
+        if (pendingAutoTrigger && pendingAutoTrigger.id === autoReqId) {
+          pendingAutoTrigger = null;
+        }
+        if (autoReqId !== latestAutocorrectRequestId) return;
         if (!isExtensionActiveOnSite(target.el)) return;
         if (!settings.autocorrectTypos && !settings.autocorrectLayout && !wantYo) return;
         if (!response || !response.ok || !response.autocorrect) return;
@@ -3053,11 +3654,14 @@
           const el = target.el;
           const expectedSlice = wordInfo.prefix + triggerChar;
           const expectedCaret = wordInfo.end + triggerChar.length;
+          const val = el.value || '';
 
           if (
             el.selectionStart !== expectedCaret ||
             el.selectionEnd !== expectedCaret ||
-            (el.value || '').slice(wordInfo.start, expectedCaret) !== expectedSlice
+            val.slice(wordInfo.start, expectedCaret) !== expectedSlice ||
+            (expectedContextPrefix !== null &&
+              val.slice(Math.max(0, wordInfo.start - 48), wordInfo.start) !== expectedContextPrefix)
           ) {
             return;
           }
@@ -3092,8 +3696,9 @@
     );
   }
 
-  function tryUndoLastAutocorrect(target) {
-    if (!settings.backspaceUndoEnabled) return false;
+  function tryUndoLastAutocorrect(target, options = {}) {
+    const fromToastClick = Boolean(options && options.fromToastClick);
+    if (!fromToastClick && !settings.backspaceUndoEnabled) return false;
     if (!lastAutocorrect || lastAutocorrect.el !== target.el) return false;
 
     const expectedSlice = lastAutocorrect.replacedWord + lastAutocorrect.triggerChar;
@@ -3113,14 +3718,25 @@
       replaceInputFieldText(el, restored, lastAutocorrect.start, lastAutocorrect.endWithTrigger);
 
       const originalWord = lastAutocorrect.originalWord;
+      const replacedWord = lastAutocorrect.replacedWord;
+      const undoLogId = lastAutocorrect.logId;
       const wasSnippet = lastAutocorrect.isSnippet;
       undoneSignature = `in:${lastAutocorrect.start}:${
         lastAutocorrect.start + originalWord.length
       }:${originalWord}`;
       lastAutocorrect = null;
+      latestAutocorrectRequestId += 1;
+      pendingAutoTrigger = null;
       hidePopup();
       hideAutocorrectToast(true);
       debugLog('Отмена автозамены (Backspace):', originalWord);
+
+      if (!wasSnippet) {
+        sendBackgroundMessage(
+          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord },
+          () => {}
+        );
+      }
 
       // При отмене автозамены (не сниппета) запоминаем исходное слово, если опция включена.
       if (!wasSnippet && settings.learnOnUndo) {
@@ -3148,15 +3764,26 @@
       if (!undoRange) return false;
 
       const originalWord = lastAutocorrect.originalWord;
+      const replacedWord = lastAutocorrect.replacedWord;
+      const undoLogId = lastAutocorrect.logId;
       const wasSnippet = lastAutocorrect.isSnippet;
       replaceContentEditableText(target.el, undoRange, restored);
 
       const ceToken = getContentEditableTokenBeforeCursor(target.el);
       undoneSignature = ceToken ? getFieldSignature(target, ceToken) : null;
       lastAutocorrect = null;
+      latestAutocorrectRequestId += 1;
+      pendingAutoTrigger = null;
       hidePopup();
       hideAutocorrectToast(true);
       debugLog('Отмена автозамены CE (Backspace):', originalWord);
+
+      if (!wasSnippet) {
+        sendBackgroundMessage(
+          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord },
+          () => {}
+        );
+      }
 
       if (!wasSnippet && settings.learnOnUndo) {
         sendBackgroundMessage(
@@ -3178,6 +3805,8 @@
     const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
     if (!isExtensionActiveOnSite(rawNode || (target && target.el))) {
       latestRequestId += 1;
+      latestAutocorrectRequestId += 1;
+      pendingAutoTrigger = null;
       hidePopup(true);
       return;
     }
@@ -3188,6 +3817,8 @@
       event.inputType === 'insertFromPaste'
     ) {
       latestRequestId += 1;
+      latestAutocorrectRequestId += 1;
+      pendingAutoTrigger = null;
       lastAutocorrect = null;
       hidePopup();
       return;
@@ -3195,11 +3826,48 @@
 
     if (!target) {
       latestRequestId += 1;
+      latestAutocorrectRequestId += 1;
+      pendingAutoTrigger = null;
       hidePopup();
       return;
     }
 
+    if (pendingAutoTrigger) {
+      let matchesExpectedTrigger = false;
+      if (pendingAutoTrigger.el === target.el && pendingAutoTrigger.kind === target.kind) {
+        if (target.kind === 'input') {
+          const el = target.el;
+          matchesExpectedTrigger =
+            el.selectionStart === pendingAutoTrigger.endWithTrigger &&
+            el.selectionEnd === pendingAutoTrigger.endWithTrigger &&
+            (el.value || '').slice(pendingAutoTrigger.start, pendingAutoTrigger.endWithTrigger) ===
+              pendingAutoTrigger.slice;
+        } else {
+          const sel = getSelectionForNode(target.el);
+          if (sel && sel.rangeCount > 0 && sel.isCollapsed) {
+            const caretRange = sel.getRangeAt(0);
+            if (target.el.contains(caretRange.startContainer)) {
+              const segs = collectBackwardSegments(target.el, caretRange, pendingAutoTrigger.slice.length + 4);
+              const tail = segs
+                .map((s) => s.text)
+                .join('')
+                .slice(-pendingAutoTrigger.slice.length)
+                .replace(/\u00A0/g, ' ');
+              matchesExpectedTrigger = tail === pendingAutoTrigger.slice;
+            }
+          }
+        }
+      }
+      pendingAutoTrigger = null;
+      if (!matchesExpectedTrigger) {
+        latestAutocorrectRequestId += 1;
+      }
+    } else {
+      latestAutocorrectRequestId += 1;
+    }
+
     lastAutocorrect = null;
+    lastAutoInsertedSpace = null;
     undoneSignature = null;
     lastCommittedTokenSig = null;
     lastCompletedByT9Sig = null;
@@ -3324,12 +3992,25 @@
       }
     }
 
+    // Умная пунктуация: если сразу после подсказки с автопробелом нажата запятая/точка/скобка,
+    // съедаем лишний пробел перед знаком ("привет |" + "," -> "привет, |").
+    if (lastAutoInsertedSpace && (SMART_PUNCT_WITH_SPACE.has(event.key) || SMART_PUNCT_NO_SPACE.has(event.key))) {
+      if (trySmartPunctuation(target, event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        lastAutocorrect = null;
+        hidePopup();
+        return;
+      }
+    }
+
     // Двойной пробел после слова -> ". "
     if (event.key === ' ' && !event.shiftKey) {
       if (tryDoubleSpaceToDot(target)) {
         event.preventDefault();
         event.stopPropagation();
         lastAutocorrect = null;
+        lastAutoInsertedSpace = null;
         hidePopup();
         return;
       }
@@ -3475,6 +4156,10 @@
           return;
         }
 
+        if (!isIgnored && !isSensitiveField(target.el)) {
+          recordSessionTopicWord(wordInfo.prefix);
+        }
+
         if (!isIgnored && settings.learningEnabled) {
           const commitSig = `${wordInfo.start}:${wordInfo.end}:${wordInfo.prefix}`;
           if (lastCommittedTokenSig !== commitSig) {
@@ -3487,6 +4172,7 @@
                 type: 'T9_COMMIT_WORD',
                 word: wordInfo.prefix,
                 prevWord: wordInfo.prevWord || null,
+                prev2Word: wordInfo.prev2Word || null,
                 skipBoostAndBigram,
                 learningEnabled: settings.learningEnabled,
                 autoLearnThreshold: settings.autoLearnThreshold
@@ -3551,6 +4237,13 @@
       return;
     }
 
+    if (event.key === 'Delete' && event.shiftKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      ignoreSuggestionAtIndex(selectedIndex);
+      return;
+    }
+
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -3604,8 +4297,12 @@
     requestAnimationFrame(() => {
       if (!activeTarget || !isTargetFocused(activeTarget)) {
         latestRequestId += 1;
+        latestAutocorrectRequestId += 1;
+        pendingAutoTrigger = null;
+        mirrorStyleCache = null;
         dismissedSignature = null;
         lastAutocorrect = null;
+        flushClientLatency();
         hidePopup();
       }
     });
@@ -3614,27 +4311,54 @@
   function handleImmediateDismiss() {
     if (performance.now() < ignoreScrollUntil) return;
     latestRequestId += 1;
+    latestAutocorrectRequestId += 1;
+    pendingAutoTrigger = null;
     hidePopup(true);
     hideAutocorrectToast(true);
   }
 
-  initSettingsSync();
-
-  document.addEventListener('input', handleInput, true);
-  document.addEventListener('keydown', handleKeyDown, true);
-  document.addEventListener('keyup', handleKeyUp, true);
-  document.addEventListener('mouseup', handleMouseUp, true);
-  document.addEventListener('focusout', handleFocusOut, true);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
+  function activateRuntime() {
+    if (runtimeActivated) return;
+    runtimeActivated = true;
+    document.addEventListener('input', handleInput, true);
+    document.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('keyup', handleKeyUp, true);
+    document.addEventListener('mouseup', handleMouseUp, true);
+    document.addEventListener('focusout', handleFocusOut, true);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        lastAutocorrect = null;
+        flushClientLatency();
+        handleImmediateDismiss();
+      }
+    });
+    window.addEventListener('blur', () => {
       lastAutocorrect = null;
+      flushClientLatency();
       handleImmediateDismiss();
-    }
-  });
-  window.addEventListener('blur', () => {
-    lastAutocorrect = null;
-    handleImmediateDismiss();
-  });
-  window.addEventListener('scroll', handleImmediateDismiss, { capture: true, passive: true });
-  window.addEventListener('resize', handleImmediateDismiss, { passive: true });
+    });
+    window.addEventListener('scroll', handleImmediateDismiss, { capture: true, passive: true });
+    window.addEventListener('resize', () => {
+      mirrorStyleCache = null;
+      handleImmediateDismiss();
+    }, { passive: true });
+    debugLog('Ленивая инициализация: обработчики ввода активированы при первом фокусе');
+  }
+
+  function handleFocusInBootstrap(event) {
+    if (runtimeActivated) return;
+    if (isFromOwnHost(event)) return;
+    const rawNode = getEventTarget(event);
+    const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+    if (!target) return;
+    activateRuntime();
+  }
+
+  initSettingsSync();
+  document.addEventListener('focusin', handleFocusInBootstrap, true);
+
+  const initialFocusedEl = getDeepActiveElement();
+  if (initialFocusedEl && resolveEditableTarget(initialFocusedEl)) {
+    activateRuntime();
+  }
 })();

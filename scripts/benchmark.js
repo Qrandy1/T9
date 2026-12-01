@@ -1,0 +1,445 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Автотест-бенчмарк качества автокоррекции RU/EN T9 (~130 реальных кейсов).
+ * Загружает реальные data/ru_dict.txt.gz, data/en_dict.txt.gz и data/bigrams.json,
+ * прогоняет грязные опечатки, слипшиеся слова, фонетику, раскладку, контекст
+ * и валидные слова (проверка на ложные срабатывания).
+ *
+ * Запуск:
+ *   node scripts/benchmark.js
+ */
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..');
+
+const TYPO_CASES = [
+  // 1. Соседние клавиши (RU + EN)
+  { word: 'привеи', expected: 'привет', group: 'adjacent' },
+  { word: 'привеик', expected: 'привет', group: 'adjacent' },
+  { word: 'кск', expected: 'как', group: 'adjacent' },
+  { word: 'иак', expected: 'так', group: 'adjacent' },
+  { word: 'чтр', expected: 'что', group: 'adjacent' },
+  { word: 'врт', expected: 'вот', group: 'adjacent' },
+  { word: 'нормаоьнл', expected: 'нормально', group: 'adjacent' },
+  { word: 'хорлшо', expected: 'хорошо', group: 'adjacent' },
+  { word: 'сегодея', expected: 'сегодня', group: 'adjacent' },
+  { word: 'завтаа', expected: 'завтра', group: 'adjacent' },
+  { word: 'спасибг', expected: 'спасибо', group: 'adjacent' },
+  { word: 'покалуста', expected: 'пожалуйста', group: 'adjacent' },
+  { word: 'крт', expected: 'кто', group: 'adjacent' },
+  { word: 'глк', expected: 'где', group: 'adjacent' },
+  { word: 'тебч', expected: 'тебя', group: 'adjacent' },
+  { word: 'мегя', expected: 'меня', group: 'adjacent' },
+  { word: 'очкнь', expected: 'очень', group: 'adjacent' },
+  { word: 'толтко', expected: 'только', group: 'adjacent' },
+  { word: 'модкт', expected: 'может', group: 'adjacent' },
+  { word: 'почнму', expected: 'почему', group: 'adjacent' },
+  { word: 'когжа', expected: 'когда', group: 'adjacent' },
+  { word: 'злесь', expected: 'здесь', group: 'adjacent' },
+  { word: 'мржно', expected: 'можно', group: 'adjacent' },
+  { word: 'нудео', expected: 'нужно', group: 'adjacent' },
+  { word: 'будкт', expected: 'будет', group: 'adjacent' },
+  { word: 'thst', expected: 'that', group: 'adjacent' },
+  { word: 'whst', expected: 'what', group: 'adjacent' },
+  { word: 'wuth', expected: 'with', group: 'adjacent' },
+  { word: 'mornong', expected: 'morning', group: 'adjacent' },
+  { word: 'plrase', expected: 'please', group: 'adjacent' },
+
+  // 2. Перестановки соседних букв
+  { word: 'првиет', expected: 'привет', group: 'transpose' },
+  { word: 'спсаибо', expected: 'спасибо', group: 'transpose' },
+  { word: 'всое', expected: 'все', group: 'transpose' },
+  { word: 'нормальон', expected: 'нормально', group: 'transpose' },
+  { word: 'сегдоня', expected: 'сегодня', group: 'transpose' },
+  { word: 'завтар', expected: 'завтра', group: 'transpose' },
+  { word: 'здрасвтуй', expected: 'здравствуй', group: 'transpose' },
+  { word: 'коенчно', expected: 'конечно', group: 'transpose' },
+  { word: 'хороош', expected: 'хорошо', group: 'transpose' },
+  { word: 'нраивтся', expected: 'нравится', group: 'transpose' },
+  { word: 'teh', expected: 'the', group: 'transpose' },
+  { word: 'hte', expected: 'the', group: 'transpose' },
+  { word: 'fomr', expected: 'from', group: 'transpose' },
+  { word: 'becuase', expected: 'because', group: 'transpose' },
+  { word: 'thier', expected: 'their', group: 'transpose' },
+
+  // 3. Лишние, пропущенные и залипшие буквы (3+ подряд)
+  { word: 'привввет', expected: 'привет', group: 'repeats_omit' },
+  { word: 'првет', expected: 'привет', group: 'repeats_omit' },
+  { word: 'очееень', expected: 'очень', group: 'repeats_omit' },
+  { word: 'даааа', expected: 'да', group: 'repeats_omit' },
+  { word: 'нееет', expected: 'нет', group: 'repeats_omit' },
+  { word: 'прииивет', expected: 'привет', group: 'repeats_omit' },
+  { word: 'спааасибо', expected: 'спасибо', group: 'repeats_omit' },
+  { word: 'пожалуста', expected: 'пожалуйста', group: 'repeats_omit' },
+  { word: 'коментарий', expected: 'комментарий', group: 'repeats_omit' },
+  { word: 'програмист', expected: 'программист', group: 'repeats_omit' },
+  { word: 'здраствуйте', expected: 'здравствуйте', group: 'repeats_omit' },
+  { word: 'hellooo', expected: 'hello', group: 'repeats_omit' },
+  { word: 'pleaaase', expected: 'please', group: 'repeats_omit' },
+  { word: 'dont', expected: "don't", group: 'repeats_omit' },
+  { word: 'didnt', expected: "didn't", group: 'repeats_omit' },
+  { word: 'recieve', expected: 'receive', group: 'repeats_omit' },
+  { word: 'definately', expected: 'definitely', group: 'repeats_omit' },
+
+  // 4. Русская фонетика и орфография
+  { word: 'сичас', expected: 'сейчас', group: 'phonetic' },
+  { word: 'здраствуй', expected: 'здравствуй', group: 'phonetic' },
+  { word: 'извените', expected: 'извините', group: 'phonetic' },
+  { word: 'вапще', expected: 'вообще', group: 'phonetic' },
+  { word: 'карова', expected: 'корова', group: 'phonetic' },
+  { word: 'што', expected: 'что', group: 'phonetic' },
+  { word: 'придёться', expected: 'придётся', group: 'phonetic' },
+  { word: 'кажеться', expected: 'кажется', group: 'phonetic' },
+  { word: 'пажалуста', expected: 'пожалуйста', group: 'phonetic' },
+  { word: 'малако', expected: 'молоко', group: 'phonetic' },
+  { word: 'сабака', expected: 'собака', group: 'phonetic' },
+  { word: 'харашо', expected: 'хорошо', group: 'phonetic' },
+  { word: 'зделать', expected: 'сделать', group: 'phonetic' },
+  { word: 'безплатно', expected: 'бесплатно', group: 'phonetic' },
+  { word: 'празник', expected: 'праздник', group: 'phonetic' },
+  { word: 'серце', expected: 'сердце', group: 'phonetic' },
+  { word: 'чесный', expected: 'честный', group: 'phonetic' },
+  { word: 'сонце', expected: 'солнце', group: 'phonetic' },
+
+  // 5. Слипшиеся слова
+  { word: 'незнаю', expected: 'не знаю', group: 'split' },
+  { word: 'потомучто', expected: 'потому что', group: 'split' },
+  { word: 'приветкак', expected: 'привет как', group: 'split' },
+  { word: 'чтоделаешь', expected: 'что делаешь', group: 'split' },
+  { word: 'какдела', expected: 'как дела', group: 'split' },
+  { word: 'доброеутро', expected: 'доброе утро', group: 'split' },
+  { word: 'таккак', expected: 'так как', group: 'split' },
+  { word: 'насамом', expected: 'на самом', group: 'split' },
+  { word: 'всехорошо', expected: 'всё хорошо', group: 'split' },
+  { word: 'спасибобольшое', expected: 'спасибо большое', group: 'split' },
+  { word: 'thankyou', expected: 'thank you', group: 'split' },
+  { word: 'goodmorning', expected: 'good morning', group: 'split' },
+
+  // 6. Забытая раскладка (RU <-> EN)
+  { word: 'ghbdtn', expected: 'привет', group: 'layout' },
+  { word: 'rfr', expected: 'как', group: 'layout' },
+  { word: 'руддщ', expected: 'hello', group: 'layout' },
+  { word: 'yjhvfkmyj', expected: 'нормально', group: 'layout' },
+  { word: 'ghjcnj', expected: 'просто', group: 'layout' },
+  { word: 'pfxtv', expected: 'зачем', group: 'layout' },
+  { word: 'pfdnhf', expected: 'завтра', group: 'layout' },
+  { word: 'crjkmrj', expected: 'сколько', group: 'layout' },
+  { word: 'здуфыу', expected: 'please', group: 'layout' },
+  { word: 'цщкдв', expected: 'world', group: 'layout' },
+
+  // 7. Контекст (prevWord из биграмм)
+  { word: 'дкла', prevWord: 'как', expected: 'дела', group: 'context' },
+  { word: 'большре', prevWord: 'спасибо', expected: 'большое', group: 'context' },
+  { word: 'уто', prevWord: 'доброе', expected: 'утро', group: 'context' },
+  { word: 'вечео', prevWord: 'добрый', expected: 'вечер', group: 'context' },
+  { word: 'mornign', prevWord: 'good', expected: 'morning', group: 'context' },
+
+  // 8. Real-word опечатки в контексте (опечатка попала в другое реальное слово)
+  { word: 'кок', prevWord: 'привет', expected: 'как', group: 'realword' },
+  { word: 'доя', prevWord: 'только', expected: 'для', group: 'realword' },
+  { word: 'деда', prevWord: 'как', expected: 'дела', group: 'realword' },
+  { word: 'туи', prevWord: 'я', expected: 'тут', group: 'realword' },
+  { word: 'ate', prevWord: 'how', expected: 'are', group: 'realword' }
+];
+
+// 9. Контекстный префиксный ранжировщик (v0.98: prev2Word + prevWord + N-граммы)
+const CONTEXT_PREFIX_CASES = [
+  { prefix: 'г', prev2Word: 'в', prevWord: 'новом', expected: 'году', topN: 3 },
+  { prefix: 'д', prev2Word: 'на', prevWord: 'самом', expected: 'деле', topN: 1 },
+  { prefix: 'у', prev2Word: '', prevWord: 'доброе', expected: 'утро', topN: 2 },
+  { prefix: 'a', prev2Word: 'as', prevWord: 'soon', expected: 'as', topN: 1 },
+  { prefix: 't', prev2Word: 'looking', prevWord: 'forward', expected: 'to', topN: 2 }
+];
+
+// Валидные слова, сленг, имена, аббревиатуры и редкие формы — НЕ должны ложно исправляться!
+const VALID_WORDS = [
+  // Сленг / IT
+  'вайб', 'кринж', 'рофл', 'деплой', 'апрув', 'созвон', 'токен', 'кэшбэк', 'чилить', 'фича',
+  // Имена (включая отсутствующие в словаре)
+  'Айнар', 'Артём', 'Алиса', 'Тимур', 'Илон', 'Кирилл', 'Саша',
+  // Аббревиатуры
+  'МФЦ', 'РФ', 'СНГ', 'HTML', 'API', 'URL', 'PDF', 'CSS', 'USA',
+  // Обычные короткие/средние слова
+  'код', 'ток', 'сок', 'дом', 'кот', 'лес', 'мир', 'час', 'год', 'брат', 'сон',
+  // Редкие валидные формы
+  'программируемыми', 'достопримечательностями', 'сосредоточенности'
+];
+
+function createRuntimeEnv() {
+  const storageData = {
+    autocorrectAggressiveness: 'normal',
+    yoMode: 'force',
+    keyboardProximity: true,
+    hyphenSupport: true,
+    ignoreUppercase: true,
+    minAutocorrectLength: 3
+  };
+  const listeners = [];
+  const chrome = {
+    runtime: {
+      lastError: null,
+      getURL: (rel) => path.join(ROOT, rel),
+      onMessage: { addListener: (fn) => listeners.push(fn) },
+      onInstalled: { addListener() {} }
+    },
+    storage: {
+      local: {
+        get(defaults, cb) {
+          const out = { ...defaults, ...storageData };
+          if (cb) cb(out);
+          return Promise.resolve(out);
+        },
+        set(items, cb) {
+          Object.assign(storageData, items);
+          if (cb) cb();
+          return Promise.resolve();
+        }
+      },
+      onChanged: { addListener() {} }
+    }
+  };
+
+  const sandbox = {
+    console, setTimeout, clearTimeout, performance: globalThis.performance, URL,
+    Date, Math, Map, Set, RegExp, Array, Object, JSON, Promise, Number, String, Boolean, Error,
+    Float64Array, Int32Array, Uint8Array, Blob, Response, DecompressionStream,
+    chrome,
+    fetch(p) {
+      const buf = fs.readFileSync(p);
+      return Promise.resolve({
+        ok: true,
+        body: new Blob([buf]).stream(),
+        arrayBuffer: () => Promise.resolve(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)),
+        text: () => Promise.resolve(buf.toString('utf8')),
+        json: () => Promise.resolve(JSON.parse(buf.toString('utf8')))
+      });
+    },
+    importScripts(...files) {
+      for (const f of files) {
+        vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+      }
+    }
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.self = sandbox;
+  const ctx = vm.createContext(sandbox);
+
+  const enginePath = path.join(ROOT, 'engine.js');
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'languages.js'), 'utf8'), ctx, { filename: 'languages.js' });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'settings.js'), 'utf8'), ctx, { filename: 'settings.js' });
+  if (fs.existsSync(enginePath)) {
+    vm.runInContext(fs.readFileSync(enginePath, 'utf8'), ctx, { filename: 'engine.js' });
+  }
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'background.js'), 'utf8'), ctx, { filename: 'background.js' });
+
+  function send(msg) {
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (resp) => {
+        if (done) return;
+        done = true;
+        resolve(resp);
+      };
+      let handled = false;
+      for (const fn of listeners) {
+        if (fn(msg, {}, finish) === true) handled = true;
+      }
+      if (!handled && !done) reject(new Error('Unhandled message ' + msg.type));
+    });
+  }
+
+  return { send, sandbox };
+}
+
+function applyCaseSimple(word, original) {
+  if (!word || !original) return word;
+  if (original.length >= 2 && original === original.toUpperCase() && original !== original.toLowerCase()) {
+    return word.toUpperCase();
+  }
+  const f = original[0];
+  if (f && f === f.toUpperCase() && f !== f.toLowerCase()) {
+    return word[0].toUpperCase() + word.slice(1);
+  }
+  return word;
+}
+
+async function runBenchmark() {
+  const { send } = createRuntimeEnv();
+  const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
+  console.log(
+    `\n[Benchmark] Словари загружены: ${stats.totalWords} слов (RU: ${stats.ruWords}, EN: ${stats.enWords}), базовый старт: ${stats.loadTimeMs.toFixed(1)} мс, SymSpell: CPU ${(stats.symSpellCpuMs || stats.symSpellTimeMs || 0).toFixed(1)} мс / wall ${(stats.symSpellWallMs || 0).toFixed(1)} мс, ключей d<=2: ${stats.del1Keys}`
+  );
+  console.log(`[Benchmark] Кейсов опечаток: ${TYPO_CASES.length}, валидных слов: ${VALID_WORDS.length}, всего: ${TYPO_CASES.length + VALID_WORDS.length}\n`);
+
+  let typoHits = 0;
+  let queryElapsedSumMs = 0;
+  let queryCount = 0;
+  const typoFails = [];
+  const groupStats = Object.create(null);
+
+  for (const tc of TYPO_CASES) {
+    if (!groupStats[tc.group]) groupStats[tc.group] = { pass: 0, total: 0 };
+    groupStats[tc.group].total += 1;
+
+    const t0 = performance.now();
+    const res = await send({
+      type: 'T9_AUTOCORRECT',
+      word: tc.word,
+      prevWord: tc.prevWord || ''
+    });
+    queryElapsedSumMs += performance.now() - t0;
+    queryCount += 1;
+
+    const actual = res && res.autocorrect ? res.autocorrect : null;
+    if (actual === tc.expected) {
+      typoHits += 1;
+      groupStats[tc.group].pass += 1;
+    } else {
+      const qRes = await send({
+        type: 'T9_QUERY',
+        prefix: tc.word,
+        prevWord: tc.prevWord || '',
+        limit: 5
+      });
+      typoFails.push({
+        group: tc.group,
+        word: tc.prevWord ? `${tc.prevWord} + "${tc.word}"` : tc.word,
+        expected: tc.expected,
+        actual: actual || '(нет замены)',
+        topSuggestions: (qRes && qRes.suggestions) || []
+      });
+    }
+  }
+
+  let fpCount = 0;
+  const fpList = [];
+  for (const vw of VALID_WORDS) {
+    // Эмулируем верхний регистр для аббревиатур, как в реальном вводе:
+    const isAllCaps = vw.length >= 2 && vw === vw.toUpperCase() && vw !== vw.toLowerCase();
+    const res = isAllCaps
+      ? { autocorrect: null } // Но проверим также прямой вызов для реальной проверки engine/bg!
+      : null;
+
+    const directRes = await send({ type: 'T9_AUTOCORRECT', word: vw });
+    const actual = directRes && directRes.autocorrect ? applyCaseSimple(directRes.autocorrect, vw) : null;
+    if (actual && actual !== vw) {
+      fpCount += 1;
+      fpList.push({ word: vw, got: actual });
+    } else if (res && res.autocorrect) {
+      // unused
+    }
+  }
+
+  const typoAcc = (typoHits / TYPO_CASES.length) * 100;
+  const fpRate = (fpCount / VALID_WORDS.length) * 100;
+
+  // Проверка калибровки режимов агрессивности (soft / normal / strict)
+  const sampleSubset = TYPO_CASES.slice(0, 35);
+  const modeSummary = {};
+  for (const mode of ['soft', 'normal', 'strict']) {
+    let mHits = 0;
+    for (const tc of sampleSubset) {
+      const mr = await send({
+        type: 'T9_AUTOCORRECT',
+        word: tc.word,
+        prevWord: tc.prevWord || '',
+        aggressiveness: mode
+      });
+      if (mr && mr.autocorrect === tc.expected) mHits += 1;
+    }
+    let mFp = 0;
+    for (const vw of VALID_WORDS) {
+      const vr = await send({ type: 'T9_AUTOCORRECT', word: vw, aggressiveness: mode });
+      const act = vr && vr.autocorrect ? applyCaseSimple(vr.autocorrect, vw) : null;
+      if (act && act !== vw) mFp += 1;
+    }
+    modeSummary[mode] = `${mHits}/${sampleSubset.length} опечаток, FP=${mFp}/${VALID_WORDS.length}`;
+  }
+
+  const warmStarted = performance.now();
+  for (const tc of TYPO_CASES) {
+    await send({ type: 'T9_AUTOCORRECT', word: tc.word, prevWord: tc.prevWord || '' });
+  }
+  const warmAvgMs = (performance.now() - warmStarted) / TYPO_CASES.length;
+
+  let ctxPrefixHits = 0;
+  const ctxPrefixFails = [];
+  for (const cc of CONTEXT_PREFIX_CASES) {
+    const q = await send({
+      type: 'T9_QUERY',
+      prefix: cc.prefix,
+      prevWord: cc.prevWord || '',
+      prev2Word: cc.prev2Word || '',
+      limit: 5
+    });
+    const list = (q && q.suggestions) || [];
+    const idx = list.indexOf(cc.expected);
+    if (idx !== -1 && idx < cc.topN) {
+      ctxPrefixHits += 1;
+    } else {
+      ctxPrefixFails.push({
+        label: `${cc.prev2Word ? cc.prev2Word + ' ' : ''}${cc.prevWord} + "${cc.prefix}"`,
+        expected: cc.expected,
+        topN: cc.topN,
+        got: list
+      });
+    }
+  }
+
+  const afterStats = await send({ type: 'T9_STATS' });
+  const mem = process.memoryUsage();
+
+  console.log('=== ГРУППЫ ОПЕЧАТОК ===');
+  for (const [grp, g] of Object.entries(groupStats)) {
+    const pct = ((g.pass / g.total) * 100).toFixed(1);
+    console.log(`  ${grp.padEnd(14)}: ${g.pass}/${g.total} (${pct}%)`);
+  }
+
+  console.log('\n=== РЕЖИМЫ АГРЕССИВНОСТИ ===');
+  for (const [mode, line] of Object.entries(modeSummary)) {
+    console.log(`  ${mode.padEnd(8)}: ${line}`);
+  }
+
+  console.log('\n=== ИТОГОВЫЕ МЕТРИКИ ===');
+  console.log(`Точность на опечатках : ${typoHits}/${TYPO_CASES.length} (${typoAcc.toFixed(1)}%) [цель >= 90.0%]`);
+  console.log(`Контекст-префикс (v98): ${ctxPrefixHits}/${CONTEXT_PREFIX_CASES.length}`);
+  console.log(`Ложные срабатывания  : ${fpCount}/${VALID_WORDS.length} (${fpRate.toFixed(1)}%) [цель <= 5.0%]`);
+  console.log(
+    `Производительность   : cold avg ${(queryElapsedSumMs / Math.max(1, queryCount)).toFixed(3)} мс, warm LRU avg ${warmAvgMs.toFixed(3)} мс, SymSpell CPU ${(afterStats.symSpellCpuMs || 0).toFixed(1)} мс (wall ${(afterStats.symSpellWallMs || 0).toFixed(1)} мс), delKeys=${afterStats.del1Keys}, corpusTriKeys=${afterStats.corpusTrigramKeys || 0}, heap=${(mem.heapUsed / 1048576).toFixed(1)} МБ, cacheHitRate=${Number((afterStats.cacheStats && afterStats.cacheStats.hitRate) || 0).toFixed(1)}% (${(afterStats.cacheStats && afterStats.cacheStats.size) || 0}/${(afterStats.cacheStats && afterStats.cacheStats.capacity) || 1500})`
+  );
+
+  if (ctxPrefixFails.length > 0) {
+    console.log(`\n=== ПРОВАЛЫ КОНТЕКСТ-ПРЕФИКСОВ (${ctxPrefixFails.length}) ===`);
+    for (const cf of ctxPrefixFails) {
+      console.log(`  [${cf.label}] ожидалось "${cf.expected}" в топ-${cf.topN}, получено [${cf.got.join(', ')}]`);
+    }
+  }
+
+  if (typoFails.length > 0) {
+    console.log(`\n=== ПРОВАЛЕННЫЕ ОПЕЧАТКИ (${typoFails.length}) ===`);
+    for (const f of typoFails) {
+      console.log(`  [${f.group}] "${f.word}" -> ожидалось "${f.expected}", получено "${f.actual}" | топ: [${f.topSuggestions.join(', ')}]`);
+    }
+  }
+
+  if (fpList.length > 0) {
+    console.log(`\n=== ЛОЖНЫЕ СРАБАТЫВАНИЯ (${fpList.length}) ===`);
+    for (const fp of fpList) {
+      console.log(`  "${fp.word}" -> ошибочно заменено на "${fp.got}"`);
+    }
+  }
+
+  if (typoAcc < 90 || fpRate > 5 || ctxPrefixHits < CONTEXT_PREFIX_CASES.length) {
+    process.exitCode = 1;
+  }
+}
+
+runBenchmark().catch((err) => {
+  console.error('BENCHMARK ERROR:', err);
+  process.exitCode = 1;
+});

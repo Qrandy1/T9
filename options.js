@@ -27,17 +27,21 @@
   const SETTING_PRESETS = SETTINGS_MOD ? SETTINGS_MOD.SETTING_PRESETS : {};
 
   const MAX_BIGRAMS = 2000;
+  const MAX_TRIGRAMS = 1500;
   const MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024;
   const COMBINED_PATTERNS = REGISTRY ? REGISTRY.buildCombinedPatterns(LANGUAGES_LIST) : null;
   const PURE_LEARNABLE_RE = COMBINED_PATTERNS
     ? COMBINED_PATTERNS.learnableWordRe
     : /^(?:[а-яё]+(?:-[а-яё]+)*|[a-z]+(?:-[a-z]+)*)$/i;
   const ALNUM_LEARNABLE_RE = COMBINED_PATTERNS
-    ? new RegExp(`^[${COMBINED_PATTERNS.lowerClass}0-9]+(?:-[${COMBINED_PATTERNS.lowerClass}0-9]+)*$`)
-    : /^[a-zа-яё0-9]+(?:-[a-zа-яё0-9]+)*$/i;
+    ? new RegExp(
+        `^[${COMBINED_PATTERNS.lowerClass}0-9]+(?:${COMBINED_PATTERNS.hasApostrophe ? "[-']" : '-'}[${COMBINED_PATTERNS.lowerClass}0-9]+)*$`
+      )
+    : /^[a-zа-яё0-9]+(?:[-'][a-zа-яё0-9]+)*$/i;
 
   const statsSummaryEl = document.getElementById('stats-summary');
   const saveBadgeEl = document.getElementById('save-badge');
+  const btnUiModeEl = document.getElementById('btn-ui-mode');
   const presetBtns = Array.from(document.querySelectorAll('.preset-btn'));
   const presetFeedbackEl = document.getElementById('preset-feedback');
 
@@ -185,12 +189,25 @@
   const btnResetAllEl = document.getElementById('btn-reset-all');
   const resetFeedbackEl = document.getElementById('reset-feedback');
   const optDebugEl = document.getElementById('opt-debug');
+  const diagLoadTimeEl = document.getElementById('diag-load-time');
+  const diagDbSizeEl = document.getElementById('diag-db-size');
+  const diagSymSpellEl = document.getElementById('diag-symspell');
+  const diagAvgPingEl = document.getElementById('diag-avg-ping');
+  const diagCacheStatsEl = document.getElementById('diag-cache-stats');
+  const diagAutocorrectSummaryEl = document.getElementById('diag-autocorrect-summary');
+  const btnRefreshDiagEl = document.getElementById('btn-refresh-diag');
+  const filterUndoneOnlyEl = document.getElementById('filter-undone-only');
+  const btnCopyUndoneJsonEl = document.getElementById('btn-copy-undone-json');
+  const diagFeedbackEl = document.getElementById('diag-feedback');
+  const autocorrectLogBodyEl = document.getElementById('autocorrect-log-body');
 
   let currentSettings = SETTINGS_MOD ? SETTINGS_MOD.mergeSettings({}) : {};
   let currentUserDict = {};
   let currentIgnoredWords = {};
   let currentSnippets = {};
   let currentLangCounts = {};
+  let currentAutocorrectLog = [];
+  let symSpellPollTimer = null;
   let editingSnippetKey = null;
   let confirmClearDictArmed = false;
   let confirmResetAllArmed = false;
@@ -276,6 +293,9 @@
       if (panelsByTab[key]) {
         panelsByTab[key].hidden = key !== target;
       }
+    }
+    if (target === 'data') {
+      fetchStats(currentSettings.enabledLanguages);
     }
   }
 
@@ -798,8 +818,127 @@
     optDebugEl.checked = currentSettings.debug;
   }
 
+  function formatDiagBytes(bytes) {
+    const val = Number(bytes) || 0;
+    if (val <= 0) return '0 Б';
+    if (val < 1024) return `${val} Б`;
+    if (val < 1048576) return `${(val / 1024).toFixed(1)} КБ`;
+    return `${(val / 1048576).toFixed(2)} МБ`;
+  }
+
+  function renderAutocorrectLog() {
+    const total = Array.isArray(currentAutocorrectLog) ? currentAutocorrectLog.length : 0;
+    let undoneCount = 0;
+    for (let i = 0; i < total; i += 1) {
+      if (currentAutocorrectLog[i] && currentAutocorrectLog[i].undoneByBackspace) {
+        undoneCount += 1;
+      }
+    }
+    if (diagAutocorrectSummaryEl) {
+      diagAutocorrectSummaryEl.textContent = `${total} / 50 (отменено: ${undoneCount})`;
+    }
+    if (!autocorrectLogBodyEl) return;
+
+    const onlyUndone = Boolean(filterUndoneOnlyEl && filterUndoneOnlyEl.checked);
+    const ordered = currentAutocorrectLog.slice().reverse();
+    const visible = onlyUndone ? ordered.filter((item) => item && item.undoneByBackspace) : ordered;
+
+    autocorrectLogBodyEl.textContent = '';
+    if (visible.length === 0) {
+      const tr = document.createElement('tr');
+      tr.className = 'empty-diag-row';
+      const td = document.createElement('td');
+      td.colSpan = 4;
+      td.textContent = onlyUndone
+        ? 'Отменённых автозамен (Backspace) пока нет.'
+        : 'Автозамены пока не выполнялись.';
+      tr.appendChild(td);
+      autocorrectLogBodyEl.appendChild(tr);
+      return;
+    }
+
+    for (let i = 0; i < visible.length; i += 1) {
+      const item = visible[i];
+      if (!item) continue;
+      const tr = document.createElement('tr');
+
+      const origTd = document.createElement('td');
+      origTd.textContent = item.original || '';
+
+      const replTd = document.createElement('td');
+      replTd.textContent = item.replaced || '';
+
+      const prevTd = document.createElement('td');
+      prevTd.textContent = item.prevWord ? item.prevWord : '—';
+
+      const statusTd = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = `diag-badge ${item.undoneByBackspace ? 'is-undone' : 'is-ok'}`;
+      badge.textContent = item.undoneByBackspace ? 'Отменено Backspace' : 'Принято';
+      statusTd.appendChild(badge);
+
+      tr.appendChild(origTd);
+      tr.appendChild(replTd);
+      tr.appendChild(prevTd);
+      tr.appendChild(statusTd);
+      autocorrectLogBodyEl.appendChild(tr);
+    }
+  }
+
+  function renderDiagnostics(res) {
+    if (!res || !res.ok) return;
+    if (diagLoadTimeEl) {
+      const loadMs = Math.round(Number(res.loadTimeMs) || 0);
+      const decompMs = Math.round(Number(res.decompressMs) || 0);
+      const srcNote = res.loadedFromCache ? `из кэша IDB · ${decompMs} мс` : `распак. ${decompMs} мс`;
+      diagLoadTimeEl.textContent = `${loadMs} мс (${srcNote})`;
+    }
+    if (diagDbSizeEl) {
+      const totalBytes = (Number(res.dictBytes) || 0) + (Number(res.ngramsBytes) || 0);
+      const sizeStr = totalBytes > 0 ? `${formatDiagBytes(totalBytes)} · ` : '';
+      const ngramKeys = (Number(res.corpusBigramKeys) || 0) + (Number(res.corpusTrigramKeys) || 0);
+      const ngramNote = ngramKeys > 0 ? ` · N-грамм: ${ngramKeys.toLocaleString('ru-RU')}` : '';
+      diagDbSizeEl.textContent = `${sizeStr}${(res.totalWords || 0).toLocaleString('ru-RU')} слов${ngramNote}`;
+    }
+    if (diagSymSpellEl) {
+      if (res.symSpellReady) {
+        const cpuMs = Math.round(Number(res.symSpellCpuMs || res.symSpellTimeMs) || 0);
+        diagSymSpellEl.textContent = `${cpuMs} мс · ${(res.del1Keys || 0).toLocaleString('ru-RU')} ключей`;
+      } else {
+        const pct = Math.round((Number(res.symSpellProgress) || 0) * 100);
+        diagSymSpellEl.textContent = res.symSpellHotReady
+          ? `горячее ядро готово · ${pct}%…`
+          : `сборка ${pct}%…`;
+      }
+    }
+    if (diagAvgPingEl) {
+      const samples = (Number(res.pingSampleCount) || 0) + (Number(res.engineSampleCount) || 0);
+      if (samples > 0) {
+        const pingStr = Number(res.avgPingMs || 0).toFixed(2);
+        const engStr = Number(res.avgEngineMs || 0).toFixed(2);
+        diagAvgPingEl.textContent = `${pingStr} мс (движок ${engStr} мс)`;
+      } else {
+        diagAvgPingEl.textContent = 'нет замеров';
+      }
+    }
+    if (diagCacheStatsEl) {
+      const cs = res.cacheStats || {};
+      const total = (Number(cs.hits) || 0) + (Number(cs.misses) || 0);
+      const ratePct = total > 0 ? Number(cs.hitRate || 0).toFixed(1) : '0.0';
+      diagCacheStatsEl.textContent = `${ratePct}% (${cs.size || 0} / ${cs.capacity || 1500})`;
+    }
+    if (Array.isArray(res.autocorrectLog)) {
+      currentAutocorrectLog = res.autocorrectLog;
+      renderAutocorrectLog();
+    }
+  }
+
   function fetchStats(overrideLangIds) {
     if (!chrome.runtime || !chrome.runtime.sendMessage) return;
+    if (symSpellPollTimer) {
+      clearTimeout(symSpellPollTimer);
+      symSpellPollTimer = null;
+    }
     try {
       const msg = { type: 'T9_STATS' };
       if (Array.isArray(overrideLangIds)) {
@@ -821,9 +960,19 @@
         }
         const langsDetail = parts.length > 0 ? ` (${parts.join(', ')})` : '';
         if (statsSummaryEl) {
-          statsSummaryEl.textContent = `В базе ${res.totalWords.toLocaleString('ru-RU')} слов${langsDetail} · биграмм: ${res.bigramCount || 0}`;
+          const triNote = res.corpusTrigramKeys
+            ? ` · триграмм: ${res.corpusTrigramKeys.toLocaleString('ru-RU')}`
+            : '';
+          statsSummaryEl.textContent = `В базе ${res.totalWords.toLocaleString('ru-RU')} слов${langsDetail} · биграмм: ${res.bigramCount || 0}${triNote}`;
         }
+        renderDiagnostics(res);
         renderLanguages();
+        if (!res.symSpellReady) {
+          symSpellPollTimer = setTimeout(() => {
+            symSpellPollTimer = null;
+            fetchStats(overrideLangIds);
+          }, 350);
+        }
       });
     } catch (_) {
       if (statsSummaryEl) statsSummaryEl.textContent = 'Системный словарь';
@@ -908,6 +1057,36 @@
     return list;
   }
 
+  function sanitizeUserTrigrams(raw) {
+    if (!Array.isArray(raw)) return [];
+    const dedup = new Map();
+    for (let i = 0; i < raw.length; i += 1) {
+      const item = raw[i];
+      if (!Array.isArray(item) || item.length < 3) continue;
+      const prev2 = String(item[0] || '').trim().toLowerCase();
+      const prev1 = String(item[1] || '').trim().toLowerCase();
+      const next = String(item[2] || '').trim().toLowerCase();
+      if (!ALNUM_LEARNABLE_RE.test(prev2) || !ALNUM_LEARNABLE_RE.test(prev1) || !ALNUM_LEARNABLE_RE.test(next)) {
+        continue;
+      }
+      const count = Number(item[3]);
+      const updatedAt = Number(item[4]);
+      const safeCount = Number.isFinite(count) && count > 0 ? Math.round(count) : 1;
+      const safeUpdated = Number.isFinite(updatedAt) && updatedAt > 0 ? updatedAt : Date.now();
+      const key = `${prev2}\t${prev1}\t${next}`;
+      const existing = dedup.get(key);
+      if (!existing || safeCount > existing[3]) {
+        dedup.set(key, [prev2, prev1, next, safeCount, safeUpdated]);
+      }
+    }
+    const list = Array.from(dedup.values());
+    if (list.length > MAX_TRIGRAMS) {
+      list.sort((a, b) => b[3] - a[3] || b[4] - a[4]);
+      list.length = MAX_TRIGRAMS;
+    }
+    return list;
+  }
+
   function sanitizeUserSnippets(raw) {
     const out = {};
     if (!isPlainObject(raw)) return out;
@@ -967,6 +1146,7 @@
       'ignoredWords' in data ||
       'userBoosts' in data ||
       'userBigrams' in data ||
+      'userTrigrams' in data ||
       'userSnippets' in data;
     if (!hasAnyKnownSection) {
       return { ok: false, error: 'В резервной копии нет поддерживаемых разделов данных' };
@@ -992,6 +1172,9 @@
     }
     if ('userBigrams' in data && !Array.isArray(data.userBigrams)) {
       return { ok: false, error: 'Повреждён раздел userBigrams' };
+    }
+    if ('userTrigrams' in data && !Array.isArray(data.userTrigrams)) {
+      return { ok: false, error: 'Повреждён раздел userTrigrams' };
     }
     if ('userSnippets' in data && !isPlainObject(data.userSnippets)) {
       return { ok: false, error: 'Повреждён раздел userSnippets' };
@@ -1049,6 +1232,10 @@
       patchToSave.userBigrams = sanitizeUserBigrams(data.userBigrams);
       summaryParts.push(`биграмм: ${patchToSave.userBigrams.length}`);
     }
+    if ('userTrigrams' in data) {
+      patchToSave.userTrigrams = sanitizeUserTrigrams(data.userTrigrams);
+      summaryParts.push(`триграмм: ${patchToSave.userTrigrams.length}`);
+    }
     if ('userSnippets' in data) {
       patchToSave.userSnippets = sanitizeUserSnippets(data.userSnippets);
       summaryParts.push(`сниппетов: ${Object.keys(patchToSave.userSnippets).length}`);
@@ -1060,13 +1247,15 @@
   function loadInitial() {
     if (chrome.storage && chrome.storage.local) {
       chrome.storage.local.get(
-        { ...DEFAULT_SETTINGS, userDict: {}, ignoredWords: {}, userSnippets: {} },
+        { ...DEFAULT_SETTINGS, userDict: {}, ignoredWords: {}, userSnippets: {}, autocorrectLog: [] },
         (items) => {
           currentSettings = normalizeSettings(items);
           currentUserDict = isPlainObject(items && items.userDict) ? items.userDict : {};
           currentIgnoredWords = isPlainObject(items && items.ignoredWords) ? items.ignoredWords : {};
           currentSnippets = isPlainObject(items && items.userSnippets) ? items.userSnippets : {};
+          currentAutocorrectLog = Array.isArray(items && items.autocorrectLog) ? items.autocorrectLog : [];
           renderAll();
+          renderAutocorrectLog();
           fetchStats(currentSettings.enabledLanguages);
           updateStorageUsage();
         }
@@ -1619,6 +1808,7 @@
         ignoredWords: {},
         userBoosts: {},
         userBigrams: [],
+        userTrigrams: [],
         userSnippets: {}
       },
       (items) => {
@@ -1644,6 +1834,7 @@
           exportData.ignoredWords = sanitizeIgnoredWords(items ? items.ignoredWords : {});
           exportData.userBoosts = sanitizeUserBoosts(items ? items.userBoosts : {});
           exportData.userBigrams = sanitizeUserBigrams(items ? items.userBigrams : []);
+          exportData.userTrigrams = sanitizeUserTrigrams(items ? items.userTrigrams : []);
         }
         if (wantSnippets) {
           exportData.userSnippets = sanitizeUserSnippets(items ? items.userSnippets : {});
@@ -1652,7 +1843,7 @@
         const payload = {
           format: 'ru-en-t9-backup',
           schemaVersion: 1,
-          appVersion: '0.9.5',
+          appVersion: '0.9.8',
           exportedAt: new Date().toISOString(),
           data: exportData
         };
@@ -1754,8 +1945,10 @@
       ignoredWords: {},
       userBoosts: {},
       userBigrams: [],
+      userTrigrams: [],
       unknownCounts: {},
-      userSnippets: {}
+      userSnippets: {},
+      autocorrectLog: []
     };
 
     chrome.storage.local.set(resetPayload, () => {
@@ -1763,8 +1956,10 @@
       currentUserDict = {};
       currentIgnoredWords = {};
       currentSnippets = {};
+      currentAutocorrectLog = [];
       resetSnippetEditForm();
       renderAll();
+      renderAutocorrectLog();
       chrome.runtime.sendMessage({ type: 'T9_FULL_RESET' }, () => {
         fetchStats(freshSettings.enabledLanguages);
         updateStorageUsage();
@@ -1773,6 +1968,70 @@
     });
   });
 
+  if (btnRefreshDiagEl) {
+    btnRefreshDiagEl.addEventListener('click', () => {
+      fetchStats(currentSettings.enabledLanguages);
+      setFeedback(diagFeedbackEl, 'Метрики обновлены', 'ok');
+    });
+  }
+
+  if (filterUndoneOnlyEl) {
+    filterUndoneOnlyEl.addEventListener('change', renderAutocorrectLog);
+  }
+
+  if (btnCopyUndoneJsonEl) {
+    btnCopyUndoneJsonEl.addEventListener('click', () => {
+      const undone = currentAutocorrectLog
+        .filter((item) => item && item.undoneByBackspace)
+        .reverse()
+        .map((item) => ({
+          original: item.original,
+          replaced: item.replaced,
+          prevWord: item.prevWord || '',
+          undoneByBackspace: true,
+          timestamp: item.timestamp || 0,
+          isoTime: item.timestamp ? new Date(item.timestamp).toISOString() : ''
+        }));
+      const jsonText = JSON.stringify(undone, null, 2);
+
+      const finishOk = () => {
+        setFeedback(
+          diagFeedbackEl,
+          undone.length > 0
+            ? `Скопировано отменённых автозамен: ${undone.length}`
+            : 'Отменённых автозамен нет (скопирован пустой список [])',
+          'ok'
+        );
+      };
+
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(jsonText).then(finishOk).catch(() => {
+          setFeedback(diagFeedbackEl, 'Не удалось получить доступ к буферу обмена', 'error');
+        });
+        return;
+      }
+
+      if (document.body && typeof document.execCommand === 'function') {
+        const ta = document.createElement('textarea');
+        ta.value = jsonText;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          finishOk();
+        } catch (_) {
+          setFeedback(diagFeedbackEl, 'Буфер обмена недоступен в этом окружении', 'error');
+        } finally {
+          ta.remove();
+        }
+      } else {
+        setFeedback(diagFeedbackEl, 'Буфер обмена недоступен в этом окружении', 'error');
+      }
+    });
+  }
+
   optDebugEl.addEventListener('change', () => savePatch({ debug: optDebugEl.checked }));
 
   if (chrome.storage && chrome.storage.onChanged) {
@@ -1780,6 +2039,7 @@
       if (areaName !== 'local') return;
       const patch = {};
       let languagesChanged = false;
+      let logChanged = false;
       for (const key of Object.keys(changes)) {
         if (key === 'userDict') {
           currentUserDict = isPlainObject(changes.userDict.newValue) ? changes.userDict.newValue : {};
@@ -1787,6 +2047,11 @@
           currentIgnoredWords = isPlainObject(changes.ignoredWords.newValue) ? changes.ignoredWords.newValue : {};
         } else if (key === 'userSnippets') {
           currentSnippets = isPlainObject(changes.userSnippets.newValue) ? changes.userSnippets.newValue : {};
+        } else if (key === 'autocorrectLog') {
+          currentAutocorrectLog = Array.isArray(changes.autocorrectLog.newValue)
+            ? changes.autocorrectLog.newValue
+            : [];
+          logChanged = true;
         } else if (SETTING_KEYS.includes(key)) {
           if (key === 'enabledLanguages') languagesChanged = true;
           patch[key] = changes[key].newValue;
@@ -1794,10 +2059,49 @@
       }
       currentSettings = normalizeSettings({ ...currentSettings, ...patch });
       renderAll();
+      if (logChanged) {
+        renderAutocorrectLog();
+      }
       updateStorageUsage();
       if (languagesChanged) {
         fetchStats(currentSettings.enabledLanguages);
       }
+    });
+  }
+
+  function applyUiMode(mode) {
+    const cleanMode = mode === 'expert' ? 'expert' : 'simple';
+    if (document.documentElement) {
+      document.documentElement.setAttribute('data-ui-mode', cleanMode);
+    }
+    if (btnUiModeEl) {
+      btnUiModeEl.textContent = cleanMode === 'simple' ? 'Экспертный режим' : 'Простой режим';
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('t9_options_ui_mode', cleanMode);
+      }
+    } catch (_) {}
+  }
+
+  let initialUiMode = 'simple';
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const savedMode = localStorage.getItem('t9_options_ui_mode');
+      if (savedMode === 'expert' || savedMode === 'simple') {
+        initialUiMode = savedMode;
+      }
+    }
+  } catch (_) {}
+  applyUiMode(initialUiMode);
+
+  if (btnUiModeEl) {
+    btnUiModeEl.addEventListener('click', () => {
+      const cur =
+        document.documentElement && document.documentElement.getAttribute('data-ui-mode') === 'expert'
+          ? 'expert'
+          : 'simple';
+      applyUiMode(cur === 'simple' ? 'expert' : 'simple');
     });
   }
 

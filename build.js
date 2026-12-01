@@ -18,6 +18,7 @@ const DIST_DIR = path.join(ROOT, 'dist');
 const RUNTIME_FILES = [
   'languages.js',
   'settings.js',
+  'engine.js',
   'emoji.js',
   'background.js',
   'content.js',

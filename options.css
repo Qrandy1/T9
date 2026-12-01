@@ -78,6 +78,17 @@ body {
   flex-wrap: wrap;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+html[data-ui-mode="simple"] [data-expert-only="true"] {
+  display: none;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -1078,4 +1089,100 @@ h2 {
   gap: 6px;
   color: var(--muted);
   font-size: 13px;
+}
+
+.btn-compact {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.diag-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (max-width: 720px) {
+  .diag-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.diag-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.diag-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.diag-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-log-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.diag-table-wrap {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.diag-table td,
+.diag-table th {
+  padding: 7px 10px;
+  font-size: 12.5px;
+}
+
+.diag-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.diag-badge.is-ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--success);
+}
+
+.diag-badge.is-undone {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.empty-diag-row td {
+  text-align: center;
+  color: var(--muted);
+  padding: 12px;
 }
