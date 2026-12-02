@@ -86,6 +86,7 @@
   const valPopupDelayEl = document.getElementById('val-popup-delay');
   const optBigramSuggestionsEl = document.getElementById('opt-bigram-suggestions');
   const optEmojiEl = document.getElementById('opt-emoji');
+  const optSelectionToolbarEl = document.getElementById('opt-selection-toolbar');
   const optAcceptKeyEl = document.getElementById('opt-accept-key');
   const optDigitModeEl = document.getElementById('opt-digit-mode');
   const optInsertSpaceEl = document.getElementById('opt-insert-space');
@@ -888,6 +889,9 @@
     valPopupDelayEl.textContent = `${currentSettings.popupDelayMs} мс`;
     optBigramSuggestionsEl.checked = currentSettings.bigramSuggestions;
     optEmojiEl.checked = currentSettings.emojiSuggestions;
+    if (optSelectionToolbarEl) {
+      optSelectionToolbarEl.checked = currentSettings.selectionToolbarEnabled !== false;
+    }
     optAcceptKeyEl.value = currentSettings.acceptKey;
     optDigitModeEl.value = currentSettings.digitSelectionMode;
     optInsertSpaceEl.checked = currentSettings.insertSpaceAfterAccept;
@@ -1687,6 +1691,11 @@
   optEmojiEl.addEventListener('change', () =>
     savePatch({ emojiSuggestions: optEmojiEl.checked })
   );
+  if (optSelectionToolbarEl) {
+    optSelectionToolbarEl.addEventListener('change', () =>
+      savePatch({ selectionToolbarEnabled: optSelectionToolbarEl.checked })
+    );
+  }
   optAcceptKeyEl.addEventListener('change', () => savePatch({ acceptKey: optAcceptKeyEl.value }));
   optDigitModeEl.addEventListener('change', () =>
     savePatch({ digitSelectionMode: optDigitModeEl.value })

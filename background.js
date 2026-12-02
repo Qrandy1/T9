@@ -1464,6 +1464,174 @@ function findLayoutSwitchStart(index, lineText, direction) {
   return ENGINE.findLayoutSwitchStart(index, lineText, direction, getEngineContext());
 }
 
+function applyCaseForSelection(replacement, source) {
+  if (!replacement || !source) return replacement || '';
+  const letters = source.replace(/[^a-zA-Zа-яА-ЯёЁ]/g, '');
+  if (
+    letters.length >= 2 &&
+    letters === letters.toUpperCase() &&
+    letters !== letters.toLowerCase()
+  ) {
+    return replacement.toUpperCase();
+  }
+  const firstLetter = letters.charAt(0);
+  if (
+    firstLetter &&
+    firstLetter === firstLetter.toUpperCase() &&
+    firstLetter !== firstLetter.toLowerCase()
+  ) {
+    return replacement.charAt(0).toUpperCase() + replacement.slice(1);
+  }
+  return replacement;
+}
+
+function fixSelectedText(index, rawText, opts = {}) {
+  if (typeof rawText !== 'string' || !rawText || rawText.length > 4000) {
+    return { fixedText: typeof rawText === 'string' ? rawText : '', changedCount: 0 };
+  }
+
+  const parts = rawText.split(/(\s+)/);
+  let changedCount = 0;
+  let prevWord = '';
+  let prev2Word = '';
+  let prevTokenPartIdx = -1;
+  let prevLead = '';
+  let prevRawCore = '';
+  let prevTrail = '';
+
+  const resetPrev = () => {
+    prevWord = '';
+    prev2Word = '';
+    prevTokenPartIdx = -1;
+    prevLead = '';
+    prevRawCore = '';
+    prevTrail = '';
+  };
+
+  for (let i = 0; i < parts.length; i += 2) {
+    const chunk = parts[i];
+    if (!chunk) continue;
+
+    const trimmedChunk = chunk.trim();
+    const isIgnoredToken =
+      /^https?:\/\//i.test(trimmedChunk) ||
+      /^www\./i.test(trimmedChunk) ||
+      /\S+@\S+\.\S+/.test(trimmedChunk) ||
+      /^[@#]/.test(trimmedChunk) ||
+      /^\/[a-zA-Zа-яА-ЯёЁ0-9_-]+$/.test(trimmedChunk) ||
+      /^:[a-zA-Z0-9_+-]+:?$/.test(trimmedChunk);
+    if (isIgnoredToken) {
+      resetPrev();
+      continue;
+    }
+
+    let lead = '';
+    let core = '';
+    let trail = '';
+    let res = null;
+
+    const hasLatin = /[a-zA-Z]/.test(chunk);
+    const hasCyr = /[а-яА-ЯёЁ]/.test(chunk);
+    const hasLayoutPunct = /[\[\]{};':",.<>`~]/.test(chunk);
+
+    if (hasLatin && !hasCyr && hasLayoutPunct) {
+      const mLayout = chunk.match(/^([«"(\s]*)(.*?)([»")!?]*)$/);
+      if (mLayout && mLayout[2]) {
+        lead = mLayout[1];
+        core = mLayout[2];
+        trail = mLayout[3];
+        if (!/\d/.test(core) || opts.ignoreWordsWithDigits === false) {
+          res = queryAutocorrectOnly(index, core, { ...opts, prevWord, prev2Word });
+        }
+        if (/[.,;:!?)]$/.test(core)) {
+          const mTrim = core.match(/^(.*?)([.,;:!?)]+)$/);
+          if (mTrim && mTrim[1]) {
+            const altCore = mTrim[1];
+            const altTrail = mTrim[2] + trail;
+            if (!/\d/.test(altCore) || opts.ignoreWordsWithDigits === false) {
+              const altRes = queryAutocorrectOnly(index, altCore, { ...opts, prevWord, prev2Word });
+              if (
+                altRes &&
+                altRes.autocorrect &&
+                (!res || !res.autocorrect || res.autocorrect === altRes.autocorrect)
+              ) {
+                core = altCore;
+                trail = altTrail;
+                res = altRes;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (!core) {
+      const mWord = chunk.match(/^([^a-zA-Zа-яА-ЯёЁ0-9]*)([a-zA-Zа-яА-ЯёЁ0-9'-]+)([^a-zA-Zа-яА-ЯёЁ0-9]*)$/);
+      if (!mWord) {
+        resetPrev();
+        continue;
+      }
+      lead = mWord[1];
+      core = mWord[2];
+      trail = mWord[3];
+    }
+
+    if (!core || (opts.ignoreWordsWithDigits !== false && /\d/.test(core))) {
+      resetPrev();
+      continue;
+    }
+
+    if (!res) {
+      res = queryAutocorrectOnly(index, core, { ...opts, prevWord, prev2Word });
+    }
+
+    if (res && res.ok && res.autocorrect) {
+      if (
+        res.replacePrevWord &&
+        prevTokenPartIdx >= 0 &&
+        !prevTrail &&
+        !lead &&
+        i > 0 &&
+        parts[i - 1] === ' '
+      ) {
+        const mergedWord = applyCaseForSelection(res.autocorrect, prevRawCore);
+        parts[prevTokenPartIdx] = prevLead + mergedWord + trail;
+        parts[i - 1] = '';
+        parts[i] = '';
+        changedCount += 1;
+        if (/[.!?…\n]/.test(trail) || (i + 1 < parts.length && /\n/.test(parts[i + 1]))) {
+          resetPrev();
+        } else {
+          prevWord = res.autocorrect.toLowerCase();
+          prevRawCore = mergedWord;
+          prevTrail = trail;
+        }
+        continue;
+      }
+
+      if (res.autocorrect.toLowerCase() !== core.toLowerCase()) {
+        const replaced = applyCaseForSelection(res.autocorrect, core);
+        parts[i] = lead + replaced + trail;
+        changedCount += 1;
+        core = replaced;
+      }
+    }
+
+    if (/[.!?…\n]/.test(trail) || (i + 1 < parts.length && /\n/.test(parts[i + 1]))) {
+      resetPrev();
+    } else {
+      prev2Word = prevWord;
+      prevWord = core.toLowerCase();
+      prevTokenPartIdx = i;
+      prevLead = lead;
+      prevRawCore = core;
+      prevTrail = trail;
+    }
+  }
+
+  return { fixedText: parts.join(''), changedCount };
+}
+
 function addWordToUserDict(rawWord, source, allowDigits) {
   const word = String(rawWord || '').trim().toLowerCase();
   if (!isLearnableWord(word, allowDigits)) {
@@ -2144,6 +2312,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const res = querySuggestions(index, message.prefix, message.limit, {
           prevWord: message.prevWord,
           prev2Word: message.prev2Word,
+          fullWord: message.fullWord,
           topicWords: message.topicWords,
           allowAutocorrect: message.allowAutocorrect,
           allowTypos: message.allowTypos,
@@ -2197,6 +2366,40 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       })
       .catch((err) => {
         sendResponse({ ok: false, autocorrect: null, tookMs: 0, error: String(err) });
+      });
+    return true;
+  }
+
+  if (message.type === 'T9_FIX_SELECTION') {
+    ensureReady()
+      .then(async (index) => {
+        if (index && index.symSpellPromise && !index.symSpellReady) {
+          await index.symSpellPromise;
+        }
+        const startedAt = performance.now();
+        const result = fixSelectedText(index, message.text, {
+          allowTypos: message.allowTypos,
+          allowLayout: message.allowLayout,
+          autoYo: message.autoYo,
+          yoMode: message.yoMode,
+          minAutocorrectLength: message.minAutocorrectLength,
+          aggressiveness: message.aggressiveness,
+          keyboardProximity: message.keyboardProximity,
+          hyphenSupport: message.hyphenSupport,
+          ignoreUppercase: message.ignoreUppercase,
+          ignoreWordsWithDigits: message.ignoreWordsWithDigits,
+          priorityLanguage: message.priorityLanguage,
+          layoutDirection: message.layoutDirection
+        });
+        sendResponse({
+          ok: true,
+          fixedText: result.fixedText,
+          changedCount: result.changedCount,
+          tookMs: performance.now() - startedAt
+        });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, fixedText: String(message.text || ''), changedCount: 0, error: String(err) });
       });
     return true;
   }

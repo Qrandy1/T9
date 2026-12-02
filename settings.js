@@ -36,6 +36,7 @@
     popupDelayMs: 0, // 0..300
     bigramSuggestions: true,
     emojiSuggestions: true,
+    selectionToolbarEnabled: true,
     acceptKey: 'tab', // 'tab' | 'enter' | 'both'
     digitSelectionMode: 'alt_digits', // 'off' | 'digits' | 'alt_digits'
     insertSpaceAfterAccept: false,
@@ -108,6 +109,7 @@
         popupDelayMs: 0,
         bigramSuggestions: true,
         emojiSuggestions: true,
+        selectionToolbarEnabled: true,
         acceptKey: 'tab',
         digitSelectionMode: 'alt_digits',
         insertSpaceAfterAccept: true,
@@ -154,6 +156,7 @@
         popupDelayMs: 0,
         bigramSuggestions: true,
         emojiSuggestions: true,
+        selectionToolbarEnabled: true,
         acceptKey: 'tab',
         digitSelectionMode: 'off',
         insertSpaceAfterAccept: true,
@@ -187,6 +190,7 @@
         popupDelayMs: 150,
         bigramSuggestions: true,
         emojiSuggestions: false,
+        selectionToolbarEnabled: false,
         acceptKey: 'tab',
         digitSelectionMode: 'alt_digits',
         insertSpaceAfterAccept: false,
@@ -234,6 +238,7 @@
         popupDelayMs: 0,
         bigramSuggestions: true,
         emojiSuggestions: true,
+        selectionToolbarEnabled: true,
         acceptKey: 'both',
         digitSelectionMode: 'alt_digits',
         insertSpaceAfterAccept: false,
@@ -527,6 +532,7 @@
       popupDelayMs: clampInt(merged.popupDelayMs, 0, 300, DEFAULT_SETTINGS.popupDelayMs),
       bigramSuggestions: merged.bigramSuggestions !== false,
       emojiSuggestions: merged.emojiSuggestions !== false,
+      selectionToolbarEnabled: merged.selectionToolbarEnabled !== false,
       acceptKey,
       digitSelectionMode,
       insertSpaceAfterAccept: merged.insertSpaceAfterAccept === true,

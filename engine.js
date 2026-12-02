@@ -56,8 +56,34 @@
     другдругу: 'друг другу',
     потомучот: 'потому что',
     потомучьо: 'потому что',
-    потомкчто: 'потому что'
+    потомкчто: 'потому что',
+    вобщем: 'в общем',
+    вообщем: 'в общем',
+    вопщем: 'в общем',
+    врятли: 'вряд ли',
+    врядли: 'вряд ли',
+    всеравно: 'всё равно',
+    всеже: 'всё же',
+    полюбому: 'по-любому',
+    причом: 'причём',
+    тожесамое: 'то же самое',
+    втечении: 'в течение',
+    впринципе: 'в принципе',
+    вцелом: 'в целом',
+    какбудто: 'как будто',
+    напротяжении: 'на протяжении',
+    изза: 'из-за'
   });
+
+  const INTENTIONAL_REPEAT_WORDS = new Set([
+    'да', 'нет', 'ну', 'ха', 'хи', 'хе', 'ой', 'ай', 'ах', 'ох', 'ух', 'эй',
+    'очень', 'чуть', 'еле', 'вот', 'так', 'там', 'тут', 'уже', 'ещё', 'еще',
+    'всё', 'все', 'тихо', 'скорее', 'быстрее', 'дальше', 'больше', 'меньше',
+    'ладно', 'хорошо', 'пока', 'привет', 'спасибо', 'извини', 'ура', 'стой',
+    'подожди', 'давай', 'ни', 'ага', 'угу', 'ммм', 'эх',
+    'no', 'yes', 'ha', 'he', 'oh', 'ah', 'ok', 'okay', 'very', 'so', 'really',
+    'bye', 'hey', 'wait', 'please', 'that', 'had'
+  ]);
 
   const RU_STRICT_FINITE_SUBJECTS = new Set(['он', 'она', 'оно', 'они']);
   const RU_DATIVE_IMPERSONAL_SUBJECTS = new Set(['мне', 'тебе', 'ему', 'ей', 'нам', 'вам', 'им']);
@@ -2813,12 +2839,14 @@
 
     if (allowTypos && Object.prototype.hasOwnProperty.call(CURATED_FUSED_CORRECTIONS, normQuery)) {
       let fusedTarget = CURATED_FUSED_CORRECTIONS[normQuery];
-      if (yoMode === 'off') fusedTarget = fusedTarget.replace(/ё/g, 'е');
-      if (!isIgnored(fusedTarget, ignoredWordsSet)) {
-        return {
-          autocorrect: { word: fusedTarget, reason: 'typo', freq: USER_DICT_BASE_WEIGHT },
-          extras: [fusedTarget]
-        };
+      if (hyphenSupport || fusedTarget.indexOf('-') === -1) {
+        if (yoMode === 'off') fusedTarget = normalizeWithFold(fusedTarget, foldCfg);
+        if (!isIgnored(fusedTarget, ignoredWordsSet)) {
+          return {
+            autocorrect: { word: fusedTarget, reason: 'typo', freq: USER_DICT_BASE_WEIGHT },
+            extras: [fusedTarget]
+          };
+        }
       }
     }
 
@@ -3537,7 +3565,9 @@
         contextFreq: effectiveFreq * contextMult * Math.max(1, grammarMult),
         hasBigram: Boolean(ctxMatch),
         score,
-        canAutocorrect
+        canAutocorrect,
+        edits,
+        adjCost
       });
     }
 
@@ -3760,9 +3790,10 @@
             }
           }
 
-          const headBonus = COMMON_SPLIT_HEADS.has(pair.w1) ? 0.65 : 0;
+          const isUnbigrammedSingleCharHead = k === 1 && !pair.bgType;
+          const headBonus = !isUnbigrammedSingleCharHead && COMMON_SPLIT_HEADS.has(pair.w1) ? 0.65 : 0;
           const prevCtxBonus = prevLower && getBigramMatchType(prevLower, pair.w1, normalizeWithFold(pair.w1, foldCfg), context, foldCfg) ? 1.15 : 0;
-          const splitPenalty = pair.bgType ? 0.25 : 0.50;
+          const splitPenalty = pair.bgType ? 0.25 : isUnbigrammedSingleCharHead ? 0.90 : 0.50;
           const splitScore = pair.rankVal + 0.55 + headBonus + prevCtxBonus - splitPenalty * 2.45;
           if (!bestSplit || splitScore > bestSplit.score) {
             bestSplit = {
@@ -3774,7 +3805,17 @@
             };
           }
         }
-        if (bestSplit) {
+        let hasStrongSingleEdit = false;
+        if (bestSplit && !bestSplit.hasBigram) {
+          for (let f = 0; f < fuzzyCandidates.length; f += 1) {
+            const fc = fuzzyCandidates[f];
+            if (fc.canAutocorrect && fc.edits === 1 && fc.adjCost <= 0.55 && fc.freq >= 20000) {
+              hasStrongSingleEdit = true;
+              break;
+            }
+          }
+        }
+        if (bestSplit && !hasStrongSingleEdit) {
           fuzzyCandidates.push({
             word: bestSplit.word,
             freq: bestSplit.freq,
@@ -3867,6 +3908,112 @@
     return false;
   }
 
+  function tryJoinBrokenSpaceWords(index, prev2Word, prevWord, lowerQuery, normQuery, opts, context, foldCfg) {
+    if (!prevWord || prevWord.length < 2 || lowerQuery.length < 2 || prevWord.length + lowerQuery.length < 5) {
+      return null;
+    }
+    const ignoredWordsSet = context.ignoredWordsSet;
+    if (isIgnored(prevWord, ignoredWordsSet) || isIgnored(lowerQuery, ignoredWordsSet)) {
+      return null;
+    }
+    if (
+      !((/^[а-яё]+$/.test(prevWord) && /^[а-яё]+$/.test(lowerQuery)) ||
+        (/^[a-z]+$/.test(prevWord) && /^[a-z]+$/.test(lowerQuery)))
+    ) {
+      return null;
+    }
+    if (
+      isAutocorrectSuppressed(lowerQuery, null, context) ||
+      isAutocorrectSuppressed(`${prevWord} ${lowerQuery}`, null, context)
+    ) {
+      return null;
+    }
+
+    const settings = context.settings || {};
+    const yoMode = opts.yoMode || settings.yoMode || 'force';
+    const userDictObj = context.userDict || {};
+    const joinedLower = prevWord + lowerQuery;
+    const joinedNorm = normalizeWithFold(joinedLower, foldCfg);
+    const joinedIndices = lookupNormIndices(index, joinedNorm);
+    if (!joinedIndices || joinedIndices.length === 0) return null;
+
+    const joinedIdx = joinedIndices[0];
+    let joinedWord = index.words[joinedIdx];
+    const fJoined = index.freqs[joinedIdx];
+    if (
+      yoMode === 'force' &&
+      opts.autoYo !== false &&
+      normalizeWithFold(joinedWord, foldCfg) === joinedWord &&
+      !Object.prototype.hasOwnProperty.call(userDictObj, joinedWord) &&
+      index.strictYoMap.has(joinedNorm)
+    ) {
+      joinedWord = index.strictYoMap.get(joinedNorm);
+    }
+    if (
+      isIgnored(joinedWord, ignoredWordsSet) ||
+      isAutocorrectSuppressed(`${prevWord} ${lowerQuery}`, joinedWord, context)
+    ) {
+      return null;
+    }
+
+    const prevNorm = normalizeWithFold(prevWord, foldCfg);
+    const fPrev = getBestKnownFrequency(index, prevWord, prevNorm, yoMode);
+    const fCurr = getBestKnownFrequency(index, lowerQuery, normQuery, yoMode);
+    const minHalfFreq = Math.min(fPrev, fCurr);
+    const inUserPrev = isInUserDict(prevWord, prevNorm, yoMode, context);
+    const inUserCurr = isInUserDict(lowerQuery, normQuery, yoMode, context);
+    if (
+      !inUserPrev &&
+      !inUserCurr &&
+      minHalfFreq <= 150 &&
+      fJoined >= 15000 &&
+      fJoined >= minHalfFreq * 250 &&
+      !getContextMatchInfo(prev2Word, prevWord, lowerQuery, normQuery, context, foldCfg, index.activeLangSet)
+    ) {
+      return joinedWord;
+    }
+    return null;
+  }
+
+  function resolveMidWordFix(index, lowerQuery, opts, context) {
+    if (!opts || typeof opts.fullWord !== 'string') return null;
+    const rawFull = opts.fullWord.trim();
+    if (!rawFull) return null;
+    const fullLower = rawFull.toLowerCase();
+    if (!fullLower || fullLower === lowerQuery) return null;
+
+    const settings = (context && context.settings) || {};
+    const allowTypos = opts.allowTypos !== false;
+    const allowLayout = opts.allowLayout !== false;
+    const yoMode = opts.yoMode || settings.yoMode || 'force';
+    if (!allowTypos && !allowLayout && yoMode !== 'force') return null;
+
+    const fullRes = queryAutocorrectOnly(
+      index,
+      rawFull,
+      {
+        ...opts,
+        fullWord: '',
+        allowTypos,
+        allowLayout,
+        yoMode
+      },
+      context
+    );
+    if (
+      fullRes &&
+      fullRes.autocorrect &&
+      !fullRes.replacePrevWord &&
+      fullRes.autocorrect.toLowerCase() !== fullLower
+    ) {
+      return {
+        fullWordFix: fullRes.autocorrect,
+        fullWordFixReason: fullRes.autocorrectReason || 'typo'
+      };
+    }
+    return null;
+  }
+
   function querySuggestions(index, rawPrefix, requestedLimit, options, ctx) {
     const startedAt = performance.now();
     const opts = options || {};
@@ -3903,11 +4050,13 @@
     if (canCache) {
       const hit = queryCache.get(cacheKey);
       if (hit) {
+        const midFix = resolveMidWordFix(index, lowerQuery, opts, context);
         return {
           ok: true,
           suggestions: hit.suggestions.slice(),
           autocorrect: hit.autocorrect,
           autocorrectReason: hit.autocorrectReason,
+          ...(midFix || {}),
           cached: true,
           tookMs: performance.now() - startedAt,
           totalWords: index.totalWords
@@ -4001,6 +4150,14 @@
         if (autocorrect && isAutocorrectSuppressed(lowerQuery, autocorrect.word, context)) {
           autocorrect = null;
         }
+        if (
+          autocorrect &&
+          autocorrect.reason === 'typo' &&
+          prevWord &&
+          tryJoinBrokenSpaceWords(index, prev2Word, prevWord, lowerQuery, normQuery, opts, context, foldCfg)
+        ) {
+          autocorrect = null;
+        }
         extras = fuzzyRes.extras;
       }
     }
@@ -4082,11 +4239,13 @@
       });
     }
 
+    const midFix = resolveMidWordFix(index, lowerQuery, opts, context);
     return {
       ok: true,
       suggestions: merged,
       autocorrect: autocorrectWord,
       autocorrectReason,
+      ...(midFix || {}),
       cached: false,
       tookMs: performance.now() - startedAt,
       totalWords: index.totalWords
@@ -4111,19 +4270,6 @@
       Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2),
       5
     );
-
-    if (
-      (!allowTypos && !allowLayout && yoMode !== 'force') ||
-      lowerQuery.length < minAutoLen ||
-      isIgnored(lowerQuery, ignoredWordsSet)
-    ) {
-      return { ok: true, autocorrect: null, autocorrectReason: null, tookMs: performance.now() - startedAt };
-    }
-
-    if (isAutocorrectSuppressed(lowerQuery, null, context)) {
-      return { ok: true, autocorrect: null, autocorrectReason: null, tookMs: performance.now() - startedAt };
-    }
-
     const prevWord = opts.prevWord ? String(opts.prevWord).trim().toLowerCase() : '';
     const prev2Word = opts.prev2Word ? String(opts.prev2Word).trim().toLowerCase() : '';
     const topicWords = Array.isArray(opts.topicWords) ? opts.topicWords : [];
@@ -4140,6 +4286,7 @@
           ok: true,
           autocorrect: hit.autocorrect,
           autocorrectReason: hit.autocorrectReason,
+          replacePrevWord: Boolean(hit.replacePrevWord),
           cached: true,
           tookMs: performance.now() - startedAt
         };
@@ -4157,7 +4304,78 @@
       return { ok: true, autocorrect: null, autocorrectReason: null, cached: false, tookMs: performance.now() - startedAt };
     }
 
+    // Проверка 1: склейка случайного дубля слова подряд ("я я" -> "я", "the the" -> "the").
+    if (
+      allowTypos &&
+      prevWord &&
+      prevWord === lowerQuery &&
+      !isIgnored(lowerQuery, ignoredWordsSet) &&
+      !INTENTIONAL_REPEAT_WORDS.has(lowerQuery) &&
+      (/^[а-яё]+$/i.test(lowerQuery) || /^[a-z]+$/i.test(lowerQuery)) &&
+      !isAutocorrectSuppressed(lowerQuery, null, context) &&
+      !isAutocorrectSuppressed(`${lowerQuery} ${lowerQuery}`, lowerQuery, context)
+    ) {
+      if (canCache) {
+        queryCache.set(cacheKey, {
+          autocorrect: lowerQuery,
+          autocorrectReason: 'duplicate',
+          replacePrevWord: true
+        });
+      }
+      return {
+        ok: true,
+        autocorrect: lowerQuery,
+        autocorrectReason: 'duplicate',
+        replacePrevWord: true,
+        cached: false,
+        tookMs: performance.now() - startedAt
+      };
+    }
+
+    // Проверка 2: склейка разорванного пробелом слова ("при вет" -> "привет", "по жалуйста" -> "пожалуйста").
     const userDictObj = context.userDict || {};
+    if (allowTypos && prevWord) {
+      const joinedWord = tryJoinBrokenSpaceWords(
+        index,
+        prev2Word,
+        prevWord,
+        lowerQuery,
+        normQuery,
+        opts,
+        context,
+        foldCfg
+      );
+      if (joinedWord) {
+        if (canCache) {
+          queryCache.set(cacheKey, {
+            autocorrect: joinedWord,
+            autocorrectReason: 'join',
+            replacePrevWord: true
+          });
+        }
+        return {
+          ok: true,
+          autocorrect: joinedWord,
+          autocorrectReason: 'join',
+          replacePrevWord: true,
+          cached: false,
+          tookMs: performance.now() - startedAt
+        };
+      }
+    }
+
+    if (
+      (!allowTypos && !allowLayout && yoMode !== 'force') ||
+      lowerQuery.length < minAutoLen ||
+      isIgnored(lowerQuery, ignoredWordsSet)
+    ) {
+      return { ok: true, autocorrect: null, autocorrectReason: null, tookMs: performance.now() - startedAt };
+    }
+
+    if (isAutocorrectSuppressed(lowerQuery, null, context)) {
+      return { ok: true, autocorrect: null, autocorrectReason: null, tookMs: performance.now() - startedAt };
+    }
+
     const inUserFast = isInUserDict(lowerQuery, normQuery, yoMode, context);
     const knownFreqFast = getBestKnownFrequency(index, lowerQuery, normQuery, yoMode);
     const needsStrictYoFast =
