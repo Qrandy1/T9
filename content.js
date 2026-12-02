@@ -198,7 +198,33 @@
   let lastAutoInsertedSpace = null; // { kind, el, caretAfterSpace }
   let lastCommittedTokenSig = null;
   let sessionTopicWords = []; // Только в RAM: недавние слова текущей переписки (>= 4 букв)
-  let topicCacheState = { el: null, len: -1, caretBucket: -1, at: 0, words: [] };
+  let topicCacheState = { el: null, len: -1, contextKey: '', at: 0, words: [] };
+  const TOPIC_STOP_WORDS = new Set([
+    // RU служебные/местоимения/частые общеупотребительные слова >= 4 букв
+    'было', 'была', 'были', 'будет', 'будут', 'буду', 'будешь', 'быть', 'есть',
+    'меня', 'тебя', 'тебе', 'себя', 'себе', 'него', 'неё', 'нее', 'ними', 'нами', 'вами',
+    'этого', 'этот', 'этой', 'этом', 'этим', 'этих', 'того', 'тому', 'тем', 'того',
+    'очень', 'просто', 'только', 'более', 'менее', 'даже', 'если', 'хотя', 'чтобы', 'чтоб',
+    'когда', 'тогда', 'пока', 'после', 'перед', 'через', 'между', 'около', 'потом', 'затем',
+    'здесь', 'туда', 'сюда', 'куда', 'откуда', 'везде', 'нигде', 'всегда', 'никогда',
+    'можно', 'нужно', 'надо', 'нельзя', 'может', 'могут', 'хочу', 'хочет', 'хотят',
+    'знаю', 'знает', 'думаю', 'скажу', 'сказал', 'говорю', 'вижу', 'будто', 'вдруг',
+    'почти', 'совсем', 'вообще', 'конечно', 'наверное', 'наверно', 'кстати', 'ладно',
+    'привет', 'пожалуйста', 'спасибо', 'извини', 'извините', 'хорошо', 'нормально',
+    'какой', 'какая', 'какое', 'какие', 'который', 'которая', 'которое', 'которые',
+    'такой', 'такая', 'такое', 'такие', 'свой', 'своя', 'своё', 'свое', 'свои',
+    'весь', 'всякое', 'всего', 'всем', 'всех', 'каждый', 'любой', 'другой', 'иной',
+    'почему', 'зачем', 'сколько', 'много', 'мало', 'больше', 'меньше', 'лучше', 'хуже',
+    'один', 'одна', 'одно', 'одни', 'дважды', 'многое', 'немного', 'чуть',
+    // EN stop-words >= 4 chars
+    'this', 'that', 'with', 'from', 'have', 'been', 'will', 'would', 'could', 'should',
+    'there', 'their', 'they', 'them', 'then', 'than', 'when', 'where', 'what', 'which',
+    'while', 'were', 'just', 'only', 'very', 'really', 'also', 'even', 'more', 'most',
+    'some', 'many', 'much', 'such', 'other', 'about', 'into', 'over', 'after', 'before',
+    'because', 'though', 'although', 'since', 'until', 'here', 'your', 'yours', 'ours',
+    'mine', 'does', 'didn', 'dont', "don't", "didn't", 'want', 'need', 'know', 'think',
+    'good', 'well', 'fine', 'okay', 'please', 'thanks', 'thank', 'hello'
+  ]);
   let lastCompletedByT9Sig = null;
   let latestRequestId = 0;
   let latestAutocorrectRequestId = 0;
@@ -360,7 +386,7 @@
     lastCommittedTokenSig = null;
     lastCompletedByT9Sig = null;
     sessionTopicWords = [];
-    topicCacheState = { el: null, len: -1, caretBucket: -1, at: 0, words: [] };
+    topicCacheState = { el: null, len: -1, contextKey: '', at: 0, words: [] };
     hidePopup();
   }
 
@@ -784,7 +810,7 @@
   function recordSessionTopicWord(rawWord) {
     const w = String(rawWord || '').trim().toLowerCase();
     if (!w || w.length < 4 || /\d/.test(w) || !PURE_WORD_RE.test(w)) return;
-    if (ignoredWordsSet.has(w)) return;
+    if (ignoredWordsSet.has(w) || TOPIC_STOP_WORDS.has(w)) return;
     const next = [w];
     for (let i = 0; i < sessionTopicWords.length && next.length < 24; i += 1) {
       if (sessionTopicWords[i] !== w) next.push(sessionTopicWords[i]);
@@ -793,7 +819,7 @@
     topicCacheState.at = 0;
   }
 
-  function collectTopicWords(target, excludeLower) {
+  function collectTopicWords(target, excludeLower, contextKey) {
     if (!target || !target.el || isSensitiveField(target.el)) return [];
 
     let fullText = '';
@@ -807,15 +833,15 @@
     }
 
     const len = fullText.length;
-    const caretBucket = Math.floor(caret / 32);
+    const ctxKey = contextKey !== undefined ? String(contextKey) : String(Math.floor(caret / 32));
     const now = performance.now();
 
     let baseList;
     if (
       topicCacheState.el === target.el &&
-      topicCacheState.len === len &&
-      topicCacheState.caretBucket === caretBucket &&
-      now - topicCacheState.at < 250
+      topicCacheState.contextKey === ctxKey &&
+      Math.abs(topicCacheState.len - len) < 40 &&
+      now - topicCacheState.at < 1500
     ) {
       baseList = topicCacheState.words;
     } else {
@@ -830,7 +856,7 @@
         let m;
         while ((m = TOPIC_WORD_EXTRACT_RE.exec(windowText)) !== null) {
           const w = m[0].toLowerCase();
-          if (w.length < 4 || ignoredWordsSet.has(w)) continue;
+          if (w.length < 4 || ignoredWordsSet.has(w) || TOPIC_STOP_WORDS.has(w)) continue;
           // Исключаем незаконченное слово прямо под курсором в input
           if (target.kind === 'input') {
             const absEnd = winStart + m.index + w.length;
@@ -861,13 +887,13 @@
       }
       for (let i = 0; i < sessionTopicWords.length && combined.length < 32; i += 1) {
         const w = sessionTopicWords[i];
-        if (!seen.has(w) && !ignoredWordsSet.has(w)) {
+        if (!seen.has(w) && !ignoredWordsSet.has(w) && !TOPIC_STOP_WORDS.has(w)) {
           seen.add(w);
           combined.push(w);
         }
       }
 
-      topicCacheState = { el: target.el, len, caretBucket, at: now, words: combined };
+      topicCacheState = { el: target.el, len, contextKey: ctxKey, at: now, words: combined };
       baseList = combined;
     }
 
@@ -3068,7 +3094,11 @@
         const reqId = ++latestRequestId;
         const expectedCursorSnap = getCursorContextSnapshot(target);
         const queryStartedAt = performance.now();
-        const topicWords = collectTopicWords(target, null);
+        const topicWords = collectTopicWords(
+          target,
+          null,
+          `${wordInfo.prev2Word || ''}\t${wordInfo.prevWord || ''}`
+        );
 
         sendBackgroundMessage(
           {
@@ -3198,7 +3228,11 @@
       const reqId = ++latestRequestId;
       const expectedCursorSnap = getCursorContextSnapshot(target);
       const queryStartedAt = performance.now();
-      const topicWords = collectTopicWords(target, wordInfo.prefix.toLowerCase());
+      const topicWords = collectTopicWords(
+        target,
+        wordInfo.prefix.toLowerCase(),
+        `${wordInfo.prev2Word || ''}\t${wordInfo.prevWord || ''}`
+      );
 
       const messagePayload = wantSuggestions
         ? {

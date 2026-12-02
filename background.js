@@ -26,7 +26,9 @@ const SYMSPELL_CHUNK_SIZE = 2500;
 const INDEX_CACHE_DB_NAME = 't9-index-cache';
 const INDEX_CACHE_STORE_NAME = 'snapshots';
 const INDEX_CACHE_DB_VERSION = 1;
-const INDEX_SNAPSHOT_SCHEMA = 'v097-1';
+const INDEX_SNAPSHOT_SCHEMA = 'v100-1';
+const MODERN_DICT_PATH = 'data/modern_dict.json';
+const STARTER_TRIGRAMS_PATH = 'data/starter_trigrams.json';
 const NGRAMS_PATH = 'data/ngrams.txt.gz';
 const NGRAMS_CACHE_KEY = 'ngrams:v098-1';
 const NGRAMS_CACHE_SCHEMA = 'ngrams-v098-1';
@@ -51,6 +53,51 @@ function invalidateQueryCache() {
   queryCache.clear();
 }
 
+function invalidateQueryCacheForWord(rawWord) {
+  if (!rawWord) return;
+  const w = String(rawWord).trim().toLowerCase();
+  if (!w) return;
+  const n = normalizeForSearch(w);
+  const c1 = w[0];
+  const c2 = n[0];
+  const q1 = `q|${c1}`;
+  const a1 = `a|${c1}`;
+  const q2 = c2 && c2 !== c1 ? `q|${c2}` : '';
+  const a2 = c2 && c2 !== c1 ? `a|${c2}` : '';
+  if (typeof queryCache.deleteWhere === 'function') {
+    queryCache.deleteWhere(
+      (key) =>
+        key.startsWith(q1) ||
+        key.startsWith(a1) ||
+        (q2 && (key.startsWith(q2) || key.startsWith(a2)))
+    );
+  } else {
+    queryCache.clear();
+  }
+}
+
+function invalidateQueryCacheForPair(rawPrev, rawNext) {
+  const prev = rawPrev ? String(rawPrev).trim().toLowerCase() : '';
+  const next = rawNext ? String(rawNext).trim().toLowerCase() : '';
+  const prevNorm = prev ? normalizeForSearch(prev) : '';
+  const prevNeedle = prev ? `|${prev}|` : '';
+  const prevNormNeedle = prevNorm && prevNorm !== prev ? `|${prevNorm}|` : '';
+  const nextQPrefix = next ? `q|${next}|` : '';
+  const nextAPrefix = next ? `a|${next}|` : '';
+  if (!prevNeedle && !nextQPrefix) return;
+
+  if (typeof queryCache.deleteWhere === 'function') {
+    queryCache.deleteWhere(
+      (key) =>
+        (prevNeedle && key.indexOf(prevNeedle) !== -1) ||
+        (prevNormNeedle && key.indexOf(prevNormNeedle) !== -1) ||
+        (nextQPrefix && (key.startsWith(nextQPrefix) || key.startsWith(nextAPrefix)))
+    );
+  } else {
+    queryCache.clear();
+  }
+}
+
 function debugLog(...args) {
   if (bgSettings.debug) {
     console.info('[T9:bg]', ...args);
@@ -65,10 +112,13 @@ function debugError(...args) {
 // Персональное состояние пользователя (синхронизируется с chrome.storage.local).
 let userDataReadyPromise = null;
 let userDict = Object.create(null); // { [word]: { word, count, source, addedAt } }
-let userDictEntries = []; // [{ word, norm, count, addedAt }]
+let userDictEntries = []; // [{ word, norm, langId, count, addedAt }]
+let userDictByFirstChar = new Map(); // norm[0] -> Array<entry>
 let ignoredWords = Object.create(null); // { [word]: { word, addedAt } }
 let ignoredWordsSet = new Set();
 let userBoosts = Object.create(null); // { [word]: number }
+let userBoostTimestamps = Object.create(null); // { [word]: number }
+let userBoostsByFirstChar = new Map(); // norm[0] -> Array<{ word, norm, boost, langId, updatedAt }>
 let unknownCounts = Object.create(null); // { [word]: number }
 let flatBigrams = new Map(); // key: `${prev}\t${next}` -> { prev, next, count, updatedAt }
 let bigramsByPrev = new Map(); // key: prev -> Array<{ prev, next, count, updatedAt }>
@@ -76,6 +126,8 @@ let flatTrigrams = new Map(); // key: `${prev2}\t${prev1}\t${next}` -> { prev2, 
 let trigramsByPair = new Map(); // key: `${prev2}\t${prev1}` -> Array<{ prev2, prev1, next, count, updatedAt }>
 let starterBigramsByPrev = new Map(); // key: prev -> Array<string>
 let starterBigramsByNorm = new Map(); // key: normPrev -> Array<string>
+let starterTrigramsByPair = new Map(); // key: `${prev2}\t${prev1}` -> Array<string>
+let starterTrigramsByNorm = new Map(); // key: `${normPrev2}\t${normPrev1}` -> Array<string>
 let starterBigramsPromise = null;
 let corpusBigramsByPrev = new Map(); // key: prev -> Array<{ word, norm, freq, lang }>
 let corpusBigramsByNorm = new Map(); // key: normPrev -> Array<{ word, norm, freq, lang }>
@@ -126,12 +178,17 @@ function getEngineContext() {
     settings: bgSettings,
     userDict,
     userDictEntries,
+    userDictByFirstChar,
     ignoredWordsSet,
     userBoosts,
+    userBoostTimestamps,
+    userBoostsByFirstChar,
     bigramsByPrev,
     trigramsByPair,
     starterBigramsByPrev,
     starterBigramsByNorm,
+    starterTrigramsByPair,
+    starterTrigramsByNorm,
     corpusBigramsByPrev,
     corpusBigramsByNorm,
     corpusTrigramsByPair,
@@ -158,19 +215,95 @@ function detectWordLangIdForUserEntry(word) {
 
 function rebuildUserDictCache() {
   const list = [];
+  const byFirst = new Map();
   const keys = Object.keys(userDict);
   for (let i = 0; i < keys.length; i += 1) {
     const entry = userDict[keys[i]];
     if (!entry || typeof entry.word !== 'string') continue;
-    list.push({
+    const norm = normalizeForSearch(entry.word);
+    const rec = {
       word: entry.word,
-      norm: normalizeForSearch(entry.word),
+      norm,
+      langId: detectWordLangIdForUserEntry(entry.word),
       count: Number(entry.count) || 1,
       source: entry.source || 'manual',
       addedAt: Number(entry.addedAt) || 0
-    });
+    };
+    list.push(rec);
+    const first = norm[0];
+    if (first) {
+      let bucket = byFirst.get(first);
+      if (!bucket) {
+        bucket = [];
+        byFirst.set(first, bucket);
+      }
+      bucket.push(rec);
+    }
   }
   userDictEntries = list;
+  userDictByFirstChar = byFirst;
+}
+
+function rebuildUserBoostsCache() {
+  const byFirst = new Map();
+  const keys = Object.keys(userBoosts);
+  for (let i = 0; i < keys.length; i += 1) {
+    const word = keys[i];
+    const boost = Number(userBoosts[word]) || 0;
+    if (boost <= 0) continue;
+    const norm = normalizeForSearch(word);
+    const first = norm[0];
+    if (!first) continue;
+    let bucket = byFirst.get(first);
+    if (!bucket) {
+      bucket = [];
+      byFirst.set(first, bucket);
+    }
+    bucket.push({
+      word,
+      norm,
+      boost,
+      langId: detectWordLangIdForUserEntry(word),
+      updatedAt: Number(userBoostTimestamps[word]) || 0
+    });
+  }
+  userBoostsByFirstChar = byFirst;
+}
+
+function updateUserBoostCacheEntry(word, nextBoost, updatedAt) {
+  const norm = normalizeForSearch(word);
+  const first = norm[0];
+  if (!first) return;
+  let bucket = userBoostsByFirstChar.get(first);
+  if (!nextBoost || nextBoost <= 0) {
+    if (!bucket) return;
+    for (let i = 0; i < bucket.length; i += 1) {
+      if (bucket[i].word === word) {
+        bucket.splice(i, 1);
+        break;
+      }
+    }
+    if (bucket.length === 0) userBoostsByFirstChar.delete(first);
+    return;
+  }
+  if (!bucket) {
+    bucket = [];
+    userBoostsByFirstChar.set(first, bucket);
+  }
+  for (let i = 0; i < bucket.length; i += 1) {
+    if (bucket[i].word === word) {
+      bucket[i].boost = nextBoost;
+      bucket[i].updatedAt = updatedAt;
+      return;
+    }
+  }
+  bucket.push({
+    word,
+    norm,
+    boost: nextBoost,
+    langId: detectWordLangIdForUserEntry(word),
+    updatedAt
+  });
 }
 
 function rebuildBigramCache(rawList) {
@@ -351,6 +484,7 @@ function loadUserData() {
         userDict: {},
         ignoredWords: {},
         userBoosts: {},
+        userBoostTimestamps: {},
         userBigrams: [],
         userTrigrams: [],
         unknownCounts: {},
@@ -376,11 +510,15 @@ function loadUserData() {
         if (items && typeof items.userBoosts === 'object' && !Array.isArray(items.userBoosts)) {
           userBoosts = { ...items.userBoosts };
         }
+        if (items && typeof items.userBoostTimestamps === 'object' && !Array.isArray(items.userBoostTimestamps)) {
+          userBoostTimestamps = { ...items.userBoostTimestamps };
+        }
         if (items && typeof items.unknownCounts === 'object' && !Array.isArray(items.unknownCounts)) {
           unknownCounts = { ...items.unknownCounts };
         }
         autocorrectLog = normalizeAutocorrectLogList(items ? items.autocorrectLog : []);
         rebuildUserDictCache();
+        rebuildUserBoostsCache();
         rebuildIgnoredWordsCache();
         rebuildBigramCache(items ? items.userBigrams : []);
         rebuildTrigramCache(items ? items.userTrigrams : []);
@@ -402,7 +540,10 @@ function schedulePersistBoosts() {
   if (saveBoostsTimer) clearTimeout(saveBoostsTimer);
   saveBoostsTimer = setTimeout(() => {
     saveBoostsTimer = null;
-    chrome.storage.local.set({ userBoosts: { ...userBoosts } });
+    chrome.storage.local.set({
+      userBoosts: { ...userBoosts },
+      userBoostTimestamps: { ...userBoostTimestamps }
+    });
   }, 200);
 }
 
@@ -468,42 +609,104 @@ function loadStarterBigrams() {
       return;
     }
     try {
-      const resp = await fetch(chrome.runtime.getURL('data/bigrams.json'));
-      if (!resp.ok) return;
-      const raw = await resp.json();
-      if (!raw || typeof raw !== 'object') return;
+      const fetchJson = async (relPath) => {
+        try {
+          const resp = await fetch(chrome.runtime.getURL(relPath));
+          if (!resp.ok) return null;
+          return await resp.json();
+        } catch (_) {
+          return null;
+        }
+      };
 
-      const byPrev = new Map();
-      const byNorm = new Map();
-      for (const rawPrev of Object.keys(raw)) {
-        const list = raw[rawPrev];
-        if (!Array.isArray(list) || list.length === 0) continue;
-        const prev = rawPrev.trim().toLowerCase();
-        if (!prev) continue;
-        const cleanNexts = [];
-        for (let i = 0; i < list.length; i += 1) {
-          const w = String(list[i] || '').trim().toLowerCase();
-          if (w && !cleanNexts.includes(w)) {
-            cleanNexts.push(w);
+      const [rawBi, rawTri] = await Promise.all([
+        fetchJson('data/bigrams.json'),
+        fetchJson(STARTER_TRIGRAMS_PATH)
+      ]);
+
+      if (rawBi && typeof rawBi === 'object') {
+        const byPrev = new Map();
+        const byNorm = new Map();
+        for (const rawPrev of Object.keys(rawBi)) {
+          const list = rawBi[rawPrev];
+          if (!Array.isArray(list) || list.length === 0) continue;
+          const prev = rawPrev.trim().toLowerCase();
+          if (!prev) continue;
+          const cleanNexts = [];
+          for (let i = 0; i < list.length; i += 1) {
+            const w = String(list[i] || '').trim().toLowerCase();
+            if (w && !cleanNexts.includes(w)) {
+              cleanNexts.push(w);
+            }
+          }
+          if (cleanNexts.length === 0) continue;
+          byPrev.set(prev, cleanNexts);
+          const normPrev = normalizeForSearch(prev);
+          if (normPrev !== prev && !byNorm.has(normPrev)) {
+            byNorm.set(normPrev, cleanNexts);
           }
         }
-        if (cleanNexts.length === 0) continue;
-        byPrev.set(prev, cleanNexts);
-        const normPrev = normalizeForSearch(prev);
-        if (normPrev !== prev && !byNorm.has(normPrev)) {
-          byNorm.set(normPrev, cleanNexts);
-        }
+        starterBigramsByPrev = byPrev;
+        starterBigramsByNorm = byNorm;
       }
 
-      starterBigramsByPrev = byPrev;
-      starterBigramsByNorm = byNorm;
-      debugLog(`[T9] Стартовые биграммы загружены: ${byPrev.size} слов-триггеров`);
+      if (rawTri && typeof rawTri === 'object') {
+        const triByPair = new Map();
+        const triByNorm = new Map();
+        for (const rawKey of Object.keys(rawTri)) {
+          const list = rawTri[rawKey];
+          if (!Array.isArray(list) || list.length === 0) continue;
+          const parts = String(rawKey || '').split('\t');
+          if (parts.length !== 2) continue;
+          const w1 = parts[0].trim().toLowerCase();
+          const w2 = parts[1].trim().toLowerCase();
+          if (!w1 || !w2) continue;
+          const cleanNexts = [];
+          for (let i = 0; i < list.length; i += 1) {
+            const w = String(list[i] || '').trim().toLowerCase();
+            if (w && !cleanNexts.includes(w)) {
+              cleanNexts.push(w);
+            }
+          }
+          if (cleanNexts.length === 0) continue;
+          const pairKey = `${w1}\t${w2}`;
+          triByPair.set(pairKey, cleanNexts);
+          const nw1 = normalizeForSearch(w1);
+          const nw2 = normalizeForSearch(w2);
+          if (nw1 !== w1 || nw2 !== w2) {
+            const normKey = `${nw1}\t${nw2}`;
+            if (!triByNorm.has(normKey)) {
+              triByNorm.set(normKey, cleanNexts);
+            }
+          }
+        }
+        starterTrigramsByPair = triByPair;
+        starterTrigramsByNorm = triByNorm;
+      }
+
+      debugLog(
+        `[T9] Стартовые N-граммы загружены: биграмм ${starterBigramsByPrev.size}, триграмм ${starterTrigramsByPair.size}`
+      );
     } catch (err) {
-      debugError('Не удалось загрузить starter bigrams:', err);
+      debugError('Не удалось загрузить starter bigrams/trigrams:', err);
     }
   })();
 
   return starterBigramsPromise;
+}
+
+async function fetchModernDictOverlay() {
+  if (typeof fetch !== 'function' || typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.getURL) {
+    return null;
+  }
+  try {
+    const resp = await fetch(chrome.runtime.getURL(MODERN_DICT_PATH));
+    if (!resp.ok) return null;
+    const raw = await resp.json();
+    return raw && typeof raw === 'object' ? raw : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 function parseNgramTargetList(targetsStr, lang) {
@@ -517,12 +720,12 @@ function parseNgramTargetList(targetsStr, lang) {
     const freq = colonIdx !== -1 ? Number(seg.slice(colonIdx + 1)) || 1 : 1;
     const word = rawWord.trim().toLowerCase();
     if (!word) continue;
-    out.push({
-      word,
-      norm: normalizeForSearch(word),
-      freq,
-      lang
-    });
+    const norm = normalizeForSearch(word);
+    const entry = { word, freq, lang };
+    if (norm !== word) {
+      entry.norm = norm;
+    }
+    out.push(entry);
   }
   return out;
 }
@@ -876,21 +1079,39 @@ async function loadDictionaries(targetLangIds, gen) {
     return index;
   }
 
-  const fetched = await Promise.all(activeLangs.map((lang) => fetchDictionaryText(lang.dictPath)));
+  const [modernOverlay, ...fetched] = await Promise.all([
+    fetchModernDictOverlay(),
+    ...activeLangs.map((lang) => fetchDictionaryText(lang.dictPath))
+  ]);
   const decompressMs = performance.now() - startedAt;
 
   const collector = ENGINE.createDictionaryCollector(activeLangs);
   const langCounts = Object.create(null);
   const dictBytesByLang = Object.create(null);
   let totalDictBytes = 0;
-  let prevTotal = 0;
 
   for (let i = 0; i < activeLangs.length; i += 1) {
     const lang = activeLangs[i];
     const item = fetched[i] || { text: '', compressedBytes: 0 };
     parseDictionaryText(item.text, lang.wordPattern, collector, lang.id);
-    langCounts[lang.id] = collector.size - prevTotal;
-    prevTotal = collector.size;
+
+    const overlayMap = modernOverlay && modernOverlay[lang.id];
+    if (overlayMap && typeof overlayMap === 'object') {
+      let overlayLines = '';
+      const overlayWords = Object.keys(overlayMap);
+      for (let j = 0; j < overlayWords.length; j += 1) {
+        const w = overlayWords[j];
+        const f = Number(overlayMap[w]);
+        if (w && Number.isFinite(f) && f > 0) {
+          overlayLines += `${w} ${f}\n`;
+        }
+      }
+      if (overlayLines) {
+        parseDictionaryText(overlayLines, lang.wordPattern, collector, lang.id);
+      }
+    }
+
+    langCounts[lang.id] = collector.counts[i] || 0;
     dictBytesByLang[lang.id] = item.compressedBytes || 0;
     totalDictBytes += dictBytesByLang[lang.id];
   }
@@ -1066,9 +1287,12 @@ function addIgnoredWord(rawWord) {
     rebuildUserDictCache();
     storagePatch.userDict = { ...userDict };
   }
-  if (Object.prototype.hasOwnProperty.call(userBoosts, word)) {
+  if (Object.prototype.hasOwnProperty.call(userBoosts, word) || Object.prototype.hasOwnProperty.call(userBoostTimestamps, word)) {
     delete userBoosts[word];
+    delete userBoostTimestamps[word];
+    rebuildUserBoostsCache();
     storagePatch.userBoosts = { ...userBoosts };
+    storagePatch.userBoostTimestamps = { ...userBoostTimestamps };
   }
   if (Object.prototype.hasOwnProperty.call(unknownCounts, word)) {
     delete unknownCounts[word];
@@ -1117,15 +1341,20 @@ function recordSelectionBoost(rawWord) {
   const word = String(rawWord || '').trim().toLowerCase();
   if (!isLearnableWord(word, !bgSettings.ignoreWordsWithDigits) || isIgnoredWord(word)) return;
 
-  userBoosts[word] = (userBoosts[word] || 0) + 1;
+  const now = Date.now();
+  const nextBoost = (Number(userBoosts[word]) || 0) + 1;
+  userBoosts[word] = nextBoost;
+  userBoostTimestamps[word] = now;
+  updateUserBoostCacheEntry(word, nextBoost, now);
   schedulePersistBoosts();
 
   if (userDict[word]) {
     userDict[word].count = (Number(userDict[word].count) || 1) + 1;
+    userDict[word].addedAt = now;
     rebuildUserDictCache();
     persistUserDictImmediate();
   }
-  invalidateQueryCache();
+  invalidateQueryCacheForWord(word);
 }
 
 function rollbackSingleTokenLearning(word, prev, prev2) {
@@ -1135,8 +1364,11 @@ function rollbackSingleTokenLearning(word, prev, prev2) {
     const nextBoost = (Number(userBoosts[word]) || 0) - 1;
     if (nextBoost <= 0) {
       delete userBoosts[word];
+      delete userBoostTimestamps[word];
+      updateUserBoostCacheEntry(word, 0, 0);
     } else {
       userBoosts[word] = nextBoost;
+      updateUserBoostCacheEntry(word, nextBoost, userBoostTimestamps[word] || 0);
     }
     schedulePersistBoosts();
   }
@@ -1155,22 +1387,37 @@ function rollbackSingleTokenLearning(word, prev, prev2) {
     const biRec = flatBigrams.get(biKey);
     if (biRec) {
       biRec.count = (Number(biRec.count) || 1) - 1;
+      const bucket = bigramsByPrev.get(prev);
       if (biRec.count <= 0) {
         flatBigrams.delete(biKey);
+        if (bucket) {
+          const idx = bucket.indexOf(biRec);
+          if (idx !== -1) bucket.splice(idx, 1);
+          if (bucket.length === 0) bigramsByPrev.delete(prev);
+        }
+      } else if (bucket) {
+        bucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
       }
-      rebuildBigramCache(serializeBigrams());
       schedulePersistBigrams();
     }
 
     if (prev2) {
-      const triKey = `${prev2}\t${prev}\t${word}`;
+      const pairKey = `${prev2}\t${prev}`;
+      const triKey = `${pairKey}\t${word}`;
       const triRec = flatTrigrams.get(triKey);
       if (triRec) {
         triRec.count = (Number(triRec.count) || 1) - 1;
+        const tBucket = trigramsByPair.get(pairKey);
         if (triRec.count <= 0) {
           flatTrigrams.delete(triKey);
+          if (tBucket) {
+            const idx = tBucket.indexOf(triRec);
+            if (idx !== -1) tBucket.splice(idx, 1);
+            if (tBucket.length === 0) trigramsByPair.delete(pairKey);
+          }
+        } else if (tBucket) {
+          tBucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
         }
-        rebuildTrigramCache(serializeTrigrams());
         schedulePersistTrigrams();
       }
     }
@@ -1186,11 +1433,10 @@ function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
   for (let i = 0; i < tokens.length; i += 1) {
     const tok = tokens[i];
     rollbackSingleTokenLearning(tok, p1, p2);
+    invalidateQueryCacheForPair(p1, tok);
     p2 = p1;
     p1 = tok;
   }
-
-  invalidateQueryCache();
 }
 
 function recordBigramPair(rawPrev, rawNext) {
@@ -1248,7 +1494,7 @@ function recordBigramPair(rawPrev, rawNext) {
   }
 
   schedulePersistBigrams();
-  invalidateQueryCache();
+  invalidateQueryCacheForPair(prev, next);
 }
 
 function recordTrigramTriple(rawPrev2, rawPrev1, rawNext) {
@@ -1310,7 +1556,7 @@ function recordTrigramTriple(rawPrev2, rawPrev1, rawNext) {
   }
 
   schedulePersistTrigrams();
-  invalidateQueryCache();
+  invalidateQueryCacheForPair(prev1, next);
 }
 
 function handleCommittedWord(index, rawWord, rawPrevWord, skipBoostAndBigram, options = {}) {
@@ -1372,38 +1618,41 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
     }
   }
 
-  const suggestions = [];
-  const added = new Set();
+  const candScores = new Map();
+  const validLangCache = new Map();
+  const nowMs = Date.now();
+  const decayFn =
+    typeof ENGINE.computeRecencyDecay === 'function'
+      ? ENGINE.computeRecencyDecay
+      : () => 1;
 
   function canSuggestNext(candidate, knownLangId) {
-    if (!candidate || added.has(candidate) || isIgnoredWord(candidate)) return false;
-    if (!bgSettings.hyphenSupport && candidate.indexOf('-') !== -1) return false;
+    if (!candidate) return false;
+    const cached = validLangCache.get(candidate);
+    if (cached !== undefined) return cached;
+    if (isIgnoredWord(candidate) || (!bgSettings.hyphenSupport && candidate.indexOf('-') !== -1)) {
+      validLangCache.set(candidate, false);
+      return false;
+    }
     if (activeLangSet) {
       const langId = knownLangId || detectWordLangIdForUserEntry(candidate);
-      if (langId && !activeLangSet.has(langId)) return false;
+      if (langId && !activeLangSet.has(langId)) {
+        validLangCache.set(candidate, false);
+        return false;
+      }
     }
+    validLangCache.set(candidate, true);
     return true;
   }
 
-  function pushEntriesTier(list) {
-    if (!list || list.length === 0 || suggestions.length >= limit) return;
-    if (topicSet.size > 0) {
-      for (let i = 0; i < list.length && suggestions.length < limit; i += 1) {
-        const entry = list[i];
-        if (!topicSet.has(entry.word)) continue;
-        if (canSuggestNext(entry.word, entry.lang)) {
-          added.add(entry.word);
-          suggestions.push(entry.word);
-        }
-      }
-    }
-    for (let i = 0; i < list.length && suggestions.length < limit; i += 1) {
-      const entry = list[i];
-      if (canSuggestNext(entry.word, entry.lang)) {
-        added.add(entry.word);
-        suggestions.push(entry.word);
-      }
-    }
+  function addNextScore(candidate, baseScore, knownLangId) {
+    if (!canSuggestNext(candidate, knownLangId) || !(baseScore > 0)) return;
+    const prevScore = candScores.get(candidate) || 0;
+    const combined =
+      prevScore > 0
+        ? Math.max(prevScore, baseScore) + Math.min(prevScore, baseScore) * 0.28
+        : baseScore;
+    candScores.set(candidate, combined);
   }
 
   const hasValidPrev2 = Boolean(prev2) && !isIgnoredWord(prev2);
@@ -1420,91 +1669,133 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         )
       : { pairPhrases: [], prevPhrases: [] };
 
-  // 1. Персональные триграммы (prev2 + prev1 -> next) всегда высший приоритет.
+  // 1. Персональные триграммы (prev2 + prev1 -> next).
   if (hasValidPrev2 && trigramsByPair.size > 0) {
     const triBucket = trigramsByPair.get(`${prev2}\t${prev}`);
     if (triBucket) {
-      for (let i = 0; i < triBucket.length && suggestions.length < limit; i += 1) {
-        const candidate = triBucket[i].next;
-        if (canSuggestNext(candidate)) {
-          added.add(candidate);
-          suggestions.push(candidate);
-        }
+      for (let i = 0; i < triBucket.length; i += 1) {
+        const rec = triBucket[i];
+        const recency = decayFn(rec.updatedAt, 30, 0.45, nowMs);
+        const s = (1250 + Math.log2((rec.count || 1) + 1) * 320) * recency;
+        addNextScore(rec.next, s);
       }
     }
   }
 
   // 1b. Устойчивые фразовые триграммы по 2 предыдущим словам (напр. "в связи " -> "с тем").
-  if (hasValidPrev2 && suggestions.length < limit && nextPhrases.pairPhrases.length > 0) {
-    for (let i = 0; i < nextPhrases.pairPhrases.length && suggestions.length < limit; i += 1) {
-      const candidate = nextPhrases.pairPhrases[i];
-      if (canSuggestNext(candidate, 'ru')) {
-        added.add(candidate);
-        suggestions.push(candidate);
+  if (hasValidPrev2 && nextPhrases.pairPhrases.length > 0) {
+    for (let i = 0; i < nextPhrases.pairPhrases.length; i += 1) {
+      addNextScore(nextPhrases.pairPhrases[i], Math.max(900, 1420 - i * 35), 'ru');
+    }
+  }
+
+  // 1c. Стартовые разговорные триграммы (data/starter_trigrams.json).
+  if (hasValidPrev2 && starterTrigramsByPair.size > 0) {
+    const pairKey = `${prev2}\t${prev}`;
+    let sTri = starterTrigramsByPair.get(pairKey);
+    if ((!sTri || sTri.length === 0) && bgSettings.yoMode !== 'off' && starterTrigramsByNorm.size > 0) {
+      const normPairKey = `${normPrev2}\t${normPrev}`;
+      sTri = starterTrigramsByPair.get(normPairKey) || starterTrigramsByNorm.get(normPairKey);
+    }
+    if (sTri) {
+      for (let i = 0; i < sTri.length; i += 1) {
+        addNextScore(sTri[i], Math.max(780, 960 - i * 30));
       }
     }
   }
 
   // 2. Корпусные триграммы (Tatoeba RU/EN) по окну из 2 слов.
-  if (hasValidPrev2 && suggestions.length < limit && corpusTrigramsByPair.size > 0) {
+  if (hasValidPrev2 && corpusTrigramsByPair.size > 0) {
     const pairKey = `${prev2}\t${prev}`;
     let cTri = corpusTrigramsByPair.get(pairKey);
     if ((!cTri || cTri.length === 0) && bgSettings.yoMode !== 'off' && corpusTrigramsByNorm.size > 0) {
       const normPairKey = `${normPrev2}\t${normPrev}`;
       cTri = corpusTrigramsByPair.get(normPairKey) || corpusTrigramsByNorm.get(normPairKey);
     }
-    pushEntriesTier(cTri);
+    if (cTri) {
+      for (let i = 0; i < cTri.length; i += 1) {
+        const e = cTri[i];
+        const s = 760 + Math.min(260, Math.log10((Number(e.freq) || 1) + 1) * 115);
+        addNextScore(e.word, s, e.lang);
+      }
+    }
   }
 
-  // 3. Персональные биграммы пользователя (userBigrams).
-  if (suggestions.length < limit) {
-    const bucket = bigramsByPrev.get(prev);
-    if (bucket) {
-      for (let i = 0; i < bucket.length && suggestions.length < limit; i += 1) {
-        const candidate = bucket[i].next;
-        if (canSuggestNext(candidate)) {
-          added.add(candidate);
-          suggestions.push(candidate);
-        }
-      }
+  // 3. Персональные биграммы пользователя (userBigrams) с затуханием и учетом повторов.
+  const uBucket = bigramsByPrev.get(prev);
+  if (uBucket) {
+    for (let i = 0; i < uBucket.length; i += 1) {
+      const rec = uBucket[i];
+      const cnt = Number(rec.count) || 1;
+      const recency = decayFn(rec.updatedAt, 30, 0.45, nowMs);
+      const s = ((cnt >= 2 ? 780 : 520) + Math.log2(cnt + 1) * 210) * recency;
+      addNextScore(rec.next, s);
     }
   }
 
   // 3b. Устойчивые фразовые продолжения после 1-го слова (напр. "доброго " -> "времени суток").
-  if (suggestions.length < limit && nextPhrases.prevPhrases.length > 0) {
-    for (let i = 0; i < nextPhrases.prevPhrases.length && suggestions.length < limit; i += 1) {
-      const candidate = nextPhrases.prevPhrases[i];
-      if (canSuggestNext(candidate, 'ru')) {
-        added.add(candidate);
-        suggestions.push(candidate);
-      }
+  if (nextPhrases.prevPhrases.length > 0) {
+    for (let i = 0; i < nextPhrases.prevPhrases.length; i += 1) {
+      addNextScore(nextPhrases.prevPhrases[i], Math.max(540, 780 - i * 30), 'ru');
     }
   }
 
   // 4. Встроенная стартовая база частых разговорных пар из data/bigrams.json.
-  if (suggestions.length < limit && starterBigramsByPrev.size > 0) {
+  if (starterBigramsByPrev.size > 0) {
     let starter = starterBigramsByPrev.get(prev);
     if ((!starter || starter.length === 0) && bgSettings.yoMode !== 'off') {
       starter = starterBigramsByPrev.get(normPrev) || starterBigramsByNorm.get(normPrev);
     }
     if (starter) {
-      for (let i = 0; i < starter.length && suggestions.length < limit; i += 1) {
-        const candidate = starter[i];
-        if (canSuggestNext(candidate)) {
-          added.add(candidate);
-          suggestions.push(candidate);
-        }
+      for (let i = 0; i < starter.length; i += 1) {
+        addNextScore(starter[i], Math.max(420, 690 - i * 25));
       }
     }
   }
 
   // 5. Корпусные статистические биграммы (data/ngrams.txt.gz).
-  if (suggestions.length < limit && corpusBigramsByPrev.size > 0) {
+  if (corpusBigramsByPrev.size > 0) {
     let cBi = corpusBigramsByPrev.get(prev);
     if ((!cBi || cBi.length === 0) && bgSettings.yoMode !== 'off' && corpusBigramsByNorm.size > 0) {
       cBi = corpusBigramsByPrev.get(normPrev) || corpusBigramsByNorm.get(normPrev);
     }
-    pushEntriesTier(cBi);
+    if (cBi) {
+      for (let i = 0; i < cBi.length; i += 1) {
+        const e = cBi[i];
+        const s = 420 + Math.min(240, Math.log10((Number(e.freq) || 1) + 1) * 90);
+        addNextScore(e.word, s, e.lang);
+      }
+    }
+  }
+
+  if (candScores.size === 0) {
+    return { ok: true, suggestions: [], tookMs: performance.now() - startedAt };
+  }
+
+  const hasTopic = topicSet.size > 0;
+  const grammarFn =
+    typeof ENGINE.getRuGrammarCaseMultiplier === 'function' ? ENGINE.getRuGrammarCaseMultiplier : null;
+  const effectivePrev2 = hasValidPrev2 ? prev2 : '';
+  const ranked = [];
+
+  for (const [cand, rawScore] of candScores.entries()) {
+    let score = rawScore;
+    if (hasTopic && topicSet.has(cand)) {
+      score *= 1.45;
+    }
+    if (grammarFn && cand.indexOf(' ') === -1) {
+      const gMult = grammarFn(effectivePrev2, prev, cand);
+      if (gMult !== 1) {
+        score *= gMult > 1 ? 1 + (gMult - 1) * 0.18 : Math.max(0.65, gMult);
+      }
+    }
+    ranked.push([cand, score]);
+  }
+
+  ranked.sort((a, b) => b[1] - a[1]);
+  const suggestions = [];
+  for (let i = 0; i < ranked.length && suggestions.length < limit; i += 1) {
+    suggestions.push(ranked[i][0]);
   }
 
   return {
@@ -1559,11 +1850,22 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
       rebuildIgnoredWordsCache();
       invalidateQueryCache();
     }
+    if (changes.userBoostTimestamps) {
+      const nextVal = changes.userBoostTimestamps.newValue;
+      userBoostTimestamps = nextVal && typeof nextVal === 'object' && !Array.isArray(nextVal)
+        ? { ...nextVal }
+        : Object.create(null);
+      if (!changes.userBoosts) {
+        rebuildUserBoostsCache();
+        invalidateQueryCache();
+      }
+    }
     if (changes.userBoosts) {
       const nextVal = changes.userBoosts.newValue;
       userBoosts = nextVal && typeof nextVal === 'object' && !Array.isArray(nextVal)
         ? { ...nextVal }
         : Object.create(null);
+      rebuildUserBoostsCache();
       invalidateQueryCache();
     }
     if (changes.userBigrams) {
@@ -1999,6 +2301,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     ensureReady()
       .then(() => {
         userBoosts = Object.create(null);
+        userBoostTimestamps = Object.create(null);
+        rebuildUserBoostsCache();
         unknownCounts = Object.create(null);
         flatBigrams = new Map();
         bigramsByPrev = new Map();
@@ -2013,6 +2317,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         if (chrome.storage && chrome.storage.local) {
           chrome.storage.local.set({
             userBoosts: {},
+            userBoostTimestamps: {},
             unknownCounts: {},
             userBigrams: [],
             userTrigrams: [],
@@ -2033,6 +2338,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         userDict = Object.create(null);
         ignoredWords = Object.create(null);
         userBoosts = Object.create(null);
+        userBoostTimestamps = Object.create(null);
+        rebuildUserBoostsCache();
         unknownCounts = Object.create(null);
         flatBigrams = new Map();
         bigramsByPrev = new Map();
@@ -2086,6 +2393,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           bigramCount: flatBigrams.size,
           userTrigramCount: flatTrigrams.size,
           starterBigramKeys: starterBigramsByPrev.size,
+          starterTrigramKeys: starterTrigramsByPair.size,
           corpusBigramKeys: corpusBigramsByPrev.size,
           corpusTrigramKeys: corpusTrigramsByPair.size,
           corpusBigramPairs: corpusBigramPairsCount,
