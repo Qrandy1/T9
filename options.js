@@ -72,6 +72,7 @@
   const optHyphenSupportEl = document.getElementById('opt-hyphen-support');
   const optDoubleSpaceEl = document.getElementById('opt-double-space');
   const optAutoCapEl = document.getElementById('opt-auto-cap');
+  const optSmartRuCommasEl = document.getElementById('opt-smart-ru-commas');
   const optIgnoreUppercaseEl = document.getElementById('opt-ignore-uppercase');
   const optIgnoreDigitsEl = document.getElementById('opt-ignore-digits');
   const optIgnoreUrlsEl = document.getElementById('opt-ignore-urls');
@@ -865,6 +866,7 @@
     optHyphenSupportEl.checked = currentSettings.hyphenSupport;
     optDoubleSpaceEl.checked = currentSettings.doubleSpaceDot;
     optAutoCapEl.checked = currentSettings.autoCapitalize;
+    optSmartRuCommasEl.checked = currentSettings.smartRussianCommas;
     optIgnoreUppercaseEl.checked = currentSettings.ignoreUppercase;
     optIgnoreDigitsEl.checked = currentSettings.ignoreWordsWithDigits;
     optIgnoreUrlsEl.checked = currentSettings.ignoreUrlsAndTags;
@@ -1505,6 +1507,9 @@
   );
   optAutoCapEl.addEventListener('change', () =>
     savePatch({ autoCapitalize: optAutoCapEl.checked })
+  );
+  optSmartRuCommasEl.addEventListener('change', () =>
+    savePatch({ smartRussianCommas: optSmartRuCommasEl.checked })
   );
   optIgnoreUppercaseEl.addEventListener('change', () =>
     savePatch({ ignoreUppercase: optIgnoreUppercaseEl.checked })

@@ -41,6 +41,7 @@
         hyphenSupport: true,
         doubleSpaceDot: true,
         autoCapitalize: true,
+        smartRussianCommas: true,
         ignoreUppercase: true,
         ignoreWordsWithDigits: true,
         ignoreUrlsAndTags: true,
@@ -2869,12 +2870,12 @@
     }, durationMs || 1400);
   }
 
-  function showAutocorrectToast(target, originalWord, replacedWord, isSnippet) {
+  function showAutocorrectToast(target, originalWord, replacedWord, isSnippet, customLabel) {
     if (!settings.showAutocorrectToast) return;
     if (!ensurePopup() || !toastEl || !toastTextEl || !target || !target.el) return;
 
     applyThemeAttributes();
-    const label = isSnippet ? 'сниппет' : 'исправлено';
+    const label = customLabel || (isSnippet ? 'сниппет' : 'исправлено');
     toastTextEl.textContent = `${label}: ${originalWord} → ${replacedWord}`;
     const canInteractiveUndo = Boolean(lastAutocorrect);
     if (toastUndoBtnEl) {
@@ -3774,6 +3775,247 @@
     return true;
   }
 
+  const RU_NO_COMMA_PREV_WORDS = new Set([
+    'и', 'или', 'но', 'а', 'да', 'ну', 'ни', 'не', 'же', 'бы', 'ли',
+    'что', 'чтобы', 'чтоб', 'если', 'хотя', 'хоть', 'когда', 'пока',
+    'ведь', 'зато', 'однако', 'либо', 'то', 'вот', 'только', 'лишь',
+    'просто', 'именно', 'даже', 'разве', 'неужели',
+    'в', 'во', 'на', 'с', 'со', 'к', 'ко', 'о', 'об', 'обо', 'у',
+    'от', 'ото', 'до', 'из', 'изо', 'за', 'по', 'при', 'без', 'для',
+    'над', 'надо', 'под', 'подо', 'про', 'через', 'перед', 'передо',
+    'между', 'после', 'кроме', 'вместо', 'около', 'вокруг', 'против',
+    'среди', 'ради', 'мимо'
+  ]);
+
+  const RU_NO_COMMA_BEFORE_KOTORY_EXTRA = new Set(['уже', 'это', 'вот', 'тут', 'там']);
+
+  const RU_INTRO_BOTH_PHRASES = [
+    'собственно говоря', 'другими словами', 'короче говоря', 'честно говоря',
+    'мягко говоря', 'строго говоря', 'грубо говоря', 'проще говоря',
+    'иначе говоря', 'между прочим', 'в частности', 'к сожалению',
+    'кроме того', 'более того', 'в-четвёртых', 'в-четвертых', 'пожалуйста',
+    'к счастью', 'к примеру', 'во-первых', 'во-вторых', 'в-третьих',
+    'в-пятых', 'к слову'
+  ];
+
+  const RU_INTRO_START_ONLY = [
+    'таким образом', 'по-видимому', 'несомненно', 'следовательно',
+    'безусловно', 'вообще-то', 'по-твоему', 'по-моему', 'очевидно',
+    'вероятно', 'наверное', 'впрочем', 'наверно', 'кажется',
+    'конечно', 'в общем', 'кстати', 'значит'
+  ];
+
+  const RU_COMMA_BEFORE_PAIR = [
+    'потому что', 'несмотря на', 'как будто', 'так как', 'то есть'
+  ];
+
+  const RU_COMMA_BEFORE_SINGLE = new Set([
+    'а', 'но', 'однако', 'зато', 'чтобы', 'чтоб', 'хотя', 'поскольку', 'ибо', 'причём', 'причем'
+  ]);
+
+  const RU_KOTORY_FORMS = new Set([
+    'который', 'которая', 'которое', 'которые',
+    'которого', 'которой', 'которому', 'которую',
+    'которым', 'котором', 'которых', 'которыми'
+  ]);
+
+  const RU_CLAUSE_START_RE = /(?:^|[.!?…;:—–(\[«,"][ \t]*)$/;
+  const RU_PREV_WORD_RE = /([а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)*)([ \t]+)$/;
+  const RU_TRAIL_WORD_RE = /([а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)*)$/;
+
+  function matchLineTailPhrase(line, phrase) {
+    if (line.length < phrase.length) return null;
+    const startIdx = line.length - phrase.length;
+    if (startIdx > 0 && !/[ \t.!?…;:—–(\[«,"]/.test(line[startIdx - 1])) {
+      return null;
+    }
+    const slice = line.slice(startIdx);
+    const normSlice = slice.toLowerCase().replace(/ё/g, 'е');
+    const normPhrase = phrase.replace(/ё/g, 'е');
+    if (normSlice !== normPhrase) return null;
+    return { startIdx, rawSlice: slice, before: line.slice(0, startIdx) };
+  }
+
+  function extractValidPrevWordBeforeComma(beforePhrase) {
+    const m = beforePhrase.match(RU_PREV_WORD_RE);
+    if (!m) return null;
+    const prevLower = m[1].toLowerCase();
+    if (RU_NO_COMMA_PREV_WORDS.has(prevLower)) return null;
+    return { prevLower, sep: m[2] };
+  }
+
+  function computeSmartRussianCommaEdit(rawBeforeCaret) {
+    if (!rawBeforeCaret) return null;
+    const normalized = rawBeforeCaret.replace(/\u00A0/g, ' ');
+    const nlIdx = normalized.lastIndexOf('\n');
+    const line = nlIdx !== -1 ? normalized.slice(nlIdx + 1) : normalized;
+    if (!line || !/[а-яёА-ЯЁ]$/.test(line)) return null;
+
+    // 1. Вводные обороты, которые выделяются запятыми в начале и в середине фразы.
+    for (let i = 0; i < RU_INTRO_BOTH_PHRASES.length; i += 1) {
+      const m = matchLineTailPhrase(line, RU_INTRO_BOTH_PHRASES[i]);
+      if (!m) continue;
+      if (m.before.trim() === '' || RU_CLAUSE_START_RE.test(m.before)) {
+        return {
+          replaceLen: m.rawSlice.length,
+          replacement: `${m.rawSlice},`,
+          originalSlice: m.rawSlice,
+          displayFrom: m.rawSlice,
+          displayTo: `${m.rawSlice},`
+        };
+      }
+      const prevInfo = extractValidPrevWordBeforeComma(m.before);
+      if (prevInfo) {
+        return {
+          replaceLen: prevInfo.sep.length + m.rawSlice.length,
+          replacement: `, ${m.rawSlice},`,
+          originalSlice: `${prevInfo.sep}${m.rawSlice}`,
+          displayFrom: m.rawSlice,
+          displayTo: `, ${m.rawSlice},`
+        };
+      }
+      return null;
+    }
+
+    // 2. Вводные слова, ставим запятую только в начале предложения/фразы.
+    for (let i = 0; i < RU_INTRO_START_ONLY.length; i += 1) {
+      const m = matchLineTailPhrase(line, RU_INTRO_START_ONLY[i]);
+      if (!m) continue;
+      if (m.before.trim() === '' || RU_CLAUSE_START_RE.test(m.before)) {
+        return {
+          replaceLen: m.rawSlice.length,
+          replacement: `${m.rawSlice},`,
+          originalSlice: m.rawSlice,
+          displayFrom: m.rawSlice,
+          displayTo: `${m.rawSlice},`
+        };
+      }
+      return null;
+    }
+
+    // 3. Составные союзы ("потому что", "так как", "несмотря на", "как будто", "то есть").
+    for (let i = 0; i < RU_COMMA_BEFORE_PAIR.length; i += 1) {
+      const pair = RU_COMMA_BEFORE_PAIR[i];
+      const m = matchLineTailPhrase(line, pair);
+      if (!m) continue;
+      const prevInfo = extractValidPrevWordBeforeComma(m.before);
+      if (!prevInfo) return null;
+      if (pair === 'как будто' && /^(?:вс[её]|прямо|совсем)$/.test(prevInfo.prevLower)) return null;
+      if (pair === 'то есть' && prevInfo.prevLower === 'это') return null;
+      return {
+        replaceLen: prevInfo.sep.length + m.rawSlice.length,
+        replacement: `, ${m.rawSlice}`,
+        originalSlice: `${prevInfo.sep}${m.rawSlice}`,
+        displayFrom: m.rawSlice,
+        displayTo: `, ${m.rawSlice}`
+      };
+    }
+
+    // 4. Одиночные союзы и формы "который" после обычного слова.
+    const trailMatch = line.match(RU_TRAIL_WORD_RE);
+    if (!trailMatch) return null;
+    const rawWord = trailMatch[1];
+    const wordLower = rawWord.toLowerCase();
+    const isKotory = RU_KOTORY_FORMS.has(wordLower);
+    if (!isKotory && !RU_COMMA_BEFORE_SINGLE.has(wordLower)) {
+      return null;
+    }
+
+    const beforeWord = line.slice(0, line.length - rawWord.length);
+    const prevInfo = extractValidPrevWordBeforeComma(beforeWord);
+    if (!prevInfo) return null;
+    if (isKotory && RU_NO_COMMA_BEFORE_KOTORY_EXTRA.has(prevInfo.prevLower)) {
+      return null;
+    }
+
+    return {
+      replaceLen: prevInfo.sep.length + rawWord.length,
+      replacement: `, ${rawWord}`,
+      originalSlice: `${prevInfo.sep}${rawWord}`,
+      displayFrom: rawWord,
+      displayTo: `, ${rawWord}`
+    };
+  }
+
+  function tryApplySmartRussianComma(target) {
+    if (!settings.smartRussianCommas || !target || !target.el) return false;
+    if (Array.isArray(settings.enabledLanguages) && !settings.enabledLanguages.includes('ru')) {
+      return false;
+    }
+    if (isSensitiveField(target.el)) return false;
+
+    if (target.kind === 'input') {
+      const el = target.el;
+      if (typeof el.selectionStart !== 'number' || el.selectionStart !== el.selectionEnd) return false;
+      const caret = el.selectionStart;
+      const val = el.value || '';
+      const windowStart = Math.max(0, caret - 140);
+      const before = val.slice(windowStart, caret);
+      const edit = computeSmartRussianCommaEdit(before);
+      if (!edit) return false;
+
+      const editStart = caret - edit.replaceLen;
+      const commaSig = `in:${editStart}:comma:${edit.originalSlice}`;
+      if (undoneSignature === commaSig) return false;
+
+      replaceInputFieldText(el, `${edit.replacement} `, editStart, caret);
+      lastAutocorrect = {
+        logId: null,
+        kind: 'input',
+        el,
+        originalWord: edit.originalSlice,
+        replacedWord: edit.replacement,
+        prevWord: null,
+        triggerChar: ' ',
+        isSnippet: false,
+        isComma: true,
+        undoSigOverride: commaSig,
+        start: editStart,
+        endWithTrigger: editStart + edit.replacement.length + 1
+      };
+      dismissedSignature = null;
+      undoneSignature = null;
+      debugLog('Умная запятая:', edit.displayFrom, '→', edit.displayTo);
+      showAutocorrectToast(target, edit.displayFrom, edit.displayTo, false, 'запятая');
+      return true;
+    }
+
+    const sel = getSelectionForNode(target.el);
+    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+    const caretRange = sel.getRangeAt(0);
+    if (!target.el.contains(caretRange.startContainer)) return false;
+
+    const segments = collectBackwardSegments(target.el, caretRange, 140);
+    if (segments.length === 0) return false;
+    const before = segments.map((s) => s.text).join('');
+    const edit = computeSmartRussianCommaEdit(before);
+    if (!edit) return false;
+
+    const commaSig = `ce:comma:${edit.originalSlice}`;
+    if (undoneSignature === commaSig) return false;
+
+    const targetRange = buildRangeForSuffix(segments, caretRange, edit.replaceLen);
+    if (!targetRange) return false;
+    replaceContentEditableText(target.el, targetRange, `${edit.replacement} `);
+    lastAutocorrect = {
+      logId: null,
+      kind: 'contenteditable',
+      el: target.el,
+      originalWord: edit.originalSlice,
+      replacedWord: edit.replacement,
+      prevWord: null,
+      triggerChar: ' ',
+      isSnippet: false,
+      isComma: true,
+      undoSigOverride: commaSig
+    };
+    dismissedSignature = null;
+    undoneSignature = null;
+    debugLog('Умная запятая (CE):', edit.displayFrom, '→', edit.displayTo);
+    showAutocorrectToast(target, edit.displayFrom, edit.displayTo, false, 'запятая');
+    return true;
+  }
+
   function recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet) {
     const logId = !isSnippet ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
     if (logId) {
@@ -4026,25 +4268,28 @@
       const replacedWord = lastAutocorrect.replacedWord;
       const undoLogId = lastAutocorrect.logId;
       const wasSnippet = lastAutocorrect.isSnippet;
-      undoneSignature = `in:${lastAutocorrect.start}:${
-        lastAutocorrect.start + originalWord.length
-      }:${originalWord}`;
+      const isComma = Boolean(lastAutocorrect.isComma);
+      const commaUndoSig = lastAutocorrect.undoSigOverride || null;
+      undoneSignature =
+        isComma && commaUndoSig
+          ? commaUndoSig
+          : `in:${lastAutocorrect.start}:${lastAutocorrect.start + originalWord.length}:${originalWord}`;
       lastAutocorrect = null;
       latestAutocorrectRequestId += 1;
       pendingAutoTrigger = null;
       hidePopup();
       hideAutocorrectToast(true);
-      debugLog('Отмена автозамены (Backspace):', originalWord);
+      debugLog(isComma ? 'Отмена умной запятой (Backspace):' : 'Отмена автозамены (Backspace):', originalWord);
 
-      if (!wasSnippet) {
+      if (!wasSnippet && !isComma) {
         sendBackgroundMessage(
           { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord },
           () => {}
         );
       }
 
-      // При отмене автозамены (не сниппета) запоминаем исходное слово, если опция включена.
-      if (!wasSnippet && settings.learnOnUndo) {
+      // При отмене автозамены (не сниппета и не запятой) запоминаем исходное слово, если опция включена.
+      if (!wasSnippet && !isComma && settings.learnOnUndo) {
         sendBackgroundMessage(
           { type: 'T9_LEARN_WORD', word: originalWord, source: 'undo' },
           () => {}
@@ -4072,25 +4317,27 @@
       const replacedWord = lastAutocorrect.replacedWord;
       const undoLogId = lastAutocorrect.logId;
       const wasSnippet = lastAutocorrect.isSnippet;
+      const isComma = Boolean(lastAutocorrect.isComma);
+      const commaUndoSig = lastAutocorrect.undoSigOverride || null;
       replaceContentEditableText(target.el, undoRange, restored);
 
-      const ceToken = getContentEditableTokenBeforeCursor(target.el);
-      undoneSignature = ceToken ? getFieldSignature(target, ceToken) : null;
+      const ceToken = !isComma ? getContentEditableTokenBeforeCursor(target.el) : null;
+      undoneSignature = isComma && commaUndoSig ? commaUndoSig : ceToken ? getFieldSignature(target, ceToken) : null;
       lastAutocorrect = null;
       latestAutocorrectRequestId += 1;
       pendingAutoTrigger = null;
       hidePopup();
       hideAutocorrectToast(true);
-      debugLog('Отмена автозамены CE (Backspace):', originalWord);
+      debugLog(isComma ? 'Отмена умной запятой CE (Backspace):' : 'Отмена автозамены CE (Backspace):', originalWord);
 
-      if (!wasSnippet) {
+      if (!wasSnippet && !isComma) {
         sendBackgroundMessage(
           { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord },
           () => {}
         );
       }
 
-      if (!wasSnippet && settings.learnOnUndo) {
+      if (!wasSnippet && !isComma && settings.learnOnUndo) {
         sendBackgroundMessage(
           { type: 'T9_LEARN_WORD', word: originalWord, source: 'undo' },
           () => {}
@@ -4489,11 +4736,23 @@
           }
         }
 
+        if (event.key === ' ' && tryApplySmartRussianComma(target)) {
+          event.preventDefault();
+          event.stopPropagation();
+          hidePopup();
+          return;
+        }
+
         if (event.key !== 'Enter' && canAuto && undoneSignature !== signature) {
           tryAsyncAutocorrectAfterTrigger(target, wordInfo, event.key);
         } else if (!wordInfo.canAutocorrect) {
           debugLog('Пропуск автозамены (короткое слово или КАПС):', wordInfo.prefix);
         }
+      } else if (event.key === ' ' && tryApplySmartRussianComma(target)) {
+        event.preventDefault();
+        event.stopPropagation();
+        hidePopup();
+        return;
       }
 
       hidePopup();
