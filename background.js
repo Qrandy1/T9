@@ -29,6 +29,7 @@ const INDEX_CACHE_STORE_NAME = 'snapshots';
 const INDEX_CACHE_DB_VERSION = 1;
 const INDEX_SNAPSHOT_SCHEMA = 'v100-2';
 const MODERN_DICT_PATH = 'data/modern_dict.json';
+const SLANG_DICT_PATH = 'data/slang_dict.json';
 const STARTER_TRIGRAMS_PATH = 'data/starter_trigrams.json';
 const NGRAMS_PATH = 'data/ngrams.txt.gz';
 const NGRAMS_CACHE_KEY = 'ngrams:v098-1';
@@ -141,6 +142,9 @@ let corpusNgramsPromise = null;
 let corpusNgramsBytes = 0;
 let corpusBigramPairsCount = 0;
 let corpusTrigramPairsCount = 0;
+let slangWordsSet = new Set();
+let slangWordsNormSet = new Set();
+let slangDictPromise = null;
 let autocorrectLog = []; // Кольцевой буфер последних MAX_AUTOCORRECT_LOG автозамен.
 let engineLatencySumMs = 0;
 let engineLatencyCount = 0;
@@ -184,6 +188,8 @@ function getEngineContext() {
     userDictEntries,
     userDictByFirstChar,
     ignoredWordsSet,
+    slangWordsSet,
+    slangWordsNormSet,
     suppressedAutocorrectWords,
     suppressedAutocorrectPairs,
     userBoosts,
@@ -890,6 +896,44 @@ async function fetchModernDictOverlay() {
   }
 }
 
+function loadSlangDict() {
+  if (slangDictPromise) {
+    return slangDictPromise;
+  }
+
+  slangDictPromise = (async () => {
+    if (typeof fetch !== 'function' || typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.getURL) {
+      return;
+    }
+    try {
+      const resp = await fetch(chrome.runtime.getURL(SLANG_DICT_PATH));
+      if (!resp.ok) return;
+      const raw = await resp.json();
+      if (!raw || typeof raw !== 'object') return;
+      const nextExact = new Set();
+      const nextNorm = new Set();
+      for (const langKey of Object.keys(raw)) {
+        const list = raw[langKey];
+        if (!Array.isArray(list)) continue;
+        for (let i = 0; i < list.length; i += 1) {
+          const w = String(list[i] || '').trim().toLowerCase();
+          if (!w || w.length < 2) continue;
+          nextExact.add(w);
+          const norm = normalizeForSearch(w);
+          if (norm) nextNorm.add(norm);
+        }
+      }
+      slangWordsSet = nextExact;
+      slangWordsNormSet = nextNorm;
+      debugLog(`[T9] Словарь разговорного сленга загружен: ${slangWordsSet.size} форм`);
+    } catch (err) {
+      debugError('Не удалось загрузить словарь сленга:', err);
+    }
+  })();
+
+  return slangDictPromise;
+}
+
 function parseNgramTargetList(targetsStr, lang) {
   const out = [];
   const strLen = targetsStr ? targetsStr.length : 0;
@@ -1417,7 +1461,7 @@ async function rebuildActiveIndex(targetIds) {
 }
 
 async function ensureReady() {
-  await Promise.all([loadUserData(), loadStarterBigrams(), loadCorpusNgrams()]);
+  await Promise.all([loadUserData(), loadStarterBigrams(), loadCorpusNgrams(), loadSlangDict()]);
   const desiredKey = activeLanguageIds.join(',');
   if (!indexPromise || indexPromiseLangKey !== desiredKey) {
     return rebuildActiveIndex(activeLanguageIds);
@@ -2284,7 +2328,7 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
       rebuildSuppressedAutocorrectsCache();
       invalidateQueryCache();
     }
-    if (changes.adaptiveAutocorrect) {
+    if (changes.adaptiveAutocorrect || changes.protectSlang) {
       invalidateQueryCache();
     }
     if (changes.enabledLanguages) {
@@ -2324,6 +2368,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           keyboardProximity: message.keyboardProximity,
           hyphenSupport: message.hyphenSupport,
           ignoreUppercase: message.ignoreUppercase,
+          protectSlang: message.protectSlang,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -2357,6 +2402,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           keyboardProximity: message.keyboardProximity,
           hyphenSupport: message.hyphenSupport,
           ignoreUppercase: message.ignoreUppercase,
+          protectSlang: message.protectSlang,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -2388,6 +2434,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           hyphenSupport: message.hyphenSupport,
           ignoreUppercase: message.ignoreUppercase,
           ignoreWordsWithDigits: message.ignoreWordsWithDigits,
+          protectSlang: message.protectSlang,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });

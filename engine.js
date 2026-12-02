@@ -1192,7 +1192,8 @@
       (opts.allowLayout !== false ? 4 : 0) |
       ((opts.hyphenSupport !== undefined ? opts.hyphenSupport !== false : settings.hyphenSupport !== false) ? 8 : 0) |
       ((opts.keyboardProximity !== undefined ? opts.keyboardProximity !== false : settings.keyboardProximity !== false) ? 16 : 0) |
-      ((opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false) ? 32 : 0);
+      ((opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false) ? 32 : 0) |
+      ((opts.protectSlang !== undefined ? opts.protectSlang !== false : settings.protectSlang !== false) ? 64 : 0);
     const minLen = Math.min(Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2), 5);
     const prio = opts.priorityLanguage || settings.priorityLanguage || 'auto';
     const dir = opts.layoutDirection || settings.layoutDirection || 'both';
@@ -2730,6 +2731,48 @@
     return bestPair;
   }
 
+  const RU_LAUGH_RE = /^(?:а?ха(?:ха)+х?|[пб]ха(?:ха)+х?|хе(?:хе)+х?|хи(?:хи)+х?|гы(?:гы)+|бу(?:га)+га+)$/;
+  const EN_LAUGH_RE = /^(?:a?ha(?:ha)+h?|he(?:he)+h?|lo(?:lo)+l*|ja(?:ja)+j?)$/;
+  const SINGLE_CHAR_REPEAT_RE = /^([а-яёa-z])\1{2,}$/;
+  const STRETCHED_FILLER_RE =
+    /^(?:п+ф+|х+м+|б+р+|т+с+|м+д+а+|у+г+у+|а+г+а+|о+г+о+|н+у+|ш+ш+|z+z+|h+m+|u+m+|u+h+|b+r+|s+h+)$/;
+  const HAS_TRIPLE_CHAR_RE = /(.)\1{2,}/;
+
+  function isLaughterOrInterjection(lowerWord) {
+    if (!lowerWord || lowerWord.length < 3) return false;
+    if (RU_LAUGH_RE.test(lowerWord) || EN_LAUGH_RE.test(lowerWord)) return true;
+    if (SINGLE_CHAR_REPEAT_RE.test(lowerWord)) return true;
+    if (HAS_TRIPLE_CHAR_RE.test(lowerWord) && STRETCHED_FILLER_RE.test(lowerWord)) return true;
+    return false;
+  }
+
+  function isProtectedSlangWord(lowerWord, normWord, opts, ctx) {
+    if (!lowerWord) return false;
+    const context = ctx || {};
+    const settings = context.settings || {};
+    const protectSlang =
+      opts && opts.protectSlang !== undefined
+        ? opts.protectSlang !== false
+        : settings.protectSlang !== false;
+    if (!protectSlang) return false;
+
+    if (isLaughterOrInterjection(lowerWord)) return true;
+
+    if (context.slangWordsSet && context.slangWordsSet.has(lowerWord)) {
+      return true;
+    }
+    const yoMode = (opts && opts.yoMode) || settings.yoMode || 'force';
+    if (
+      yoMode !== 'off' &&
+      normWord &&
+      context.slangWordsNormSet &&
+      context.slangWordsNormSet.has(normWord)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   function findFuzzyAndLayoutCandidates(index, lowerQuery, normQuery, bestPrefixFreq, options, ctx) {
     const opts = options || {};
     const context = ctx || {};
@@ -2791,7 +2834,8 @@
     if (
       (!allowTypos && !allowLayout && !strictYoEnabled) ||
       normQuery.length < minAutoLen ||
-      isIgnored(lowerQuery, ignoredWordsSet)
+      isIgnored(lowerQuery, ignoredWordsSet) ||
+      isProtectedSlangWord(lowerQuery, normQuery, opts, context)
     ) {
       return { autocorrect: null, extras: [] };
     }
@@ -3554,10 +3598,50 @@
       const score = Math.log10(effectiveFreq + 1) + firstBonus + prioBonus + bgBonus + grammarBonus + topicBonus + phoneticBonus - adjCost * 2.45;
       if (!hasBoost && !ctxMatch && score < thresholds.extraMinScore) return;
 
+      const protectSlangOpt =
+        opts.protectSlang !== undefined ? opts.protectSlang !== false : settings.protectSlang !== false;
+      const isDistantUnseenSubstitution =
+        protectSlangOpt &&
+        aggressiveness !== 'strict' &&
+        !hasBoost &&
+        !ctxMatch &&
+        edits === 1 &&
+        ((candNorm.length === normQuery.length &&
+          normQuery.length >= 4 &&
+          normQuery.length <= 6 &&
+          adjCost >= 1.15 &&
+          effectiveFreq < 250000) ||
+          (normQuery.length <= 5 &&
+            candNorm.length < normQuery.length &&
+            adjCost >= 0.85 &&
+            effectiveFreq < 50000));
+      const isAggressiveShrinkToTiny =
+        protectSlangOpt &&
+        aggressiveness !== 'strict' &&
+        !hasBoost &&
+        !ctxMatch &&
+        edits >= 2 &&
+        normQuery.length - candNorm.length >= 2 &&
+        candNorm.length <= 3 &&
+        kindFlags !== 'collapsed' &&
+        effectiveFreq < 250000;
+      const isOverAggressiveShortRewrite =
+        protectSlangOpt &&
+        aggressiveness !== 'strict' &&
+        !hasBoost &&
+        !ctxMatch &&
+        normQuery.length <= 4 &&
+        edits >= 2 &&
+        (kindFlags === 'phonetic' || adjCost >= 0.65) &&
+        effectiveFreq < 50000;
+
       const canAutocorrect =
-        hasBoost ||
-        Boolean(ctxMatch && adjCost <= 1.25 && effectiveFreq >= 100) ||
-        (effectiveFreq >= thresholds.minFreq && score >= thresholds.autoMinScore);
+        !isDistantUnseenSubstitution &&
+        !isAggressiveShrinkToTiny &&
+        !isOverAggressiveShortRewrite &&
+        (hasBoost ||
+          Boolean(ctxMatch && adjCost <= 1.25 && effectiveFreq >= 100) ||
+          (effectiveFreq >= thresholds.minFreq && score >= thresholds.autoMinScore));
 
       fuzzyCandidates.push({
         word,
@@ -4374,6 +4458,13 @@
 
     if (isAutocorrectSuppressed(lowerQuery, null, context)) {
       return { ok: true, autocorrect: null, autocorrectReason: null, tookMs: performance.now() - startedAt };
+    }
+
+    if (isProtectedSlangWord(lowerQuery, normQuery, opts, context)) {
+      if (canCache) {
+        queryCache.set(cacheKey, { autocorrect: null, autocorrectReason: null });
+      }
+      return { ok: true, autocorrect: null, autocorrectReason: null, cached: false, tookMs: performance.now() - startedAt };
     }
 
     const inUserFast = isInUserDict(lowerQuery, normQuery, yoMode, context);

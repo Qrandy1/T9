@@ -29,6 +29,7 @@
     ignoreUppercase: true,
     ignoreWordsWithDigits: true,
     ignoreUrlsAndTags: true,
+    protectSlang: true,
 
     // 2. Подсказки и клавиши
     showSuggestions: true,
@@ -104,6 +105,7 @@
         ignoreUppercase: true,
         ignoreWordsWithDigits: true,
         ignoreUrlsAndTags: true,
+        protectSlang: true,
         showSuggestions: true,
         maxSuggestions: 5,
         popupDelayMs: 0,
@@ -151,6 +153,7 @@
         ignoreUppercase: true,
         ignoreWordsWithDigits: true,
         ignoreUrlsAndTags: true,
+        protectSlang: true,
         showSuggestions: true,
         maxSuggestions: 3,
         popupDelayMs: 0,
@@ -184,6 +187,7 @@
         enabled: true,
         autocorrectTypos: false,
         autocorrectLayout: false,
+        protectSlang: true,
         showSuggestions: true,
         minPrefixLength: 2,
         maxSuggestions: 4,
@@ -233,6 +237,7 @@
         ignoreUppercase: true,
         ignoreWordsWithDigits: true,
         ignoreUrlsAndTags: true,
+        protectSlang: true,
         showSuggestions: true,
         maxSuggestions: 8,
         popupDelayMs: 0,
@@ -525,6 +530,7 @@
       ignoreUppercase: merged.ignoreUppercase !== false,
       ignoreWordsWithDigits: merged.ignoreWordsWithDigits !== false,
       ignoreUrlsAndTags: merged.ignoreUrlsAndTags !== false,
+      protectSlang: merged.protectSlang !== false,
 
       // 2. Подсказки и клавиши
       showSuggestions: merged.showSuggestions !== false,

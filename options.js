@@ -77,6 +77,7 @@
   const optIgnoreUppercaseEl = document.getElementById('opt-ignore-uppercase');
   const optIgnoreDigitsEl = document.getElementById('opt-ignore-digits');
   const optIgnoreUrlsEl = document.getElementById('opt-ignore-urls');
+  const optProtectSlangEl = document.getElementById('opt-protect-slang');
 
   // Tab 2 controls
   const optSuggestionsEl = document.getElementById('opt-show-suggestions');
@@ -880,6 +881,9 @@
     optIgnoreUppercaseEl.checked = currentSettings.ignoreUppercase;
     optIgnoreDigitsEl.checked = currentSettings.ignoreWordsWithDigits;
     optIgnoreUrlsEl.checked = currentSettings.ignoreUrlsAndTags;
+    if (optProtectSlangEl) {
+      optProtectSlangEl.checked = currentSettings.protectSlang !== false;
+    }
 
     // Tab 2
     optSuggestionsEl.checked = currentSettings.showSuggestions;
@@ -1674,6 +1678,11 @@
   optIgnoreUrlsEl.addEventListener('change', () =>
     savePatch({ ignoreUrlsAndTags: optIgnoreUrlsEl.checked })
   );
+  if (optProtectSlangEl) {
+    optProtectSlangEl.addEventListener('change', () =>
+      savePatch({ protectSlang: optProtectSlangEl.checked })
+    );
+  }
 
   // Tab 2 bindings
   optSuggestionsEl.addEventListener('change', () =>

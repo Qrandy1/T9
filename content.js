@@ -46,6 +46,7 @@
         ignoreUppercase: true,
         ignoreWordsWithDigits: true,
         ignoreUrlsAndTags: true,
+        protectSlang: true,
         showSuggestions: true,
         maxSuggestions: 5,
         popupDelayMs: 0,
@@ -3536,6 +3537,7 @@
           hyphenSupport: settings.hyphenSupport,
           ignoreUppercase: settings.ignoreUppercase,
           ignoreWordsWithDigits: settings.ignoreWordsWithDigits,
+          protectSlang: settings.protectSlang,
           priorityLanguage: settings.priorityLanguage,
           layoutDirection: settings.layoutDirection
         },
@@ -3847,6 +3849,7 @@
             keyboardProximity: settings.keyboardProximity,
             hyphenSupport: settings.hyphenSupport,
             ignoreUppercase: settings.ignoreUppercase,
+            protectSlang: settings.protectSlang,
             priorityLanguage: settings.priorityLanguage,
             layoutDirection: settings.layoutDirection
           }
@@ -3865,6 +3868,7 @@
             keyboardProximity: settings.keyboardProximity,
             hyphenSupport: settings.hyphenSupport,
             ignoreUppercase: settings.ignoreUppercase,
+            protectSlang: settings.protectSlang,
             priorityLanguage: settings.priorityLanguage,
             layoutDirection: settings.layoutDirection
           };
@@ -4814,6 +4818,7 @@
         keyboardProximity: settings.keyboardProximity,
         hyphenSupport: settings.hyphenSupport,
         ignoreUppercase: settings.ignoreUppercase,
+        protectSlang: settings.protectSlang,
         priorityLanguage: settings.priorityLanguage,
         layoutDirection: settings.layoutDirection
       },
