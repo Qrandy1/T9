@@ -88,6 +88,7 @@
   const optBigramSuggestionsEl = document.getElementById('opt-bigram-suggestions');
   const optEmojiEl = document.getElementById('opt-emoji');
   const optSelectionToolbarEl = document.getElementById('opt-selection-toolbar');
+  const optInlineCalculatorEl = document.getElementById('opt-inline-calculator');
   const optAcceptKeyEl = document.getElementById('opt-accept-key');
   const optDigitModeEl = document.getElementById('opt-digit-mode');
   const optInsertSpaceEl = document.getElementById('opt-insert-space');
@@ -103,6 +104,7 @@
   const optPriorityLanguageEl = document.getElementById('opt-priority-language');
   const optLayoutEl = document.getElementById('opt-autocorrect-layout');
   const optLayoutDirectionEl = document.getElementById('opt-layout-direction');
+  const optTranslitSuggestionsEl = document.getElementById('opt-translit-suggestions');
 
   // Tab 4 controls + Live Preview
   const themeRadios = Array.from(document.querySelectorAll('input[name="theme"]'));
@@ -216,6 +218,21 @@
   const suppressedRulesCountEl = document.getElementById('suppressed-rules-count');
   const btnClearSuppressedRulesEl = document.getElementById('btn-clear-suppressed-rules');
   const suppressedRulesListEl = document.getElementById('suppressed-rules-list');
+  const btnResetTypingStatsEl = document.getElementById('btn-reset-typing-stats');
+  const statTodayValEl = document.getElementById('stat-today-val');
+  const statTodaySubEl = document.getElementById('stat-today-sub');
+  const statWeekValEl = document.getElementById('stat-week-val');
+  const statWeekSubEl = document.getElementById('stat-week-sub');
+  const statAllValEl = document.getElementById('stat-all-val');
+  const statAllSubEl = document.getElementById('stat-all-sub');
+  const statSpeedValEl = document.getElementById('stat-speed-val');
+  const statSpeedSubEl = document.getElementById('stat-speed-sub');
+  const btnHeatmapRuEl = document.getElementById('btn-heatmap-ru');
+  const btnHeatmapEnEl = document.getElementById('btn-heatmap-en');
+  const keyboardHeatmapEl = document.getElementById('keyboard-heatmap');
+  const heatmapSummaryEl = document.getElementById('heatmap-summary');
+  const topTyposListEl = document.getElementById('top-typos-list');
+  const typingStatsFeedbackEl = document.getElementById('typing-stats-feedback');
 
   let currentSettings = SETTINGS_MOD ? SETTINGS_MOD.mergeSettings({}) : {};
   let currentUserDict = {};
@@ -226,6 +243,8 @@
   let currentSnippets = {};
   let currentLangCounts = {};
   let currentAutocorrectLog = [];
+  let currentTypingStats = null;
+  let activeHeatmapLayout = 'ru';
   let symSpellPollTimer = null;
   let editingSnippetKey = null;
   let confirmClearDictArmed = false;
@@ -896,6 +915,9 @@
     if (optSelectionToolbarEl) {
       optSelectionToolbarEl.checked = currentSettings.selectionToolbarEnabled !== false;
     }
+    if (optInlineCalculatorEl) {
+      optInlineCalculatorEl.checked = currentSettings.inlineCalculatorEnabled !== false;
+    }
     optAcceptKeyEl.value = currentSettings.acceptKey;
     optDigitModeEl.value = currentSettings.digitSelectionMode;
     optInsertSpaceEl.checked = currentSettings.insertSpaceAfterAccept;
@@ -911,6 +933,9 @@
     renderLanguages();
     optLayoutEl.checked = currentSettings.autocorrectLayout;
     optLayoutDirectionEl.value = currentSettings.layoutDirection;
+    if (optTranslitSuggestionsEl) {
+      optTranslitSuggestionsEl.checked = currentSettings.translitSuggestions !== false;
+    }
 
     // Tab 4
     for (let i = 0; i < themeRadios.length; i += 1) {
@@ -1169,7 +1194,179 @@
     if (isPlainObject(res.suppressedAutocorrects)) {
       currentSuppressedAutocorrects = res.suppressedAutocorrects;
     }
+    if (isPlainObject(res.typingStats)) {
+      currentTypingStats = res.typingStats;
+    }
     renderAutocorrectLog();
+    renderTypingStats(currentTypingStats);
+  }
+
+  const HEATMAP_LAYOUTS = {
+    ru: [
+      ['ё', 'й', 'ц', 'у', 'к', 'е', 'н', 'г', 'ш', 'щ', 'з', 'х', 'ъ'],
+      ['ф', 'ы', 'в', 'а', 'п', 'р', 'о', 'л', 'д', 'ж', 'э'],
+      ['я', 'ч', 'с', 'м', 'и', 'т', 'ь', 'б', 'ю']
+    ],
+    en: [
+      ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+      ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+      ['z', 'x', 'c', 'v', 'b', 'n', 'm']
+    ]
+  };
+
+  function renderKeyboardHeatmap(stats) {
+    if (!keyboardHeatmapEl) return;
+    const rows = HEATMAP_LAYOUTS[activeHeatmapLayout] || HEATMAP_LAYOUTS.ru;
+    const keyMisses = stats && isPlainObject(stats.keyMisses) ? stats.keyMisses : {};
+
+    if (btnHeatmapRuEl) btnHeatmapRuEl.classList.toggle('is-active', activeHeatmapLayout === 'ru');
+    if (btnHeatmapEnEl) btnHeatmapEnEl.classList.toggle('is-active', activeHeatmapLayout === 'en');
+
+    let maxOnLayout = 0;
+    let totalOnLayout = 0;
+    let topKey = '';
+    for (let r = 0; r < rows.length; r += 1) {
+      for (let c = 0; c < rows[r].length; c += 1) {
+        const ch = rows[r][c];
+        const cnt = keyMisses[ch] && Number(keyMisses[ch].count) ? Number(keyMisses[ch].count) : 0;
+        totalOnLayout += cnt;
+        if (cnt > maxOnLayout) {
+          maxOnLayout = cnt;
+          topKey = ch;
+        }
+      }
+    }
+
+    keyboardHeatmapEl.textContent = '';
+    for (let r = 0; r < rows.length; r += 1) {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'kb-row';
+      for (let c = 0; c < rows[r].length; c += 1) {
+        const ch = rows[r][c];
+        const info = keyMisses[ch];
+        const cnt = info && Number(info.count) ? Number(info.count) : 0;
+        let heat = 0;
+        if (cnt > 0 && maxOnLayout > 0) {
+          const ratio = cnt / maxOnLayout;
+          heat = ratio >= 0.75 ? 4 : ratio >= 0.45 ? 3 : ratio >= 0.2 ? 2 : 1;
+        }
+
+        const keyEl = document.createElement('div');
+        keyEl.className = 'kb-key';
+        keyEl.dataset.key = ch;
+        keyEl.dataset.heat = String(heat);
+
+        let titleText = `Клавиша «${ch.toUpperCase()}»: ${cnt} промахов`;
+        if (cnt > 0 && info && isPlainObject(info.wrong)) {
+          const wrongPairs = Object.keys(info.wrong)
+            .map((wk) => ({ key: wk, count: Number(info.wrong[wk]) || 0 }))
+            .filter((item) => item.count > 0)
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 3)
+            .map((item) => `${item.key === '_omit' ? 'пропуск' : item.key.toUpperCase()} (${item.count})`);
+          if (wrongPairs.length > 0) {
+            titleText += ` · вместо неё: ${wrongPairs.join(', ')}`;
+          }
+        }
+        keyEl.title = titleText;
+
+        const lblSpan = document.createElement('span');
+        lblSpan.className = 'kb-label';
+        lblSpan.textContent = ch.toUpperCase();
+        keyEl.appendChild(lblSpan);
+
+        if (cnt > 0) {
+          const cntSpan = document.createElement('span');
+          cntSpan.className = 'kb-count';
+          cntSpan.textContent = cnt > 99 ? '99+' : String(cnt);
+          keyEl.appendChild(cntSpan);
+        }
+
+        rowEl.appendChild(keyEl);
+      }
+      keyboardHeatmapEl.appendChild(rowEl);
+    }
+
+    if (heatmapSummaryEl) {
+      if (totalOnLayout > 0) {
+        heatmapSummaryEl.textContent = `Промахов в раскладке (${activeHeatmapLayout.toUpperCase()}): ${totalOnLayout} · чаще всего: «${topKey.toUpperCase()}» (${maxOnLayout})`;
+      } else {
+        heatmapSummaryEl.textContent = `Промахов в раскладке (${activeHeatmapLayout.toUpperCase()}) пока не зафиксировано`;
+      }
+    }
+  }
+
+  function renderTypingStats(stats) {
+    const s = stats && typeof stats === 'object' ? stats : null;
+    const today = (s && s.today) || { corrections: 0, suggestions: 0, charsSaved: 0 };
+    const week = (s && s.last7Days) || { corrections: 0, suggestions: 0, charsSaved: 0 };
+    const all = (s && s.allTime) || { corrections: 0, suggestions: 0, charsSaved: 0, undos: 0 };
+    const avgCpm = (s && Number(s.avgCpm)) || 0;
+    const speedSamples = (s && Number(s.speedSamplesCount)) || 0;
+
+    if (statTodayValEl) {
+      statTodayValEl.textContent = String((today.corrections || 0) + (today.suggestions || 0));
+    }
+    if (statTodaySubEl) {
+      statTodaySubEl.textContent = `испр. ${today.corrections || 0} · подск. ${today.suggestions || 0}`;
+    }
+    if (statWeekValEl) {
+      statWeekValEl.textContent = String((week.corrections || 0) + (week.suggestions || 0));
+    }
+    if (statWeekSubEl) {
+      statWeekSubEl.textContent = `испр. ${week.corrections || 0} · подск. ${week.suggestions || 0}`;
+    }
+    if (statAllValEl) {
+      statAllValEl.textContent = String((all.corrections || 0) + (all.suggestions || 0));
+    }
+    if (statAllSubEl) {
+      statAllSubEl.textContent = `сэкономлено ~${(all.charsSaved || 0).toLocaleString('ru-RU')} симв.`;
+    }
+    if (statSpeedValEl) {
+      statSpeedValEl.textContent = avgCpm > 0 ? `${avgCpm} зн/мин` : '—';
+    }
+    if (statSpeedSubEl) {
+      statSpeedSubEl.textContent =
+        speedSamples > 0
+          ? `замеров: ${speedSamples} (скольз. окно)`
+          : 'наберите серию текста';
+    }
+
+    renderKeyboardHeatmap(s);
+
+    if (!topTyposListEl) return;
+    const topTypos = s && Array.isArray(s.topTypos) ? s.topTypos : [];
+    topTyposListEl.textContent = '';
+
+    if (topTypos.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty-row';
+      li.textContent = 'Частых опечаток пока не накопилось';
+      topTyposListEl.appendChild(li);
+      return;
+    }
+
+    for (let i = 0; i < topTypos.length; i += 1) {
+      const item = topTypos[i];
+      if (!item) continue;
+      const li = document.createElement('li');
+      li.className = 'list-row';
+
+      const mainSpan = document.createElement('span');
+      mainSpan.className = 'row-main';
+      mainSpan.textContent = `${i + 1}. ${item.original} → ${item.replaced}`;
+
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'row-meta';
+      const tagSpan = document.createElement('span');
+      tagSpan.className = 'row-tag';
+      tagSpan.textContent = `${item.count || 0}×`;
+      metaSpan.appendChild(tagSpan);
+
+      li.appendChild(mainSpan);
+      li.appendChild(metaSpan);
+      topTyposListEl.appendChild(li);
+    }
   }
 
   function fetchStats(overrideLangIds) {
@@ -1544,6 +1741,7 @@
           currentAutocorrectLog = Array.isArray(items && items.autocorrectLog) ? items.autocorrectLog : [];
           renderAll();
           renderAutocorrectLog();
+          renderTypingStats(currentTypingStats);
           fetchStats(currentSettings.enabledLanguages);
           updateStorageUsage();
         }
@@ -1705,6 +1903,11 @@
       savePatch({ selectionToolbarEnabled: optSelectionToolbarEl.checked })
     );
   }
+  if (optInlineCalculatorEl) {
+    optInlineCalculatorEl.addEventListener('change', () =>
+      savePatch({ inlineCalculatorEnabled: optInlineCalculatorEl.checked })
+    );
+  }
   optAcceptKeyEl.addEventListener('change', () => savePatch({ acceptKey: optAcceptKeyEl.value }));
   optDigitModeEl.addEventListener('change', () =>
     savePatch({ digitSelectionMode: optDigitModeEl.value })
@@ -1743,6 +1946,11 @@
   optLayoutDirectionEl.addEventListener('change', () =>
     savePatch({ layoutDirection: optLayoutDirectionEl.value })
   );
+  if (optTranslitSuggestionsEl) {
+    optTranslitSuggestionsEl.addEventListener('change', () =>
+      savePatch({ translitSuggestions: optTranslitSuggestionsEl.checked })
+    );
+  }
 
   // Tab 4 bindings
   for (let i = 0; i < themeRadios.length; i += 1) {
@@ -1805,7 +2013,9 @@
       }
       currentUserBigrams = [];
       currentUserTrigrams = [];
+      currentTypingStats = null;
       renderNgrams();
+      renderTypingStats(null);
       setFeedback(statsClearFeedbackEl, 'Биграммы и статистика частот очищены', 'ok');
       fetchStats(currentSettings.enabledLanguages);
       updateStorageUsage();
@@ -2315,7 +2525,8 @@
       userTrigrams: [],
       unknownCounts: {},
       userSnippets: {},
-      autocorrectLog: []
+      autocorrectLog: [],
+      typingStats: {}
     };
 
     chrome.storage.local.set(resetPayload, () => {
@@ -2327,9 +2538,11 @@
       currentUserTrigrams = [];
       currentSnippets = {};
       currentAutocorrectLog = [];
+      currentTypingStats = null;
       resetSnippetEditForm();
       renderAll();
       renderAutocorrectLog();
+      renderTypingStats(null);
       chrome.runtime.sendMessage({ type: 'T9_FULL_RESET' }, () => {
         fetchStats(freshSettings.enabledLanguages);
         updateStorageUsage();
@@ -2481,6 +2694,36 @@
     });
   }
 
+  if (btnHeatmapRuEl) {
+    btnHeatmapRuEl.addEventListener('click', () => {
+      activeHeatmapLayout = 'ru';
+      renderKeyboardHeatmap(currentTypingStats);
+    });
+  }
+
+  if (btnHeatmapEnEl) {
+    btnHeatmapEnEl.addEventListener('click', () => {
+      activeHeatmapLayout = 'en';
+      renderKeyboardHeatmap(currentTypingStats);
+    });
+  }
+
+  if (btnResetTypingStatsEl) {
+    btnResetTypingStatsEl.addEventListener('click', () => {
+      if (!chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') return;
+      chrome.runtime.sendMessage({ type: 'T9_CLEAR_TYPING_STATS' }, (res) => {
+        if (chrome.runtime.lastError || !res || !res.ok) {
+          setFeedback(typingStatsFeedbackEl, 'Не удалось сбросить статистику', 'error');
+          return;
+        }
+        currentTypingStats = res.typingStats || null;
+        renderTypingStats(currentTypingStats);
+        updateStorageUsage();
+        setFeedback(typingStatsFeedbackEl, 'Статистика печати и карта опечаток очищены', 'ok');
+      });
+    });
+  }
+
   optDebugEl.addEventListener('change', () => savePatch({ debug: optDebugEl.checked }));
 
   if (chrome.storage && chrome.storage.onChanged) {
@@ -2489,6 +2732,7 @@
       const patch = {};
       let languagesChanged = false;
       let logChanged = false;
+      let typingStatsChanged = false;
       for (const key of Object.keys(changes)) {
         if (key === 'userDict') {
           currentUserDict = isPlainObject(changes.userDict.newValue) ? changes.userDict.newValue : {};
@@ -2510,6 +2754,8 @@
             ? changes.suppressedAutocorrects.newValue
             : {};
           logChanged = true;
+        } else if (key === 'typingStats') {
+          typingStatsChanged = true;
         } else if (SETTING_KEYS.includes(key)) {
           if (key === 'enabledLanguages') languagesChanged = true;
           patch[key] = changes[key].newValue;
@@ -2521,7 +2767,7 @@
         renderAutocorrectLog();
       }
       updateStorageUsage();
-      if (languagesChanged) {
+      if (languagesChanged || typingStatsChanged) {
         fetchStats(currentSettings.enabledLanguages);
       }
     });

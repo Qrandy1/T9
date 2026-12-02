@@ -38,6 +38,7 @@
     bigramSuggestions: true,
     emojiSuggestions: true,
     selectionToolbarEnabled: true,
+    inlineCalculatorEnabled: true,
     acceptKey: 'tab', // 'tab' | 'enter' | 'both'
     digitSelectionMode: 'alt_digits', // 'off' | 'digits' | 'alt_digits'
     insertSpaceAfterAccept: false,
@@ -48,7 +49,8 @@
     enabledLanguages: DEFAULT_ENABLED_LANGUAGES,
     priorityLanguage: 'auto', // 'auto' | 'ru' | 'en' | ...
     autocorrectLayout: true,
-    layoutDirection: 'both', // 'both' | 'en_to_ru' | 'ru_to_en'
+    layoutDirection: 'both',
+    translitSuggestions: true,
 
     // 4. Внешний вид
     theme: 'auto', // 'auto' | 'light' | 'dark'
@@ -112,11 +114,13 @@
         bigramSuggestions: true,
         emojiSuggestions: true,
         selectionToolbarEnabled: true,
+        inlineCalculatorEnabled: true,
         acceptKey: 'tab',
         digitSelectionMode: 'alt_digits',
         insertSpaceAfterAccept: true,
         autocorrectLayout: true,
         layoutDirection: 'both',
+        translitSuggestions: true,
         popupLayout: 'ghost',
         popupPlacement: 'below',
         popupFontSize: 13,
@@ -160,11 +164,13 @@
         bigramSuggestions: true,
         emojiSuggestions: true,
         selectionToolbarEnabled: true,
+        inlineCalculatorEnabled: true,
         acceptKey: 'tab',
         digitSelectionMode: 'off',
         insertSpaceAfterAccept: true,
         autocorrectLayout: true,
         layoutDirection: 'both',
+        translitSuggestions: true,
         popupLayout: 'horizontal',
         popupPlacement: 'above',
         popupFontSize: 14,
@@ -187,6 +193,7 @@
         enabled: true,
         autocorrectTypos: false,
         autocorrectLayout: false,
+        translitSuggestions: false,
         protectSlang: true,
         showSuggestions: true,
         minPrefixLength: 2,
@@ -195,6 +202,7 @@
         bigramSuggestions: true,
         emojiSuggestions: false,
         selectionToolbarEnabled: false,
+        inlineCalculatorEnabled: false,
         acceptKey: 'tab',
         digitSelectionMode: 'alt_digits',
         insertSpaceAfterAccept: false,
@@ -244,11 +252,13 @@
         bigramSuggestions: true,
         emojiSuggestions: true,
         selectionToolbarEnabled: true,
+        inlineCalculatorEnabled: true,
         acceptKey: 'both',
         digitSelectionMode: 'alt_digits',
         insertSpaceAfterAccept: false,
         autocorrectLayout: true,
         layoutDirection: 'both',
+        translitSuggestions: true,
         popupLayout: 'vertical',
         popupPlacement: 'below',
         popupFontSize: 13,
@@ -539,6 +549,7 @@
       bigramSuggestions: merged.bigramSuggestions !== false,
       emojiSuggestions: merged.emojiSuggestions !== false,
       selectionToolbarEnabled: merged.selectionToolbarEnabled !== false,
+      inlineCalculatorEnabled: merged.inlineCalculatorEnabled !== false,
       acceptKey,
       digitSelectionMode,
       insertSpaceAfterAccept: merged.insertSpaceAfterAccept === true,
@@ -550,6 +561,7 @@
       priorityLanguage,
       autocorrectLayout: merged.autocorrectLayout !== false,
       layoutDirection,
+      translitSuggestions: merged.translitSuggestions !== false,
 
       // 4. Внешний вид
       theme,

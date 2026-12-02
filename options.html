@@ -74,7 +74,7 @@
           <span>Сайты и приватность</span>
         </button>
         <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="data">
-          <span>Данные и отладка</span>
+          <span>Статистика и данные</span>
         </button>
       </aside>
 
@@ -292,9 +292,17 @@
               <label class="toggle-row" for="opt-selection-toolbar">
                 <span class="toggle-text">
                   <span class="toggle-title">Мини-панель при выделении текста</span>
-                  <span class="toggle-sub">Кнопки «Исправить · Раскладка · Регистр» при выделении текста в поле ввода</span>
+                  <span class="toggle-sub">Кнопки «Исправить · Раскладка · Транслит · Регистр» при выделении текста в поле ввода</span>
                 </span>
                 <span class="switch"><input type="checkbox" id="opt-selection-toolbar" checked><span class="slider"></span></span>
+              </label>
+
+              <label class="toggle-row" for="opt-inline-calculator">
+                <span class="toggle-text">
+                  <span class="toggle-title">Встроенный калькулятор и конвертер (=)</span>
+                  <span class="toggle-sub">Считает выражения прямо в строке: =2450*1.2, =15% от 8400, =120 км в мили, =25 c в f</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-inline-calculator" checked><span class="slider"></span></span>
               </label>
             </div>
           </div>
@@ -403,6 +411,14 @@
                   <option value="ru_to_en">Только RU → EN (руддщ → hello)</option>
                 </select>
               </div>
+
+              <label class="toggle-row" for="opt-translit-suggestions">
+                <span class="toggle-text">
+                  <span class="toggle-title">Подсказки транслита на лету (privet → привет)</span>
+                  <span class="toggle-sub">Предлагает кириллический вариант, только если слово не является частым английским словом</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-translit-suggestions" checked><span class="slider"></span></span>
+              </label>
             </div>
           </div>
         </section>
@@ -774,8 +790,72 @@
           </div>
         </section>
 
-        <!-- 7. Данные и отладка -->
+        <!-- 7. Статистика и данные -->
         <section class="tab-panel" id="panel-data" role="tabpanel" hidden>
+          <div class="card">
+            <div class="card-actions-between">
+              <div>
+                <h2>Статистика печати и тепловая карта</h2>
+                <p class="card-desc">100% локально. Исходные тексты и пароли никогда не сохраняются.</p>
+              </div>
+              <button type="button" class="btn-secondary btn-compact" id="btn-reset-typing-stats">Сбросить статистику</button>
+            </div>
+
+            <div class="stats-kpi-grid">
+              <div class="stats-kpi-tile">
+                <span class="diag-label">Сегодня</span>
+                <strong class="diag-value" id="stat-today-val">0</strong>
+                <span class="stats-kpi-sub" id="stat-today-sub">испр. 0 · подск. 0</span>
+              </div>
+              <div class="stats-kpi-tile">
+                <span class="diag-label">За 7 дней</span>
+                <strong class="diag-value" id="stat-week-val">0</strong>
+                <span class="stats-kpi-sub" id="stat-week-sub">испр. 0 · подск. 0</span>
+              </div>
+              <div class="stats-kpi-tile">
+                <span class="diag-label">За всё время</span>
+                <strong class="diag-value" id="stat-all-val">0</strong>
+                <span class="stats-kpi-sub" id="stat-all-sub">сэкономлено 0 симв.</span>
+              </div>
+              <div class="stats-kpi-tile">
+                <span class="diag-label">Средняя скорость</span>
+                <strong class="diag-value" id="stat-speed-val">—</strong>
+                <span class="stats-kpi-sub" id="stat-speed-sub">наберите серию текста</span>
+              </div>
+            </div>
+
+            <div class="heatmap-block">
+              <div class="heatmap-head">
+                <div>
+                  <h3>Тепловая карта опечаток на клавиатуре</h3>
+                  <p class="sub-hint" id="heatmap-summary">Промахов пока не зафиксировано</p>
+                </div>
+                <div class="heatmap-switch" role="group" aria-label="Раскладка карты">
+                  <button type="button" class="btn-secondary btn-compact is-active" id="btn-heatmap-ru">ЙЦУКЕН</button>
+                  <button type="button" class="btn-secondary btn-compact" id="btn-heatmap-en">QWERTY</button>
+                </div>
+              </div>
+              <div class="kb-heatmap" id="keyboard-heatmap"></div>
+              <div class="heatmap-legend">
+                <span>Меньше промахов</span>
+                <span class="legend-swatches">
+                  <span class="legend-dot" data-heat="0"></span>
+                  <span class="legend-dot" data-heat="1"></span>
+                  <span class="legend-dot" data-heat="2"></span>
+                  <span class="legend-dot" data-heat="3"></span>
+                  <span class="legend-dot" data-heat="4"></span>
+                </span>
+                <span>Больше промахов</span>
+              </div>
+            </div>
+
+            <div class="diag-suppressed-block">
+              <h3>Топ-10 личных частых опечаток</h3>
+              <ul class="words-list top-typos-list" id="top-typos-list"></ul>
+            </div>
+            <div class="feedback" id="typing-stats-feedback"></div>
+          </div>
+
           <div class="card">
             <h2>Выборочный экспорт и импорт (JSON)</h2>
             <p class="card-desc">Выберите разделы для сохранения в JSON-файл или восстановите профиль из резервной копии.</p>
