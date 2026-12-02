@@ -1,3 +1,4 @@
+// @generated from src/engine/* — edit modules in src/engine/ and run "node build.js assemble"
 (function (root) {
   'use strict';
 
@@ -260,7 +261,6 @@
     }
     return out;
   }
-
   function createFlatDelMap(initialPow2, initialPoolCap) {
     let cap = 1 << (initialPow2 || 19);
     let mask = cap - 1;
@@ -1119,7 +1119,6 @@
 
     return index;
   }
-
   /**
    * Компактный O(1) LRU-кеш результатов поиска/автокоррекции.
    */
@@ -1505,7 +1504,6 @@
     }
     return bestWord ? { word: bestWord, freq: bestFreq } : null;
   }
-
   const RU_PREPOSITION_CASE = Object.freeze({
     без: 'gen', для: 'gen', до: 'gen', из: 'gen', изо: 'gen', от: 'gen', ото: 'gen',
     после: 'gen', около: 'gen', кроме: 'gen', вместо: 'gen', насчёт: 'gen', насчет: 'gen',
@@ -2210,7 +2208,6 @@
     if (!indices || indices.length === 0) return 0;
     return index.freqs[indices[0]];
   }
-
   function collectPrefixMatches(index, normPrefix, lowerPrefix, limit, options, ctx) {
     const opts = options || {};
     const context = ctx || {};
@@ -3971,7 +3968,6 @@
 
     return { autocorrect, extras };
   }
-
   function isAutocorrectSuppressed(lowerQuery, candidateWord, context) {
     if (!lowerQuery || !context) return false;
     const settings = context.settings || {};
@@ -4699,7 +4695,6 @@
 
     return startIdx;
   }
-
   const TRANSLIT_RU_VOWELS = new Set(['а', 'е', 'ё', 'и', 'о', 'у', 'ы', 'э', 'ю', 'я']);
   const TRANSLIT_SOFT_CONSONANTS = new Set(['л', 'н', 'т', 'с', 'д', 'з', 'р', 'в', 'м', 'п', 'б', 'ш', 'ч', 'щ', 'к', 'ж']);
   const TRANSLIT_HARD_PREFIXES = ['под', 'об', 'от', 'в', 'с', 'раз', 'рас', 'из', 'ис', 'без', 'бес', 'пред', 'сверх', 'меж', 'двух', 'трех', 'трёх'];

@@ -1,0 +1,430 @@
+  function formatDiagBytes(bytes) {
+    const val = Number(bytes) || 0;
+    if (val <= 0) return '0 Б';
+    if (val < 1024) return `${val} Б`;
+    if (val < 1048576) return `${(val / 1024).toFixed(1)} КБ`;
+    return `${(val / 1048576).toFixed(2)} МБ`;
+  }
+
+  function getActiveSuppressedEntry(orig, repl) {
+    const o = String(orig || '').trim().toLowerCase();
+    const r = String(repl || '').trim().toLowerCase();
+    if (!o) return null;
+    const map = currentSuppressedAutocorrects || {};
+    const wordKey = `${o}\t*`;
+    if (map[wordKey] && map[wordKey].suppressed) {
+      return { key: wordKey, entry: map[wordKey] };
+    }
+    const pairKey = r ? `${o}\t${r}` : '';
+    if (pairKey && map[pairKey] && map[pairKey].suppressed) {
+      return { key: pairKey, entry: map[pairKey] };
+    }
+    return null;
+  }
+
+  function renderSuppressedRules() {
+    if (!suppressedRulesListEl || !suppressedRulesCountEl) return;
+    const map = currentSuppressedAutocorrects || {};
+    const active = [];
+    for (const key of Object.keys(map)) {
+      const entry = map[key];
+      if (entry && entry.suppressed && entry.original) {
+        active.push({ key, ...entry });
+      }
+    }
+    active.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+    suppressedRulesCountEl.textContent = pluralize(active.length, 'правило', 'правила', 'правил');
+    if (btnClearSuppressedRulesEl) btnClearSuppressedRulesEl.disabled = active.length === 0;
+    suppressedRulesListEl.textContent = '';
+
+    if (active.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty-row';
+      li.textContent = 'Адаптивных правил подавления пока нет';
+      suppressedRulesListEl.appendChild(li);
+      return;
+    }
+
+    for (let i = 0; i < active.length; i += 1) {
+      const rule = active[i];
+      const li = document.createElement('li');
+      li.className = 'list-row';
+
+      const mainSpan = document.createElement('span');
+      mainSpan.className = 'row-main';
+      mainSpan.textContent =
+        rule.replaced === '*'
+          ? `${rule.original} → не исправлять`
+          : `${rule.original} ↛ ${rule.replaced}`;
+
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'row-meta';
+
+      const tagSpan = document.createElement('span');
+      tagSpan.className = 'row-tag';
+      tagSpan.textContent =
+        rule.source === 'undo'
+          ? `авто · ${rule.undoCount || 2}× отм.`
+          : rule.source === 'toast'
+            ? 'из тоста'
+            : rule.source === 'popup'
+              ? 'из меню'
+              : 'вручную';
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'row-del';
+      delBtn.dataset.suppressedKey = rule.key;
+      delBtn.title = `Разрешить автозамену «${rule.original}»`;
+      delBtn.textContent = '×';
+
+      metaSpan.appendChild(tagSpan);
+      metaSpan.appendChild(delBtn);
+      li.appendChild(mainSpan);
+      li.appendChild(metaSpan);
+      suppressedRulesListEl.appendChild(li);
+    }
+  }
+
+  function renderAutocorrectLog() {
+    const total = Array.isArray(currentAutocorrectLog) ? currentAutocorrectLog.length : 0;
+    let undoneCount = 0;
+    for (let i = 0; i < total; i += 1) {
+      if (currentAutocorrectLog[i] && currentAutocorrectLog[i].undoneByBackspace) {
+        undoneCount += 1;
+      }
+    }
+    if (diagAutocorrectSummaryEl) {
+      diagAutocorrectSummaryEl.textContent = `${total} / 50 (отменено: ${undoneCount})`;
+    }
+    renderSuppressedRules();
+    if (!autocorrectLogBodyEl) return;
+
+    const onlyUndone = Boolean(filterUndoneOnlyEl && filterUndoneOnlyEl.checked);
+    const ordered = currentAutocorrectLog.slice().reverse();
+    const visible = onlyUndone ? ordered.filter((item) => item && item.undoneByBackspace) : ordered;
+
+    autocorrectLogBodyEl.textContent = '';
+    if (visible.length === 0) {
+      const tr = document.createElement('tr');
+      tr.className = 'empty-diag-row';
+      const td = document.createElement('td');
+      td.colSpan = 5;
+      td.textContent = onlyUndone
+        ? 'Отменённых автозамен (Backspace) пока нет.'
+        : 'Автозамены пока не выполнялись.';
+      tr.appendChild(td);
+      autocorrectLogBodyEl.appendChild(tr);
+      return;
+    }
+
+    for (let i = 0; i < visible.length; i += 1) {
+      const item = visible[i];
+      if (!item) continue;
+      const tr = document.createElement('tr');
+
+      const origTd = document.createElement('td');
+      origTd.textContent = item.original || '';
+
+      const replTd = document.createElement('td');
+      replTd.textContent = item.replaced || '';
+
+      const prevTd = document.createElement('td');
+      prevTd.textContent = item.prevWord ? item.prevWord : '—';
+
+      const statusTd = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = `diag-badge ${item.undoneByBackspace ? 'is-undone' : 'is-ok'}`;
+      badge.textContent = item.undoneByBackspace ? 'Отменено Backspace' : 'Принято';
+      statusTd.appendChild(badge);
+
+      const actionTd = document.createElement('td');
+      const activeRule = getActiveSuppressedEntry(item.original, item.replaced);
+      const actBtn = document.createElement('button');
+      actBtn.type = 'button';
+      actBtn.className = activeRule ? 'diag-action-btn is-suppressed' : 'diag-action-btn';
+      actBtn.dataset.original = item.original || '';
+      actBtn.dataset.replaced = item.replaced || '';
+      actBtn.dataset.suppressedKey = activeRule ? activeRule.key : '';
+      actBtn.textContent = activeRule ? 'Разрешить' : 'Не исправлять';
+      actionTd.appendChild(actBtn);
+
+      tr.appendChild(origTd);
+      tr.appendChild(replTd);
+      tr.appendChild(prevTd);
+      tr.appendChild(statusTd);
+      tr.appendChild(actionTd);
+      autocorrectLogBodyEl.appendChild(tr);
+    }
+  }
+
+  function renderDiagnostics(res) {
+    if (!res || !res.ok) return;
+    if (diagLoadTimeEl) {
+      const loadMs = Math.round(Number(res.loadTimeMs) || 0);
+      const decompMs = Math.round(Number(res.decompressMs) || 0);
+      const srcNote = res.loadedFromCache ? `из кэша IDB · ${decompMs} мс` : `распак. ${decompMs} мс`;
+      diagLoadTimeEl.textContent = `${loadMs} мс (${srcNote})`;
+    }
+    if (diagDbSizeEl) {
+      const totalBytes = (Number(res.dictBytes) || 0) + (Number(res.ngramsBytes) || 0);
+      const sizeStr = totalBytes > 0 ? `${formatDiagBytes(totalBytes)} · ` : '';
+      const ngramKeys = (Number(res.corpusBigramKeys) || 0) + (Number(res.corpusTrigramKeys) || 0);
+      const ngramNote = ngramKeys > 0 ? ` · N-грамм: ${ngramKeys.toLocaleString('ru-RU')}` : '';
+      diagDbSizeEl.textContent = `${sizeStr}${(res.totalWords || 0).toLocaleString('ru-RU')} слов${ngramNote}`;
+    }
+    if (diagSymSpellEl) {
+      if (res.symSpellReady) {
+        const cpuMs = Math.round(Number(res.symSpellCpuMs || res.symSpellTimeMs) || 0);
+        diagSymSpellEl.textContent = `${cpuMs} мс · ${(res.del1Keys || 0).toLocaleString('ru-RU')} ключей`;
+      } else {
+        const pct = Math.round((Number(res.symSpellProgress) || 0) * 100);
+        diagSymSpellEl.textContent = res.symSpellHotReady
+          ? `горячее ядро готово · ${pct}%…`
+          : `сборка ${pct}%…`;
+      }
+    }
+    if (diagAvgPingEl) {
+      const samples = (Number(res.pingSampleCount) || 0) + (Number(res.engineSampleCount) || 0);
+      if (samples > 0) {
+        const pingStr = Number(res.avgPingMs || 0).toFixed(2);
+        const engStr = Number(res.avgEngineMs || 0).toFixed(2);
+        diagAvgPingEl.textContent = `${pingStr} мс (движок ${engStr} мс)`;
+      } else {
+        diagAvgPingEl.textContent = 'нет замеров';
+      }
+    }
+    if (diagCacheStatsEl) {
+      const cs = res.cacheStats || {};
+      const total = (Number(cs.hits) || 0) + (Number(cs.misses) || 0);
+      const ratePct = total > 0 ? Number(cs.hitRate || 0).toFixed(1) : '0.0';
+      diagCacheStatsEl.textContent = `${ratePct}% (${cs.size || 0} / ${cs.capacity || 1500})`;
+    }
+    if (Array.isArray(res.autocorrectLog)) {
+      currentAutocorrectLog = res.autocorrectLog;
+    }
+    if (isPlainObject(res.suppressedAutocorrects)) {
+      currentSuppressedAutocorrects = res.suppressedAutocorrects;
+    }
+    if (isPlainObject(res.typingStats)) {
+      currentTypingStats = res.typingStats;
+    }
+    renderAutocorrectLog();
+    renderTypingStats(currentTypingStats);
+  }
+
+  const HEATMAP_LAYOUTS = {
+    ru: [
+      ['ё', 'й', 'ц', 'у', 'к', 'е', 'н', 'г', 'ш', 'щ', 'з', 'х', 'ъ'],
+      ['ф', 'ы', 'в', 'а', 'п', 'р', 'о', 'л', 'д', 'ж', 'э'],
+      ['я', 'ч', 'с', 'м', 'и', 'т', 'ь', 'б', 'ю']
+    ],
+    en: [
+      ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+      ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+      ['z', 'x', 'c', 'v', 'b', 'n', 'm']
+    ]
+  };
+
+  function renderKeyboardHeatmap(stats) {
+    if (!keyboardHeatmapEl) return;
+    const rows = HEATMAP_LAYOUTS[activeHeatmapLayout] || HEATMAP_LAYOUTS.ru;
+    const keyMisses = stats && isPlainObject(stats.keyMisses) ? stats.keyMisses : {};
+
+    if (btnHeatmapRuEl) btnHeatmapRuEl.classList.toggle('is-active', activeHeatmapLayout === 'ru');
+    if (btnHeatmapEnEl) btnHeatmapEnEl.classList.toggle('is-active', activeHeatmapLayout === 'en');
+
+    let maxOnLayout = 0;
+    let totalOnLayout = 0;
+    let topKey = '';
+    for (let r = 0; r < rows.length; r += 1) {
+      for (let c = 0; c < rows[r].length; c += 1) {
+        const ch = rows[r][c];
+        const cnt = keyMisses[ch] && Number(keyMisses[ch].count) ? Number(keyMisses[ch].count) : 0;
+        totalOnLayout += cnt;
+        if (cnt > maxOnLayout) {
+          maxOnLayout = cnt;
+          topKey = ch;
+        }
+      }
+    }
+
+    keyboardHeatmapEl.textContent = '';
+    for (let r = 0; r < rows.length; r += 1) {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'kb-row';
+      for (let c = 0; c < rows[r].length; c += 1) {
+        const ch = rows[r][c];
+        const info = keyMisses[ch];
+        const cnt = info && Number(info.count) ? Number(info.count) : 0;
+        let heat = 0;
+        if (cnt > 0 && maxOnLayout > 0) {
+          const ratio = cnt / maxOnLayout;
+          heat = ratio >= 0.75 ? 4 : ratio >= 0.45 ? 3 : ratio >= 0.2 ? 2 : 1;
+        }
+
+        const keyEl = document.createElement('div');
+        keyEl.className = 'kb-key';
+        keyEl.dataset.key = ch;
+        keyEl.dataset.heat = String(heat);
+
+        let titleText = `Клавиша «${ch.toUpperCase()}»: ${cnt} промахов`;
+        if (cnt > 0 && info && isPlainObject(info.wrong)) {
+          const wrongPairs = Object.keys(info.wrong)
+            .map((wk) => ({ key: wk, count: Number(info.wrong[wk]) || 0 }))
+            .filter((item) => item.count > 0)
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 3)
+            .map((item) => `${item.key === '_omit' ? 'пропуск' : item.key.toUpperCase()} (${item.count})`);
+          if (wrongPairs.length > 0) {
+            titleText += ` · вместо неё: ${wrongPairs.join(', ')}`;
+          }
+        }
+        keyEl.title = titleText;
+
+        const lblSpan = document.createElement('span');
+        lblSpan.className = 'kb-label';
+        lblSpan.textContent = ch.toUpperCase();
+        keyEl.appendChild(lblSpan);
+
+        if (cnt > 0) {
+          const cntSpan = document.createElement('span');
+          cntSpan.className = 'kb-count';
+          cntSpan.textContent = cnt > 99 ? '99+' : String(cnt);
+          keyEl.appendChild(cntSpan);
+        }
+
+        rowEl.appendChild(keyEl);
+      }
+      keyboardHeatmapEl.appendChild(rowEl);
+    }
+
+    if (heatmapSummaryEl) {
+      if (totalOnLayout > 0) {
+        heatmapSummaryEl.textContent = `Промахов в раскладке (${activeHeatmapLayout.toUpperCase()}): ${totalOnLayout} · чаще всего: «${topKey.toUpperCase()}» (${maxOnLayout})`;
+      } else {
+        heatmapSummaryEl.textContent = `Промахов в раскладке (${activeHeatmapLayout.toUpperCase()}) пока не зафиксировано`;
+      }
+    }
+  }
+
+  function renderTypingStats(stats) {
+    const s = stats && typeof stats === 'object' ? stats : null;
+    const today = (s && s.today) || { corrections: 0, suggestions: 0, charsSaved: 0 };
+    const week = (s && s.last7Days) || { corrections: 0, suggestions: 0, charsSaved: 0 };
+    const all = (s && s.allTime) || { corrections: 0, suggestions: 0, charsSaved: 0, undos: 0 };
+    const avgCpm = (s && Number(s.avgCpm)) || 0;
+    const speedSamples = (s && Number(s.speedSamplesCount)) || 0;
+
+    if (statTodayValEl) {
+      statTodayValEl.textContent = String((today.corrections || 0) + (today.suggestions || 0));
+    }
+    if (statTodaySubEl) {
+      statTodaySubEl.textContent = `испр. ${today.corrections || 0} · подск. ${today.suggestions || 0}`;
+    }
+    if (statWeekValEl) {
+      statWeekValEl.textContent = String((week.corrections || 0) + (week.suggestions || 0));
+    }
+    if (statWeekSubEl) {
+      statWeekSubEl.textContent = `испр. ${week.corrections || 0} · подск. ${week.suggestions || 0}`;
+    }
+    if (statAllValEl) {
+      statAllValEl.textContent = String((all.corrections || 0) + (all.suggestions || 0));
+    }
+    if (statAllSubEl) {
+      statAllSubEl.textContent = `сэкономлено ~${(all.charsSaved || 0).toLocaleString('ru-RU')} симв.`;
+    }
+    if (statSpeedValEl) {
+      statSpeedValEl.textContent = avgCpm > 0 ? `${avgCpm} зн/мин` : '—';
+    }
+    if (statSpeedSubEl) {
+      statSpeedSubEl.textContent =
+        speedSamples > 0
+          ? `замеров: ${speedSamples} (скольз. окно)`
+          : 'наберите серию текста';
+    }
+
+    renderKeyboardHeatmap(s);
+
+    if (!topTyposListEl) return;
+    const topTypos = s && Array.isArray(s.topTypos) ? s.topTypos : [];
+    topTyposListEl.textContent = '';
+
+    if (topTypos.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty-row';
+      li.textContent = 'Частых опечаток пока не накопилось';
+      topTyposListEl.appendChild(li);
+      return;
+    }
+
+    for (let i = 0; i < topTypos.length; i += 1) {
+      const item = topTypos[i];
+      if (!item) continue;
+      const li = document.createElement('li');
+      li.className = 'list-row';
+
+      const mainSpan = document.createElement('span');
+      mainSpan.className = 'row-main';
+      mainSpan.textContent = `${i + 1}. ${item.original} → ${item.replaced}`;
+
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'row-meta';
+      const tagSpan = document.createElement('span');
+      tagSpan.className = 'row-tag';
+      tagSpan.textContent = `${item.count || 0}×`;
+      metaSpan.appendChild(tagSpan);
+
+      li.appendChild(mainSpan);
+      li.appendChild(metaSpan);
+      topTyposListEl.appendChild(li);
+    }
+  }
+
+  function fetchStats(overrideLangIds) {
+    if (!chrome.runtime || !chrome.runtime.sendMessage) return;
+    if (symSpellPollTimer) {
+      clearTimeout(symSpellPollTimer);
+      symSpellPollTimer = null;
+    }
+    try {
+      const msg = { type: 'T9_STATS' };
+      if (Array.isArray(overrideLangIds)) {
+        msg.enabledLanguages = overrideLangIds;
+      }
+      chrome.runtime.sendMessage(msg, (res) => {
+        if (chrome.runtime.lastError || !res || !res.ok) {
+          if (statsSummaryEl) statsSummaryEl.textContent = 'Системный словарь загружен';
+          return;
+        }
+        currentLangCounts = res.langCounts && typeof res.langCounts === 'object' ? res.langCounts : {};
+        const parts = [];
+        for (let i = 0; i < LANGUAGES_LIST.length; i += 1) {
+          const lang = LANGUAGES_LIST[i];
+          const count = currentLangCounts[lang.id];
+          if (typeof count === 'number' && count > 0) {
+            parts.push(`${lang.shortLabel || lang.id.toUpperCase()}: ${count.toLocaleString('ru-RU')}`);
+          }
+        }
+        const langsDetail = parts.length > 0 ? ` (${parts.join(', ')})` : '';
+        if (statsSummaryEl) {
+          const triNote = res.corpusTrigramKeys
+            ? ` · триграмм: ${res.corpusTrigramKeys.toLocaleString('ru-RU')}`
+            : '';
+          statsSummaryEl.textContent = `В базе ${res.totalWords.toLocaleString('ru-RU')} слов${langsDetail} · биграмм: ${res.bigramCount || 0}${triNote}`;
+        }
+        renderDiagnostics(res);
+        renderLanguages();
+        if (!res.symSpellReady) {
+          symSpellPollTimer = setTimeout(() => {
+            symSpellPollTimer = null;
+            fetchStats(overrideLangIds);
+          }, 350);
+        }
+      });
+    } catch (_) {
+      if (statsSummaryEl) statsSummaryEl.textContent = 'Системный словарь';
+    }
+  }
+

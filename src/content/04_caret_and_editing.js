@@ -1,0 +1,740 @@
+  function getInputTokenBeforeCursor(el) {
+    if (!isEligibleInputEl(el)) return null;
+    if (typeof el.selectionStart !== 'number' || typeof el.selectionEnd !== 'number') {
+      return null;
+    }
+    if (el.selectionStart !== el.selectionEnd) {
+      return null;
+    }
+
+    const caret = el.selectionStart;
+    const value = el.value || '';
+    const before = value.slice(0, caret);
+    const after = value.slice(caret);
+    const afterTail = extractWordTailAfter(after);
+    const isMidWord = afterTail.length > 0;
+
+    if (!isMidWord) {
+      const calc = extractInlineCalcFromLine(before, caret, el);
+      if (calc) {
+        return {
+          mode: 'calc',
+          prefix: calc.rawToken,
+          fullWord: calc.rawToken,
+          isMidWord: false,
+          prevWord: null,
+          prev2Word: null,
+          start: calc.start,
+          end: calc.end,
+          canAutocorrect: false,
+          snippet: null,
+          calcResult: calc.calcResult
+        };
+      }
+    }
+
+    // Режим подсказки следующего слова сразу после пробела (только если не внутри слова).
+    if (!isMidWord) {
+      const afterSpaceMatch = before.match(AFTER_SPACE_WORD_RE);
+      if (afterSpaceMatch) {
+        const ctxPrev = extractPrevTwoWords(before);
+        if (ctxPrev.prevWord) {
+          return {
+            mode: 'next',
+            prefix: '',
+            fullWord: '',
+            isMidWord: false,
+            prevWord: ctxPrev.prevWord,
+            prev2Word: ctxPrev.prev2Word,
+            start: caret,
+            end: caret,
+            canAutocorrect: false,
+            snippet: null
+          };
+        }
+      }
+    }
+
+    const chunkMatch = before.match(/([^\s]+)$/);
+    if (!chunkMatch) return null;
+
+    const snippet = !isMidWord ? matchSnippetForChunk(chunkMatch[1], before) : null;
+    const parsed = parseChunkToToken(chunkMatch[1], caret, true);
+
+    if (!parsed && !snippet) return null;
+
+    if (!parsed && snippet) {
+      return {
+        mode: 'snippet',
+        prefix: snippet.rawTrigger,
+        fullWord: snippet.rawTrigger,
+        isMidWord: false,
+        prevWord: null,
+        prev2Word: null,
+        start: caret - snippet.triggerStartOffsetFromEnd,
+        end: caret,
+        canAutocorrect: false,
+        snippet
+      };
+    }
+
+    const prefixStart = parsed.start;
+    const beforeCurrent = before.slice(0, prefixStart);
+    const { prevWord, prev2Word } = extractPrevTwoWords(beforeCurrent);
+
+    const wordEnd = isMidWord ? caret + afterTail.length : parsed.end;
+    const fullWord = isMidWord ? parsed.prefix + afterTail : parsed.prefix;
+
+    return {
+      mode: 'prefix',
+      prefix: parsed.prefix,
+      fullWord,
+      isMidWord,
+      prevWord,
+      prev2Word,
+      start: parsed.start,
+      end: wordEnd,
+      canAutocorrect: !isMidWord && parsed.canAutocorrect,
+      isLayoutPunct: Boolean(parsed.isLayoutPunct),
+      snippet
+    };
+  }
+
+  function isBlockBoundary(node, root) {
+    if (!node || node === root || node.nodeType !== 1) return false;
+    const tag = (node.tagName || '').toUpperCase();
+    return BLOCK_TAGS.has(tag) || INLINE_VOID_TAGS.has(tag);
+  }
+
+  function findPreviousTextNodeInBlock(node, root) {
+    let cur = node;
+    while (cur && cur !== root) {
+      let sib = cur.previousSibling;
+      while (sib) {
+        if (sib.nodeType === 3) {
+          if (sib.data && sib.data.length > 0) return sib;
+          sib = sib.previousSibling;
+          continue;
+        }
+        if (isBlockBoundary(sib, root)) {
+          return null;
+        }
+        if (sib.nodeType === 1) {
+          const deepest = findLastTextDescendant(sib, root);
+          if (deepest === false) return null; // Внутри встретился BR или блок.
+          if (deepest) return deepest;
+        }
+        sib = sib.previousSibling;
+      }
+      cur = cur.parentNode;
+      if (isBlockBoundary(cur, root)) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  function findLastTextDescendant(node, root) {
+    if (node.nodeType === 3) {
+      return node.data && node.data.length > 0 ? node : null;
+    }
+    if (isBlockBoundary(node, root)) {
+      return false;
+    }
+    const children = node.childNodes;
+    for (let i = children.length - 1; i >= 0; i -= 1) {
+      const res = findLastTextDescendant(children[i], root);
+      if (res === false) return false;
+      if (res) return res;
+    }
+    return null;
+  }
+
+  function findNextTextNodeInBlock(node, root) {
+    let cur = node;
+    while (cur && cur !== root) {
+      let sib = cur.nextSibling;
+      while (sib) {
+        if (sib.nodeType === 3) {
+          if (sib.data && sib.data.length > 0) return sib;
+          sib = sib.nextSibling;
+          continue;
+        }
+        if (isBlockBoundary(sib, root)) {
+          return null;
+        }
+        if (sib.nodeType === 1) {
+          const first = findFirstTextDescendant(sib, root);
+          if (first === false) return null;
+          if (first) return first;
+        }
+        sib = sib.nextSibling;
+      }
+      cur = cur.parentNode;
+      if (isBlockBoundary(cur, root)) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  function findFirstTextDescendant(node, root) {
+    if (node.nodeType === 3) {
+      return node.data && node.data.length > 0 ? node : null;
+    }
+    if (isBlockBoundary(node, root)) {
+      return false;
+    }
+    const children = node.childNodes;
+    for (let i = 0; i < children.length; i += 1) {
+      const res = findFirstTextDescendant(children[i], root);
+      if (res === false) return false;
+      if (res) return res;
+    }
+    return null;
+  }
+
+  function getCharAfterCaret(root, caretRange) {
+    const container = caretRange.endContainer;
+    const offset = caretRange.endOffset;
+
+    if (container.nodeType === 3) {
+      if (offset < container.data.length) {
+        return container.data[offset];
+      }
+      const nextText = findNextTextNodeInBlock(container, root);
+      return nextText ? nextText.data[0] : '';
+    }
+
+    if (container.nodeType === 1) {
+      const children = container.childNodes;
+      for (let i = offset; i < children.length; i += 1) {
+        const res = findFirstTextDescendant(children[i], root);
+        if (res === false) return '';
+        if (res) return res.data[0];
+      }
+      const nextText = findNextTextNodeInBlock(container, root);
+      return nextText ? nextText.data[0] : '';
+    }
+
+    return '';
+  }
+
+  function collectBackwardSegments(root, caretRange, maxChars, maxSpaces = 3) {
+    const segments = [];
+    let collectedLen = 0;
+    let curNode = null;
+    let curEndOffset = 0;
+
+    const startContainer = caretRange.startContainer;
+    const startOffset = caretRange.startOffset;
+
+    if (startContainer.nodeType === 3) {
+      curNode = startContainer;
+      curEndOffset = startOffset;
+    } else if (startContainer.nodeType === 1) {
+      if (startOffset > 0) {
+        const prevChild = startContainer.childNodes[startOffset - 1];
+        const lastText = findLastTextDescendant(prevChild, root);
+        if (lastText && lastText !== false) {
+          curNode = lastText;
+          curEndOffset = lastText.data.length;
+        } else if (lastText === null) {
+          curNode = findPreviousTextNodeInBlock(prevChild, root);
+          curEndOffset = curNode ? curNode.data.length : 0;
+        }
+      } else {
+        curNode = findPreviousTextNodeInBlock(startContainer, root);
+        curEndOffset = curNode ? curNode.data.length : 0;
+      }
+    }
+
+    let spaceCount = 0;
+    while (curNode && collectedLen < maxChars) {
+      if (curEndOffset > 0) {
+        const slice = curNode.data.slice(0, curEndOffset);
+        segments.unshift({ node: curNode, start: 0, end: curEndOffset, text: slice });
+        collectedLen += slice.length;
+        const matches = slice.match(/[\s\u200B-\u200D\uFEFF]/g);
+        if (matches) {
+          spaceCount += matches.length;
+          // Собираем до 2 слов в блоке (для биграмм), если текст ещё короткий.
+          if (spaceCount >= maxSpaces || collectedLen >= maxChars) {
+            break;
+          }
+        }
+      }
+      curNode = findPreviousTextNodeInBlock(curNode, root);
+      curEndOffset = curNode ? curNode.data.length : 0;
+    }
+
+    return segments;
+  }
+
+  function collectForwardSegments(root, caretRange, maxChars) {
+    const segments = [];
+    let collectedLen = 0;
+    let curNode = null;
+    let curStartOffset = 0;
+
+    const endContainer = caretRange.endContainer;
+    const endOffset = caretRange.endOffset;
+
+    if (endContainer.nodeType === 3) {
+      curNode = endContainer;
+      curStartOffset = endOffset;
+    } else if (endContainer.nodeType === 1) {
+      const children = endContainer.childNodes;
+      if (endOffset < children.length) {
+        const nextChild = children[endOffset];
+        const firstText = findFirstTextDescendant(nextChild, root);
+        if (firstText && firstText !== false) {
+          curNode = firstText;
+          curStartOffset = 0;
+        } else if (firstText === null) {
+          curNode = findNextTextNodeInBlock(nextChild, root);
+          curStartOffset = 0;
+        }
+      } else {
+        curNode = findNextTextNodeInBlock(endContainer, root);
+        curStartOffset = 0;
+      }
+    }
+
+    while (curNode && collectedLen < maxChars) {
+      if (curStartOffset < curNode.data.length) {
+        const slice = curNode.data.slice(curStartOffset);
+        segments.push({ node: curNode, start: curStartOffset, end: curNode.data.length, text: slice });
+        collectedLen += slice.length;
+        if (/[\s\u200B-\u200D\uFEFF]/.test(slice)) {
+          break;
+        }
+      }
+      curNode = findNextTextNodeInBlock(curNode, root);
+      curStartOffset = 0;
+    }
+
+    return segments;
+  }
+
+  function buildRangeForSuffix(segments, caretRange, charCount) {
+    let remaining = charCount;
+    let startNode = null;
+    let startOffset = 0;
+
+    for (let i = segments.length - 1; i >= 0; i -= 1) {
+      const seg = segments[i];
+      if (seg.text.length >= remaining) {
+        startNode = seg.node;
+        startOffset = seg.end - remaining;
+        remaining = 0;
+        break;
+      }
+      remaining -= seg.text.length;
+    }
+
+    if (!startNode || remaining > 0) return null;
+
+    const range = document.createRange();
+    range.setStart(startNode, startOffset);
+    range.setEnd(caretRange.startContainer, caretRange.startOffset);
+    return range;
+  }
+
+  function buildRangeForWordSpan(backSegments, forwardSegments, caretRange, beforeLen, afterLen) {
+    const startRange = buildRangeForSuffix(backSegments, caretRange, beforeLen);
+    if (!startRange) return null;
+    if (afterLen <= 0) return startRange;
+
+    let remaining = afterLen;
+    let endNode = null;
+    let endOffset = 0;
+
+    for (let i = 0; i < forwardSegments.length; i += 1) {
+      const seg = forwardSegments[i];
+      if (seg.text.length >= remaining) {
+        endNode = seg.node;
+        endOffset = seg.start + remaining;
+        remaining = 0;
+        break;
+      }
+      remaining -= seg.text.length;
+    }
+
+    if (!endNode || remaining > 0) return null;
+
+    const spanRange = document.createRange();
+    spanRange.setStart(startRange.startContainer, startRange.startOffset);
+    spanRange.setEnd(endNode, endOffset);
+    return spanRange;
+  }
+
+  function getContentEditableTokenBeforeCursor(root) {
+    const sel = getSelectionForNode(root);
+    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return null;
+
+    const caretRange = sel.getRangeAt(0);
+    if (!root.contains(caretRange.startContainer)) return null;
+
+    const forwardSegments = collectForwardSegments(root, caretRange, 64);
+    const forwardText = forwardSegments
+      .map((s) => s.text)
+      .join('')
+      .replace(/[\u200B-\u200D\uFEFF]/g, ' ')
+      .replace(/\u00A0/g, ' ');
+    const afterTail = extractWordTailAfter(forwardText);
+    const isMidWord = afterTail.length > 0;
+
+    const segments = collectBackwardSegments(root, caretRange, 128, settings.inlineCalculatorEnabled ? 12 : 3);
+    if (segments.length === 0) return null;
+
+    const fullText = segments.map((s) => s.text).join('');
+    const cleanText = fullText.replace(/[\u200B-\u200D\uFEFF]/g, ' ').replace(/\u00A0/g, ' ');
+
+    if (!isMidWord) {
+      const calc = extractInlineCalcFromLine(cleanText, fullText.length, root);
+      if (calc) {
+        const calcRange = buildRangeForSuffix(segments, caretRange, calc.rawToken.length);
+        if (calcRange && calcRange.toString().replace(/\u00A0/g, ' ') === calc.rawToken) {
+          return {
+            mode: 'calc',
+            prefix: calc.rawToken,
+            fullWord: calc.rawToken,
+            isMidWord: false,
+            prevWord: null,
+            prev2Word: null,
+            start: calc.start,
+            end: calc.end,
+            canAutocorrect: false,
+            snippet: null,
+            calcResult: calc.calcResult,
+            wordRange: calcRange,
+            blockSignatureText: cleanText.slice(-32)
+          };
+        }
+      }
+    }
+
+    // Режим подсказки следующего слова сразу после пробела в contenteditable.
+    if (!isMidWord) {
+      const afterSpaceMatch = cleanText.match(AFTER_SPACE_WORD_RE);
+      if (afterSpaceMatch) {
+        const ctxPrev = extractPrevTwoWords(cleanText);
+        if (ctxPrev.prevWord) {
+          const emptyRange = caretRange.cloneRange();
+          emptyRange.collapse(true);
+          return {
+            mode: 'next',
+            prefix: '',
+            fullWord: '',
+            isMidWord: false,
+            prevWord: ctxPrev.prevWord,
+            prev2Word: ctxPrev.prev2Word,
+            start: fullText.length,
+            end: fullText.length,
+            canAutocorrect: false,
+            snippet: null,
+            wordRange: emptyRange,
+            blockSignatureText: cleanText.slice(-32)
+          };
+        }
+      }
+    }
+
+    const chunkMatch = cleanText.match(/([^\s]+)$/);
+    if (!chunkMatch) return null;
+
+    const snippet = !isMidWord ? matchSnippetForChunk(chunkMatch[1], cleanText) : null;
+    const parsed = parseChunkToToken(chunkMatch[1], fullText.length, true);
+
+    if (!parsed && !snippet) return null;
+
+    if (!parsed && snippet) {
+      const snipRange = buildRangeForSuffix(
+        segments,
+        caretRange,
+        snippet.triggerStartOffsetFromEnd
+      );
+      if (!snipRange || snipRange.toString() !== snippet.rawTrigger) return null;
+
+      return {
+        mode: 'snippet',
+        prefix: snippet.rawTrigger,
+        fullWord: snippet.rawTrigger,
+        isMidWord: false,
+        prevWord: null,
+        prev2Word: null,
+        start: fullText.length - snippet.triggerStartOffsetFromEnd,
+        end: fullText.length,
+        canAutocorrect: false,
+        snippet,
+        wordRange: snipRange,
+        blockSignatureText: cleanText.slice(-32)
+      };
+    }
+
+    const wordRange = buildRangeForWordSpan(
+      segments,
+      forwardSegments,
+      caretRange,
+      parsed.prefix.length,
+      afterTail.length
+    );
+    if (!wordRange) return null;
+
+    const expectedSpanText = parsed.prefix + afterTail;
+    if (wordRange.toString() !== expectedSpanText) {
+      return null;
+    }
+
+    const beforeCurrent = cleanText.slice(0, cleanText.length - parsed.prefix.length);
+    const { prevWord, prev2Word } = extractPrevTwoWords(beforeCurrent);
+
+    return {
+      mode: 'prefix',
+      prefix: parsed.prefix,
+      fullWord: expectedSpanText,
+      isMidWord,
+      prevWord,
+      prev2Word,
+      start: parsed.start,
+      end: parsed.end + afterTail.length,
+      canAutocorrect: !isMidWord && parsed.canAutocorrect,
+      isLayoutPunct: Boolean(parsed.isLayoutPunct),
+      snippet,
+      wordRange,
+      blockSignatureText: cleanText.slice(-32)
+    };
+  }
+
+  function getTokenBeforeCursor(target) {
+    if (!target) return null;
+    if (target.kind === 'input') {
+      return getInputTokenBeforeCursor(target.el);
+    }
+    return getContentEditableTokenBeforeCursor(target.el);
+  }
+
+  function applyCase(word, prefix) {
+    if (!word || !prefix) return word;
+    const first = prefix[0];
+    const isEnToRuLayout = /[а-яёА-ЯЁ]/.test(word) && EN_TO_RU_LAYOUT_CHARS_RE.test(prefix);
+
+    if (isEnToRuLayout) {
+      let hasUpper = false;
+      let hasLowerLetter = false;
+      let hasLowerPunct = false;
+      for (let i = 0; i < prefix.length; i += 1) {
+        const ch = prefix[i];
+        if ((ch >= 'A' && ch <= 'Z') || SHIFTED_EN_TO_RU_UPPER_SET.has(ch)) {
+          hasUpper = true;
+        } else if (ch >= 'a' && ch <= 'z') {
+          hasLowerLetter = true;
+        } else if (EN_TO_RU_LAYOUT_PUNCT_RE.test(ch)) {
+          hasLowerPunct = true;
+        }
+      }
+      if (
+        prefix.length >= 2 &&
+        hasUpper &&
+        !hasLowerLetter &&
+        (!hasLowerPunct || /[A-Z]{2,}/.test(prefix.replace(/[^A-Za-z]/g, '')))
+      ) {
+        return word.toUpperCase();
+      }
+      if ((first >= 'A' && first <= 'Z') || SHIFTED_EN_TO_RU_UPPER_SET.has(first)) {
+        return word[0].toUpperCase() + word.slice(1);
+      }
+      return word;
+    }
+
+    const isAllUpper =
+      prefix.length >= 2 &&
+      prefix === prefix.toUpperCase() &&
+      prefix !== prefix.toLowerCase();
+
+    if (isAllUpper) {
+      return word.toUpperCase();
+    }
+
+    if (first === first.toUpperCase() && first !== first.toLowerCase()) {
+      return word[0].toUpperCase() + word.slice(1);
+    }
+
+    return word;
+  }
+
+  function getFieldSignature(target, wordInfo) {
+    const tag =
+      wordInfo.mode === 'next'
+        ? `next:${wordInfo.prevWord || ''}`
+        : `${wordInfo.prefix}|${wordInfo.fullWord || ''}`;
+    if (target.kind === 'input') {
+      return `in:${wordInfo.start}:${wordInfo.end}:${tag}`;
+    }
+    return `ce:${wordInfo.blockSignatureText}:${tag}`;
+  }
+
+  function dispatchInputEvent(el, data, inputType) {
+    try {
+      el.dispatchEvent(
+        new InputEvent('input', {
+          bubbles: true,
+          cancelable: false,
+          inputType: inputType || 'insertReplacementText',
+          data: data || ''
+        })
+      );
+    } catch (_) {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+
+  // Нативное изменение value для корректной работы с React/Vue-инпутами.
+  function replaceInputFieldText(el, replacement, start, end, nextCaretOverride) {
+    isProgrammaticEdit = true;
+    try {
+      const tag = (el.tagName || '').toUpperCase();
+      const proto =
+        tag === 'TEXTAREA' && typeof HTMLTextAreaElement !== 'undefined'
+          ? HTMLTextAreaElement.prototype
+          : typeof HTMLInputElement !== 'undefined'
+            ? HTMLInputElement.prototype
+            : null;
+
+      const currentVal = el.value || '';
+      const nextVal = currentVal.slice(0, start) + replacement + currentVal.slice(end);
+      const nextCaret =
+        typeof nextCaretOverride === 'number' && Number.isFinite(nextCaretOverride)
+          ? Math.max(0, Math.min(nextVal.length, nextCaretOverride))
+          : start + replacement.length;
+
+      let usedNativeSetter = false;
+      if (proto) {
+        try {
+          const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+          if (descriptor && typeof descriptor.set === 'function') {
+            descriptor.set.call(el, nextVal);
+            usedNativeSetter = true;
+          }
+        } catch (_) {
+          usedNativeSetter = false;
+        }
+      }
+
+      if (!usedNativeSetter) {
+        if (typeof el.setRangeText === 'function') {
+          el.setRangeText(replacement, start, end, 'end');
+        } else {
+          el.value = nextVal;
+        }
+      }
+
+      if (typeof el.setSelectionRange === 'function') {
+        try {
+          el.setSelectionRange(nextCaret, nextCaret);
+        } catch (_) {
+          el.selectionStart = nextCaret;
+          el.selectionEnd = nextCaret;
+        }
+      } else {
+        el.selectionStart = nextCaret;
+        el.selectionEnd = nextCaret;
+      }
+
+      dispatchInputEvent(el, replacement, 'insertReplacementText');
+    } finally {
+      isProgrammaticEdit = false;
+    }
+  }
+
+  function replaceContentEditableText(root, wordRange, replacement) {
+    if (!isTargetFocused({ kind: 'contenteditable', el: root })) {
+      root.focus({ preventScroll: true });
+    }
+
+    const sel = getSelectionForNode(root);
+    if (!sel) return false;
+
+    isProgrammaticEdit = true;
+    try {
+      const beforeSnapshot = root.textContent;
+      const stripZeroWidth = (s) => String(s || '').replace(/[\u200B-\u200D\uFEFF]/g, '');
+      sel.removeAllRanges();
+      sel.addRange(wordRange);
+
+      let executed = false;
+      if (typeof document.execCommand === 'function') {
+        try {
+          executed = document.execCommand('insertText', false, replacement);
+        } catch (_) {
+          executed = false;
+        }
+      }
+
+      // Если редактор (например, Slate/Draft.js/Lexical) перехватил beforeinput и уже обновил DOM, не вставляем повторно.
+      let editorHandledItself = !executed && stripZeroWidth(root.textContent) !== stripZeroWidth(beforeSnapshot);
+
+      // Адаптер для современных редакторов (Lexical/Slate/ProseMirror), слушающих beforeinput insertReplacementText.
+      if (!executed && !editorHandledItself && typeof InputEvent === 'function') {
+        try {
+          const biEv = new InputEvent('beforeinput', {
+            bubbles: true,
+            cancelable: true,
+            inputType: 'insertReplacementText',
+            data: replacement
+          });
+          try {
+            Object.defineProperty(biEv, 'getTargetRanges', {
+              value: () => [wordRange],
+              configurable: true
+            });
+          } catch (_) {}
+          const notCanceled = root.dispatchEvent(biEv);
+          if (!notCanceled || root.textContent !== beforeSnapshot) {
+            editorHandledItself = true;
+          }
+        } catch (_) {}
+      }
+
+      // Запасной адаптер через синтетический paste (для редакторов вроде Discord/Slate без execCommand).
+      if (
+        !executed &&
+        !editorHandledItself &&
+        typeof ClipboardEvent === 'function' &&
+        typeof DataTransfer === 'function'
+      ) {
+        try {
+          const dt = new DataTransfer();
+          dt.setData('text/plain', replacement);
+          const pasteEv = new ClipboardEvent('paste', {
+            bubbles: true,
+            cancelable: true,
+            clipboardData: dt
+          });
+          const notCanceled = root.dispatchEvent(pasteEv);
+          if (!notCanceled || root.textContent !== beforeSnapshot) {
+            editorHandledItself = true;
+          }
+        } catch (_) {}
+      }
+
+      if (!executed && !editorHandledItself) {
+        wordRange.deleteContents();
+        const textNode = document.createTextNode(replacement);
+        wordRange.insertNode(textNode);
+        wordRange.setStartAfter(textNode);
+        wordRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(wordRange);
+        dispatchInputEvent(root, replacement, 'insertText');
+      } else if (sel.rangeCount > 0 && !sel.isCollapsed && typeof sel.collapseToEnd === 'function') {
+        sel.collapseToEnd();
+      }
+    } finally {
+      isProgrammaticEdit = false;
+    }
+
+    return true;
+  }
+

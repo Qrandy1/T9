@@ -1,0 +1,538 @@
+(function () {
+  'use strict';
+
+  if (globalThis.__RU_T9_INITIALIZED__) {
+    return;
+  }
+  globalThis.__RU_T9_INITIALIZED__ = true;
+
+  const MAX_LIMIT = 8;
+  const HOST_ID = 'ru-t9-extension-host';
+  const REGISTRY =
+    globalThis.T9_LANGUAGE_REGISTRY && typeof globalThis.T9_LANGUAGE_REGISTRY === 'object'
+      ? globalThis.T9_LANGUAGE_REGISTRY
+      : null;
+  const SETTINGS_MOD =
+    globalThis.T9_SETTINGS && typeof globalThis.T9_SETTINGS === 'object'
+      ? globalThis.T9_SETTINGS
+      : null;
+  const EMOJI_MAP =
+    globalThis.RU_T9_EMOJI_MAP && typeof globalThis.RU_T9_EMOJI_MAP === 'object'
+      ? globalThis.RU_T9_EMOJI_MAP
+      : {};
+  const DEFAULT_ENABLED_LANGUAGES = REGISTRY
+    ? REGISTRY.defaultEnabledLanguages.slice()
+    : ['ru', 'en'];
+  const DEFAULT_SETTINGS = SETTINGS_MOD
+    ? SETTINGS_MOD.DEFAULT_SETTINGS
+    : {
+        enabled: true,
+        disabledSites: [],
+        allowedSites: [],
+        siteFilterMode: 'blacklist',
+        autocorrectTypos: true,
+        autocorrectAggressiveness: 'normal',
+        minPrefixLength: 1,
+        minAutocorrectLength: 3,
+        backspaceUndoEnabled: true,
+        learnOnUndo: true,
+        adaptiveAutocorrect: true,
+        keyboardProximity: true,
+        yoMode: 'force',
+        hyphenSupport: true,
+        doubleSpaceDot: true,
+        autoCapitalize: true,
+        smartRussianCommas: true,
+        ignoreUppercase: true,
+        ignoreWordsWithDigits: true,
+        ignoreUrlsAndTags: true,
+        protectSlang: true,
+        showSuggestions: true,
+        maxSuggestions: 5,
+        popupDelayMs: 0,
+        bigramSuggestions: true,
+        emojiSuggestions: true,
+        selectionToolbarEnabled: true,
+        inlineCalculatorEnabled: true,
+        acceptKey: 'tab',
+        digitSelectionMode: 'alt_digits',
+        insertSpaceAfterAccept: false,
+        layoutHotkey: 'Alt+R',
+        pauseTabHotkey: 'Alt+Shift+T',
+        enabledLanguages: DEFAULT_ENABLED_LANGUAGES.slice(),
+        priorityLanguage: 'auto',
+        autocorrectLayout: true,
+        layoutDirection: 'both',
+        translitSuggestions: true,
+        theme: 'auto',
+        popupLayout: 'ghost',
+        popupPlacement: 'below',
+        popupFontSize: 13,
+        popupDensity: 'normal',
+        popupRadius: 12,
+        popupOpacity: 90,
+        popupBlur: true,
+        accentColor: '#2563eb',
+        showKeyHints: true,
+        showAutocorrectToast: true,
+        toastDurationMs: 1200,
+        learningEnabled: true,
+        autoLearnThreshold: 2,
+        snippetsEnabled: true,
+        snippetTriggerMode: 'space',
+        disableInCodeEditors: true,
+        disableInContentEditable: false,
+        debug: false
+      };
+
+  let WORD_CHAR_RE = /^[a-zA-Zа-яА-ЯёЁ]/;
+  let PURE_WORD_RE = /^[a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*$/;
+  let LOWERCASE_LETTER_RE = /^[a-zа-яё]$/;
+  let WORD_TAIL_RE =
+    /^(?:[a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*|[-'][a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*)/;
+  let AFTER_SPACE_WORD_RE = /([a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*)[ \t]$/;
+  let PREV_WORD_RE = /([a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*)[ \t]+$/;
+  let TOPIC_WORD_EXTRACT_RE = /[a-zA-Zа-яА-ЯёЁ]{4,}(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*/g;
+  let HAS_APOSTROPHE = true;
+
+  function rebuildLanguagePatterns() {
+    const activeLangs = REGISTRY
+      ? REGISTRY.getActiveLanguages(settings.enabledLanguages)
+      : null;
+    const patterns = REGISTRY ? REGISTRY.buildCombinedPatterns(activeLangs) : null;
+    const lowerCls = patterns ? patterns.lowerClass : 'a-zа-яё';
+    const baseCls = patterns ? patterns.bothClass : 'a-zA-Zа-яА-ЯёЁ';
+    const cls = settings.ignoreWordsWithDigits ? baseCls : `${baseCls}0-9`;
+    HAS_APOSTROPHE = patterns ? Boolean(patterns.hasApostrophe) : true;
+
+    WORD_CHAR_RE = patterns ? patterns.letterStartRe : new RegExp(`^[${baseCls}]`);
+    LOWERCASE_LETTER_RE = patterns
+      ? patterns.singleLowerLetterRe
+      : new RegExp(`^[${lowerCls}]$`);
+
+    const joinCls = settings.hyphenSupport
+      ? (HAS_APOSTROPHE ? "[-']" : '-')
+      : (HAS_APOSTROPHE ? "'" : '');
+
+    if (joinCls) {
+      PURE_WORD_RE = new RegExp(`^[${cls}]+(?:${joinCls}[${cls}]+)*$`);
+      WORD_TAIL_RE = new RegExp(`^(?:[${cls}]+(?:${joinCls}[${cls}]+)*|${joinCls}[${cls}]+(?:${joinCls}[${cls}]+)*)`);
+      AFTER_SPACE_WORD_RE = new RegExp(`([${cls}]+(?:${joinCls}[${cls}]+)*)[ \\t]$`);
+      PREV_WORD_RE = new RegExp(`([${cls}]+(?:${joinCls}[${cls}]+)*)[ \\t]+$`);
+      TOPIC_WORD_EXTRACT_RE = new RegExp(`[${baseCls}]+(?:${joinCls}[${baseCls}]+)*`, 'g');
+    } else {
+      PURE_WORD_RE = new RegExp(`^[${cls}]+$`);
+      WORD_TAIL_RE = new RegExp(`^[${cls}]+`);
+      AFTER_SPACE_WORD_RE = new RegExp(`([${cls}]+)[ \\t]$`);
+      PREV_WORD_RE = new RegExp(`([${cls}]+)[ \\t]+$`);
+      TOPIC_WORD_EXTRACT_RE = new RegExp(`[${baseCls}]+`, 'g');
+    }
+  }
+
+  const AUTOCORRECT_TRIGGERS = new Set([' ', '.', ',', '!', '?', ';', ':']);
+  const EN_TO_RU_LAYOUT_PUNCT_TRIGGERS = new Set([',', '.', ';', ':']);
+  const SLASH_COMMAND_RE = /^\/[a-zA-Zа-яА-ЯёЁ0-9_-]+$/;
+  const EMOJI_SHORTCODE_RE = /^:[a-zA-Z0-9_+-]+:?$/;
+  const SHIFTED_EN_TO_RU_UPPER_SET = new Set(['{', '}', ':', '"', '<', '>', '~']);
+  const EN_TO_RU_LAYOUT_CHARS_RE = /^[a-zA-Z\[\]{};:'",.<>`~]+$/;
+  const EN_TO_RU_LAYOUT_PUNCT_RE = /[\[\]{};:'",.<>`~]/;
+  const EN_TO_RU_DOMAIN_EXT_RE =
+    /\.(?:com|org|net|ru|io|dev|app|gov|edu|co|uk|de|fr|me|tv|ai|gg|js|ts|jsx|tsx|py|go|rs|rb|php|java|cpp|hpp|css|html|xml|json|yaml|yml|md|txt|csv|pdf|png|jpg|jpeg|gif|svg|webp|mp3|mp4|zip|gz|tar|exe|dll|sh|bat|ps1|log|env|ini|cfg)$/i;
+  const EN_COMMON_ONSET_RE =
+    /^(?:bl|br|ch|cl|cr|dr|dw|fl|fr|gh|gl|gr|kn|ph|pl|pr|ps|qu|sc|sh|sk|sl|sm|sn|sp|sq|st|sw|th|tr|tw|wh|wr)/i;
+  const FAST_TYPING_ASYNC_MAX_AFTER = 24;
+  const SMART_PUNCT_WITH_SPACE = new Set([',', '.', '!', '?', ':', ';']);
+  const SMART_PUNCT_NO_SPACE = new Set([')', ']', '»']);
+  const SENSITIVE_NAME_ID_RE =
+    /(captcha|otp|cvv|cvc|one[-_]?time[-_]?code|cc[-_]?(?:num|number|exp|csc|cvv|cvc)|card[-_]?num(?:ber)?|pass(?:word|wd|code))/i;
+  const SENSITIVE_AUTOCOMPLETE_RE =
+    /^(?:cc-.+|one-time-code|current-password|new-password)$/i;
+  const INLINE_VOID_TAGS = new Set([
+    'IMG', 'SVG', 'VIDEO', 'AUDIO', 'CANVAS', 'IFRAME', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'HR'
+  ]);
+  const FALLBACK_EN_TO_RU = {
+    q: 'й', w: 'ц', e: 'у', r: 'к', t: 'е', y: 'н', u: 'г', i: 'ш', o: 'щ', p: 'з', '[': 'х', ']': 'ъ',
+    a: 'ф', s: 'ы', d: 'в', f: 'а', g: 'п', h: 'р', j: 'о', k: 'л', l: 'д', ';': 'ж', "'": 'э',
+    z: 'я', x: 'ч', c: 'с', v: 'м', b: 'и', n: 'т', m: 'ь', ',': 'б', '.': 'ю', '`': 'ё',
+    Q: 'Й', W: 'Ц', E: 'У', R: 'К', T: 'Е', Y: 'Н', U: 'Г', I: 'Ш', O: 'Щ', P: 'З', '{': 'Х', '}': 'Ъ',
+    A: 'Ф', S: 'Ы', D: 'В', F: 'А', G: 'П', H: 'Р', J: 'О', K: 'Л', L: 'Д', ':': 'Ж', '"': 'Э',
+    Z: 'Я', X: 'Ч', C: 'С', V: 'М', B: 'И', N: 'Т', M: 'Ь', '<': 'Б', '>': 'Ю', '~': 'Ё'
+  };
+  const FALLBACK_RU_TO_EN = Object.fromEntries(
+    Object.entries(FALLBACK_EN_TO_RU).map(([en, ru]) => [ru, en])
+  );
+  const BLOCK_TAGS = new Set([
+    'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'BR', 'DD', 'DIV', 'DL', 'DT',
+    'FIELDSET', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3',
+    'H4', 'H5', 'H6', 'HEADER', 'HR', 'LI', 'MAIN', 'NAV', 'OL', 'P', 'PRE',
+    'SECTION', 'TABLE', 'TD', 'TH', 'TR', 'UL'
+  ]);
+  const CODE_EDITOR_SELECTOR =
+    '.monaco-editor, .CodeMirror, .cm-editor, .ace_editor, pre, code';
+  const MIRROR_STYLE_PROPS = [
+    'direction', 'width', 'paddingTop', 'paddingRight',
+    'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth',
+    'borderBottomWidth', 'borderLeftWidth', 'fontStyle', 'fontVariant',
+    'fontWeight', 'fontStretch', 'fontSize', 'fontFamily', 'lineHeight',
+    'letterSpacing', 'wordSpacing', 'textAlign', 'textTransform', 'textIndent',
+    'tabSize'
+  ];
+
+  let hostEl = null;
+  let shadowRoot = null;
+  let popupEl = null;
+  let listEl = null;
+  let emojiBtnEl = null;
+  let emojiOnlyLabelEl = null;
+  let hintEl = null;
+  let latencyEl = null;
+  let mirrorEl = null;
+  let mirrorTextNode = null;
+  let mirrorMarkerEl = null;
+  let mirrorStyleCache = null;
+  let lastRenderedKey = '';
+  let toastEl = null;
+  let toastTextEl = null;
+  let toastUndoBtnEl = null;
+  let toastNeverBtnEl = null;
+  let toastTimer = null;
+  let toastHovered = false;
+  let popupDelayTimer = null;
+  let selToolbarEl = null;
+  let selToolbarOpen = false;
+  let selToolbarTarget = null;
+  let selToolbarInfo = null;
+  let selToolbarRequestId = 0;
+
+  let activeTarget = null; // { kind: 'input' | 'contenteditable', el: HTMLElement }
+  let suggestions = [];
+  let selectedIndex = 0;
+  let lastRenderedPrefix = '';
+  let isOpen = false;
+  let currentMode = 'prefix'; // 'prefix' | 'next'
+  let currentEmoji = null;
+  let currentAutocorrect = null; // { signature, word, reason }
+  let currentAutocorrectReason = null;
+  let currentTranslitWord = null;
+  let currentMidWordFix = null; // { word, reason }
+  let currentIsMidWord = false;
+  let dismissedSignature = null;
+  let undoneSignature = null;
+  let lastAutocorrect = null;
+  let lastAcceptedSuggestion = null;
+  let lastAutoInsertedSpace = null; // { kind, el, caretAfterSpace }
+  let lastCommittedTokenSig = null;
+  let sessionTopicWords = []; // Только в RAM: недавние слова текущей переписки (>= 4 букв)
+  let topicCacheState = { el: null, len: -1, contextKey: '', at: 0, words: [] };
+  const TOPIC_STOP_WORDS = new Set([
+    // RU служебные/местоимения/частые общеупотребительные слова >= 4 букв
+    'было', 'была', 'были', 'будет', 'будут', 'буду', 'будешь', 'быть', 'есть',
+    'меня', 'тебя', 'тебе', 'себя', 'себе', 'него', 'неё', 'нее', 'ними', 'нами', 'вами',
+    'этого', 'этот', 'этой', 'этом', 'этим', 'этих', 'того', 'тому', 'тем', 'того',
+    'очень', 'просто', 'только', 'более', 'менее', 'даже', 'если', 'хотя', 'чтобы', 'чтоб',
+    'когда', 'тогда', 'пока', 'после', 'перед', 'через', 'между', 'около', 'потом', 'затем',
+    'здесь', 'туда', 'сюда', 'куда', 'откуда', 'везде', 'нигде', 'всегда', 'никогда',
+    'можно', 'нужно', 'надо', 'нельзя', 'может', 'могут', 'хочу', 'хочет', 'хотят',
+    'знаю', 'знает', 'думаю', 'скажу', 'сказал', 'говорю', 'вижу', 'будто', 'вдруг',
+    'почти', 'совсем', 'вообще', 'конечно', 'наверное', 'наверно', 'кстати', 'ладно',
+    'привет', 'пожалуйста', 'спасибо', 'извини', 'извините', 'хорошо', 'нормально',
+    'какой', 'какая', 'какое', 'какие', 'который', 'которая', 'которое', 'которые',
+    'такой', 'такая', 'такое', 'такие', 'свой', 'своя', 'своё', 'свое', 'свои',
+    'весь', 'всякое', 'всего', 'всем', 'всех', 'каждый', 'любой', 'другой', 'иной',
+    'почему', 'зачем', 'сколько', 'много', 'мало', 'больше', 'меньше', 'лучше', 'хуже',
+    'один', 'одна', 'одно', 'одни', 'дважды', 'многое', 'немного', 'чуть',
+    // EN stop-words >= 4 chars
+    'this', 'that', 'with', 'from', 'have', 'been', 'will', 'would', 'could', 'should',
+    'there', 'their', 'they', 'them', 'then', 'than', 'when', 'where', 'what', 'which',
+    'while', 'were', 'just', 'only', 'very', 'really', 'also', 'even', 'more', 'most',
+    'some', 'many', 'much', 'such', 'other', 'about', 'into', 'over', 'after', 'before',
+    'because', 'though', 'although', 'since', 'until', 'here', 'your', 'yours', 'ours',
+    'mine', 'does', 'didn', 'dont', "don't", "didn't", 'want', 'need', 'know', 'think',
+    'good', 'well', 'fine', 'okay', 'please', 'thanks', 'thank', 'hello'
+  ]);
+  let lastCompletedByT9Sig = null;
+  let latestRequestId = 0;
+  let latestAutocorrectRequestId = 0;
+  let pendingAutoTrigger = null;
+  let autocorrectLogSeq = 0;
+  let pendingLatencySumMs = 0;
+  let pendingLatencyCount = 0;
+  let latencyFlushTimer = null;
+  let typingBurstChars = 0;
+  let typingBurstStartMs = 0;
+  let typingBurstLastMs = 0;
+  let pendingSpeedBursts = [];
+  let typingStatsFlushTimer = null;
+  let runtimeActivated = false;
+  let ignoreScrollUntil = 0;
+  let isProgrammaticEdit = false;
+  let isTabPaused = false;
+  let exactSnippetsMap = new Map(); // trigger exact -> { trigger, expansion, caseSensitive }
+  let snippetsMap = new Map(); // triggerLower -> { trigger, expansion, caseSensitive }
+  let ignoredWordsSet = new Set();
+  let settings = SETTINGS_MOD ? SETTINGS_MOD.mergeSettings({}) : { ...DEFAULT_SETTINGS };
+
+  function debugLog(...args) {
+    if (settings.debug) {
+      console.info('[T9]', ...args);
+    }
+  }
+
+  function normalizeSettings(raw) {
+    if (SETTINGS_MOD) {
+      return SETTINGS_MOD.mergeSettings(raw);
+    }
+    return { ...DEFAULT_SETTINGS, ...(raw || {}) };
+  }
+
+  function rebuildIgnoredWordsSet(rawIgnored) {
+    const next = new Set();
+    if (rawIgnored && typeof rawIgnored === 'object' && !Array.isArray(rawIgnored)) {
+      const keys = Object.keys(rawIgnored);
+      for (let i = 0; i < keys.length; i += 1) {
+        const entry = rawIgnored[keys[i]];
+        const w =
+          entry && typeof entry.word === 'string'
+            ? entry.word.trim().toLowerCase()
+            : keys[i].trim().toLowerCase();
+        if (w) next.add(w);
+      }
+    }
+    ignoredWordsSet = next;
+  }
+
+  function rebuildSnippetsMap(rawSnippets) {
+    const nextExact = new Map();
+    const nextLower = new Map();
+    if (rawSnippets && typeof rawSnippets === 'object' && !Array.isArray(rawSnippets)) {
+      const keys = Object.keys(rawSnippets);
+      for (let i = 0; i < keys.length; i += 1) {
+        const item = rawSnippets[keys[i]];
+        if (!item || typeof item.trigger !== 'string' || typeof item.expansion !== 'string') {
+          continue;
+        }
+        const rawTrig = item.trigger.trim();
+        if (!rawTrig || !item.expansion) continue;
+        const rec = {
+          trigger: rawTrig,
+          expansion: item.expansion,
+          caseSensitive: item.caseSensitive === true
+        };
+        if (rec.caseSensitive) {
+          nextExact.set(rawTrig, rec);
+        } else {
+          nextLower.set(rawTrig.toLowerCase(), rec);
+        }
+      }
+    }
+    exactSnippetsMap = nextExact;
+    snippetsMap = nextLower;
+  }
+
+  function getSiteKeyFromUrl(rawUrl) {
+    if (!rawUrl) return '';
+    try {
+      const url = new URL(rawUrl);
+      if (url.protocol === 'http:' || url.protocol === 'https:') {
+        return url.hostname.toLowerCase().replace(/^www\./, '');
+      }
+      if (url.protocol === 'file:') {
+        return 'local-file';
+      }
+      return '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function getCurrentSiteKey() {
+    if (typeof window === 'undefined' || !window.location) return '';
+    const direct = getSiteKeyFromUrl(window.location.href);
+    if (direct) return direct;
+    if (window.location.ancestorOrigins && window.location.ancestorOrigins.length > 0) {
+      const fromAncestor = getSiteKeyFromUrl(window.location.ancestorOrigins[0]);
+      if (fromAncestor) return fromAncestor;
+    }
+    if (typeof document !== 'undefined' && document.referrer) {
+      return getSiteKeyFromUrl(document.referrer);
+    }
+    return '';
+  }
+
+  function isSandboxTestEl(el) {
+    if (!el || el.nodeType !== 1) return false;
+    return Boolean(el.closest && el.closest('[data-t9-sandbox="true"]'));
+  }
+
+  function matchesAnySitePattern(siteKey, patterns) {
+    if (!siteKey || !Array.isArray(patterns)) return false;
+    for (let i = 0; i < patterns.length; i += 1) {
+      if (SETTINGS_MOD) {
+        if (SETTINGS_MOD.matchSitePattern(siteKey, patterns[i])) return true;
+      } else if (siteKey === patterns[i]) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isExtensionActiveOnSite(targetEl) {
+    if (!settings.enabled || isTabPaused) return false;
+    if (targetEl && targetEl.closest && targetEl.closest('[data-t9-ignore="true"]')) {
+      return false;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      window.location &&
+      (window.location.protocol === 'moz-extension:' || window.location.protocol === 'chrome-extension:')
+    ) {
+      return isSandboxTestEl(targetEl);
+    }
+    const siteKey = getCurrentSiteKey();
+    if (settings.siteFilterMode === 'whitelist') {
+      if (!siteKey) return false;
+      return matchesAnySitePattern(siteKey, settings.allowedSites);
+    }
+    if (siteKey && matchesAnySitePattern(siteKey, settings.disabledSites)) {
+      return false;
+    }
+    return true;
+  }
+
+  function resetRuntimeState() {
+    latestRequestId += 1;
+    latestAutocorrectRequestId += 1;
+    pendingAutoTrigger = null;
+    mirrorStyleCache = null;
+    if (popupDelayTimer) {
+      clearTimeout(popupDelayTimer);
+      popupDelayTimer = null;
+    }
+    dismissedSignature = null;
+    undoneSignature = null;
+    lastAutocorrect = null;
+    lastAcceptedSuggestion = null;
+    lastAutoInsertedSpace = null;
+    lastCommittedTokenSig = null;
+    lastCompletedByT9Sig = null;
+    sessionTopicWords = [];
+    topicCacheState = { el: null, len: -1, contextKey: '', at: 0, words: [] };
+    hidePopup();
+    hideSelectionToolbar(true);
+  }
+
+  function initSettingsSync() {
+    if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) {
+      return;
+    }
+    try {
+      chrome.storage.local.get({ ...DEFAULT_SETTINGS, userSnippets: {}, ignoredWords: {} }, (items) => {
+        if (chrome.runtime && chrome.runtime.lastError) return;
+        settings = normalizeSettings(items);
+        rebuildLanguagePatterns();
+        rebuildSnippetsMap(items ? items.userSnippets : {});
+        rebuildIgnoredWordsSet(items ? items.ignoredWords : {});
+        applyThemeAttributes();
+        if (!settings.enabled || isTabPaused) {
+          resetRuntimeState();
+        }
+      });
+    } catch (_) {}
+
+    if (chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
+      chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (areaName !== 'local') return;
+        const patch = {};
+        const keys = Object.keys(changes);
+        for (let i = 0; i < keys.length; i += 1) {
+          const k = keys[i];
+          if (k === 'userSnippets') {
+            rebuildSnippetsMap(changes.userSnippets.newValue);
+          } else if (k === 'ignoredWords') {
+            rebuildIgnoredWordsSet(changes.ignoredWords.newValue);
+          } else {
+            patch[k] = changes[k].newValue;
+          }
+        }
+        settings = normalizeSettings({ ...settings, ...patch });
+        rebuildLanguagePatterns();
+        applyThemeAttributes();
+        if (!isExtensionActiveOnSite(activeTarget ? activeTarget.el : null)) {
+          resetRuntimeState();
+        } else {
+          if (!settings.selectionToolbarEnabled) {
+            hideSelectionToolbar(true);
+          }
+          if (!settings.showSuggestions) {
+            hidePopup(true);
+          } else if (isOpen && activeTarget) {
+            positionPopup(activeTarget, null);
+          }
+        }
+      });
+    }
+  }
+
+  function hexToRgbaSafe(hex, alpha) {
+    if (SETTINGS_MOD && typeof SETTINGS_MOD.hexToRgba === 'function') {
+      return SETTINGS_MOD.hexToRgba(hex, alpha);
+    }
+    return `rgba(37, 99, 235, ${alpha})`;
+  }
+
+  function isDarkVisualTheme() {
+    if (settings.theme === 'dark') return true;
+    if (settings.theme === 'light') return false;
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    );
+  }
+
+  function applyThemeAttributes() {
+    const accent = settings.accentColor || '#2563eb';
+    const alpha = Math.min(1, Math.max(0.5, (Number(settings.popupOpacity) || 90) / 100));
+    const dark = isDarkVisualTheme();
+    const bgColor = dark ? `rgba(24, 33, 49, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+    const toastBg = dark ? `rgba(24, 33, 49, ${Math.max(0.86, alpha)})` : `rgba(255, 255, 255, ${Math.max(0.88, alpha)})`;
+
+    if (popupEl) {
+      popupEl.setAttribute('data-theme', settings.theme);
+      popupEl.setAttribute('data-layout', settings.popupLayout);
+      if (settings.popupLayout !== 'ghost') {
+        popupEl.removeAttribute('data-ghost-mode');
+      }
+      popupEl.setAttribute('data-density', settings.popupDensity);
+      popupEl.style.setProperty('--t9-font-size', `${settings.popupFontSize}px`);
+      popupEl.style.setProperty('--t9-radius', `${settings.popupRadius}px`);
+      popupEl.style.setProperty('--t9-bg', bgColor);
+      popupEl.style.setProperty(
+        '--t9-ghost-chip-bg',
+        dark
+          ? `rgba(18, 25, 38, ${Math.min(0.84, Math.max(0.45, alpha * 0.8))})`
+          : `rgba(255, 255, 255, ${Math.min(0.86, Math.max(0.45, alpha * 0.82))})`
+      );
+      popupEl.style.setProperty('--t9-backdrop', settings.popupBlur ? 'blur(14px) saturate(160%)' : 'none');
+      popupEl.style.setProperty('--t9-active-text', accent);
+      popupEl.style.setProperty('--t9-active-bg', hexToRgbaSafe(accent, dark ? 0.24 : 0.12));
+      popupEl.style.setProperty('--t9-badge-bg', hexToRgbaSafe(accent, dark ? 0.2 : 0.1));
+      popupEl.style.setProperty('--t9-badge-border', hexToRgbaSafe(accent, 0.34));
+      popupEl.style.setProperty('--t9-badge-text', dark ? '#e2e8f0' : accent);
+    }
+    if (toastEl) {
+      toastEl.setAttribute('data-theme', settings.theme);
+      toastEl.style.setProperty('--toast-bg', toastBg);
+      toastEl.style.setProperty('--toast-dot', accent);
+      toastEl.style.setProperty('--toast-border', hexToRgbaSafe(accent, 0.4));
+      toastEl.style.setProperty('--t9-backdrop', settings.popupBlur ? 'blur(12px) saturate(150%)' : 'none');
+    }
+    if (selToolbarEl) {
+      selToolbarEl.setAttribute('data-theme', settings.theme);
+      selToolbarEl.style.setProperty('--t9-sel-bg', toastBg);
+      selToolbarEl.style.setProperty('--t9-sel-accent', accent);
+      selToolbarEl.style.setProperty('--t9-sel-hover', hexToRgbaSafe(accent, dark ? 0.24 : 0.12));
+      selToolbarEl.style.setProperty('--t9-backdrop', settings.popupBlur ? 'blur(14px) saturate(160%)' : 'none');
+    }
+  }
+

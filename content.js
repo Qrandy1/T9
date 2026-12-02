@@ -1,3 +1,4 @@
+// @generated from src/content/* — edit modules in src/content/ and run "node build.js assemble"
 (function () {
   'use strict';
 
@@ -535,7 +536,6 @@
       selToolbarEl.style.setProperty('--t9-backdrop', settings.popupBlur ? 'blur(14px) saturate(160%)' : 'none');
     }
   }
-
   function getDeepActiveElement() {
     let current = document.activeElement;
     while (current && current.shadowRoot && current.shadowRoot.activeElement) {
@@ -1027,7 +1027,6 @@
     }
     return out;
   }
-
   function formatCalcNumber(num, maxDecimals = 6) {
     if (!Number.isFinite(num)) return '';
     const rounded = Object.is(num, -0) ? 0 : Number(num.toFixed(maxDecimals));
@@ -1467,7 +1466,6 @@
       calcResult
     };
   }
-
   function getInputTokenBeforeCursor(el) {
     if (!isEligibleInputEl(el)) return null;
     if (typeof el.selectionStart !== 'number' || typeof el.selectionEnd !== 'number') {
@@ -2207,7 +2205,6 @@
 
     return true;
   }
-
   function ensurePopup() {
     if (popupEl && hostEl && hostEl.isConnected) {
       return true;
@@ -3823,7 +3820,6 @@
       }
     }
   }
-
   function hideSelectionToolbar(immediate) {
     selToolbarOpen = false;
     selToolbarTarget = null;
@@ -4112,7 +4108,6 @@
       );
     }
   }
-
   function sendBackgroundMessage(payload, callback) {
     if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
       callback(null);
@@ -5352,7 +5347,6 @@
     showAutocorrectToast(target, edit.displayFrom, edit.displayTo, false, 'запятая');
     return true;
   }
-
   function recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet) {
     const canLog = !isSnippet && target && target.el && !isSensitiveField(target.el);
     const logId = canLog ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;

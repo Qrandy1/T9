@@ -1,3 +1,4 @@
+// @generated from src/options/* — edit modules in src/options/ and run "node build.js assemble"
 (function () {
   'use strict';
 
@@ -250,7 +251,6 @@
   let confirmClearDictArmed = false;
   let confirmResetAllArmed = false;
   let recordingTarget = null; // 'layoutHotkey' | 'pauseTabHotkey' | null
-
   function normalizeSettings(raw) {
     return SETTINGS_MOD ? SETTINGS_MOD.mergeSettings(raw) : { ...DEFAULT_SETTINGS, ...(raw || {}) };
   }
@@ -984,7 +984,6 @@
     // Tab 7
     optDebugEl.checked = currentSettings.debug;
   }
-
   function formatDiagBytes(bytes) {
     const val = Number(bytes) || 0;
     if (val <= 0) return '0 Б';
@@ -1414,7 +1413,6 @@
       if (statsSummaryEl) statsSummaryEl.textContent = 'Системный словарь';
     }
   }
-
   function sanitizeUserDict(raw) {
     const out = {};
     if (!isPlainObject(raw)) return out;
@@ -1770,7 +1768,6 @@
       }
     });
   }
-
   // Hotkey Recorder
   function startShortcutRecording(settingKey, btnEl) {
     if (!btnEl) return;

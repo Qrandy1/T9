@@ -1,0 +1,15 @@
+{
+  "name": "ru-en-t9-autocomplete",
+  "version": "0.9.9",
+  "private": true,
+  "description": "Локальное браузерное расширение RU/EN T9 Autocomplete (автодополнение, автоисправление, умная раскладка, калькулятор, транслит и тепловая карта опечаток).",
+  "scripts": {
+    "assemble": "node build.js assemble",
+    "check": "node build.js check",
+    "build": "node build.js all",
+    "build:firefox": "node build.js firefox",
+    "build:chrome": "node build.js chrome",
+    "test": "node tests/run_all.js",
+    "bench": "node scripts/benchmark.js"
+  }
+}

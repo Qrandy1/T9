@@ -1,3 +1,4 @@
+// @generated from src/background/* — edit modules in src/background/ and run "node build.js assemble"
 'use strict';
 
 if (typeof globalThis.T9_LANGUAGE_REGISTRY === 'undefined' && typeof importScripts === 'function') {
@@ -408,7 +409,6 @@ function normalizeAutocorrectLogList(rawList) {
   }
   return clean;
 }
-
 function createEmptyTypingStats() {
   return {
     version: 1,
@@ -817,7 +817,6 @@ function computeTypingStatsSummary() {
     totalKeyMisses
   };
 }
-
 function persistAutocorrectLog() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   chrome.storage.local.set({ autocorrectLog: autocorrectLog.slice() });
@@ -1210,7 +1209,6 @@ function schedulePersistTrigrams() {
     chrome.storage.local.set({ userTrigrams: serializeTrigrams() });
   }, 250);
 }
-
 function loadStarterBigrams() {
   if (starterBigramsPromise) {
     return starterBigramsPromise;
@@ -1897,7 +1895,6 @@ async function ensureReady() {
   }
   return idx;
 }
-
 function getBaseFrequency(index, lowerWord) {
   return ENGINE.getBaseFrequency(index, lowerWord, FOLD_CFG);
 }
@@ -2766,7 +2763,6 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
     }
   });
 }
-
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || typeof message !== 'object') {
     return false;

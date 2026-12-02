@@ -1,0 +1,869 @@
+function getBaseFrequency(index, lowerWord) {
+  return ENGINE.getBaseFrequency(index, lowerWord, FOLD_CFG);
+}
+
+function isKnownWord(index, lowerWord, normWord, yoMode) {
+  return ENGINE.isKnownWord(index, lowerWord, normWord, yoMode, getEngineContext());
+}
+
+function collectPrefixMatches(index, normPrefix, lowerPrefix, limit, options = {}) {
+  return ENGINE.collectPrefixMatches(index, normPrefix, lowerPrefix, limit, options, getEngineContext());
+}
+
+function findFuzzyAndLayoutCandidates(index, lowerQuery, normQuery, bestPrefixFreq, options = {}) {
+  return ENGINE.findFuzzyAndLayoutCandidates(
+    index,
+    lowerQuery,
+    normQuery,
+    bestPrefixFreq,
+    options,
+    getEngineContext()
+  );
+}
+
+function querySuggestions(index, rawPrefix, requestedLimit, options = {}) {
+  return ENGINE.querySuggestions(index, rawPrefix, requestedLimit, options, getEngineContext());
+}
+
+function queryAutocorrectOnly(index, rawWord, options = {}) {
+  return ENGINE.queryAutocorrectOnly(index, rawWord, options, getEngineContext());
+}
+
+function findLayoutSwitchStart(index, lineText, direction) {
+  return ENGINE.findLayoutSwitchStart(index, lineText, direction, getEngineContext());
+}
+
+function applyCaseForSelection(replacement, source) {
+  if (!replacement || !source) return replacement || '';
+  const letters = source.replace(/[^a-zA-Zа-яА-ЯёЁ]/g, '');
+  if (
+    letters.length >= 2 &&
+    letters === letters.toUpperCase() &&
+    letters !== letters.toLowerCase()
+  ) {
+    return replacement.toUpperCase();
+  }
+  const firstLetter = letters.charAt(0);
+  if (
+    firstLetter &&
+    firstLetter === firstLetter.toUpperCase() &&
+    firstLetter !== firstLetter.toLowerCase()
+  ) {
+    return replacement.charAt(0).toUpperCase() + replacement.slice(1);
+  }
+  return replacement;
+}
+
+function fixSelectedText(index, rawText, opts = {}) {
+  if (typeof rawText !== 'string' || !rawText || rawText.length > 4000) {
+    return { fixedText: typeof rawText === 'string' ? rawText : '', changedCount: 0 };
+  }
+
+  const parts = rawText.split(/(\s+)/);
+  let changedCount = 0;
+  let prevWord = '';
+  let prev2Word = '';
+  let prevTokenPartIdx = -1;
+  let prevLead = '';
+  let prevRawCore = '';
+  let prevTrail = '';
+
+  const resetPrev = () => {
+    prevWord = '';
+    prev2Word = '';
+    prevTokenPartIdx = -1;
+    prevLead = '';
+    prevRawCore = '';
+    prevTrail = '';
+  };
+
+  for (let i = 0; i < parts.length; i += 2) {
+    const chunk = parts[i];
+    if (!chunk) continue;
+
+    const trimmedChunk = chunk.trim();
+    const isIgnoredToken =
+      /^https?:\/\//i.test(trimmedChunk) ||
+      /^www\./i.test(trimmedChunk) ||
+      /\S+@\S+\.\S+/.test(trimmedChunk) ||
+      /^[@#]/.test(trimmedChunk) ||
+      /^\/[a-zA-Zа-яА-ЯёЁ0-9_-]+$/.test(trimmedChunk) ||
+      /^:[a-zA-Z0-9_+-]+:?$/.test(trimmedChunk);
+    if (isIgnoredToken) {
+      resetPrev();
+      continue;
+    }
+
+    let lead = '';
+    let core = '';
+    let trail = '';
+    let res = null;
+
+    const hasLatin = /[a-zA-Z]/.test(chunk);
+    const hasCyr = /[а-яА-ЯёЁ]/.test(chunk);
+    const hasLayoutPunct = /[\[\]{};':",.<>`~]/.test(chunk);
+
+    if (hasLatin && !hasCyr && hasLayoutPunct) {
+      const mLayout = chunk.match(/^([«"(\s]*)(.*?)([»")!?]*)$/);
+      if (mLayout && mLayout[2]) {
+        lead = mLayout[1];
+        core = mLayout[2];
+        trail = mLayout[3];
+        if (!/\d/.test(core) || opts.ignoreWordsWithDigits === false) {
+          res = queryAutocorrectOnly(index, core, { ...opts, prevWord, prev2Word });
+        }
+        if (/[.,;:!?)]$/.test(core)) {
+          const mTrim = core.match(/^(.*?)([.,;:!?)]+)$/);
+          if (mTrim && mTrim[1]) {
+            const altCore = mTrim[1];
+            const altTrail = mTrim[2] + trail;
+            if (!/\d/.test(altCore) || opts.ignoreWordsWithDigits === false) {
+              const altRes = queryAutocorrectOnly(index, altCore, { ...opts, prevWord, prev2Word });
+              if (
+                altRes &&
+                altRes.autocorrect &&
+                (!res || !res.autocorrect || res.autocorrect === altRes.autocorrect)
+              ) {
+                core = altCore;
+                trail = altTrail;
+                res = altRes;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (!core) {
+      const mWord = chunk.match(/^([^a-zA-Zа-яА-ЯёЁ0-9]*)([a-zA-Zа-яА-ЯёЁ0-9'-]+)([^a-zA-Zа-яА-ЯёЁ0-9]*)$/);
+      if (!mWord) {
+        resetPrev();
+        continue;
+      }
+      lead = mWord[1];
+      core = mWord[2];
+      trail = mWord[3];
+    }
+
+    if (!core || (opts.ignoreWordsWithDigits !== false && /\d/.test(core))) {
+      resetPrev();
+      continue;
+    }
+
+    if (!res) {
+      res = queryAutocorrectOnly(index, core, { ...opts, prevWord, prev2Word });
+    }
+
+    if (res && res.ok && res.autocorrect) {
+      if (
+        res.replacePrevWord &&
+        prevTokenPartIdx >= 0 &&
+        !prevTrail &&
+        !lead &&
+        i > 0 &&
+        parts[i - 1] === ' '
+      ) {
+        const mergedWord = applyCaseForSelection(res.autocorrect, prevRawCore);
+        parts[prevTokenPartIdx] = prevLead + mergedWord + trail;
+        parts[i - 1] = '';
+        parts[i] = '';
+        changedCount += 1;
+        if (/[.!?…\n]/.test(trail) || (i + 1 < parts.length && /\n/.test(parts[i + 1]))) {
+          resetPrev();
+        } else {
+          prevWord = res.autocorrect.toLowerCase();
+          prevRawCore = mergedWord;
+          prevTrail = trail;
+        }
+        continue;
+      }
+
+      if (res.autocorrect.toLowerCase() !== core.toLowerCase()) {
+        const replaced = applyCaseForSelection(res.autocorrect, core);
+        parts[i] = lead + replaced + trail;
+        changedCount += 1;
+        core = replaced;
+      }
+    }
+
+    if (/[.!?…\n]/.test(trail) || (i + 1 < parts.length && /\n/.test(parts[i + 1]))) {
+      resetPrev();
+    } else {
+      prev2Word = prevWord;
+      prevWord = core.toLowerCase();
+      prevTokenPartIdx = i;
+      prevLead = lead;
+      prevRawCore = core;
+      prevTrail = trail;
+    }
+  }
+
+  return { fixedText: parts.join(''), changedCount };
+}
+
+function addWordToUserDict(rawWord, source, allowDigits) {
+  const word = String(rawWord || '').trim().toLowerCase();
+  if (!isLearnableWord(word, allowDigits)) {
+    return { added: false, reason: 'invalid' };
+  }
+  if (isIgnoredWord(word)) {
+    return { added: false, reason: 'ignored' };
+  }
+
+  const existing = userDict[word];
+  if (existing) {
+    existing.count = (Number(existing.count) || 1) + 1;
+    existing.addedAt = Date.now();
+  } else {
+    userDict[word] = {
+      word,
+      count: source === 'auto' ? 2 : 1,
+      source: source || 'manual',
+      addedAt: Date.now()
+    };
+  }
+
+  if (Object.prototype.hasOwnProperty.call(unknownCounts, word)) {
+    delete unknownCounts[word];
+    schedulePersistUnknown();
+  }
+
+  rebuildUserDictCache();
+  invalidateQueryCache();
+  persistUserDictImmediate();
+  return { added: true, alreadyExisted: Boolean(existing), word };
+}
+
+function addIgnoredWord(rawWord) {
+  const word = String(rawWord || '').trim().toLowerCase();
+  if (!word || /\s/.test(word)) {
+    return { added: false, reason: 'invalid' };
+  }
+  const existed = Object.prototype.hasOwnProperty.call(ignoredWords, word);
+  ignoredWords[word] = { word, addedAt: Date.now() };
+  rebuildIgnoredWordsCache();
+
+  const storagePatch = { ignoredWords: { ...ignoredWords } };
+
+  if (Object.prototype.hasOwnProperty.call(userDict, word)) {
+    delete userDict[word];
+    rebuildUserDictCache();
+    storagePatch.userDict = { ...userDict };
+  }
+  if (Object.prototype.hasOwnProperty.call(userBoosts, word) || Object.prototype.hasOwnProperty.call(userBoostTimestamps, word)) {
+    delete userBoosts[word];
+    delete userBoostTimestamps[word];
+    rebuildUserBoostsCache();
+    storagePatch.userBoosts = { ...userBoosts };
+    storagePatch.userBoostTimestamps = { ...userBoostTimestamps };
+  }
+  if (Object.prototype.hasOwnProperty.call(unknownCounts, word)) {
+    delete unknownCounts[word];
+    storagePatch.unknownCounts = { ...unknownCounts };
+  }
+
+  const deadBiKeys = [];
+  for (const [key, rec] of flatBigrams.entries()) {
+    if (rec && (rec.prev === word || rec.next === word)) {
+      deadBiKeys.push(key);
+    }
+  }
+  if (deadBiKeys.length > 0) {
+    for (let i = 0; i < deadBiKeys.length; i += 1) {
+      flatBigrams.delete(deadBiKeys[i]);
+    }
+    const nextBigrams = serializeBigrams();
+    rebuildBigramCache(nextBigrams);
+    storagePatch.userBigrams = nextBigrams;
+  }
+
+  const deadTriKeys = [];
+  for (const [key, rec] of flatTrigrams.entries()) {
+    if (rec && (rec.prev2 === word || rec.prev1 === word || rec.next === word)) {
+      deadTriKeys.push(key);
+    }
+  }
+  if (deadTriKeys.length > 0) {
+    for (let i = 0; i < deadTriKeys.length; i += 1) {
+      flatTrigrams.delete(deadTriKeys[i]);
+    }
+    const nextTrigrams = serializeTrigrams();
+    rebuildTrigramCache(nextTrigrams);
+    storagePatch.userTrigrams = nextTrigrams;
+  }
+
+  invalidateQueryCache();
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    chrome.storage.local.set(storagePatch);
+  }
+  return { added: true, alreadyExisted: existed, word };
+}
+
+function recordSelectionBoost(rawWord) {
+  if (!bgSettings.learningEnabled) return;
+  const word = String(rawWord || '').trim().toLowerCase();
+  if (!isLearnableWord(word, !bgSettings.ignoreWordsWithDigits) || isIgnoredWord(word)) return;
+
+  const now = Date.now();
+  const nextBoost = (Number(userBoosts[word]) || 0) + 1;
+  userBoosts[word] = nextBoost;
+  userBoostTimestamps[word] = now;
+  updateUserBoostCacheEntry(word, nextBoost, now);
+  schedulePersistBoosts();
+
+  if (userDict[word]) {
+    userDict[word].count = (Number(userDict[word].count) || 1) + 1;
+    userDict[word].addedAt = now;
+    rebuildUserDictCache();
+    persistUserDictImmediate();
+  }
+  invalidateQueryCacheForWord(word);
+}
+
+function rollbackSingleTokenLearning(word, prev, prev2) {
+  if (!word) return;
+
+  if (Object.prototype.hasOwnProperty.call(userBoosts, word)) {
+    const nextBoost = (Number(userBoosts[word]) || 0) - 1;
+    if (nextBoost <= 0) {
+      delete userBoosts[word];
+      delete userBoostTimestamps[word];
+      updateUserBoostCacheEntry(word, 0, 0);
+    } else {
+      userBoosts[word] = nextBoost;
+      updateUserBoostCacheEntry(word, nextBoost, userBoostTimestamps[word] || 0);
+    }
+    schedulePersistBoosts();
+  }
+
+  if (userDict[word]) {
+    const curCount = Number(userDict[word].count) || 1;
+    if (curCount > 1) {
+      userDict[word].count = curCount - 1;
+      rebuildUserDictCache();
+      persistUserDictImmediate();
+    }
+  }
+
+  if (prev) {
+    const biKey = `${prev}\t${word}`;
+    const biRec = flatBigrams.get(biKey);
+    if (biRec) {
+      biRec.count = (Number(biRec.count) || 1) - 1;
+      const bucket = bigramsByPrev.get(prev);
+      if (biRec.count <= 0) {
+        flatBigrams.delete(biKey);
+        if (bucket) {
+          const idx = bucket.indexOf(biRec);
+          if (idx !== -1) bucket.splice(idx, 1);
+          if (bucket.length === 0) bigramsByPrev.delete(prev);
+        }
+      } else if (bucket) {
+        bucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
+      }
+      schedulePersistBigrams();
+    }
+
+    if (prev2) {
+      const pairKey = `${prev2}\t${prev}`;
+      const triKey = `${pairKey}\t${word}`;
+      const triRec = flatTrigrams.get(triKey);
+      if (triRec) {
+        triRec.count = (Number(triRec.count) || 1) - 1;
+        const tBucket = trigramsByPair.get(pairKey);
+        if (triRec.count <= 0) {
+          flatTrigrams.delete(triKey);
+          if (tBucket) {
+            const idx = tBucket.indexOf(triRec);
+            if (idx !== -1) tBucket.splice(idx, 1);
+            if (tBucket.length === 0) trigramsByPair.delete(pairKey);
+          }
+        } else if (tBucket) {
+          tBucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
+        }
+        schedulePersistTrigrams();
+      }
+    }
+  }
+}
+
+function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
+  const tokens = String(rawWord || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return;
+
+  let p2 = String(rawPrev2 || '').trim().toLowerCase();
+  let p1 = String(rawPrev || '').trim().toLowerCase();
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    rollbackSingleTokenLearning(tok, p1, p2);
+    invalidateQueryCacheForPair(p1, tok);
+    p2 = p1;
+    p1 = tok;
+  }
+}
+
+function recordBigramPair(rawPrev, rawNext) {
+  if (!bgSettings.learningEnabled) return;
+  const prev = String(rawPrev || '').trim().toLowerCase();
+  const next = String(rawNext || '').trim().toLowerCase();
+  const allowDigits = !bgSettings.ignoreWordsWithDigits;
+  if (
+    !isLearnableWord(prev, allowDigits) ||
+    !isLearnableWord(next, allowDigits) ||
+    isIgnoredWord(prev) ||
+    isIgnoredWord(next)
+  ) {
+    return;
+  }
+
+  const key = `${prev}\t${next}`;
+  const now = Date.now();
+  let rec = flatBigrams.get(key);
+
+  if (rec) {
+    rec.count += 1;
+    rec.updatedAt = now;
+  } else {
+    rec = { prev, next, count: 1, updatedAt: now };
+    flatBigrams.set(key, rec);
+    let bucket = bigramsByPrev.get(prev);
+    if (!bucket) {
+      bucket = [];
+      bigramsByPrev.set(prev, bucket);
+    }
+    bucket.push(rec);
+
+    if (flatBigrams.size > MAX_BIGRAMS) {
+      const all = Array.from(flatBigrams.values());
+      // Удаляем самые старые/редкие пары, чтобы размер оставался в пределах ~2000.
+      all.sort((a, b) => a.count - b.count || a.updatedAt - b.updatedAt);
+      const excess = all.length - MAX_BIGRAMS;
+      for (let i = 0; i < excess; i += 1) {
+        const victim = all[i];
+        flatBigrams.delete(`${victim.prev}\t${victim.next}`);
+        const b = bigramsByPrev.get(victim.prev);
+        if (b) {
+          const idx = b.indexOf(victim);
+          if (idx !== -1) b.splice(idx, 1);
+          if (b.length === 0) bigramsByPrev.delete(victim.prev);
+        }
+      }
+    }
+  }
+
+  const bucket = bigramsByPrev.get(prev);
+  if (bucket) {
+    bucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
+  }
+
+  schedulePersistBigrams();
+  invalidateQueryCacheForPair(prev, next);
+}
+
+function recordTrigramTriple(rawPrev2, rawPrev1, rawNext) {
+  if (!bgSettings.learningEnabled) return;
+  const prev2 = String(rawPrev2 || '').trim().toLowerCase();
+  const prev1 = String(rawPrev1 || '').trim().toLowerCase();
+  const next = String(rawNext || '').trim().toLowerCase();
+  const allowDigits = !bgSettings.ignoreWordsWithDigits;
+  if (
+    !isLearnableWord(prev2, allowDigits) ||
+    !isLearnableWord(prev1, allowDigits) ||
+    !isLearnableWord(next, allowDigits) ||
+    isIgnoredWord(prev2) ||
+    isIgnoredWord(prev1) ||
+    isIgnoredWord(next)
+  ) {
+    return;
+  }
+
+  const pairKey = `${prev2}\t${prev1}`;
+  const key = `${pairKey}\t${next}`;
+  const now = Date.now();
+  let rec = flatTrigrams.get(key);
+
+  if (rec) {
+    rec.count += 1;
+    rec.updatedAt = now;
+  } else {
+    rec = { prev2, prev1, next, count: 1, updatedAt: now };
+    flatTrigrams.set(key, rec);
+    let bucket = trigramsByPair.get(pairKey);
+    if (!bucket) {
+      bucket = [];
+      trigramsByPair.set(pairKey, bucket);
+    }
+    bucket.push(rec);
+
+    if (flatTrigrams.size > MAX_TRIGRAMS) {
+      const all = Array.from(flatTrigrams.values());
+      all.sort((a, b) => a.count - b.count || a.updatedAt - b.updatedAt);
+      const excess = all.length - MAX_TRIGRAMS;
+      for (let i = 0; i < excess; i += 1) {
+        const victim = all[i];
+        const vPair = `${victim.prev2}\t${victim.prev1}`;
+        flatTrigrams.delete(`${vPair}\t${victim.next}`);
+        const b = trigramsByPair.get(vPair);
+        if (b) {
+          const idx = b.indexOf(victim);
+          if (idx !== -1) b.splice(idx, 1);
+          if (b.length === 0) trigramsByPair.delete(vPair);
+        }
+      }
+    }
+  }
+
+  const bucket = trigramsByPair.get(pairKey);
+  if (bucket) {
+    bucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
+  }
+
+  schedulePersistTrigrams();
+  invalidateQueryCacheForPair(prev1, next);
+}
+
+function handleCommittedWord(index, rawWord, rawPrevWord, skipBoostAndBigram, options = {}) {
+  const word = String(rawWord || '').trim().toLowerCase();
+  const allowDigits = !bgSettings.ignoreWordsWithDigits;
+  if (!isLearnableWord(word, allowDigits) || isIgnoredWord(word)) return { learned: false };
+
+  const learningEnabled =
+    options.learningEnabled !== undefined ? options.learningEnabled !== false : bgSettings.learningEnabled;
+  if (!learningEnabled) return { learned: false };
+
+  if (rawPrevWord && !skipBoostAndBigram) {
+    recordBigramPair(rawPrevWord, word);
+    if (options.prev2Word) {
+      recordTrigramTriple(options.prev2Word, rawPrevWord, word);
+    }
+  }
+
+  const threshold = Math.min(
+    Math.max(Number(options.autoLearnThreshold) || bgSettings.autoLearnThreshold || 2, 1),
+    5
+  );
+
+  // Автозапоминание неизвестных слов (> 2 букв) после N ручных наборов.
+  if (word.length > 2) {
+    const norm = normalizeForSearch(word);
+    if (!isKnownWord(index, word, norm, bgSettings.yoMode)) {
+      const nextCount = (unknownCounts[word] || 0) + 1;
+      if (nextCount >= threshold) {
+        addWordToUserDict(word, 'auto', allowDigits);
+        return { learned: true, word };
+      }
+      unknownCounts[word] = nextCount;
+      schedulePersistUnknown();
+    }
+  }
+
+  return { learned: false };
+}
+
+function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, rawTopicWords) {
+  const startedAt = performance.now();
+  const limit = Math.min(Math.max(Number(requestedLimit) || DEFAULT_LIMIT, 1), MAX_LIMIT);
+  const prev = String(rawPrevWord || '').trim().toLowerCase();
+  const prev2 = String(rawPrev2Word || '').trim().toLowerCase();
+
+  if (!prev || isIgnoredWord(prev)) {
+    return { ok: true, suggestions: [], tookMs: performance.now() - startedAt };
+  }
+
+  const activeLangSet = searchIndex && searchIndex.activeLangSet ? searchIndex.activeLangSet : null;
+  const topicSet = new Set();
+  if (Array.isArray(rawTopicWords)) {
+    for (let i = 0; i < rawTopicWords.length; i += 1) {
+      const tw = String(rawTopicWords[i] || '').trim().toLowerCase();
+      if (tw && !isIgnoredWord(tw)) {
+        topicSet.add(tw);
+      }
+    }
+  }
+
+  const candScores = new Map();
+  const validLangCache = new Map();
+  const nowMs = Date.now();
+  const decayFn =
+    typeof ENGINE.computeRecencyDecay === 'function'
+      ? ENGINE.computeRecencyDecay
+      : () => 1;
+
+  function canSuggestNext(candidate, knownLangId) {
+    if (!candidate) return false;
+    const cached = validLangCache.get(candidate);
+    if (cached !== undefined) return cached;
+    if (isIgnoredWord(candidate) || (!bgSettings.hyphenSupport && candidate.indexOf('-') !== -1)) {
+      validLangCache.set(candidate, false);
+      return false;
+    }
+    if (activeLangSet) {
+      const langId = knownLangId || detectWordLangIdForUserEntry(candidate);
+      if (langId && !activeLangSet.has(langId)) {
+        validLangCache.set(candidate, false);
+        return false;
+      }
+    }
+    validLangCache.set(candidate, true);
+    return true;
+  }
+
+  function addNextScore(candidate, baseScore, knownLangId) {
+    if (!canSuggestNext(candidate, knownLangId) || !(baseScore > 0)) return;
+    const prevScore = candScores.get(candidate) || 0;
+    const combined =
+      prevScore > 0
+        ? Math.max(prevScore, baseScore) + Math.min(prevScore, baseScore) * 0.28
+        : baseScore;
+    candScores.set(candidate, combined);
+  }
+
+  const hasValidPrev2 = Boolean(prev2) && !isIgnoredWord(prev2);
+  const normPrev = bgSettings.yoMode !== 'off' ? normalizeForSearch(prev) : prev;
+  const normPrev2 = hasValidPrev2 && bgSettings.yoMode !== 'off' ? normalizeForSearch(prev2) : prev2;
+  const nextPhrases =
+    typeof ENGINE.getNextPhraseSuggestions === 'function'
+      ? ENGINE.getNextPhraseSuggestions(
+          hasValidPrev2 ? prev2 : '',
+          prev,
+          { yoMode: bgSettings.yoMode, hyphenSupport: bgSettings.hyphenSupport },
+          getEngineContext(),
+          activeLangSet
+        )
+      : { pairPhrases: [], prevPhrases: [] };
+
+  // 1. Персональные триграммы (prev2 + prev1 -> next).
+  if (hasValidPrev2 && trigramsByPair.size > 0) {
+    const triBucket = trigramsByPair.get(`${prev2}\t${prev}`);
+    if (triBucket) {
+      for (let i = 0; i < triBucket.length; i += 1) {
+        const rec = triBucket[i];
+        const recency = decayFn(rec.updatedAt, 30, 0.45, nowMs);
+        const s = (1250 + Math.log2((rec.count || 1) + 1) * 320) * recency;
+        addNextScore(rec.next, s);
+      }
+    }
+  }
+
+  // 1b. Устойчивые фразовые триграммы по 2 предыдущим словам (напр. "в связи " -> "с тем").
+  if (hasValidPrev2 && nextPhrases.pairPhrases.length > 0) {
+    for (let i = 0; i < nextPhrases.pairPhrases.length; i += 1) {
+      addNextScore(nextPhrases.pairPhrases[i], Math.max(900, 1420 - i * 35), 'ru');
+    }
+  }
+
+  // 1c. Стартовые разговорные триграммы (data/starter_trigrams.json).
+  if (hasValidPrev2 && starterTrigramsByPair.size > 0) {
+    const pairKey = `${prev2}\t${prev}`;
+    let sTri = starterTrigramsByPair.get(pairKey);
+    if ((!sTri || sTri.length === 0) && bgSettings.yoMode !== 'off' && starterTrigramsByNorm.size > 0) {
+      const normPairKey = `${normPrev2}\t${normPrev}`;
+      sTri = starterTrigramsByPair.get(normPairKey) || starterTrigramsByNorm.get(normPairKey);
+    }
+    if (sTri) {
+      for (let i = 0; i < sTri.length; i += 1) {
+        addNextScore(sTri[i], Math.max(780, 960 - i * 30));
+      }
+    }
+  }
+
+  // 2. Корпусные триграммы (Tatoeba RU/EN) по окну из 2 слов.
+  if (hasValidPrev2 && corpusTrigramsByPair.size > 0) {
+    const pairKey = `${prev2}\t${prev}`;
+    let cTri = corpusTrigramsByPair.get(pairKey);
+    if ((!cTri || cTri.length === 0) && bgSettings.yoMode !== 'off' && corpusTrigramsByNorm.size > 0) {
+      const normPairKey = `${normPrev2}\t${normPrev}`;
+      cTri = corpusTrigramsByPair.get(normPairKey) || corpusTrigramsByNorm.get(normPairKey);
+    }
+    if (cTri) {
+      for (let i = 0; i < cTri.length; i += 1) {
+        const e = cTri[i];
+        const s = 760 + Math.min(260, Math.log10((Number(e.freq) || 1) + 1) * 115);
+        addNextScore(e.word, s, e.lang);
+      }
+    }
+  }
+
+  // 3. Персональные биграммы пользователя (userBigrams) с затуханием и учетом повторов.
+  const uBucket = bigramsByPrev.get(prev);
+  if (uBucket) {
+    for (let i = 0; i < uBucket.length; i += 1) {
+      const rec = uBucket[i];
+      const cnt = Number(rec.count) || 1;
+      const recency = decayFn(rec.updatedAt, 30, 0.45, nowMs);
+      const s = ((cnt >= 2 ? 780 : 520) + Math.log2(cnt + 1) * 210) * recency;
+      addNextScore(rec.next, s);
+    }
+  }
+
+  // 3b. Устойчивые фразовые продолжения после 1-го слова (напр. "доброго " -> "времени суток").
+  if (nextPhrases.prevPhrases.length > 0) {
+    for (let i = 0; i < nextPhrases.prevPhrases.length; i += 1) {
+      addNextScore(nextPhrases.prevPhrases[i], Math.max(540, 780 - i * 30), 'ru');
+    }
+  }
+
+  // 4. Встроенная стартовая база частых разговорных пар из data/bigrams.json.
+  if (starterBigramsByPrev.size > 0) {
+    let starter = starterBigramsByPrev.get(prev);
+    if ((!starter || starter.length === 0) && bgSettings.yoMode !== 'off') {
+      starter = starterBigramsByPrev.get(normPrev) || starterBigramsByNorm.get(normPrev);
+    }
+    if (starter) {
+      for (let i = 0; i < starter.length; i += 1) {
+        addNextScore(starter[i], Math.max(420, 690 - i * 25));
+      }
+    }
+  }
+
+  // 5. Корпусные статистические биграммы (data/ngrams.txt.gz).
+  if (corpusBigramsByPrev.size > 0) {
+    let cBi = corpusBigramsByPrev.get(prev);
+    if ((!cBi || cBi.length === 0) && bgSettings.yoMode !== 'off' && corpusBigramsByNorm.size > 0) {
+      cBi = corpusBigramsByPrev.get(normPrev) || corpusBigramsByNorm.get(normPrev);
+    }
+    if (cBi) {
+      for (let i = 0; i < cBi.length; i += 1) {
+        const e = cBi[i];
+        const s = 420 + Math.min(240, Math.log10((Number(e.freq) || 1) + 1) * 90);
+        addNextScore(e.word, s, e.lang);
+      }
+    }
+  }
+
+  if (candScores.size === 0) {
+    return { ok: true, suggestions: [], tookMs: performance.now() - startedAt };
+  }
+
+  const hasTopic = topicSet.size > 0;
+  const grammarFn =
+    typeof ENGINE.getRuGrammarCaseMultiplier === 'function' ? ENGINE.getRuGrammarCaseMultiplier : null;
+  const effectivePrev2 = hasValidPrev2 ? prev2 : '';
+  const ranked = [];
+
+  for (const [cand, rawScore] of candScores.entries()) {
+    let score = rawScore;
+    if (hasTopic && topicSet.has(cand)) {
+      score *= 1.45;
+    }
+    if (grammarFn && cand.indexOf(' ') === -1) {
+      const gMult = grammarFn(effectivePrev2, prev, cand);
+      if (gMult !== 1) {
+        score *= gMult > 1 ? 1 + (gMult - 1) * 0.18 : Math.max(0.65, gMult);
+      }
+    }
+    ranked.push([cand, score]);
+  }
+
+  ranked.sort((a, b) => b[1] - a[1]);
+  const suggestions = [];
+  for (let i = 0; i < ranked.length && suggestions.length < limit; i += 1) {
+    suggestions.push(ranked[i][0]);
+  }
+
+  return {
+    ok: true,
+    suggestions,
+    tookMs: performance.now() - startedAt
+  };
+}
+
+if (chrome.runtime.onInstalled && typeof chrome.runtime.onInstalled.addListener === 'function') {
+  chrome.runtime.onInstalled.addListener(() => {
+    if (chrome.storage && chrome.storage.local) {
+      chrome.storage.local.get(null, (items) => {
+        const merged = SETTINGS_MOD.mergeSettings(items || {});
+        chrome.storage.local.set(merged);
+      });
+    }
+  });
+}
+
+if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'local') return;
+
+    const settingsPatch = {};
+    let hasSettingChange = false;
+    for (let i = 0; i < SETTINGS_MOD.SETTING_KEYS.length; i += 1) {
+      const k = SETTINGS_MOD.SETTING_KEYS[i];
+      if (Object.prototype.hasOwnProperty.call(changes, k)) {
+        settingsPatch[k] = changes[k].newValue;
+        hasSettingChange = true;
+      }
+    }
+    if (hasSettingChange) {
+      bgSettings = SETTINGS_MOD.mergeSettings({ ...bgSettings, ...settingsPatch });
+      invalidateQueryCache();
+    }
+
+    if (changes.userDict) {
+      const nextVal = changes.userDict.newValue;
+      userDict = nextVal && typeof nextVal === 'object' && !Array.isArray(nextVal)
+        ? { ...nextVal }
+        : Object.create(null);
+      rebuildUserDictCache();
+      invalidateQueryCache();
+    }
+    if (changes.ignoredWords) {
+      const nextVal = changes.ignoredWords.newValue;
+      ignoredWords = nextVal && typeof nextVal === 'object' && !Array.isArray(nextVal)
+        ? { ...nextVal }
+        : Object.create(null);
+      rebuildIgnoredWordsCache();
+      invalidateQueryCache();
+    }
+    if (changes.userBoostTimestamps) {
+      const nextVal = changes.userBoostTimestamps.newValue;
+      userBoostTimestamps = nextVal && typeof nextVal === 'object' && !Array.isArray(nextVal)
+        ? { ...nextVal }
+        : Object.create(null);
+      if (!changes.userBoosts) {
+        rebuildUserBoostsCache();
+        invalidateQueryCache();
+      }
+    }
+    if (changes.userBoosts) {
+      const nextVal = changes.userBoosts.newValue;
+      userBoosts = nextVal && typeof nextVal === 'object' && !Array.isArray(nextVal)
+        ? { ...nextVal }
+        : Object.create(null);
+      rebuildUserBoostsCache();
+      invalidateQueryCache();
+    }
+    if (changes.userBigrams) {
+      rebuildBigramCache(changes.userBigrams.newValue);
+      invalidateQueryCache();
+    }
+    if (changes.userTrigrams) {
+      rebuildTrigramCache(changes.userTrigrams.newValue);
+      invalidateQueryCache();
+    }
+    if (changes.unknownCounts) {
+      const nextVal = changes.unknownCounts.newValue;
+      unknownCounts = nextVal && typeof nextVal === 'object' && !Array.isArray(nextVal)
+        ? { ...nextVal }
+        : Object.create(null);
+    }
+    if (changes.autocorrectLog) {
+      autocorrectLog = normalizeAutocorrectLogList(changes.autocorrectLog.newValue);
+    }
+    if (changes.suppressedAutocorrects) {
+      suppressedAutocorrects = normalizeSuppressedAutocorrects(changes.suppressedAutocorrects.newValue);
+      rebuildSuppressedAutocorrectsCache();
+      invalidateQueryCache();
+    }
+    if (changes.adaptiveAutocorrect || changes.protectSlang) {
+      invalidateQueryCache();
+    }
+    if (changes.enabledLanguages) {
+      const nextIds = REGISTRY.normalizeEnabledLanguages(changes.enabledLanguages.newValue);
+      if (nextIds.join(',') !== activeLanguageIds.join(',')) {
+        rebuildActiveIndex(nextIds).catch((err) => {
+          debugError('Не удалось пересобрать языковой индекс:', err);
+        });
+      }
+    }
+  });
+}
+
