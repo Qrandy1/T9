@@ -1054,14 +1054,38 @@
   }
 
   const RU_PREPOSITION_CASE = Object.freeze({
-    без: 'gen', для: 'gen', до: 'gen', из: 'gen', от: 'gen', после: 'gen', около: 'gen',
-    кроме: 'gen', вместо: 'gen', насчёт: 'gen', насчет: 'gen', ради: 'gen', среди: 'gen',
-    вокруг: 'gen', мимо: 'gen', против: 'gen', у: 'gen',
+    без: 'gen', для: 'gen', до: 'gen', из: 'gen', изо: 'gen', от: 'gen', ото: 'gen',
+    после: 'gen', около: 'gen', кроме: 'gen', вместо: 'gen', насчёт: 'gen', насчет: 'gen',
+    ради: 'gen', среди: 'gen', вокруг: 'gen', мимо: 'gen', против: 'gen', у: 'gen',
+    ввиду: 'gen', вследствие: 'gen', вдоль: 'gen', возле: 'gen', внутри: 'gen', вне: 'gen',
+    напротив: 'gen', поверх: 'gen', посреди: 'gen', сверх: 'gen', путём: 'gen', путем: 'gen',
+    посредством: 'gen',
     к: 'dat', ко: 'dat', благодаря: 'dat', вопреки: 'dat', согласно: 'dat',
+    навстречу: 'dat', подобно: 'dat', наперекор: 'dat',
+    по: 'dat_pre',
     о: 'pre', об: 'pre', обо: 'pre', при: 'pre',
     с: 'ins', со: 'ins', над: 'ins', надо: 'ins', под: 'ins', подо: 'ins',
     перед: 'ins', передо: 'ins', между: 'ins',
+    за: 'ins_acc',
     в: 'loc_acc', во: 'loc_acc', на: 'loc_acc', через: 'loc_acc', про: 'loc_acc', сквозь: 'loc_acc'
+  });
+
+  const RU_GOVERNING_WORD_CASE = Object.freeze({
+    нет: 'gen', мало: 'gen', много: 'gen', сколько: 'gen', несколько: 'gen',
+    больше: 'gen', меньше: 'gen', хватает: 'gen', недостаточно: 'gen',
+    достичь: 'gen', избежать: 'gen', бояться: 'gen', ждать: 'gen', требовать: 'gen',
+    помочь: 'dat', помогать: 'dat', позвонить: 'dat', написать: 'dat', ответить: 'dat',
+    сказать: 'dat', передать: 'dat', отправить: 'dat', показать: 'dat', посоветовать: 'dat',
+    нужен: 'dat', нужна: 'dat', нужно: 'dat', нужны: 'dat', рад: 'dat', рада: 'dat',
+    благодарен: 'dat', благодарна: 'dat',
+    заниматься: 'ins', пользоваться: 'ins', управлять: 'ins', владеть: 'ins',
+    интересоваться: 'ins', гордиться: 'ins', являться: 'ins', стать: 'ins', становиться: 'ins',
+    доволен: 'ins', довольна: 'ins', связан: 'ins', связана: 'ins', связано: 'ins',
+    люблю: 'acc', любить: 'acc', вижу: 'acc', видеть: 'acc', знаю: 'acc', знать: 'acc',
+    хочу: 'acc', читать: 'acc', смотреть: 'acc', слушать: 'acc', купить: 'acc',
+    взять: 'acc', получить: 'acc', сделать: 'acc', выполнить: 'acc', проверить: 'acc',
+    открыть: 'acc', закрыть: 'acc', удалить: 'acc', добавить: 'acc', найти: 'acc',
+    понять: 'acc', обсудить: 'acc', решить: 'acc'
   });
 
   const RU_CASE_NOUN_EXCEPTIONS = new Set([
@@ -1073,36 +1097,390 @@
   ]);
 
   const RU_VERB_INF_RE = /(?:ать|ять|еть|ить|ыть|уть|оть|ться|ти)$/;
-  const RU_VERB_FINITE_RE = /(?:ешь|ёшь|ишь|ете|ёте|ите|ут|ют|ят|ал|ала|али|или|ели|оли)$/;
+  const RU_VERB_FINITE_RE = /(?:ешь|ёшь|ишь|ете|ёте|ите|ут|ют|ят|ал|ала|али|или|ели|оли|ает|яет|ует|юет|айте|яйте|аю|яю|аем|яем)$/;
   const RU_GEN_END_RE = /(?:ов|ев|ей|ого|его|ых|их|ости|ести|ения|ания|ия)$/;
-  const RU_DAT_END_RE = /(?:ому|ему|ам|ям|ым|им)$/;
-  const RU_PRE_END_RE = /(?:ах|ях|ом|ем|ости|ести|ении|ании)$/;
-  const RU_INS_END_RE = /(?:ами|ями|ыми|ими|ом|ем|ой|ей|ью)$/;
+  const RU_DAT_END_RE = /(?:ому|ему|ам|ям|ым|им|у|ю|ости|ести|[^аеёиоуыэюя]е)$/;
+  const RU_PRE_END_RE = /(?:ах|ях|ом|ем|ости|ести|ении|ании|ии|де)$/;
+  const RU_POST_PRE_NOUN_RE = /(?:ах|ях|ости|ести|ении|ании|ии|тии|де)$/;
+  const RU_INS_END_RE = /(?:ами|ями|ыми|ими|ом|ем|ём|ой|ей|ою|ею|ью)$/;
   const RU_LOC_ACC_END_RE = /(?:ах|ях|е|у|ю|ости|ести|ении|ании|ию)$/;
+  const RU_ACC_END_RE = /(?:у|ю|а|я|ость|есть)$/;
 
-  function getRuPrepositionCaseMultiplier(prevLower, rawWord) {
+  function getRuAdjectiveCaseAgreementMultiplier(prev2Lower, prevLower, rawWord) {
+    if (!prevLower || prevLower.length < 4 || !rawWord || rawWord.length < 4) return 1;
+    if (RU_PREPOSITION_CASE[prevLower] || RU_GOVERNING_WORD_CASE[prevLower]) return 1;
+    if (!/[а-яё]/.test(prevLower) || !/[а-яё]/.test(rawWord)) return 1;
+
+    const prev2Case = prev2Lower ? RU_PREPOSITION_CASE[prev2Lower] || RU_GOVERNING_WORD_CASE[prev2Lower] || '' : '';
+
+    if (/(?:ого|его)$/.test(prevLower)) {
+      return /(?:а|я|и|ы|ов|ев|ей|ения|ания|ия)$/.test(rawWord) ? 2.2 : 1;
+    }
+    if (/(?:ому|ему)$/.test(prevLower)) {
+      return /(?:у|ю|и|е|ам|ям)$/.test(rawWord) ? 2.5 : 1;
+    }
+    if (/(?:ом|ем)$/.test(prevLower) && (prev2Case === 'pre' || prev2Case === 'loc_acc')) {
+      return /(?:е|и|у|ю|ии|ении|ании)$/.test(rawWord) ? 2.2 : 1;
+    }
+    if (/(?:ым|им)$/.test(prevLower)) {
+      if (prev2Case === 'ins' || prev2Case === 'ins_acc') {
+        return RU_INS_END_RE.test(rawWord) ? 2.6 : 1;
+      }
+      if (prev2Case === 'dat' || prev2Case === 'dat_pre') {
+        return /(?:ам|ям)$/.test(rawWord) ? 2.5 : 1;
+      }
+      return /(?:ом|ем|ём|ам|ям|ью)$/.test(rawWord) ? 2.0 : 1;
+    }
+    if (/(?:ыми|ими)$/.test(prevLower)) {
+      return /(?:ами|ями|ьми)$/.test(rawWord) ? 2.6 : 1;
+    }
+    if (/(?:ых|их)$/.test(prevLower)) {
+      if (prev2Case === 'pre' || prev2Case === 'loc_acc') {
+        return /(?:ах|ях)$/.test(rawWord) ? 2.5 : 1;
+      }
+      return /(?:ов|ев|ей|ий|ин|ок)$/.test(rawWord) ? 2.6 : 1;
+    }
+    if (/(?:ую|юю)$/.test(prevLower)) {
+      return /(?:у|ю|ь)$/.test(rawWord) ? 2.2 : 1;
+    }
+    if (/(?:ой|ей)$/.test(prevLower)) {
+      if (prev2Case === 'gen') {
+        return /(?:ы|и|ой|ей)$/.test(rawWord) ? 2.0 : 1;
+      }
+      if (prev2Case === 'ins' || prev2Case === 'ins_acc') {
+        return /(?:ой|ей|ою|ею|ью)$/.test(rawWord) ? 2.4 : 1;
+      }
+      if (prev2Case === 'pre' || prev2Case === 'loc_acc' || prev2Case === 'dat' || prev2Case === 'dat_pre') {
+        return /(?:е|и|ии)$/.test(rawWord) ? 2.2 : 1;
+      }
+    }
+    return 1;
+  }
+
+  function getRuGrammarCaseMultiplier(prev2Lower, prevLower, rawWord) {
     if (!prevLower || !rawWord || rawWord.length < 4) return 1;
-    const reqCase = RU_PREPOSITION_CASE[prevLower];
-    if (!reqCase) return 1;
-
     const w = rawWord.toLowerCase();
     if (!/[а-яё]/.test(w)) return 1;
 
-    if (
-      w.length >= 5 &&
-      !RU_CASE_NOUN_EXCEPTIONS.has(w) &&
-      !/(?:ость|есть)$/.test(w) &&
-      (RU_VERB_INF_RE.test(w) || RU_VERB_FINITE_RE.test(w))
-    ) {
-      return 0.25;
+    const prepCase = RU_PREPOSITION_CASE[prevLower];
+    const govCase = !prepCase ? RU_GOVERNING_WORD_CASE[prevLower] : '';
+    const reqCase = prepCase || govCase;
+
+    let mult = 1;
+    if (reqCase) {
+      if (
+        prepCase &&
+        w.length >= 5 &&
+        !RU_CASE_NOUN_EXCEPTIONS.has(w) &&
+        !/(?:ость|есть)$/.test(w) &&
+        (RU_VERB_INF_RE.test(w) || RU_VERB_FINITE_RE.test(w))
+      ) {
+        return 0.25;
+      }
+
+      if (reqCase === 'gen') {
+        mult = RU_GEN_END_RE.test(w) ? 2.2 : govCase ? 0.85 : 1;
+      } else if (reqCase === 'dat') {
+        mult = RU_DAT_END_RE.test(w) ? (govCase ? 5.2 : 2.1) : govCase ? 0.72 : 1;
+      } else if (reqCase === 'dat_pre') {
+        mult = RU_POST_PRE_NOUN_RE.test(w) ? 6.8 : RU_DAT_END_RE.test(w) ? 5.2 : 1;
+      } else if (reqCase === 'pre') {
+        mult = RU_PRE_END_RE.test(w) ? 2.2 : 1;
+      } else if (reqCase === 'ins') {
+        mult = RU_INS_END_RE.test(w) ? (govCase ? 2.8 : 2.1) : govCase ? 0.78 : 1;
+      } else if (reqCase === 'ins_acc') {
+        mult = RU_INS_END_RE.test(w) || /(?:у|ю)$/.test(w) ? 1.7 : 1;
+      } else if (reqCase === 'loc_acc') {
+        mult = RU_LOC_ACC_END_RE.test(w) ? 1.45 : 1;
+      } else if (reqCase === 'acc') {
+        mult = RU_ACC_END_RE.test(w) ? 1.55 : 1;
+      }
     }
 
-    if (reqCase === 'gen' && RU_GEN_END_RE.test(w)) return 1.65;
-    if (reqCase === 'dat' && RU_DAT_END_RE.test(w)) return 1.70;
-    if (reqCase === 'pre' && RU_PRE_END_RE.test(w)) return 1.60;
-    if (reqCase === 'ins' && RU_INS_END_RE.test(w)) return 1.70;
-    if (reqCase === 'loc_acc' && RU_LOC_ACC_END_RE.test(w)) return 1.35;
-    return 1;
+    mult *= getRuAdjectiveCaseAgreementMultiplier(prev2Lower, prevLower, w);
+    return mult;
+  }
+
+  const RU_PHRASES_BY_PREV = Object.freeze({
+    в: [
+      'данном случае', 'данный момент', 'первую очередь', 'конце концов', 'свою очередь',
+      'настоящее время', 'любом случае', 'течение дня', 'связи с тем', 'ближайшее время',
+      'конечном счёте', 'целом всё хорошо', 'полном объёме', 'общем и целом', 'таком случае'
+    ],
+    на: [
+      'самом деле', 'всякий случай', 'первый взгляд', 'данный момент',
+      'сегодняшний день', 'следующей неделе', 'прошлой неделе', 'высшем уровне', 'этой неделе'
+    ],
+    по: [
+      'крайней мере', 'большому счёту', 'поводу этого', 'возможности быстрее',
+      'умолчанию', 'моему мнению', 'сути дела', 'ходу дела', 'всем вопросам'
+    ],
+    с: [
+      'точки зрения', 'уважением', 'другой стороны', 'одной стороны',
+      'днём рождения', 'новым годом', 'добрым утром', 'наступающим праздником', 'большим удовольствием'
+    ],
+    до: [
+      'сих пор', 'скорой встречи', 'конца дня', 'следующей недели', 'завтрашнего дня', 'свидания'
+    ],
+    к: [
+      'сожалению', 'счастью', 'примеру', 'концу дня', 'слову сказать', 'тому же', 'настоящему моменту'
+    ],
+    от: [
+      'всей души', 'чистого сердца', 'лица компании', 'начала до конца'
+    ],
+    для: [
+      'того чтобы', 'начала работы', 'примера', 'решения задачи', 'удобства'
+    ],
+    без: [
+      'всяких сомнений', 'лишних вопросов', 'труда', 'проблем', 'изменений'
+    ],
+    при: [
+      'этом условии', 'всём желании', 'необходимости'
+    ],
+    тем: ['не менее', 'более что'],
+    так: ['или иначе', 'как раз', 'сказать', 'же как'],
+    как: ['можно скорее', 'можно быстрее', 'правило', 'минимум', 'максимум', 'раз вовремя'],
+    ни: ['в коем случае', 'при каких обстоятельствах', 'раз'],
+    во: ['что бы то ни стало', 'всяком случае', 'избежание ошибок'],
+    доброго: ['времени суток', 'утра и хорошего дня', 'дня и хорошего настроения'],
+    добро: ['пожаловать'],
+    приятного: ['аппетита', 'вечера', 'отдыха', 'просмотра'],
+    всего: ['хорошего', 'доброго', 'наилучшего'],
+    хорошего: ['дня и настроения', 'вечера', 'настроения'],
+    заранее: ['благодарю за ответ', 'спасибо за помощь', 'благодарен за помощь'],
+    несмотря: ['на то что', 'ни на что'],
+    независимо: ['от обстоятельств', 'от ситуации'],
+    исходя: ['из этого', 'из ситуации'],
+    дело: ['в том что', 'не в этом'],
+    имею: ['в виду'],
+    иметь: ['в виду'],
+    имей: ['в виду'],
+    имеется: ['в виду'],
+    после: ['окончания работы', 'того как', 'обеда'],
+    между: ['тем', 'прочим', 'делом'],
+    прежде: ['всего', 'чем'],
+    вместе: ['с тем', 'с вами'],
+    'из-за': ['этого', 'того что']
+  });
+
+  const RU_NEXT_MULTIWORD_PREV = new Set([
+    'доброго', 'добро', 'приятного', 'всего', 'хорошего', 'тем', 'ни', 'во',
+    'несмотря', 'независимо', 'исходя', 'дело', 'имею', 'иметь', 'имей',
+    'имеется', 'вместе', 'из-за', 'заранее'
+  ]);
+
+  const RU_PHRASES_BY_PAIR = Object.freeze({
+    'в\tсвязи': ['с тем', 'с этим'],
+    'в\tтом': ['числе', 'случае'],
+    'в\tто': ['же время'],
+    'ни\tв': ['коем случае'],
+    'во\tчто': ['бы то ни стало'],
+    'для\tтого': ['чтобы'],
+    'по\tмере': ['возможности', 'необходимости'],
+    'в\tзависимости': ['от ситуации', 'от того'],
+    'в\tсоответствии': ['с правилами', 'с этим'],
+    'в\tотличие': ['от других', 'от этого'],
+    'несмотря\tна': ['то что', 'это'],
+    'как\tможно': ['скорее', 'быстрее', 'лучше'],
+    'так\tили': ['иначе'],
+    'тем\tне': ['менее'],
+    'тем\tболее': ['что'],
+    'с\tодной': ['стороны'],
+    'с\tдругой': ['стороны'],
+    'с\tточки': ['зрения'],
+    'до\tсих': ['пор'],
+    'до\tскорой': ['встречи'],
+    'от\tвсей': ['души'],
+    'при\tвсём': ['желании'],
+    'при\tвсем': ['желании'],
+    'с\tднём': ['рождения'],
+    'с\tднем': ['рождения'],
+    'с\tновым': ['годом'],
+    'с\tдобрым': ['утром'],
+    'в\tданном': ['случае'],
+    'в\tданный': ['момент'],
+    'в\tлюбом': ['случае'],
+    'в\tпервую': ['очередь'],
+    'в\tближайшее': ['время'],
+    'в\tконечном': ['счёте', 'итоге'],
+    'по\tкрайней': ['мере'],
+    'по\tбольшому': ['счёту'],
+    'на\tвсякий': ['случай'],
+    'на\tпервый': ['взгляд'],
+    'на\tсегодняшний': ['день'],
+    'на\tследующей': ['неделе'],
+    'на\tпрошлой': ['неделе'],
+    'в\tконце': ['концов', 'дня'],
+    'в\tсвою': ['очередь'],
+    'в\tтечение': ['дня', 'недели'],
+    'доброго\tвремени': ['суток']
+  });
+
+  function formatPhraseForSettings(phrase, yoMode, hyphenSupport, ignoredWordsSet) {
+    if (!phrase) return '';
+    let out = String(phrase).trim().toLowerCase();
+    if (!out) return '';
+    if (yoMode === 'off') {
+      out = out.replace(/ё/g, 'е');
+    }
+    if (!hyphenSupport && out.indexOf('-') !== -1) return '';
+    if (ignoredWordsSet && ignoredWordsSet.size > 0) {
+      if (ignoredWordsSet.has(out)) return '';
+      const parts = out.split(/\s+/);
+      for (let i = 0; i < parts.length; i += 1) {
+        if (ignoredWordsSet.has(parts[i])) return '';
+      }
+    }
+    return out;
+  }
+
+  function collectPhraseCompletions(
+    prev2Lower,
+    prevLower,
+    lowerPrefix,
+    normPrefix,
+    topSingleWords,
+    opts,
+    context,
+    foldCfg,
+    activeLangSet
+  ) {
+    if (!prevLower || !lowerPrefix) return [];
+    const ctx = context || {};
+    const yoMode = (opts && opts.yoMode) || 'force';
+    const hyphenSupport = !opts || opts.hyphenSupport !== false;
+    const ignoredWordsSet = ctx.ignoredWordsSet;
+    const allowRuPhrases = !activeLangSet || activeLangSet.has('ru');
+    const foldEquivalence = yoMode !== 'off';
+    const prevNorm = foldEquivalence ? normalizeWithFold(prevLower, foldCfg) : prevLower;
+    const prev2Norm = prev2Lower && foldEquivalence ? normalizeWithFold(prev2Lower, foldCfg) : prev2Lower;
+
+    const results = [];
+    const seen = new Set();
+
+    function tryAddPhrase(rawPhrase, requireSpace) {
+      if (results.length >= 2) return;
+      const phrase = formatPhraseForSettings(rawPhrase, yoMode, hyphenSupport, ignoredWordsSet);
+      if (!phrase || (requireSpace && phrase.indexOf(' ') === -1) || seen.has(phrase)) return;
+      const matchesPrefix = foldEquivalence
+        ? normalizeWithFold(phrase, foldCfg).startsWith(normPrefix)
+        : phrase.startsWith(lowerPrefix);
+      if (!matchesPrefix || phrase.length <= lowerPrefix.length) return;
+      seen.add(phrase);
+      results.push(phrase);
+    }
+
+    if (allowRuPhrases) {
+      if (prev2Lower) {
+        const pairPhrases =
+          RU_PHRASES_BY_PAIR[`${prev2Lower}\t${prevLower}`] ||
+          (foldEquivalence ? RU_PHRASES_BY_PAIR[`${prev2Norm}\t${prevNorm}`] : null);
+        if (pairPhrases) {
+          for (let i = 0; i < pairPhrases.length && results.length < 2; i += 1) {
+            tryAddPhrase(pairPhrases[i], false);
+          }
+        }
+      }
+
+      const prevPhrases =
+        RU_PHRASES_BY_PREV[prevLower] ||
+        (foldEquivalence ? RU_PHRASES_BY_PREV[prevNorm] : null);
+      if (prevPhrases) {
+        for (let i = 0; i < prevPhrases.length && results.length < 2; i += 1) {
+          tryAddPhrase(prevPhrases[i], true);
+        }
+      }
+    }
+
+    // Динамическая сцепка триграмм (работает на RU и EN при длине префикса >= 2):
+    // если prev + w1 уверенно тянет за собой w2 в пользовательских или корпусных триграммах,
+    // предлагаем готовую 2-словную связку "w1 w2".
+    if (lowerPrefix.length >= 2 && results.length < 2 && Array.isArray(topSingleWords)) {
+      const pairLimit = Math.min(topSingleWords.length, 2);
+      for (let i = 0; i < pairLimit && results.length < 2; i += 1) {
+        const w1 = topSingleWords[i];
+        if (!w1 || w1.indexOf(' ') !== -1) continue;
+        const w1Lower = w1.toLowerCase();
+        const w1Norm = foldEquivalence ? normalizeWithFold(w1Lower, foldCfg) : w1Lower;
+        const pairKey = `${prevLower}\t${w1Lower}`;
+        const pairNorm = `${prevNorm}\t${w1Norm}`;
+
+        let chainW2 = '';
+        if (ctx.trigramsByPair) {
+          const uTri = ctx.trigramsByPair.get(pairKey) || (pairNorm !== pairKey ? ctx.trigramsByPair.get(pairNorm) : null);
+          if (uTri && uTri.length > 0 && (Number(uTri[0].count) || 0) >= 2) {
+            chainW2 = uTri[0].next;
+          }
+        }
+        if (!chainW2 && ctx.corpusTrigramsByPair) {
+          const cTri =
+            ctx.corpusTrigramsByPair.get(pairKey) ||
+            (foldEquivalence && ctx.corpusTrigramsByNorm ? ctx.corpusTrigramsByNorm.get(pairNorm) : null);
+          if (cTri && cTri.length > 0) {
+            let bestEntry = null;
+            let totalFreq = 0;
+            for (let j = 0; j < cTri.length; j += 1) {
+              const e = cTri[j];
+              if (activeLangSet && e.lang && !activeLangSet.has(e.lang)) continue;
+              const f = Number(e.freq) || 0;
+              totalFreq += f;
+              if (!bestEntry || f > (Number(bestEntry.freq) || 0)) {
+                bestEntry = e;
+              }
+            }
+            if (bestEntry && totalFreq > 0 && (Number(bestEntry.freq) || 0) >= 35 && bestEntry.freq / totalFreq >= 0.55) {
+              chainW2 = bestEntry.word;
+            }
+          }
+        }
+        if (chainW2) {
+          tryAddPhrase(`${w1Lower} ${chainW2}`, true);
+        }
+      }
+    }
+
+    return results;
+  }
+
+  function getNextPhraseSuggestions(prev2Lower, prevLower, opts, context, activeLangSet) {
+    const out = { pairPhrases: [], prevPhrases: [] };
+    if (!prevLower) return out;
+    if (activeLangSet && !activeLangSet.has('ru')) return out;
+
+    const ctx = context || {};
+    const foldCfg = ctx.foldCfg || buildFoldConfig(ctx.registry);
+    const yoMode = (opts && opts.yoMode) || 'force';
+    const hyphenSupport = !opts || opts.hyphenSupport !== false;
+    const ignoredWordsSet = ctx.ignoredWordsSet;
+    const foldEquivalence = yoMode !== 'off';
+    const prevNorm = foldEquivalence ? normalizeWithFold(prevLower, foldCfg) : prevLower;
+    const prev2Norm = prev2Lower && foldEquivalence ? normalizeWithFold(prev2Lower, foldCfg) : prev2Lower;
+
+    if (prev2Lower) {
+      const pList =
+        RU_PHRASES_BY_PAIR[`${prev2Lower}\t${prevLower}`] ||
+        (foldEquivalence ? RU_PHRASES_BY_PAIR[`${prev2Norm}\t${prevNorm}`] : null);
+      if (pList) {
+        for (let i = 0; i < pList.length; i += 1) {
+          const clean = formatPhraseForSettings(pList[i], yoMode, hyphenSupport, ignoredWordsSet);
+          if (clean) out.pairPhrases.push(clean);
+        }
+      }
+    }
+
+    if (RU_NEXT_MULTIWORD_PREV.has(prevLower) || (foldEquivalence && RU_NEXT_MULTIWORD_PREV.has(prevNorm))) {
+      const list =
+        RU_PHRASES_BY_PREV[prevLower] ||
+        (foldEquivalence ? RU_PHRASES_BY_PREV[prevNorm] : null);
+      if (list) {
+        for (let i = 0; i < list.length; i += 1) {
+          const clean = formatPhraseForSettings(list[i], yoMode, hyphenSupport, ignoredWordsSet);
+          if (clean) out.prevPhrases.push(clean);
+        }
+      }
+    }
+
+    return out;
   }
 
   function findWordEntryInList(list, candLower, candNorm, foldCfg, activeLangSet) {
@@ -1320,7 +1698,7 @@
       }
 
       if (!ctxMatch && prevLower) {
-        score *= getRuPrepositionCaseMultiplier(prevLower, displayWord);
+        score *= getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
       }
       return score;
     }
@@ -2471,7 +2849,49 @@
     const merged = [];
     const added = new Set();
 
-    if (autocorrect && !isIgnored(autocorrect.word, ignoredWordsSet)) {
+    const isPrefixOnlyAutocorrect =
+      Boolean(autocorrect) &&
+      autocorrect.reason !== 'layout' &&
+      normalizeWithFold(autocorrect.word, foldCfg).startsWith(normQuery);
+
+    if (prevWord && (!autocorrect || autocorrect.reason !== 'layout')) {
+      const phraseHits = collectPhraseCompletions(
+        prev2Word,
+        prevWord,
+        lowerQuery,
+        normQuery,
+        prefixRes.words,
+        { yoMode, hyphenSupport },
+        context,
+        foldCfg,
+        index.activeLangSet
+      );
+      if (autocorrect && !isPrefixOnlyAutocorrect && !added.has(autocorrect.word) && !isIgnored(autocorrect.word, ignoredWordsSet)) {
+        merged.push(autocorrect.word);
+        added.add(autocorrect.word);
+      }
+      if (phraseHits.length > 0) {
+        if (isPrefixOnlyAutocorrect) {
+          extras = [autocorrect.word, ...extras];
+          autocorrect = null;
+        }
+        for (let i = 0; i < phraseHits.length && merged.length < limit; i += 1) {
+          const p = phraseHits[i];
+          if (!added.has(p) && !isIgnored(p, ignoredWordsSet)) {
+            merged.push(p);
+            added.add(p);
+          }
+        }
+      } else if (isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
+        extras = [autocorrect.word, ...extras];
+        autocorrect = null;
+      }
+    } else if (isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
+      extras = [autocorrect.word, ...extras];
+      autocorrect = null;
+    }
+
+    if (autocorrect && !added.has(autocorrect.word) && !isIgnored(autocorrect.word, ignoredWordsSet)) {
       merged.push(autocorrect.word);
       added.add(autocorrect.word);
     }
@@ -2721,6 +3141,7 @@
     findFuzzyAndLayoutCandidates,
     querySuggestions,
     queryAutocorrectOnly,
+    getNextPhraseSuggestions,
     findLayoutSwitchStart
   };
 

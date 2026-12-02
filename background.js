@@ -347,6 +347,7 @@ function loadUserData() {
     chrome.storage.local.get(
       {
         ...DEFAULT_SETTINGS,
+        uiStyleVersion: 0,
         userDict: {},
         ignoredWords: {},
         userBoosts: {},
@@ -357,6 +358,14 @@ function loadUserData() {
       },
       (items) => {
         bgSettings = SETTINGS_MOD.mergeSettings(items);
+        if ((Number(items && items.uiStyleVersion) || 0) < 2) {
+          const stylePatch = { uiStyleVersion: 2 };
+          if (!items || !items.popupLayout || items.popupLayout === 'vertical') {
+            bgSettings.popupLayout = 'ghost';
+            stylePatch.popupLayout = 'ghost';
+          }
+          chrome.storage.local.set(stylePatch);
+        }
         activeLanguageIds = bgSettings.enabledLanguages.slice();
         if (items && typeof items.userDict === 'object' && !Array.isArray(items.userDict)) {
           userDict = { ...items.userDict };
@@ -1119,8 +1128,7 @@ function recordSelectionBoost(rawWord) {
   invalidateQueryCache();
 }
 
-function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
-  const word = String(rawWord || '').trim().toLowerCase();
+function rollbackSingleTokenLearning(word, prev, prev2) {
   if (!word) return;
 
   if (Object.prototype.hasOwnProperty.call(userBoosts, word)) {
@@ -1142,7 +1150,6 @@ function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
     }
   }
 
-  const prev = String(rawPrev || '').trim().toLowerCase();
   if (prev) {
     const biKey = `${prev}\t${word}`;
     const biRec = flatBigrams.get(biKey);
@@ -1155,7 +1162,6 @@ function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
       schedulePersistBigrams();
     }
 
-    const prev2 = String(rawPrev2 || '').trim().toLowerCase();
     if (prev2) {
       const triKey = `${prev2}\t${prev}\t${word}`;
       const triRec = flatTrigrams.get(triKey);
@@ -1168,6 +1174,20 @@ function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
         schedulePersistTrigrams();
       }
     }
+  }
+}
+
+function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
+  const tokens = String(rawWord || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return;
+
+  let p2 = String(rawPrev2 || '').trim().toLowerCase();
+  let p1 = String(rawPrev || '').trim().toLowerCase();
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    rollbackSingleTokenLearning(tok, p1, p2);
+    p2 = p1;
+    p1 = tok;
   }
 
   invalidateQueryCache();
@@ -1389,6 +1409,16 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   const hasValidPrev2 = Boolean(prev2) && !isIgnoredWord(prev2);
   const normPrev = bgSettings.yoMode !== 'off' ? normalizeForSearch(prev) : prev;
   const normPrev2 = hasValidPrev2 && bgSettings.yoMode !== 'off' ? normalizeForSearch(prev2) : prev2;
+  const nextPhrases =
+    typeof ENGINE.getNextPhraseSuggestions === 'function'
+      ? ENGINE.getNextPhraseSuggestions(
+          hasValidPrev2 ? prev2 : '',
+          prev,
+          { yoMode: bgSettings.yoMode, hyphenSupport: bgSettings.hyphenSupport },
+          getEngineContext(),
+          activeLangSet
+        )
+      : { pairPhrases: [], prevPhrases: [] };
 
   // 1. Персональные триграммы (prev2 + prev1 -> next) всегда высший приоритет.
   if (hasValidPrev2 && trigramsByPair.size > 0) {
@@ -1400,6 +1430,17 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
           added.add(candidate);
           suggestions.push(candidate);
         }
+      }
+    }
+  }
+
+  // 1b. Устойчивые фразовые триграммы по 2 предыдущим словам (напр. "в связи " -> "с тем").
+  if (hasValidPrev2 && suggestions.length < limit && nextPhrases.pairPhrases.length > 0) {
+    for (let i = 0; i < nextPhrases.pairPhrases.length && suggestions.length < limit; i += 1) {
+      const candidate = nextPhrases.pairPhrases[i];
+      if (canSuggestNext(candidate, 'ru')) {
+        added.add(candidate);
+        suggestions.push(candidate);
       }
     }
   }
@@ -1425,6 +1466,17 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
           added.add(candidate);
           suggestions.push(candidate);
         }
+      }
+    }
+  }
+
+  // 3b. Устойчивые фразовые продолжения после 1-го слова (напр. "доброго " -> "времени суток").
+  if (suggestions.length < limit && nextPhrases.prevPhrases.length > 0) {
+    for (let i = 0; i < nextPhrases.prevPhrases.length && suggestions.length < limit; i += 1) {
+      const candidate = nextPhrases.prevPhrases[i];
+      if (canSuggestNext(candidate, 'ru')) {
+        added.add(candidate);
+        suggestions.push(candidate);
       }
     }
   }
@@ -1657,12 +1709,20 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === 'T9_RECORD_SELECTION') {
     ensureReady()
       .then(() => {
-        recordSelectionBoost(message.word);
-        if (message.prevWord) {
-          recordBigramPair(message.prevWord, message.word);
-          if (message.prev2Word) {
-            recordTrigramTriple(message.prev2Word, message.prevWord, message.word);
+        const tokens = String(message.word || '').trim().split(/\s+/).filter(Boolean);
+        let p2 = message.prev2Word || '';
+        let p1 = message.prevWord || '';
+        for (let i = 0; i < tokens.length; i += 1) {
+          const tok = tokens[i];
+          recordSelectionBoost(tok);
+          if (p1) {
+            recordBigramPair(p1, tok);
+            if (p2) {
+              recordTrigramTriple(p2, p1, tok);
+            }
           }
+          p2 = p1;
+          p1 = tok;
         }
         sendResponse({ ok: true });
       })

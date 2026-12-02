@@ -14,7 +14,7 @@
         <div>
           <div class="title-row">
             <h1>RU/EN T9 Autocomplete</h1>
-            <span class="badge">v0.98</span>
+            <span class="badge">v0.99</span>
           </div>
           <p class="subtitle" id="stats-summary">Загрузка статистики словаря…</p>
         </div>
@@ -32,6 +32,7 @@
           <span class="preset-hint" id="preset-feedback">Мгновенно применяются ко всем вкладкам</span>
         </div>
         <div class="presets-row">
+          <button type="button" class="preset-btn" data-preset="ghost">Призрачный (Ghost)</button>
           <button type="button" class="preset-btn" data-preset="iphone">Как на iPhone</button>
           <button type="button" class="preset-btn" data-preset="quiet">Тихий помощник</button>
           <button type="button" class="preset-btn" data-preset="maximum">Максимум</button>
@@ -385,7 +386,7 @@
                 <span id="preview-toast-text">исправлено: превет → привет · Backspace — отмена</span>
               </div>
               <div class="preview-caret-line">
-                <span>Набираю прив</span><span class="preview-caret"></span>
+                <span>Набираю прив</span><span class="preview-ghost" id="preview-ghost" hidden><span class="preview-ghost-tail">ет</span><span class="preview-ghost-key" id="preview-ghost-key">Tab</span></span><span class="preview-caret"></span>
               </div>
               <div class="preview-popup" id="preview-popup" data-theme="auto" data-layout="vertical" data-density="normal">
                 <ul class="preview-list" id="preview-list"></ul>
@@ -415,8 +416,9 @@
                   <span class="toggle-sub">Классический вертикальный список или лента как на смартфоне</span>
                 </div>
                 <select id="opt-popup-layout" class="select-input">
-                  <option value="vertical">Вертикальный список</option>
+                  <option value="ghost">Призрачный текст в строке (Ghost Text)</option>
                   <option value="horizontal">Горизонтальная лента</option>
+                  <option value="vertical">Вертикальный список</option>
                 </select>
               </div>
 

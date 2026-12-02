@@ -119,6 +119,8 @@
   const optToastDurationEl = document.getElementById('opt-toast-duration');
   const valToastDurationEl = document.getElementById('val-toast-duration');
   const previewPopupEl = document.getElementById('preview-popup');
+  const previewGhostEl = document.getElementById('preview-ghost');
+  const previewGhostKeyEl = document.getElementById('preview-ghost-key');
   const previewListEl = document.getElementById('preview-list');
   const previewFooterEl = document.getElementById('preview-footer');
   const previewHintEl = document.getElementById('preview-hint');
@@ -436,6 +438,15 @@
         : currentSettings.acceptKey === 'enter'
           ? 'Enter'
           : 'Tab';
+    const isGhost = currentSettings.popupLayout === 'ghost';
+    if (previewGhostEl) {
+      previewGhostEl.hidden = !isGhost;
+    }
+    if (previewGhostKeyEl) {
+      previewGhostKeyEl.hidden = currentSettings.showKeyHints === false;
+      previewGhostKeyEl.textContent = acceptLabel;
+    }
+    previewPopupEl.hidden = isGhost;
     const sampleWords = ['привет', 'привычка', 'привести', 'пример', 'приветствие', 'привлечь', 'привод', 'приём'];
     const count = Math.min(Math.max(Number(currentSettings.maxSuggestions) || 5, 3), 8);
     const showHints = currentSettings.showKeyHints !== false;
@@ -2015,7 +2026,7 @@
         const payload = {
           format: 'ru-en-t9-backup',
           schemaVersion: 1,
-          appVersion: '0.9.8',
+          appVersion: '0.9.9',
           exportedAt: new Date().toISOString(),
           data: exportData
         };

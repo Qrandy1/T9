@@ -59,7 +59,7 @@
         autocorrectLayout: true,
         layoutDirection: 'both',
         theme: 'auto',
-        popupLayout: 'vertical',
+        popupLayout: 'ghost',
         popupPlacement: 'below',
         popupFontSize: 13,
         popupDensity: 'normal',
@@ -437,10 +437,19 @@
     if (popupEl) {
       popupEl.setAttribute('data-theme', settings.theme);
       popupEl.setAttribute('data-layout', settings.popupLayout);
+      if (settings.popupLayout !== 'ghost') {
+        popupEl.removeAttribute('data-ghost-mode');
+      }
       popupEl.setAttribute('data-density', settings.popupDensity);
       popupEl.style.setProperty('--t9-font-size', `${settings.popupFontSize}px`);
       popupEl.style.setProperty('--t9-radius', `${settings.popupRadius}px`);
       popupEl.style.setProperty('--t9-bg', bgColor);
+      popupEl.style.setProperty(
+        '--t9-ghost-chip-bg',
+        dark
+          ? `rgba(18, 25, 38, ${Math.min(0.84, Math.max(0.45, alpha * 0.8))})`
+          : `rgba(255, 255, 255, ${Math.min(0.86, Math.max(0.45, alpha * 0.82))})`
+      );
       popupEl.style.setProperty('--t9-backdrop', settings.popupBlur ? 'blur(14px) saturate(160%)' : 'none');
       popupEl.style.setProperty('--t9-active-text', accent);
       popupEl.style.setProperty('--t9-active-bg', hexToRgbaSafe(accent, dark ? 0.24 : 0.12));
@@ -1662,6 +1671,126 @@
       .t9-popup[data-layout="horizontal"] .t9-item.is-autocorrect .t9-badge {
         display: inline-block;
       }
+      .t9-popup[data-layout="ghost"] {
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        padding: 0;
+        min-width: 0;
+        max-width: none;
+        transform: none;
+        transition: opacity 70ms ease, visibility 0s linear 70ms;
+      }
+      .t9-popup[data-layout="ghost"].is-open {
+        transform: none;
+        transition: opacity 70ms ease, visibility 0s linear 0s;
+      }
+      .t9-popup[data-layout="ghost"] .t9-footer,
+      .t9-popup[data-layout="ghost"] .t9-item:not(.is-active),
+      .t9-popup[data-layout="ghost"] .t9-num {
+        display: none;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-main {
+        align-items: baseline;
+        gap: 4px;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-list {
+        gap: 0;
+        flex: 0 1 auto;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-item.is-active {
+        background: transparent !important;
+        border: none !important;
+        padding: 0 !important;
+        gap: 6px;
+        align-items: baseline;
+        color: var(--t9-ghost-color, var(--t9-muted));
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-item-left {
+        gap: 0;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-prefix {
+        display: none;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-word,
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-rest {
+        font-family: var(--t9-ghost-font, inherit);
+        font-size: var(--t9-ghost-size, var(--t9-font-size));
+        font-weight: var(--t9-ghost-weight, 400);
+        font-style: var(--t9-ghost-style, normal);
+        letter-spacing: var(--t9-ghost-spacing, normal);
+        line-height: var(--t9-ghost-lh, 1.35);
+        color: var(--t9-ghost-color, var(--t9-muted));
+        opacity: 0.44;
+        white-space: pre;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-item-right {
+        gap: 2px;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-badge {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        font-size: 10px;
+        padding: 1px 5px;
+        border-radius: 5px;
+        opacity: 0.58;
+        line-height: 1.25;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-item-ignore {
+        opacity: 0;
+        width: 0;
+        height: 16px;
+        padding: 0;
+        margin: 0;
+        overflow: hidden;
+        transition: opacity 90ms ease, width 90ms ease;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-item.is-active:hover .t9-item-ignore {
+        opacity: 0.78;
+        width: 18px;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-emoji-btn {
+        padding: 2px 6px;
+        min-width: 0;
+        border-radius: 7px;
+        opacity: 0.78;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="chip"] {
+        background: var(--t9-ghost-chip-bg, rgba(255, 255, 255, 0.7));
+        backdrop-filter: var(--t9-backdrop);
+        -webkit-backdrop-filter: var(--t9-backdrop);
+        border: 1px solid var(--t9-border);
+        border-radius: 999px;
+        padding: 3px 10px;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="chip"] .t9-main {
+        align-items: center;
+        gap: 6px;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="chip"] .t9-item.is-active {
+        background: transparent !important;
+        border: none !important;
+        padding: 0 !important;
+        gap: 6px;
+        color: var(--t9-text);
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="chip"] .t9-item.is-active.is-autocorrect .t9-autocorrect-word::before {
+        content: "→ ";
+        opacity: 0.65;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="chip"] .t9-badge {
+        font-size: 10px;
+        padding: 1px 6px;
+        opacity: 0.85;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="chip"] .t9-item-ignore {
+        opacity: 0.45;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="chip"] .t9-item.is-active:hover .t9-item-ignore {
+        opacity: 1;
+      }
       .t9-popup[data-placement="top"] {
         transform: translateY(4px) scale(0.985);
       }
@@ -2184,6 +2313,9 @@
       items[i].classList.toggle('is-active', active);
       items[i].setAttribute('aria-selected', active ? 'true' : 'false');
     }
+    if (settings.popupLayout === 'ghost' && isOpen && activeTarget) {
+      positionPopup(activeTarget, null);
+    }
   }
 
   function getEmojiForWord(word) {
@@ -2440,6 +2572,17 @@
         width: w,
         height: h,
         tag,
+        fontFamily: computed.fontFamily || '',
+        fontSize: computed.fontSize || '14px',
+        fontWeight: computed.fontWeight || '400',
+        fontStyle: computed.fontStyle || 'normal',
+        letterSpacing: computed.letterSpacing || 'normal',
+        lineHeight: computed.lineHeight || 'normal',
+        color: computed.color || '',
+        paddingTopNum: parseFloat(computed.paddingTop) || 0,
+        paddingBottomNum: parseFloat(computed.paddingBottom) || 0,
+        borderTopNum: parseFloat(computed.borderTopWidth) || 0,
+        borderBottomNum: parseFloat(computed.borderBottomWidth) || 0,
         lineHeightNum:
           parseFloat(computed.lineHeight) ||
           (parseFloat(computed.fontSize) || 14) * 1.25
@@ -2460,9 +2603,17 @@
       mirrorMarkerEl = marker;
     }
 
-    const rawX = fieldRect.left + mirrorMarkerEl.offsetLeft - (el.scrollLeft || 0);
-    const rawY = fieldRect.top + mirrorMarkerEl.offsetTop - (el.scrollTop || 0);
     const lineH = mirrorMarkerEl.offsetHeight || mirrorStyleCache.lineHeightNum;
+    const rawX = fieldRect.left + (mirrorMarkerEl.offsetLeft || 0) - (el.scrollLeft || 0);
+    let rawY;
+    if (isTextarea) {
+      rawY = fieldRect.top + (mirrorMarkerEl.offsetTop || 0) - (el.scrollTop || 0);
+    } else {
+      const contentTop = fieldRect.top + mirrorStyleCache.borderTopNum + mirrorStyleCache.paddingTopNum;
+      const contentBottom = fieldRect.bottom - mirrorStyleCache.borderBottomNum - mirrorStyleCache.paddingBottomNum;
+      const contentH = Math.max(lineH, contentBottom - contentTop);
+      rawY = contentTop + (contentH - lineH) / 2;
+    }
 
     const clampedX = Math.min(Math.max(rawX, fieldRect.left), fieldRect.right);
     const clampedY = Math.min(Math.max(rawY, fieldRect.top), Math.max(fieldRect.top, fieldRect.bottom - lineH));
@@ -2523,6 +2674,59 @@
       : getContentEditableCaretRect(target.el, fieldRect, wordRange);
   }
 
+  function syncGhostTypography(target) {
+    if (!popupEl || !target || !target.el) return;
+    let src = mirrorStyleCache && mirrorStyleCache.el === target.el ? mirrorStyleCache : null;
+    if (!src && typeof window.getComputedStyle === 'function') {
+      const c = window.getComputedStyle(target.el);
+      if (c) {
+        src = {
+          fontFamily: c.fontFamily || '',
+          fontSize: c.fontSize || '14px',
+          fontWeight: c.fontWeight || '400',
+          fontStyle: c.fontStyle || 'normal',
+          letterSpacing: c.letterSpacing || 'normal',
+          lineHeight: c.lineHeight || '1.35',
+          color: c.color || ''
+        };
+      }
+    }
+    if (!src) return;
+    if (src.fontFamily) popupEl.style.setProperty('--t9-ghost-font', src.fontFamily);
+    if (src.fontSize) popupEl.style.setProperty('--t9-ghost-size', src.fontSize);
+    popupEl.style.setProperty('--t9-ghost-weight', src.fontWeight || '400');
+    popupEl.style.setProperty('--t9-ghost-style', src.fontStyle || 'normal');
+    popupEl.style.setProperty('--t9-ghost-spacing', src.letterSpacing || 'normal');
+    popupEl.style.setProperty('--t9-ghost-lh', src.lineHeight || '1.35');
+    if (src.color) {
+      popupEl.style.setProperty('--t9-ghost-color', src.color);
+    } else if (typeof popupEl.style.removeProperty === 'function') {
+      popupEl.style.removeProperty('--t9-ghost-color');
+    }
+  }
+
+  function hasTextAfterCaretOnLine(target) {
+    if (!target || !target.el) return false;
+    if (target.kind === 'input') {
+      const pos = typeof target.el.selectionStart === 'number' ? target.el.selectionStart : 0;
+      const after = (target.el.value || '').slice(pos);
+      const nlIdx = after.indexOf('\n');
+      const lineAfter = nlIdx !== -1 ? after.slice(0, nlIdx) : after;
+      return lineAfter.trim().length > 0;
+    }
+    const sel = getSelectionForNode(target.el);
+    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+    const caretRange = sel.getRangeAt(0);
+    const sc = caretRange.startContainer;
+    if (sc && sc.nodeType === 3) {
+      const textAfter = (sc.data || '').slice(caretRange.startOffset);
+      const nlIdx = textAfter.indexOf('\n');
+      const sameLine = nlIdx !== -1 ? textAfter.slice(0, nlIdx) : textAfter;
+      if (sameLine.trim().length > 0) return true;
+    }
+    return false;
+  }
+
   function positionPopup(target, wordRange) {
     if (!popupEl || !target || !target.el) return;
 
@@ -2542,11 +2746,49 @@
 
     const caretRect = getCaretRectForTarget(target, fieldRect, wordRange);
     const margin = 10;
-    const gap = 6;
+    let gap = 6;
 
-    popupEl.style.maxWidth = `${Math.max(180, viewportW - margin * 2)}px`;
     const wasOpen = popupEl.classList.contains('is-open');
 
+    if (settings.popupLayout === 'ghost') {
+      const activeWord = suggestions[selectedIndex] || '';
+      const isAutoRow = selectedIndex === 0 && Boolean(currentAutocorrect);
+      const isPrefixTail =
+        Boolean(lastRenderedPrefix) &&
+        activeWord.toLowerCase().startsWith(lastRenderedPrefix.toLowerCase()) &&
+        activeWord.length > lastRenderedPrefix.length;
+      const isNextMode = currentMode === 'next' && activeWord.length > 0;
+      const roomRight = Math.min(fieldRect.right > 0 ? fieldRect.right : viewportW - margin, viewportW - margin) - caretRect.left;
+      const useInline =
+        !isAutoRow &&
+        (isPrefixTail || isNextMode) &&
+        !hasTextAfterCaretOnLine(target) &&
+        roomRight >= 44;
+
+      if (useInline) {
+        popupEl.setAttribute('data-ghost-mode', 'inline');
+        syncGhostTypography(target);
+        popupEl.style.maxWidth = `${Math.max(60, Math.round(roomRight))}px`;
+        popupEl.setAttribute('data-placement', 'inline');
+        const inlineTop = Math.min(Math.max(caretRect.top, margin), Math.max(margin, viewportH - 28));
+        const inlineLeft = Math.min(Math.max(caretRect.left, margin), Math.max(margin, viewportW - 60));
+        popupEl.style.top = `${Math.round(inlineTop)}px`;
+        popupEl.style.left = `${Math.round(inlineLeft)}px`;
+        popupEl.classList.remove('is-measuring');
+        if (!wasOpen) {
+          void popupEl.offsetWidth;
+        }
+        popupEl.classList.add('is-open');
+        return;
+      }
+
+      popupEl.setAttribute('data-ghost-mode', 'chip');
+      gap = 4;
+    } else {
+      popupEl.removeAttribute('data-ghost-mode');
+    }
+
+    popupEl.style.maxWidth = `${Math.max(180, viewportW - margin * 2)}px`;
     popupEl.classList.add('is-measuring');
     const popupRect = popupEl.getBoundingClientRect();
     const popupWidth = popupRect.width || 244;
@@ -3417,7 +3659,10 @@
     }
 
     if (!isSensitiveField(activeTarget.el)) {
-      recordSessionTopicWord(word);
+      const topicTokens = String(word || '').trim().split(/\s+/).filter(Boolean);
+      for (let i = 0; i < topicTokens.length; i += 1) {
+        recordSessionTopicWord(topicTokens[i]);
+      }
     }
 
     if (settings.learningEnabled) {

@@ -48,7 +48,7 @@
 
     // 4. Внешний вид
     theme: 'auto', // 'auto' | 'light' | 'dark'
-    popupLayout: 'vertical', // 'vertical' | 'horizontal'
+    popupLayout: 'ghost', // 'ghost' | 'horizontal' | 'vertical'
     popupPlacement: 'below', // 'below' | 'above'
     popupFontSize: 13, // 12..18
     popupDensity: 'normal', // 'compact' | 'normal' | 'large'
@@ -80,6 +80,50 @@
   const SETTING_KEYS = Object.freeze(Object.keys(DEFAULT_SETTINGS));
 
   const SETTING_PRESETS = Object.freeze({
+    ghost: {
+      label: 'Призрачный (Ghost)',
+      description: 'Прозрачное дописывание прямо в строке у курсора (как в Gmail / macOS), без тяжёлых рамок.',
+      patch: {
+        enabled: true,
+        autocorrectTypos: true,
+        autocorrectAggressiveness: 'normal',
+        minPrefixLength: 1,
+        minAutocorrectLength: 3,
+        backspaceUndoEnabled: true,
+        learnOnUndo: true,
+        keyboardProximity: true,
+        yoMode: 'force',
+        hyphenSupport: true,
+        doubleSpaceDot: true,
+        autoCapitalize: true,
+        ignoreUppercase: true,
+        ignoreWordsWithDigits: true,
+        ignoreUrlsAndTags: true,
+        showSuggestions: true,
+        maxSuggestions: 5,
+        popupDelayMs: 0,
+        bigramSuggestions: true,
+        emojiSuggestions: true,
+        acceptKey: 'tab',
+        digitSelectionMode: 'alt_digits',
+        insertSpaceAfterAccept: true,
+        autocorrectLayout: true,
+        layoutDirection: 'both',
+        popupLayout: 'ghost',
+        popupPlacement: 'below',
+        popupFontSize: 13,
+        popupDensity: 'compact',
+        popupRadius: 12,
+        popupOpacity: 74,
+        popupBlur: true,
+        accentColor: '#2563eb',
+        showKeyHints: true,
+        showAutocorrectToast: true,
+        toastDurationMs: 1200,
+        snippetsEnabled: true,
+        snippetTriggerMode: 'space'
+      }
+    },
     iphone: {
       label: 'Как на iPhone',
       description: 'Горизонтальная лента, автозамена по пробелу, авто-ё и двойной пробел → точка.',
@@ -431,7 +475,12 @@
         : 'both';
 
     const theme = merged.theme === 'light' || merged.theme === 'dark' ? merged.theme : 'auto';
-    const popupLayout = merged.popupLayout === 'horizontal' ? 'horizontal' : 'vertical';
+    const popupLayout =
+      merged.popupLayout === 'horizontal'
+        ? 'horizontal'
+        : merged.popupLayout === 'vertical'
+          ? 'vertical'
+          : 'ghost';
     const popupPlacement = merged.popupPlacement === 'above' ? 'above' : 'below';
     const popupDensity =
       merged.popupDensity === 'compact' || merged.popupDensity === 'large'
