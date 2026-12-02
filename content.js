@@ -36,6 +36,7 @@
         minAutocorrectLength: 3,
         backspaceUndoEnabled: true,
         learnOnUndo: true,
+        adaptiveAutocorrect: true,
         keyboardProximity: true,
         yoMode: 'force',
         hyphenSupport: true,
@@ -187,6 +188,7 @@
   let toastEl = null;
   let toastTextEl = null;
   let toastUndoBtnEl = null;
+  let toastNeverBtnEl = null;
   let toastTimer = null;
   let toastHovered = false;
   let popupDelayTimer = null;
@@ -2203,6 +2205,28 @@
       .t9-toast-undo[hidden] {
         display: none;
       }
+      .t9-toast-never {
+        appearance: none;
+        border: 1px solid rgba(100, 116, 139, 0.34);
+        background: rgba(100, 116, 139, 0.10);
+        color: var(--toast-text);
+        font-family: inherit;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 1;
+        padding: 3px 7px;
+        margin-left: 2px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: background 100ms ease, border-color 100ms ease;
+      }
+      .t9-toast-never:hover {
+        background: rgba(239, 68, 68, 0.16);
+        border-color: rgba(239, 68, 68, 0.45);
+      }
+      .t9-toast-never[hidden] {
+        display: none;
+      }
       .t9-toast-dot {
         width: 6px;
         height: 6px;
@@ -2348,9 +2372,16 @@
     toastUndoBtnEl.textContent = 'Отменить';
     toastUndoBtnEl.title = 'Отменить автозамену (Backspace)';
     toastUndoBtnEl.hidden = true;
+    toastNeverBtnEl = document.createElement('button');
+    toastNeverBtnEl.type = 'button';
+    toastNeverBtnEl.className = 't9-toast-never';
+    toastNeverBtnEl.textContent = 'Не исправлять';
+    toastNeverBtnEl.title = 'Отменить и больше не автоисправлять это слово';
+    toastNeverBtnEl.hidden = true;
     toastEl.appendChild(toastDot);
     toastEl.appendChild(toastTextEl);
     toastEl.appendChild(toastUndoBtnEl);
+    toastEl.appendChild(toastNeverBtnEl);
 
     shadowRoot.appendChild(style);
     shadowRoot.appendChild(mirrorEl);
@@ -2393,6 +2424,30 @@
       if (!tryUndoLastAutocorrect(undoTarget, { fromToastClick: true })) {
         hideAutocorrectToast(true);
       }
+    });
+
+    toastNeverBtnEl.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!lastAutocorrect || !lastAutocorrect.el) {
+        hideAutocorrectToast(true);
+        return;
+      }
+      const originalWord = lastAutocorrect.originalWord;
+      const replacedWord = lastAutocorrect.replacedWord;
+      const undoTarget = { kind: lastAutocorrect.kind, el: lastAutocorrect.el };
+      tryUndoLastAutocorrect(undoTarget, { fromToastClick: true, skipAdaptiveToast: true });
+      sendBackgroundMessage(
+        {
+          type: 'T9_SUPPRESS_AUTOCORRECT',
+          original: originalWord,
+          replaced: replacedWord || '*',
+          mode: 'word',
+          source: 'toast'
+        },
+        () => {}
+      );
+      showStatusToast(`«${originalWord}» больше не автоисправляется`, 1400);
     });
 
     popupEl.addEventListener('mousedown', (event) => {
@@ -2988,6 +3043,7 @@
     applyThemeAttributes();
     toastTextEl.textContent = text;
     if (toastUndoBtnEl) toastUndoBtnEl.hidden = true;
+    if (toastNeverBtnEl) toastNeverBtnEl.hidden = true;
     toastEl.classList.remove('is-interactive');
 
     const top = 14;
@@ -3015,8 +3071,21 @@
     const label = customLabel || (isSnippet ? 'сниппет' : 'исправлено');
     toastTextEl.textContent = `${label}: ${originalWord} → ${replacedWord}`;
     const canInteractiveUndo = Boolean(lastAutocorrect);
+    const canSuppressWord =
+      canInteractiveUndo &&
+      !isSnippet &&
+      !customLabel &&
+      Boolean(
+        lastAutocorrect &&
+          !lastAutocorrect.isSnippet &&
+          !lastAutocorrect.isComma &&
+          lastAutocorrect.originalWord
+      );
     if (toastUndoBtnEl) {
       toastUndoBtnEl.hidden = !canInteractiveUndo;
+    }
+    if (toastNeverBtnEl) {
+      toastNeverBtnEl.hidden = !canSuppressWord;
     }
     toastEl.classList.toggle('is-interactive', canInteractiveUndo);
 
@@ -4253,7 +4322,7 @@
     }
   }
 
-  function tryAsyncAutocorrectAfterTrigger(target, wordInfo, triggerChar) {
+  function tryAsyncAutocorrectAfterTrigger(target, wordInfo, triggerChar, commitOpts = null) {
     const expectedSignature = getFieldSignature(target, wordInfo);
     const wantYo = settings.yoMode === 'force';
     const autoReqId = ++latestAutocorrectRequestId;
@@ -4261,6 +4330,25 @@
       target.kind === 'input'
         ? (target.el.value || '').slice(Math.max(0, wordInfo.start - 48), wordInfo.start)
         : null;
+
+    let committedWord = false;
+    function commitFinalWord(wordToCommit, isReplacement) {
+      if (committedWord || !commitOpts || !settings.learningEnabled || !wordToCommit) return;
+      if (isReplacement ? !commitOpts.shouldCommit : !commitOpts.commitRawIfNoFix) return;
+      committedWord = true;
+      sendBackgroundMessage(
+        {
+          type: 'T9_COMMIT_WORD',
+          word: wordToCommit,
+          prevWord: wordInfo.prevWord || null,
+          prev2Word: wordInfo.prev2Word || null,
+          skipBoostAndBigram: !isReplacement && Boolean(commitOpts.skipBoostAndBigram),
+          learningEnabled: settings.learningEnabled,
+          autoLearnThreshold: settings.autoLearnThreshold
+        },
+        () => {}
+      );
+    }
 
     pendingAutoTrigger = {
       id: autoReqId,
@@ -4299,14 +4387,26 @@
         }
         if (autoReqId !== latestAutocorrectRequestId) return;
         if (!isExtensionActiveOnSite(target.el)) return;
-        if (!settings.autocorrectTypos && !settings.autocorrectLayout && !wantYo) return;
-        if (!response || !response.ok || !response.autocorrect) return;
+        if (!settings.autocorrectTypos && !settings.autocorrectLayout && !wantYo) {
+          commitFinalWord(wordInfo.prefix, false);
+          return;
+        }
+        if (!response || !response.ok || !response.autocorrect) {
+          commitFinalWord(wordInfo.prefix, false);
+          return;
+        }
         if (!isTargetFocused(target)) return;
-        if (undoneSignature === expectedSignature) return;
+        if (undoneSignature === expectedSignature) {
+          commitFinalWord(wordInfo.prefix, false);
+          return;
+        }
         if (ignoredWordsSet.has(wordInfo.prefix.toLowerCase())) return;
 
         const replacement = applyCase(response.autocorrect, wordInfo.prefix);
-        if (replacement === wordInfo.prefix || ignoredWordsSet.has(replacement.toLowerCase())) return;
+        if (replacement === wordInfo.prefix || ignoredWordsSet.has(replacement.toLowerCase())) {
+          commitFinalWord(wordInfo.prefix, false);
+          return;
+        }
 
         if (target.kind === 'input') {
           const el = target.el;
@@ -4339,19 +4439,7 @@
           if (!isSensitiveField(target.el)) {
             recordSessionTopicWord(replacement);
           }
-          if (wordInfo.isLayoutPunct && settings.learningEnabled) {
-            sendBackgroundMessage(
-              {
-                type: 'T9_COMMIT_WORD',
-                word: replacement,
-                prevWord: wordInfo.prevWord || null,
-                prev2Word: wordInfo.prev2Word || null,
-                learningEnabled: settings.learningEnabled,
-                autoLearnThreshold: settings.autoLearnThreshold
-              },
-              () => {}
-            );
-          }
+          commitFinalWord(replacement, true);
           recordLastAutocorrect(target, wordInfo, replacement, triggerChar);
           showAutocorrectToast(target, wordInfo.prefix, replacement);
           if (typedAfterLen === 0) {
@@ -4402,6 +4490,7 @@
         if (!isSensitiveField(target.el)) {
           recordSessionTopicWord(replacement);
         }
+        commitFinalWord(replacement, true);
         if (afterLen === 0) {
           recordLastAutocorrect(target, wordInfo, replacement, triggerChar);
           hidePopup(true);
@@ -4504,7 +4593,18 @@
       if (!wasSnippet && !isComma) {
         sendBackgroundMessage(
           { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord },
-          () => {}
+          (res) => {
+            if (
+              !options.skipAdaptiveToast &&
+              settings.adaptiveAutocorrect !== false &&
+              settings.showAutocorrectToast &&
+              res &&
+              res.adaptive &&
+              res.adaptive.suppressedNow
+            ) {
+              showStatusToast(`Замена «${originalWord} → ${replacedWord}» отключена`, 1600);
+            }
+          }
         );
       }
 
@@ -4553,7 +4653,18 @@
       if (!wasSnippet && !isComma) {
         sendBackgroundMessage(
           { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord },
-          () => {}
+          (res) => {
+            if (
+              !options.skipAdaptiveToast &&
+              settings.adaptiveAutocorrect !== false &&
+              settings.showAutocorrectToast &&
+              res &&
+              res.adaptive &&
+              res.adaptive.suppressedNow
+            ) {
+              showStatusToast(`Замена «${originalWord} → ${replacedWord}» отключена`, 1600);
+            }
+          }
         );
       }
 
@@ -4983,39 +5094,56 @@
           recordSessionTopicWord(wordInfo.prefix);
         }
 
-        if (!isIgnored && !wordInfo.isLayoutPunct && settings.learningEnabled) {
-          const commitSig = `${wordInfo.start}:${wordInfo.end}:${wordInfo.prefix}`;
-          if (lastCommittedTokenSig !== commitSig) {
-            lastCommittedTokenSig = commitSig;
-            const skipBoostAndBigram = lastCompletedByT9Sig === commitSig;
-            lastCompletedByT9Sig = null;
+        const willRunAsyncAuto = event.key !== 'Enter' && canAuto && undoneSignature !== signature;
+        const commitSig = `${wordInfo.start}:${wordInfo.end}:${wordInfo.prefix}`;
+        const shouldCommit =
+          !isIgnored &&
+          !wordInfo.isLayoutPunct &&
+          settings.learningEnabled &&
+          lastCommittedTokenSig !== commitSig;
+        const skipBoostAndBigram = lastCompletedByT9Sig === commitSig;
 
-            sendBackgroundMessage(
-              {
-                type: 'T9_COMMIT_WORD',
-                word: wordInfo.prefix,
-                prevWord: wordInfo.prevWord || null,
-                prev2Word: wordInfo.prev2Word || null,
-                skipBoostAndBigram,
-                learningEnabled: settings.learningEnabled,
-                autoLearnThreshold: settings.autoLearnThreshold
-              },
-              () => {}
-            );
-          }
-        }
+        const commitRawNow = () => {
+          if (!shouldCommit) return;
+          lastCommittedTokenSig = commitSig;
+          lastCompletedByT9Sig = null;
+          sendBackgroundMessage(
+            {
+              type: 'T9_COMMIT_WORD',
+              word: wordInfo.prefix,
+              prevWord: wordInfo.prevWord || null,
+              prev2Word: wordInfo.prev2Word || null,
+              skipBoostAndBigram,
+              learningEnabled: settings.learningEnabled,
+              autoLearnThreshold: settings.autoLearnThreshold
+            },
+            () => {}
+          );
+        };
 
         if (event.key === ' ' && tryApplySmartRussianComma(target)) {
+          commitRawNow();
           event.preventDefault();
           event.stopPropagation();
           hidePopup();
           return;
         }
 
-        if (event.key !== 'Enter' && canAuto && undoneSignature !== signature) {
-          tryAsyncAutocorrectAfterTrigger(target, wordInfo, event.key);
-        } else if (!wordInfo.canAutocorrect) {
-          debugLog('Пропуск автозамены (короткое слово или КАПС):', wordInfo.prefix);
+        if (willRunAsyncAuto) {
+          if (shouldCommit) {
+            lastCommittedTokenSig = commitSig;
+            lastCompletedByT9Sig = null;
+          }
+          tryAsyncAutocorrectAfterTrigger(target, wordInfo, event.key, {
+            shouldCommit: !isIgnored && settings.learningEnabled,
+            commitRawIfNoFix: shouldCommit,
+            skipBoostAndBigram
+          });
+        } else {
+          commitRawNow();
+          if (!wordInfo.canAutocorrect) {
+            debugLog('Пропуск автозамены (короткое слово или КАПС):', wordInfo.prefix);
+          }
         }
       } else if (event.key === ' ' && tryApplySmartRussianComma(target)) {
         event.preventDefault();

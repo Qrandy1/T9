@@ -149,6 +149,14 @@
                 <span class="switch"><input type="checkbox" id="opt-learn-on-undo" checked><span class="slider"></span></span>
               </label>
 
+              <label class="toggle-row" for="opt-adaptive-autocorrect">
+                <span class="toggle-text">
+                  <span class="toggle-title">Адаптивное автоисправление</span>
+                  <span class="toggle-sub">Если дважды отменить одну и ту же замену, расширение перестанет предлагать её снова</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-adaptive-autocorrect" checked><span class="slider"></span></span>
+              </label>
+
               <label class="toggle-row" for="opt-keyboard-proximity" data-expert-only="true">
                 <span class="toggle-text">
                   <span class="toggle-title">Учитывать соседние клавиши клавиатуры</span>
@@ -827,6 +835,7 @@
                 <span>Только отменённые (Backspace)</span>
               </label>
               <button type="button" class="btn-secondary btn-compact" id="btn-copy-undone-json">Скопировать отменённые в JSON</button>
+              <button type="button" class="btn-secondary btn-compact" id="btn-clear-autocorrect-log">Очистить журнал</button>
             </div>
             <div class="feedback" id="diag-feedback"></div>
 
@@ -838,10 +847,22 @@
                     <th>Стало</th>
                     <th>Контекст</th>
                     <th>Статус</th>
+                    <th>Действие</th>
                   </tr>
                 </thead>
                 <tbody id="autocorrect-log-body"></tbody>
               </table>
+            </div>
+
+            <div class="diag-suppressed-block">
+              <div class="card-actions-between">
+                <div>
+                  <h3>Защищено от автозамены</h3>
+                  <p class="sub-hint" id="suppressed-rules-count">0 правил</p>
+                </div>
+                <button type="button" class="btn-secondary btn-compact" id="btn-clear-suppressed-rules">Очистить правила</button>
+              </div>
+              <ul class="words-list suppressed-rules-list" id="suppressed-rules-list"></ul>
             </div>
           </div>
         </section>

@@ -2771,10 +2771,19 @@
       const minRatio = aggressiveness === 'soft' ? 40 : aggressiveness === 'strict' ? 12 : 20;
       const maxCost = aggressiveness === 'soft' ? 0.52 : aggressiveness === 'strict' ? 0.78 : 0.68;
 
-      if (
-        knownFreq <= maxKnownFreq &&
-        !getContextMatchInfo(prev2Lower, prevLower, lowerQuery, normQuery, context, foldCfg, activeLangSet)
-      ) {
+      const existingCtxMatch = getContextMatchInfo(
+        prev2Lower,
+        prevLower,
+        lowerQuery,
+        normQuery,
+        context,
+        foldCfg,
+        activeLangSet
+      );
+      const hasStrongExistingContext = Boolean(
+        existingCtxMatch && !(existingCtxMatch.tier === 'user_bigram' && existingCtxMatch.freq < 2)
+      );
+      if (knownFreq <= maxKnownFreq && !hasStrongExistingContext) {
         const expectedNext = [];
         const seenCand = new Set();
         const pushExpect = (cand, isUser, count, isTrigram) => {
@@ -3588,6 +3597,27 @@
     return { autocorrect, extras };
   }
 
+  function isAutocorrectSuppressed(lowerQuery, candidateWord, context) {
+    if (!lowerQuery || !context) return false;
+    const settings = context.settings || {};
+    if (settings.adaptiveAutocorrect === false) return false;
+    const suppressedWords = context.suppressedAutocorrectWords;
+    if (suppressedWords && suppressedWords.size > 0 && suppressedWords.has(lowerQuery)) {
+      return true;
+    }
+    if (candidateWord) {
+      const suppressedPairs = context.suppressedAutocorrectPairs;
+      if (
+        suppressedPairs &&
+        suppressedPairs.size > 0 &&
+        suppressedPairs.has(`${lowerQuery}\t${String(candidateWord).toLowerCase()}`)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function querySuggestions(index, rawPrefix, requestedLimit, options, ctx) {
     const startedAt = performance.now();
     const opts = options || {};
@@ -3719,6 +3749,9 @@
           context
         );
         autocorrect = fuzzyRes.autocorrect;
+        if (autocorrect && isAutocorrectSuppressed(lowerQuery, autocorrect.word, context)) {
+          autocorrect = null;
+        }
         extras = fuzzyRes.extras;
       }
     }
@@ -3838,6 +3871,10 @@
       return { ok: true, autocorrect: null, autocorrectReason: null, tookMs: performance.now() - startedAt };
     }
 
+    if (isAutocorrectSuppressed(lowerQuery, null, context)) {
+      return { ok: true, autocorrect: null, autocorrectReason: null, tookMs: performance.now() - startedAt };
+    }
+
     const prevWord = opts.prevWord ? String(opts.prevWord).trim().toLowerCase() : '';
     const prev2Word = opts.prev2Word ? String(opts.prev2Word).trim().toLowerCase() : '';
     const topicWords = Array.isArray(opts.topicWords) ? opts.topicWords : [];
@@ -3942,8 +3979,12 @@
       context
     );
 
-    const autocorrectWord = fuzzyRes.autocorrect ? fuzzyRes.autocorrect.word : null;
-    const autocorrectReason = fuzzyRes.autocorrect ? fuzzyRes.autocorrect.reason : null;
+    let autocorrectWord = fuzzyRes.autocorrect ? fuzzyRes.autocorrect.word : null;
+    let autocorrectReason = fuzzyRes.autocorrect ? fuzzyRes.autocorrect.reason : null;
+    if (autocorrectWord && isAutocorrectSuppressed(lowerQuery, autocorrectWord, context)) {
+      autocorrectWord = null;
+      autocorrectReason = null;
+    }
 
     if (canCache) {
       queryCache.set(cacheKey, {

@@ -67,6 +67,7 @@
   const valMinAutocorrectEl = document.getElementById('val-min-autocorrect');
   const optBackspaceUndoEl = document.getElementById('opt-backspace-undo');
   const optLearnOnUndoEl = document.getElementById('opt-learn-on-undo');
+  const optAdaptiveAutocorrectEl = document.getElementById('opt-adaptive-autocorrect');
   const optKeyboardProximityEl = document.getElementById('opt-keyboard-proximity');
   const optYoModeEl = document.getElementById('opt-yo-mode');
   const optHyphenSupportEl = document.getElementById('opt-hyphen-support');
@@ -207,12 +208,17 @@
   const btnRefreshDiagEl = document.getElementById('btn-refresh-diag');
   const filterUndoneOnlyEl = document.getElementById('filter-undone-only');
   const btnCopyUndoneJsonEl = document.getElementById('btn-copy-undone-json');
+  const btnClearAutocorrectLogEl = document.getElementById('btn-clear-autocorrect-log');
   const diagFeedbackEl = document.getElementById('diag-feedback');
   const autocorrectLogBodyEl = document.getElementById('autocorrect-log-body');
+  const suppressedRulesCountEl = document.getElementById('suppressed-rules-count');
+  const btnClearSuppressedRulesEl = document.getElementById('btn-clear-suppressed-rules');
+  const suppressedRulesListEl = document.getElementById('suppressed-rules-list');
 
   let currentSettings = SETTINGS_MOD ? SETTINGS_MOD.mergeSettings({}) : {};
   let currentUserDict = {};
   let currentIgnoredWords = {};
+  let currentSuppressedAutocorrects = {};
   let currentUserBigrams = [];
   let currentUserTrigrams = [];
   let currentSnippets = {};
@@ -861,6 +867,9 @@
     valMinAutocorrectEl.textContent = String(currentSettings.minAutocorrectLength);
     optBackspaceUndoEl.checked = currentSettings.backspaceUndoEnabled;
     optLearnOnUndoEl.checked = currentSettings.learnOnUndo;
+    if (optAdaptiveAutocorrectEl) {
+      optAdaptiveAutocorrectEl.checked = currentSettings.adaptiveAutocorrect !== false;
+    }
     optKeyboardProximityEl.checked = currentSettings.keyboardProximity;
     optYoModeEl.value = currentSettings.yoMode;
     optHyphenSupportEl.checked = currentSettings.hyphenSupport;
@@ -951,6 +960,87 @@
     return `${(val / 1048576).toFixed(2)} МБ`;
   }
 
+  function getActiveSuppressedEntry(orig, repl) {
+    const o = String(orig || '').trim().toLowerCase();
+    const r = String(repl || '').trim().toLowerCase();
+    if (!o) return null;
+    const map = currentSuppressedAutocorrects || {};
+    const wordKey = `${o}\t*`;
+    if (map[wordKey] && map[wordKey].suppressed) {
+      return { key: wordKey, entry: map[wordKey] };
+    }
+    const pairKey = r ? `${o}\t${r}` : '';
+    if (pairKey && map[pairKey] && map[pairKey].suppressed) {
+      return { key: pairKey, entry: map[pairKey] };
+    }
+    return null;
+  }
+
+  function renderSuppressedRules() {
+    if (!suppressedRulesListEl || !suppressedRulesCountEl) return;
+    const map = currentSuppressedAutocorrects || {};
+    const active = [];
+    for (const key of Object.keys(map)) {
+      const entry = map[key];
+      if (entry && entry.suppressed && entry.original) {
+        active.push({ key, ...entry });
+      }
+    }
+    active.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+    suppressedRulesCountEl.textContent = pluralize(active.length, 'правило', 'правила', 'правил');
+    if (btnClearSuppressedRulesEl) btnClearSuppressedRulesEl.disabled = active.length === 0;
+    suppressedRulesListEl.textContent = '';
+
+    if (active.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'empty-row';
+      li.textContent = 'Адаптивных правил подавления пока нет';
+      suppressedRulesListEl.appendChild(li);
+      return;
+    }
+
+    for (let i = 0; i < active.length; i += 1) {
+      const rule = active[i];
+      const li = document.createElement('li');
+      li.className = 'list-row';
+
+      const mainSpan = document.createElement('span');
+      mainSpan.className = 'row-main';
+      mainSpan.textContent =
+        rule.replaced === '*'
+          ? `${rule.original} → не исправлять`
+          : `${rule.original} ↛ ${rule.replaced}`;
+
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'row-meta';
+
+      const tagSpan = document.createElement('span');
+      tagSpan.className = 'row-tag';
+      tagSpan.textContent =
+        rule.source === 'undo'
+          ? `авто · ${rule.undoCount || 2}× отм.`
+          : rule.source === 'toast'
+            ? 'из тоста'
+            : rule.source === 'popup'
+              ? 'из меню'
+              : 'вручную';
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'row-del';
+      delBtn.dataset.suppressedKey = rule.key;
+      delBtn.title = `Разрешить автозамену «${rule.original}»`;
+      delBtn.textContent = '×';
+
+      metaSpan.appendChild(tagSpan);
+      metaSpan.appendChild(delBtn);
+      li.appendChild(mainSpan);
+      li.appendChild(metaSpan);
+      suppressedRulesListEl.appendChild(li);
+    }
+  }
+
   function renderAutocorrectLog() {
     const total = Array.isArray(currentAutocorrectLog) ? currentAutocorrectLog.length : 0;
     let undoneCount = 0;
@@ -962,6 +1052,7 @@
     if (diagAutocorrectSummaryEl) {
       diagAutocorrectSummaryEl.textContent = `${total} / 50 (отменено: ${undoneCount})`;
     }
+    renderSuppressedRules();
     if (!autocorrectLogBodyEl) return;
 
     const onlyUndone = Boolean(filterUndoneOnlyEl && filterUndoneOnlyEl.checked);
@@ -973,7 +1064,7 @@
       const tr = document.createElement('tr');
       tr.className = 'empty-diag-row';
       const td = document.createElement('td');
-      td.colSpan = 4;
+      td.colSpan = 5;
       td.textContent = onlyUndone
         ? 'Отменённых автозамен (Backspace) пока нет.'
         : 'Автозамены пока не выполнялись.';
@@ -1002,10 +1093,22 @@
       badge.textContent = item.undoneByBackspace ? 'Отменено Backspace' : 'Принято';
       statusTd.appendChild(badge);
 
+      const actionTd = document.createElement('td');
+      const activeRule = getActiveSuppressedEntry(item.original, item.replaced);
+      const actBtn = document.createElement('button');
+      actBtn.type = 'button';
+      actBtn.className = activeRule ? 'diag-action-btn is-suppressed' : 'diag-action-btn';
+      actBtn.dataset.original = item.original || '';
+      actBtn.dataset.replaced = item.replaced || '';
+      actBtn.dataset.suppressedKey = activeRule ? activeRule.key : '';
+      actBtn.textContent = activeRule ? 'Разрешить' : 'Не исправлять';
+      actionTd.appendChild(actBtn);
+
       tr.appendChild(origTd);
       tr.appendChild(replTd);
       tr.appendChild(prevTd);
       tr.appendChild(statusTd);
+      tr.appendChild(actionTd);
       autocorrectLogBodyEl.appendChild(tr);
     }
   }
@@ -1054,8 +1157,11 @@
     }
     if (Array.isArray(res.autocorrectLog)) {
       currentAutocorrectLog = res.autocorrectLog;
-      renderAutocorrectLog();
     }
+    if (isPlainObject(res.suppressedAutocorrects)) {
+      currentSuppressedAutocorrects = res.suppressedAutocorrects;
+    }
+    renderAutocorrectLog();
   }
 
   function fetchStats(overrideLangIds) {
@@ -1137,6 +1243,33 @@
       if (!word || /\s/.test(word)) continue;
       const addedAt = isPlainObject(entry) ? Number(entry.addedAt) : 0;
       out[word] = { word, addedAt: Number.isFinite(addedAt) && addedAt > 0 ? addedAt : Date.now() };
+    }
+    return out;
+  }
+
+  function sanitizeSuppressedAutocorrects(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    for (const k of Object.keys(raw)) {
+      const entry = raw[k];
+      if (!isPlainObject(entry)) continue;
+      const orig = String(entry.original || '').trim().toLowerCase();
+      const repl = String(entry.replaced || '').trim().toLowerCase();
+      if (!orig || !repl || orig === repl) continue;
+      const key = `${orig}\t${repl}`;
+      const undoCount = Math.max(0, Math.min(999, Math.round(Number(entry.undoCount) || 0)));
+      const updatedAt = Number(entry.updatedAt);
+      out[key] = {
+        original: orig,
+        replaced: repl,
+        undoCount,
+        suppressed: Boolean(entry.suppressed),
+        source:
+          entry.source === 'undo' || entry.source === 'toast' || entry.source === 'popup'
+            ? entry.source
+            : 'manual',
+        updatedAt: Number.isFinite(updatedAt) && updatedAt > 0 ? updatedAt : Date.now()
+      };
     }
     return out;
   }
@@ -1269,6 +1402,7 @@
       'siteFilterMode' in data ||
       'userDict' in data ||
       'ignoredWords' in data ||
+      'suppressedAutocorrects' in data ||
       'userBoosts' in data ||
       'userBigrams' in data ||
       'userTrigrams' in data ||
@@ -1291,6 +1425,9 @@
     }
     if ('ignoredWords' in data && !isPlainObject(data.ignoredWords)) {
       return { ok: false, error: 'Повреждён раздел ignoredWords' };
+    }
+    if ('suppressedAutocorrects' in data && !isPlainObject(data.suppressedAutocorrects)) {
+      return { ok: false, error: 'Повреждён раздел suppressedAutocorrects' };
     }
     if ('userBoosts' in data && !isPlainObject(data.userBoosts)) {
       return { ok: false, error: 'Повреждён раздел userBoosts' };
@@ -1350,6 +1487,10 @@
       patchToSave.ignoredWords = sanitizeIgnoredWords(data.ignoredWords);
       summaryParts.push(`исключений: ${Object.keys(patchToSave.ignoredWords).length}`);
     }
+    if ('suppressedAutocorrects' in data) {
+      patchToSave.suppressedAutocorrects = sanitizeSuppressedAutocorrects(data.suppressedAutocorrects);
+      summaryParts.push(`правил: ${Object.keys(patchToSave.suppressedAutocorrects).length}`);
+    }
     if ('userBoosts' in data) {
       patchToSave.userBoosts = sanitizeUserBoosts(data.userBoosts);
     }
@@ -1376,6 +1517,7 @@
           ...DEFAULT_SETTINGS,
           userDict: {},
           ignoredWords: {},
+          suppressedAutocorrects: {},
           userBigrams: [],
           userTrigrams: [],
           userSnippets: {},
@@ -1385,6 +1527,9 @@
           currentSettings = normalizeSettings(items);
           currentUserDict = isPlainObject(items && items.userDict) ? items.userDict : {};
           currentIgnoredWords = isPlainObject(items && items.ignoredWords) ? items.ignoredWords : {};
+          currentSuppressedAutocorrects = isPlainObject(items && items.suppressedAutocorrects)
+            ? items.suppressedAutocorrects
+            : {};
           currentUserBigrams = Array.isArray(items && items.userBigrams) ? items.userBigrams : [];
           currentUserTrigrams = Array.isArray(items && items.userTrigrams) ? items.userTrigrams : [];
           currentSnippets = isPlainObject(items && items.userSnippets) ? items.userSnippets : {};
@@ -1495,6 +1640,11 @@
   optLearnOnUndoEl.addEventListener('change', () =>
     savePatch({ learnOnUndo: optLearnOnUndoEl.checked })
   );
+  if (optAdaptiveAutocorrectEl) {
+    optAdaptiveAutocorrectEl.addEventListener('change', () =>
+      savePatch({ adaptiveAutocorrect: optAdaptiveAutocorrectEl.checked })
+    );
+  }
   optKeyboardProximityEl.addEventListener('change', () =>
     savePatch({ keyboardProximity: optKeyboardProximityEl.checked })
   );
@@ -1994,6 +2144,7 @@
         ...DEFAULT_SETTINGS,
         userDict: {},
         ignoredWords: {},
+        suppressedAutocorrects: {},
         userBoosts: {},
         userBigrams: [],
         userTrigrams: [],
@@ -2020,6 +2171,9 @@
         if (wantDicts) {
           exportData.userDict = sanitizeUserDict(items ? items.userDict : {});
           exportData.ignoredWords = sanitizeIgnoredWords(items ? items.ignoredWords : {});
+          exportData.suppressedAutocorrects = sanitizeSuppressedAutocorrects(
+            items ? items.suppressedAutocorrects : {}
+          );
           exportData.userBoosts = sanitizeUserBoosts(items ? items.userBoosts : {});
           exportData.userBigrams = sanitizeUserBigrams(items ? items.userBigrams : []);
           exportData.userTrigrams = sanitizeUserTrigrams(items ? items.userTrigrams : []);
@@ -2081,12 +2235,16 @@
       chrome.storage.local.set(result.payload, () => {
         if ('userDict' in result.payload) currentUserDict = result.payload.userDict;
         if ('ignoredWords' in result.payload) currentIgnoredWords = result.payload.ignoredWords;
+        if ('suppressedAutocorrects' in result.payload) {
+          currentSuppressedAutocorrects = result.payload.suppressedAutocorrects;
+        }
         if ('userBigrams' in result.payload) currentUserBigrams = result.payload.userBigrams;
         if ('userTrigrams' in result.payload) currentUserTrigrams = result.payload.userTrigrams;
         if ('userSnippets' in result.payload) currentSnippets = result.payload.userSnippets;
         currentSettings = normalizeSettings({ ...currentSettings, ...result.payload });
         resetSnippetEditForm();
         renderAll();
+        renderAutocorrectLog();
         fetchStats(currentSettings.enabledLanguages);
         flashSaved();
         updateStorageUsage();
@@ -2133,6 +2291,7 @@
       ...freshSettings,
       userDict: {},
       ignoredWords: {},
+      suppressedAutocorrects: {},
       userBoosts: {},
       userBigrams: [],
       userTrigrams: [],
@@ -2145,6 +2304,7 @@
       currentSettings = freshSettings;
       currentUserDict = {};
       currentIgnoredWords = {};
+      currentSuppressedAutocorrects = {};
       currentUserBigrams = [];
       currentUserTrigrams = [];
       currentSnippets = {};
@@ -2224,6 +2384,85 @@
     });
   }
 
+  if (btnClearAutocorrectLogEl) {
+    btnClearAutocorrectLogEl.addEventListener('click', () => {
+      if (!chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') return;
+      chrome.runtime.sendMessage({ type: 'T9_CLEAR_AUTOCORRECT_LOG' }, (res) => {
+        if (res && res.ok) {
+          currentAutocorrectLog = [];
+          renderAutocorrectLog();
+          updateStorageUsage();
+          setFeedback(diagFeedbackEl, 'Журнал автозамен очищен', 'ok');
+        }
+      });
+    });
+  }
+
+  if (btnClearSuppressedRulesEl) {
+    btnClearSuppressedRulesEl.addEventListener('click', () => {
+      if (!chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') return;
+      chrome.runtime.sendMessage({ type: 'T9_CLEAR_SUPPRESSED_AUTOCORRECTS' }, (res) => {
+        if (res && res.ok) {
+          currentSuppressedAutocorrects = {};
+          renderAutocorrectLog();
+          updateStorageUsage();
+          setFeedback(diagFeedbackEl, 'Адаптивные правила подавления очищены', 'ok');
+        }
+      });
+    });
+  }
+
+  if (autocorrectLogBodyEl) {
+    autocorrectLogBodyEl.addEventListener('click', (event) => {
+      const btn = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('.diag-action-btn')
+        : null;
+      if (!btn || !chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') return;
+      const original = btn.dataset.original || '';
+      const replaced = btn.dataset.replaced || '';
+      const suppressedKey = btn.dataset.suppressedKey || '';
+      if (!original) return;
+
+      const msg = suppressedKey
+        ? { type: 'T9_UNSUPPRESS_AUTOCORRECT', key: suppressedKey, original }
+        : { type: 'T9_SUPPRESS_AUTOCORRECT', original, replaced, mode: 'word', source: 'manual' };
+
+      chrome.runtime.sendMessage(msg, (res) => {
+        if (res && res.ok && isPlainObject(res.suppressedAutocorrects)) {
+          currentSuppressedAutocorrects = res.suppressedAutocorrects;
+          renderAutocorrectLog();
+          updateStorageUsage();
+          setFeedback(
+            diagFeedbackEl,
+            suppressedKey
+              ? `Автозамена для «${original}» снова разрешена`
+              : `Слово «${original}» защищено от автозамены`,
+            'ok'
+          );
+        }
+      });
+    });
+  }
+
+  if (suppressedRulesListEl) {
+    suppressedRulesListEl.addEventListener('click', (event) => {
+      const delBtn = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('.row-del')
+        : null;
+      if (!delBtn || !chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') return;
+      const key = delBtn.dataset.suppressedKey || '';
+      if (!key) return;
+      chrome.runtime.sendMessage({ type: 'T9_UNSUPPRESS_AUTOCORRECT', key }, (res) => {
+        if (res && res.ok && isPlainObject(res.suppressedAutocorrects)) {
+          currentSuppressedAutocorrects = res.suppressedAutocorrects;
+          renderAutocorrectLog();
+          updateStorageUsage();
+          setFeedback(diagFeedbackEl, 'Правило подавления удалено', 'ok');
+        }
+      });
+    });
+  }
+
   optDebugEl.addEventListener('change', () => savePatch({ debug: optDebugEl.checked }));
 
   if (chrome.storage && chrome.storage.onChanged) {
@@ -2247,6 +2486,11 @@
           currentAutocorrectLog = Array.isArray(changes.autocorrectLog.newValue)
             ? changes.autocorrectLog.newValue
             : [];
+          logChanged = true;
+        } else if (key === 'suppressedAutocorrects') {
+          currentSuppressedAutocorrects = isPlainObject(changes.suppressedAutocorrects.newValue)
+            ? changes.suppressedAutocorrects.newValue
+            : {};
           logChanged = true;
         } else if (SETTING_KEYS.includes(key)) {
           if (key === 'enabledLanguages') languagesChanged = true;
@@ -2299,6 +2543,14 @@
           : 'simple';
       applyUiMode(cur === 'simple' ? 'expert' : 'simple');
     });
+  }
+
+  const initialHash =
+    typeof window !== 'undefined' && window.location && window.location.hash
+      ? String(window.location.hash).replace(/^#/, '')
+      : '';
+  if (initialHash && panelsByTab[initialHash]) {
+    switchTab(initialHash);
   }
 
   loadInitial();

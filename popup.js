@@ -32,9 +32,15 @@
   const statusPillEl = document.getElementById('status-pill');
   const dictMetaEl = document.getElementById('dict-meta');
   const optionsCardEl = document.getElementById('options-card');
+  const recentCardEl = document.getElementById('recent-autocorrect-card');
+  const recentListEl = document.getElementById('recent-autocorrect-list');
+  const recentCountEl = document.getElementById('recent-autocorrect-count');
+  const btnOpenHistoryEl = document.getElementById('btn-open-history');
 
   let currentSettings = SETTINGS_MOD ? SETTINGS_MOD.mergeSettings({}) : { ...DEFAULT_SETTINGS };
   let currentSiteKey = '';
+  let currentAutocorrectLog = [];
+  let currentSuppressedAutocorrects = {};
 
   function normalizeSettings(raw) {
     if (SETTINGS_MOD) {
@@ -125,6 +131,95 @@
       'is-dimmed',
       !currentSettings.enabled || isSiteInactive
     );
+
+    renderRecentAutocorrects();
+  }
+
+  function isEntrySuppressed(orig, repl) {
+    const o = String(orig || '').trim().toLowerCase();
+    const r = String(repl || '').trim().toLowerCase();
+    if (!o) return false;
+    const map = currentSuppressedAutocorrects || {};
+    const wordRule = map[`${o}\t*`];
+    if (wordRule && wordRule.suppressed) return true;
+    const pairRule = r ? map[`${o}\t${r}`] : null;
+    return Boolean(pairRule && pairRule.suppressed);
+  }
+
+  function renderRecentAutocorrects() {
+    if (!recentCardEl || !recentListEl) return;
+    const total = Array.isArray(currentAutocorrectLog) ? currentAutocorrectLog.length : 0;
+    if (total === 0) {
+      recentCardEl.hidden = true;
+      recentListEl.textContent = '';
+      if (recentCountEl) recentCountEl.textContent = '';
+      return;
+    }
+
+    let undoneCount = 0;
+    for (let i = 0; i < total; i += 1) {
+      if (currentAutocorrectLog[i] && currentAutocorrectLog[i].undoneByBackspace) {
+        undoneCount += 1;
+      }
+    }
+    recentCardEl.hidden = false;
+    if (recentCountEl) {
+      recentCountEl.textContent = undoneCount > 0 ? `${total} · отм: ${undoneCount}` : String(total);
+    }
+
+    const latest = currentAutocorrectLog.slice(-4).reverse();
+    recentListEl.textContent = '';
+    for (let i = 0; i < latest.length; i += 1) {
+      const item = latest[i];
+      if (!item || !item.original || !item.replaced) continue;
+
+      const li = document.createElement('li');
+      li.className = 'recent-row';
+
+      const pair = document.createElement('span');
+      pair.className = 'recent-pair';
+
+      const origSpan = document.createElement('span');
+      origSpan.className = 'recent-orig';
+      origSpan.textContent = item.original;
+      origSpan.title = item.original;
+
+      const arrowSpan = document.createElement('span');
+      arrowSpan.className = 'recent-arrow';
+      arrowSpan.textContent = '→';
+
+      const replSpan = document.createElement('span');
+      replSpan.className = 'recent-repl';
+      replSpan.textContent = item.replaced;
+      replSpan.title = item.replaced;
+
+      pair.appendChild(origSpan);
+      pair.appendChild(arrowSpan);
+      pair.appendChild(replSpan);
+
+      if (item.undoneByBackspace) {
+        const undoTag = document.createElement('span');
+        undoTag.className = 'recent-badge-undone';
+        undoTag.textContent = 'отм';
+        pair.appendChild(undoTag);
+      }
+
+      const suppressed = isEntrySuppressed(item.original, item.replaced);
+      const actBtn = document.createElement('button');
+      actBtn.type = 'button';
+      actBtn.className = suppressed ? 'recent-action-btn is-suppressed' : 'recent-action-btn';
+      actBtn.dataset.original = item.original;
+      actBtn.dataset.replaced = item.replaced;
+      actBtn.dataset.suppressed = suppressed ? '1' : '0';
+      actBtn.textContent = suppressed ? 'Защищено' : 'Не испр.';
+      actBtn.title = suppressed
+        ? `Разрешить автозамену для «${item.original}»`
+        : `Больше не исправлять «${item.original}»`;
+
+      li.appendChild(pair);
+      li.appendChild(actBtn);
+      recentListEl.appendChild(li);
+    }
   }
 
   function savePartialSettings(patch) {
@@ -137,10 +232,22 @@
 
   function loadInitialState() {
     if (chrome.storage && chrome.storage.local) {
-      chrome.storage.local.get(DEFAULT_SETTINGS, (items) => {
-        currentSettings = normalizeSettings(items);
-        renderUI();
-      });
+      chrome.storage.local.get(
+        {
+          ...DEFAULT_SETTINGS,
+          autocorrectLog: [],
+          suppressedAutocorrects: {}
+        },
+        (items) => {
+          currentSettings = normalizeSettings(items);
+          currentAutocorrectLog = Array.isArray(items && items.autocorrectLog) ? items.autocorrectLog : [];
+          currentSuppressedAutocorrects =
+            items && typeof items.suppressedAutocorrects === 'object' && !Array.isArray(items.suppressedAutocorrects)
+              ? items.suppressedAutocorrects
+              : {};
+          renderUI();
+        }
+      );
     }
 
     if (chrome.tabs && chrome.tabs.query) {
@@ -218,12 +325,61 @@
     }
   });
 
+  if (recentListEl) {
+    recentListEl.addEventListener('click', (event) => {
+      const btn = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('.recent-action-btn')
+        : null;
+      if (!btn || !chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') return;
+      const original = btn.dataset.original || '';
+      const replaced = btn.dataset.replaced || '*';
+      const isSuppressed = btn.dataset.suppressed === '1';
+      if (!original) return;
+
+      const payload = isSuppressed
+        ? { type: 'T9_UNSUPPRESS_AUTOCORRECT', original }
+        : { type: 'T9_SUPPRESS_AUTOCORRECT', original, replaced, mode: 'word', source: 'popup' };
+
+      chrome.runtime.sendMessage(payload, (res) => {
+        if (res && res.ok && res.suppressedAutocorrects) {
+          currentSuppressedAutocorrects = res.suppressedAutocorrects;
+          renderRecentAutocorrects();
+        }
+      });
+    });
+  }
+
+  if (btnOpenHistoryEl) {
+    btnOpenHistoryEl.addEventListener('click', () => {
+      if (chrome.tabs && typeof chrome.tabs.create === 'function' && chrome.runtime && chrome.runtime.getURL) {
+        chrome.tabs.create({ url: chrome.runtime.getURL('options.html#data') });
+        if (typeof window !== 'undefined' && typeof window.close === 'function') {
+          window.close();
+        }
+        return;
+      }
+      if (chrome.runtime && typeof chrome.runtime.openOptionsPage === 'function') {
+        chrome.runtime.openOptionsPage();
+        if (typeof window !== 'undefined' && typeof window.close === 'function') {
+          window.close();
+        }
+      }
+    });
+  }
+
   if (chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName !== 'local') return;
       const patch = {};
       for (const key of Object.keys(changes)) {
-        patch[key] = changes[key].newValue;
+        if (key === 'autocorrectLog') {
+          currentAutocorrectLog = Array.isArray(changes[key].newValue) ? changes[key].newValue : [];
+        } else if (key === 'suppressedAutocorrects') {
+          const nv = changes[key].newValue;
+          currentSuppressedAutocorrects = nv && typeof nv === 'object' && !Array.isArray(nv) ? nv : {};
+        } else {
+          patch[key] = changes[key].newValue;
+        }
       }
       currentSettings = normalizeSettings({ ...currentSettings, ...patch });
       renderUI();

@@ -22,6 +22,7 @@ const MAX_BIGRAMS = 2000;
 const MAX_TRIGRAMS = 1500;
 const MAX_UNKNOWN_CACHE = 500;
 const MAX_AUTOCORRECT_LOG = 50;
+const MAX_SUPPRESSED_AUTOCORRECTS = 300;
 const SYMSPELL_CHUNK_SIZE = 2500;
 const INDEX_CACHE_DB_NAME = 't9-index-cache';
 const INDEX_CACHE_STORE_NAME = 'snapshots';
@@ -116,6 +117,9 @@ let userDictEntries = []; // [{ word, norm, langId, count, addedAt }]
 let userDictByFirstChar = new Map(); // norm[0] -> Array<entry>
 let ignoredWords = Object.create(null); // { [word]: { word, addedAt } }
 let ignoredWordsSet = new Set();
+let suppressedAutocorrects = Object.create(null); // key: `${orig}\t${replOrStar}` -> { original, replaced, undoCount, suppressed, source, updatedAt }
+let suppressedAutocorrectWords = new Set();
+let suppressedAutocorrectPairs = new Set();
 let userBoosts = Object.create(null); // { [word]: number }
 let userBoostTimestamps = Object.create(null); // { [word]: number }
 let userBoostsByFirstChar = new Map(); // norm[0] -> Array<{ word, norm, boost, langId, updatedAt }>
@@ -180,6 +184,8 @@ function getEngineContext() {
     userDictEntries,
     userDictByFirstChar,
     ignoredWordsSet,
+    suppressedAutocorrectWords,
+    suppressedAutocorrectPairs,
     userBoosts,
     userBoostTimestamps,
     userBoostsByFirstChar,
@@ -450,6 +456,178 @@ function markAutocorrectLogUndone(id, rawOriginal, rawReplaced) {
   return updated;
 }
 
+function normalizeSuppressedAutocorrects(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return Object.create(null);
+  }
+  const cleanList = [];
+  const rawKeys = Object.keys(raw);
+  for (let i = 0; i < rawKeys.length; i += 1) {
+    const rawKey = rawKeys[i];
+    const entry = raw[rawKey];
+    if (!entry || typeof entry !== 'object') continue;
+    const orig = String(entry.original || '').trim().toLowerCase();
+    const replRaw = String(entry.replaced || '').trim().toLowerCase();
+    const repl = replRaw === '*' ? '*' : replRaw;
+    if (!orig || !repl || orig === repl) continue;
+    const key = `${orig}\t${repl}`;
+    const undoCount = Math.max(0, Math.min(999, Number(entry.undoCount) || 0));
+    const suppressed = Boolean(entry.suppressed);
+    const source =
+      entry.source === 'undo' || entry.source === 'toast' || entry.source === 'popup'
+        ? entry.source
+        : 'manual';
+    const updatedAt = Number(entry.updatedAt) || Date.now();
+    cleanList.push({ key, original: orig, replaced: repl, undoCount, suppressed, source, updatedAt });
+  }
+  if (cleanList.length > MAX_SUPPRESSED_AUTOCORRECTS) {
+    cleanList.sort((a, b) => b.updatedAt - a.updatedAt);
+    cleanList.length = MAX_SUPPRESSED_AUTOCORRECTS;
+  }
+  const out = Object.create(null);
+  for (let i = 0; i < cleanList.length; i += 1) {
+    const item = cleanList[i];
+    out[item.key] = {
+      original: item.original,
+      replaced: item.replaced,
+      undoCount: item.undoCount,
+      suppressed: item.suppressed,
+      source: item.source,
+      updatedAt: item.updatedAt
+    };
+  }
+  return out;
+}
+
+function rebuildSuppressedAutocorrectsCache() {
+  const nextWords = new Set();
+  const nextPairs = new Set();
+  const keys = Object.keys(suppressedAutocorrects);
+  for (let i = 0; i < keys.length; i += 1) {
+    const entry = suppressedAutocorrects[keys[i]];
+    if (!entry || !entry.suppressed || !entry.original) continue;
+    if (entry.replaced === '*') {
+      nextWords.add(entry.original);
+    } else if (entry.replaced) {
+      nextPairs.add(`${entry.original}\t${entry.replaced}`);
+    }
+  }
+  suppressedAutocorrectWords = nextWords;
+  suppressedAutocorrectPairs = nextPairs;
+}
+
+function persistSuppressedAutocorrects() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+  chrome.storage.local.set({ suppressedAutocorrects: { ...suppressedAutocorrects } });
+}
+
+function trimSuppressedAutocorrectsIfNeeded() {
+  const keys = Object.keys(suppressedAutocorrects);
+  if (keys.length <= MAX_SUPPRESSED_AUTOCORRECTS) return;
+  keys.sort((a, b) => (suppressedAutocorrects[b].updatedAt || 0) - (suppressedAutocorrects[a].updatedAt || 0));
+  const next = Object.create(null);
+  for (let i = 0; i < MAX_SUPPRESSED_AUTOCORRECTS; i += 1) {
+    const k = keys[i];
+    next[k] = suppressedAutocorrects[k];
+  }
+  suppressedAutocorrects = next;
+}
+
+function recordAutocorrectUndoAdaptive(rawOriginal, rawReplaced) {
+  const orig = String(rawOriginal || '').trim().toLowerCase();
+  const repl = String(rawReplaced || '').trim().toLowerCase();
+  if (!orig || !repl || orig === repl) {
+    return { suppressedNow: false, undoCount: 0, key: '' };
+  }
+  const wordKey = `${orig}\t*`;
+  const existingWord = suppressedAutocorrects[wordKey];
+  if (existingWord && existingWord.suppressed) {
+    return { suppressedNow: false, undoCount: existingWord.undoCount || 1, key: wordKey };
+  }
+  const pairKey = `${orig}\t${repl}`;
+  const prev = suppressedAutocorrects[pairKey];
+  const nextCount = (prev ? Number(prev.undoCount) || 0 : 0) + 1;
+  const wasSuppressed = Boolean(prev && prev.suppressed);
+  const suppressed = wasSuppressed || nextCount >= 2;
+  const suppressedNow = suppressed && !wasSuppressed;
+
+  suppressedAutocorrects[pairKey] = {
+    original: orig,
+    replaced: repl,
+    undoCount: nextCount,
+    suppressed,
+    source: prev && prev.source && prev.source !== 'undo' ? prev.source : 'undo',
+    updatedAt: Date.now()
+  };
+  trimSuppressedAutocorrectsIfNeeded();
+  if (suppressedNow) {
+    rebuildSuppressedAutocorrectsCache();
+    invalidateQueryCache();
+  }
+  persistSuppressedAutocorrects();
+  return { suppressedNow, undoCount: nextCount, key: pairKey };
+}
+
+function addSuppressedAutocorrect(rawOriginal, rawReplaced, mode, source) {
+  const orig = String(rawOriginal || '').trim().toLowerCase();
+  const repl = String(rawReplaced || '').trim().toLowerCase();
+  if (!orig) return null;
+  const usePair = mode === 'pair' && repl && repl !== '*' && repl !== orig;
+  const key = usePair ? `${orig}\t${repl}` : `${orig}\t*`;
+
+  if (!usePair) {
+    const keys = Object.keys(suppressedAutocorrects);
+    for (let i = 0; i < keys.length; i += 1) {
+      if (keys[i].startsWith(`${orig}\t`) && keys[i] !== key) {
+        delete suppressedAutocorrects[keys[i]];
+      }
+    }
+  }
+
+  const prev = suppressedAutocorrects[key];
+  suppressedAutocorrects[key] = {
+    original: orig,
+    replaced: usePair ? repl : '*',
+    undoCount: Math.max(2, prev ? Number(prev.undoCount) || 0 : 0),
+    suppressed: true,
+    source:
+      source === 'toast' || source === 'popup' || source === 'undo' || source === 'manual'
+        ? source
+        : 'manual',
+    updatedAt: Date.now()
+  };
+  trimSuppressedAutocorrectsIfNeeded();
+  rebuildSuppressedAutocorrectsCache();
+  invalidateQueryCache();
+  persistSuppressedAutocorrects();
+  return { key, entry: suppressedAutocorrects[key] };
+}
+
+function removeSuppressedAutocorrect(rawKey, rawOriginal) {
+  let removed = false;
+  const targetKey = typeof rawKey === 'string' ? rawKey.trim().toLowerCase() : '';
+  if (targetKey && Object.prototype.hasOwnProperty.call(suppressedAutocorrects, targetKey)) {
+    delete suppressedAutocorrects[targetKey];
+    removed = true;
+  }
+  const orig = typeof rawOriginal === 'string' ? rawOriginal.trim().toLowerCase() : '';
+  if (orig) {
+    const keys = Object.keys(suppressedAutocorrects);
+    for (let i = 0; i < keys.length; i += 1) {
+      if (keys[i] === `${orig}\t*` || keys[i].startsWith(`${orig}\t`)) {
+        delete suppressedAutocorrects[keys[i]];
+        removed = true;
+      }
+    }
+  }
+  if (removed) {
+    rebuildSuppressedAutocorrectsCache();
+    invalidateQueryCache();
+    persistSuppressedAutocorrects();
+  }
+  return removed;
+}
+
 function recordEngineLatency(tookMs) {
   const v = Number(tookMs);
   if (Number.isFinite(v) && v >= 0 && v < 60000) {
@@ -488,7 +666,8 @@ function loadUserData() {
         userBigrams: [],
         userTrigrams: [],
         unknownCounts: {},
-        autocorrectLog: []
+        autocorrectLog: [],
+        suppressedAutocorrects: {}
       },
       (items) => {
         bgSettings = SETTINGS_MOD.mergeSettings(items);
@@ -517,9 +696,11 @@ function loadUserData() {
           unknownCounts = { ...items.unknownCounts };
         }
         autocorrectLog = normalizeAutocorrectLogList(items ? items.autocorrectLog : []);
+        suppressedAutocorrects = normalizeSuppressedAutocorrects(items ? items.suppressedAutocorrects : {});
         rebuildUserDictCache();
         rebuildUserBoostsCache();
         rebuildIgnoredWordsCache();
+        rebuildSuppressedAutocorrectsCache();
         rebuildBigramCache(items ? items.userBigrams : []);
         rebuildTrigramCache(items ? items.userTrigrams : []);
         resolve();
@@ -1885,6 +2066,14 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
     if (changes.autocorrectLog) {
       autocorrectLog = normalizeAutocorrectLogList(changes.autocorrectLog.newValue);
     }
+    if (changes.suppressedAutocorrects) {
+      suppressedAutocorrects = normalizeSuppressedAutocorrects(changes.suppressedAutocorrects.newValue);
+      rebuildSuppressedAutocorrectsCache();
+      invalidateQueryCache();
+    }
+    if (changes.adaptiveAutocorrect) {
+      invalidateQueryCache();
+    }
     if (changes.enabledLanguages) {
       const nextIds = REGISTRY.normalizeEnabledLanguages(changes.enabledLanguages.newValue);
       if (nextIds.join(',') !== activeLanguageIds.join(',')) {
@@ -2268,7 +2457,76 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     loadUserData()
       .then(() => {
         const updated = markAutocorrectLogUndone(message.id, message.original, message.replaced);
-        sendResponse({ ok: updated });
+        const adaptive =
+          bgSettings.adaptiveAutocorrect !== false
+            ? recordAutocorrectUndoAdaptive(message.original, message.replaced)
+            : { suppressedNow: false, undoCount: 0, key: '' };
+        sendResponse({ ok: updated, adaptive });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
+  if (message.type === 'T9_SUPPRESS_AUTOCORRECT') {
+    loadUserData()
+      .then(() => {
+        const res = addSuppressedAutocorrect(
+          message.original,
+          message.replaced,
+          message.mode,
+          message.source
+        );
+        sendResponse({
+          ok: Boolean(res),
+          key: res ? res.key : '',
+          suppressedAutocorrects: { ...suppressedAutocorrects }
+        });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
+  if (message.type === 'T9_UNSUPPRESS_AUTOCORRECT') {
+    loadUserData()
+      .then(() => {
+        const removed = removeSuppressedAutocorrect(message.key, message.original);
+        sendResponse({
+          ok: true,
+          removed,
+          suppressedAutocorrects: { ...suppressedAutocorrects }
+        });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
+  if (message.type === 'T9_CLEAR_SUPPRESSED_AUTOCORRECTS') {
+    loadUserData()
+      .then(() => {
+        suppressedAutocorrects = Object.create(null);
+        rebuildSuppressedAutocorrectsCache();
+        invalidateQueryCache();
+        persistSuppressedAutocorrects();
+        sendResponse({ ok: true });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
+  if (message.type === 'T9_CLEAR_AUTOCORRECT_LOG') {
+    loadUserData()
+      .then(() => {
+        autocorrectLog = [];
+        persistAutocorrectLog();
+        sendResponse({ ok: true });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });
@@ -2337,6 +2595,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       .then(() => {
         userDict = Object.create(null);
         ignoredWords = Object.create(null);
+        suppressedAutocorrects = Object.create(null);
         userBoosts = Object.create(null);
         userBoostTimestamps = Object.create(null);
         rebuildUserBoostsCache();
@@ -2352,6 +2611,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         e2eLatencyCount = 0;
         rebuildUserDictCache();
         rebuildIgnoredWordsCache();
+        rebuildSuppressedAutocorrectsCache();
         invalidateQueryCache();
         clearIndexSnapshotsIDB().catch(() => {});
         bgSettings = SETTINGS_MOD.mergeSettings({});
@@ -2421,7 +2681,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           pingSampleCount: e2eLatencyCount,
           engineSampleCount: engineLatencyCount,
           cacheStats: queryCache.getStats(),
-          autocorrectLog: autocorrectLog.slice()
+          autocorrectLog: autocorrectLog.slice(),
+          suppressedAutocorrects: { ...suppressedAutocorrects },
+          suppressedCount: suppressedAutocorrectWords.size + suppressedAutocorrectPairs.size
         });
       })
       .catch((err) => {
