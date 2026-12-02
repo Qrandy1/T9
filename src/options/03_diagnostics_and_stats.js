@@ -307,6 +307,30 @@
         heatmapSummaryEl.textContent = `Промахов в раскладке (${activeHeatmapLayout.toUpperCase()}) пока не зафиксировано`;
       }
     }
+    renderPersonalHeatmapStatus(stats);
+  }
+
+  function renderPersonalHeatmapStatus(stats) {
+    if (!heatmapEngineStatusEl) return;
+    const activePairs =
+      stats && typeof stats.personalKeyActivePairs === 'number'
+        ? Math.max(0, Math.round(stats.personalKeyActivePairs))
+        : 0;
+    const adaptiveOn = currentSettings.adaptiveAutocorrect !== false;
+    if (!adaptiveOn) {
+      heatmapEngineStatusEl.classList.remove('is-active');
+      heatmapEngineStatusEl.textContent =
+        activePairs > 0
+          ? `Персональная модель отключена (выключено «Адаптивное автоисправление» · обучено ${pluralize(activePairs, 'пара клавиш', 'пары клавиш', 'пар клавиш')})`
+          : 'Персональная модель отключена (выключено «Адаптивное автоисправление»)';
+    } else if (activePairs > 0) {
+      heatmapEngineStatusEl.classList.add('is-active');
+      heatmapEngineStatusEl.textContent = `Активно в движке: ${pluralize(activePairs, 'пара клавиш', 'пары клавиш', 'пар клавиш')}`;
+    } else {
+      heatmapEngineStatusEl.classList.remove('is-active');
+      heatmapEngineStatusEl.textContent =
+        'Активно в движке: 0 пар клавиш (активация от 3 устойчивых промахов)';
+    }
   }
 
   function renderTypingStats(stats) {

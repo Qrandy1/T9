@@ -232,6 +232,7 @@
   const btnHeatmapEnEl = document.getElementById('btn-heatmap-en');
   const keyboardHeatmapEl = document.getElementById('keyboard-heatmap');
   const heatmapSummaryEl = document.getElementById('heatmap-summary');
+  const heatmapEngineStatusEl = document.getElementById('heatmap-engine-status');
   const topTyposListEl = document.getElementById('top-typos-list');
   const typingStatsFeedbackEl = document.getElementById('typing-stats-feedback');
 
@@ -983,6 +984,9 @@
 
     // Tab 7
     optDebugEl.checked = currentSettings.debug;
+    if (typeof renderPersonalHeatmapStatus === 'function') {
+      renderPersonalHeatmapStatus(currentTypingStats);
+    }
   }
   function formatDiagBytes(bytes) {
     const val = Number(bytes) || 0;
@@ -1292,6 +1296,30 @@
       } else {
         heatmapSummaryEl.textContent = `Промахов в раскладке (${activeHeatmapLayout.toUpperCase()}) пока не зафиксировано`;
       }
+    }
+    renderPersonalHeatmapStatus(stats);
+  }
+
+  function renderPersonalHeatmapStatus(stats) {
+    if (!heatmapEngineStatusEl) return;
+    const activePairs =
+      stats && typeof stats.personalKeyActivePairs === 'number'
+        ? Math.max(0, Math.round(stats.personalKeyActivePairs))
+        : 0;
+    const adaptiveOn = currentSettings.adaptiveAutocorrect !== false;
+    if (!adaptiveOn) {
+      heatmapEngineStatusEl.classList.remove('is-active');
+      heatmapEngineStatusEl.textContent =
+        activePairs > 0
+          ? `Персональная модель отключена (выключено «Адаптивное автоисправление» · обучено ${pluralize(activePairs, 'пара клавиш', 'пары клавиш', 'пар клавиш')})`
+          : 'Персональная модель отключена (выключено «Адаптивное автоисправление»)';
+    } else if (activePairs > 0) {
+      heatmapEngineStatusEl.classList.add('is-active');
+      heatmapEngineStatusEl.textContent = `Активно в движке: ${pluralize(activePairs, 'пара клавиш', 'пары клавиш', 'пар клавиш')}`;
+    } else {
+      heatmapEngineStatusEl.classList.remove('is-active');
+      heatmapEngineStatusEl.textContent =
+        'Активно в движке: 0 пар клавиш (активация от 3 устойчивых промахов)';
     }
   }
 

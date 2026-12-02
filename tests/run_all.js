@@ -21,7 +21,8 @@ const ORDERED_TESTS = [
   'test_v098_context.js',
   'test_v10_ios_engine.js',
   'test_relevance_and_perf.js',
-  'test_calc_translit_stats.js'
+  'test_calc_translit_stats.js',
+  'test_personal_heatmap_engine.js'
 ];
 
 function runStep(label, filePath, args = []) {

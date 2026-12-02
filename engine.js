@@ -32,6 +32,8 @@
   const DP_COST_BUF = new Float64Array(DP_STRIDE * DP_STRIDE);
   const DP_EDIT_BUF = new Int32Array(DP_STRIDE * DP_STRIDE);
   const CODE_BUF_A = new Int32Array(MAX_DP_LEN + 2);
+  const PERSONAL_KEY_MAX_DISCOUNT = 0.16;
+  const PERSONAL_KEY_MIN_SUB_COST = 0.35;
 
   const SINGLE_CHAR_SPLIT_HEADS = new Set(['я', 'в', 'и', 'к', 'с', 'у', 'о', 'а', 'i', 'a']);
   const SINGLE_CHAR_SPLIT_TAILS = new Set(['с', 'в', 'к', 'у', 'о', 'ж']);
@@ -1181,10 +1183,14 @@
     };
   }
 
-  function buildCacheKey(kind, lowerOrRaw, prevWord, limit, opts, settings, index) {
+  function buildCacheKey(kind, lowerOrRaw, prevWord, limit, opts, settings, index, personalKeyVersion) {
     const agg = opts.aggressiveness || settings.autocorrectAggressiveness || 'normal';
     const yo = opts.yoMode || settings.yoMode || 'force';
     const langsKey = index && index.activeLangIds ? index.activeLangIds.join(',') : '';
+    const adaptiveEnabled =
+      opts.adaptiveAutocorrect !== undefined
+        ? opts.adaptiveAutocorrect !== false
+        : settings.adaptiveAutocorrect !== false;
     const flags =
       (opts.allowAutocorrect !== false ? 1 : 0) |
       (opts.allowTypos !== false ? 2 : 0) |
@@ -1193,10 +1199,12 @@
       ((opts.keyboardProximity !== undefined ? opts.keyboardProximity !== false : settings.keyboardProximity !== false) ? 16 : 0) |
       ((opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false) ? 32 : 0) |
       ((opts.protectSlang !== undefined ? opts.protectSlang !== false : settings.protectSlang !== false) ? 64 : 0) |
-      ((opts.translitSuggestions !== undefined ? opts.translitSuggestions !== false : settings.translitSuggestions !== false) ? 128 : 0);
+      ((opts.translitSuggestions !== undefined ? opts.translitSuggestions !== false : settings.translitSuggestions !== false) ? 128 : 0) |
+      (adaptiveEnabled ? 256 : 0);
     const minLen = Math.min(Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2), 5);
     const prio = opts.priorityLanguage || settings.priorityLanguage || 'auto';
     const dir = opts.layoutDirection || settings.layoutDirection || 'both';
+    const pkVer = adaptiveEnabled ? (Number(personalKeyVersion) || 0) : 0;
     const prev2Lower = opts.prev2Word ? String(opts.prev2Word).trim().toLowerCase() : '';
     let topicHash = 0;
     const topicWords = opts.topicWords;
@@ -1211,7 +1219,7 @@
         topicHash = Math.imul(topicHash ^ 9, 16777619);
       }
     }
-    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}`;
+    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}`;
   }
 
   function isRussianSilentInsert(target, pos) {
@@ -1228,7 +1236,7 @@
     return false;
   }
 
-  function computeWeightedDamerauLevenshtein(query, target, lang, keyboardProximity, maxEdits) {
+  function computeWeightedDamerauLevenshtein(query, target, lang, keyboardProximity, maxEdits, personalKeyDiscounts) {
     const m = query.length;
     const n = target.length;
     if (m === 0 || n === 0 || m > MAX_DP_LEN || n > MAX_DP_LEN || Math.abs(m - n) > maxEdits) {
@@ -1263,6 +1271,7 @@
       const qChar = query[i - 1];
       const qPrev = i >= 2 ? query[i - 2] : '';
       const qNext = i < m ? query[i] : '';
+      const personalRow = personalKeyDiscounts ? personalKeyDiscounts[qChar] : null;
       const rowOff = i * stride;
       const prevRowOff = (i - 1) * stride;
 
@@ -1296,6 +1305,13 @@
             subStepCost = Math.min(keyCost, phonCost);
           } else {
             subStepCost = keyCost;
+          }
+          if (personalRow) {
+            const rawDisc = personalRow[tChar];
+            if (rawDisc > 0) {
+              const clampedDisc = rawDisc > PERSONAL_KEY_MAX_DISCOUNT ? PERSONAL_KEY_MAX_DISCOUNT : rawDisc;
+              subStepCost = Math.max(PERSONAL_KEY_MIN_SUB_COST, subStepCost - clampedDisc);
+            }
           }
         }
 
@@ -2796,6 +2812,16 @@
       opts.keyboardProximity !== undefined
         ? opts.keyboardProximity !== false
         : settings.keyboardProximity !== false;
+    const adaptiveAutocorrect =
+      opts.adaptiveAutocorrect !== undefined
+        ? opts.adaptiveAutocorrect !== false
+        : settings.adaptiveAutocorrect !== false;
+    const personalKeyDiscounts =
+      adaptiveAutocorrect &&
+      context.personalKeyDiscounts &&
+      typeof context.personalKeyDiscounts === 'object'
+        ? context.personalKeyDiscounts
+        : null;
     const hyphenSupport =
       opts.hyphenSupport !== undefined
         ? opts.hyphenSupport !== false
@@ -3169,7 +3195,8 @@
             candNorm,
             activeMatchEarly,
             keyboardProximity,
-            1
+            1,
+            personalKeyDiscounts
           );
           if (dl.edits !== 1 || dl.cost > maxCost) continue;
 
@@ -3395,7 +3422,7 @@
                 const tNorm = !foldEquivalence ? rawW : index.norms[idx];
                 if (!foldEquivalence && rawW !== tNorm) return;
                 if (Math.abs(tNorm.length - convNorm.length) > 1) return;
-                const dl = computeWeightedDamerauLevenshtein(convNorm, tNorm, targetLang, keyboardProximity, 1);
+                const dl = computeWeightedDamerauLevenshtein(convNorm, tNorm, targetLang, keyboardProximity, 1, personalKeyDiscounts);
                 if (dl.edits !== 1 || dl.cost > layoutMaxCost) return;
                 let finalW = rawW;
                 if (
@@ -3663,7 +3690,8 @@
         targetNorm,
         activeMatch,
         keyboardProximity,
-        maxLenEdits
+        maxLenEdits,
+        personalKeyDiscounts
       );
       if (dl.edits === 0 || dl.edits > maxLenEdits) return;
 
@@ -4125,7 +4153,7 @@
     const cacheKeyWord = getCacheKeyWord(trimmedRaw, lowerQuery);
     const canCache = Boolean(queryCache && index.symSpellReady);
     const cacheKey = canCache
-      ? buildCacheKey('q', cacheKeyWord, prevWord, limit, opts, settings, index)
+      ? buildCacheKey('q', cacheKeyWord, prevWord, limit, opts, settings, index, context.personalKeyVersion)
       : '';
 
     if (canCache) {
@@ -4216,6 +4244,7 @@
             minAutocorrectLength: minAutoLen,
             aggressiveness,
             keyboardProximity,
+            adaptiveAutocorrect: opts.adaptiveAutocorrect,
             hyphenSupport,
             ignoreUppercase: opts.ignoreUppercase,
             priorityLanguage,
@@ -4428,7 +4457,7 @@
     const cacheKeyWord = getCacheKeyWord(trimmedRaw, lowerQuery);
     const canCache = Boolean(queryCache && index.symSpellReady);
     const cacheKey = canCache
-      ? buildCacheKey('a', cacheKeyWord, prevWord, 1, opts, settings, index)
+      ? buildCacheKey('a', cacheKeyWord, prevWord, 1, opts, settings, index, context.personalKeyVersion)
       : '';
 
     if (canCache) {
@@ -4591,6 +4620,7 @@
           opts.keyboardProximity !== undefined
             ? opts.keyboardProximity !== false
             : settings.keyboardProximity,
+        adaptiveAutocorrect: opts.adaptiveAutocorrect,
         hyphenSupport,
         ignoreUppercase: opts.ignoreUppercase,
         priorityLanguage,

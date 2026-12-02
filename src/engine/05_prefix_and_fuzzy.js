@@ -586,6 +586,16 @@
       opts.keyboardProximity !== undefined
         ? opts.keyboardProximity !== false
         : settings.keyboardProximity !== false;
+    const adaptiveAutocorrect =
+      opts.adaptiveAutocorrect !== undefined
+        ? opts.adaptiveAutocorrect !== false
+        : settings.adaptiveAutocorrect !== false;
+    const personalKeyDiscounts =
+      adaptiveAutocorrect &&
+      context.personalKeyDiscounts &&
+      typeof context.personalKeyDiscounts === 'object'
+        ? context.personalKeyDiscounts
+        : null;
     const hyphenSupport =
       opts.hyphenSupport !== undefined
         ? opts.hyphenSupport !== false
@@ -959,7 +969,8 @@
             candNorm,
             activeMatchEarly,
             keyboardProximity,
-            1
+            1,
+            personalKeyDiscounts
           );
           if (dl.edits !== 1 || dl.cost > maxCost) continue;
 
@@ -1185,7 +1196,7 @@
                 const tNorm = !foldEquivalence ? rawW : index.norms[idx];
                 if (!foldEquivalence && rawW !== tNorm) return;
                 if (Math.abs(tNorm.length - convNorm.length) > 1) return;
-                const dl = computeWeightedDamerauLevenshtein(convNorm, tNorm, targetLang, keyboardProximity, 1);
+                const dl = computeWeightedDamerauLevenshtein(convNorm, tNorm, targetLang, keyboardProximity, 1, personalKeyDiscounts);
                 if (dl.edits !== 1 || dl.cost > layoutMaxCost) return;
                 let finalW = rawW;
                 if (
@@ -1453,7 +1464,8 @@
         targetNorm,
         activeMatch,
         keyboardProximity,
-        maxLenEdits
+        maxLenEdits,
+        personalKeyDiscounts
       );
       if (dl.edits === 0 || dl.edits > maxLenEdits) return;
 

@@ -150,6 +150,10 @@ let slangWordsNormSet = new Set();
 let slangDictPromise = null;
 let autocorrectLog = []; // Кольцевой буфер последних MAX_AUTOCORRECT_LOG автозамен.
 let typingStats = createEmptyTypingStats();
+let personalKeyDiscounts = null; // { [typedChar]: { [expectedChar]: discount } } | null
+let personalKeyVersion = 0;
+let personalKeyPairsCount = 0;
+let personalKeySignature = '';
 let engineLatencySumMs = 0;
 let engineLatencyCount = 0;
 let e2eLatencySumMs = 0;
@@ -210,6 +214,8 @@ function getEngineContext() {
     corpusBigramsByNorm,
     corpusTrigramsByPair,
     corpusTrigramsByNorm,
+    personalKeyDiscounts,
+    personalKeyVersion,
     queryCache
   };
 }

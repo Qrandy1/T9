@@ -155,7 +155,7 @@
     const cacheKeyWord = getCacheKeyWord(trimmedRaw, lowerQuery);
     const canCache = Boolean(queryCache && index.symSpellReady);
     const cacheKey = canCache
-      ? buildCacheKey('q', cacheKeyWord, prevWord, limit, opts, settings, index)
+      ? buildCacheKey('q', cacheKeyWord, prevWord, limit, opts, settings, index, context.personalKeyVersion)
       : '';
 
     if (canCache) {
@@ -246,6 +246,7 @@
             minAutocorrectLength: minAutoLen,
             aggressiveness,
             keyboardProximity,
+            adaptiveAutocorrect: opts.adaptiveAutocorrect,
             hyphenSupport,
             ignoreUppercase: opts.ignoreUppercase,
             priorityLanguage,
@@ -458,7 +459,7 @@
     const cacheKeyWord = getCacheKeyWord(trimmedRaw, lowerQuery);
     const canCache = Boolean(queryCache && index.symSpellReady);
     const cacheKey = canCache
-      ? buildCacheKey('a', cacheKeyWord, prevWord, 1, opts, settings, index)
+      ? buildCacheKey('a', cacheKeyWord, prevWord, 1, opts, settings, index, context.personalKeyVersion)
       : '';
 
     if (canCache) {
@@ -621,6 +622,7 @@
           opts.keyboardProximity !== undefined
             ? opts.keyboardProximity !== false
             : settings.keyboardProximity,
+        adaptiveAutocorrect: opts.adaptiveAutocorrect,
         hyphenSupport,
         ignoreUppercase: opts.ignoreUppercase,
         priorityLanguage,

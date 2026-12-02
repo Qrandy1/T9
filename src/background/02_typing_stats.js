@@ -169,6 +169,82 @@ function ensureDailyStatsBucket(dayKey) {
 const HEATMAP_VALID_KEYS = new Set(
   'йцукенгшщзхъфывапролджэячсмитьбюёqwertyuiopasdfghjklzxcvbnm'.split('')
 );
+const PERSONAL_KEY_MIN_COUNT = 3;
+const PERSONAL_KEY_MIN_SHARE = 0.25;
+const PERSONAL_KEY_MAX_DISCOUNT = 0.16;
+const RU_HEATMAP_KEY_RE = /^[а-яё]$/;
+const EN_HEATMAP_KEY_RE = /^[a-z]$/;
+
+function computePersonalKeyDiscount(pairCount, subTotal) {
+  if (pairCount < PERSONAL_KEY_MIN_COUNT || subTotal <= 0 || pairCount / subTotal < PERSONAL_KEY_MIN_SHARE) {
+    return 0;
+  }
+  const tier = Math.floor(Math.log2(pairCount / PERSONAL_KEY_MIN_COUNT));
+  const raw = 0.08 + Math.min(2, Math.max(0, tier)) * 0.04;
+  return Math.min(PERSONAL_KEY_MAX_DISCOUNT, Math.round(raw * 100) / 100);
+}
+
+function rebuildPersonalKeyDiscounts(opts) {
+  const map = Object.create(null);
+  const sigParts = [];
+  let activePairs = 0;
+
+  const expKeys = Object.keys(typingStats.keyMisses).sort();
+  for (let i = 0; i < expKeys.length; i += 1) {
+    const exp = expKeys[i];
+    const item = typingStats.keyMisses[exp];
+    if (!item || !item.wrong || item.count <= 0) continue;
+
+    const expIsRu = RU_HEATMAP_KEY_RE.test(exp);
+    const expIsEn = !expIsRu && EN_HEATMAP_KEY_RE.test(exp);
+    if (!expIsRu && !expIsEn) continue;
+
+    let subTotal = 0;
+    const wrongKeys = Object.keys(item.wrong).sort();
+    for (let j = 0; j < wrongKeys.length; j += 1) {
+      const typ = wrongKeys[j];
+      const cnt = Number(item.wrong[typ]) || 0;
+      if (cnt <= 0 || typ === exp) continue;
+      if (expIsRu ? RU_HEATMAP_KEY_RE.test(typ) : EN_HEATMAP_KEY_RE.test(typ)) {
+        subTotal += cnt;
+      }
+    }
+    if (subTotal < PERSONAL_KEY_MIN_COUNT) continue;
+
+    for (let j = 0; j < wrongKeys.length; j += 1) {
+      const typ = wrongKeys[j];
+      const cnt = Number(item.wrong[typ]) || 0;
+      if (cnt <= 0 || typ === exp) continue;
+      if (expIsRu ? !RU_HEATMAP_KEY_RE.test(typ) : !EN_HEATMAP_KEY_RE.test(typ)) continue;
+
+      const discount = computePersonalKeyDiscount(cnt, subTotal);
+      if (discount > 0) {
+        if (!map[typ]) map[typ] = Object.create(null);
+        map[typ][exp] = discount;
+        activePairs += 1;
+        sigParts.push(`${typ}>${exp}:${discount}`);
+      }
+    }
+  }
+
+  const nextSignature = sigParts.join('|');
+  const changed = nextSignature !== personalKeySignature;
+  personalKeyDiscounts = activePairs > 0 ? map : null;
+  personalKeyPairsCount = activePairs;
+  personalKeySignature = nextSignature;
+
+  if (opts && opts.resetVersion) {
+    const hadVersion = personalKeyVersion !== 0;
+    personalKeyVersion = 0;
+    if (hadVersion || changed) {
+      invalidateQueryCache();
+    }
+  } else if (changed) {
+    personalKeyVersion += 1;
+  }
+
+  return changed;
+}
 
 function extractKeyMisses(original, replaced) {
   const a = String(original || '').trim().toLowerCase();
@@ -288,6 +364,9 @@ function recordAutocorrectToStats(original, replaced, timestamp) {
     typingStats.keyMisses[exp].count += 1;
     typingStats.keyMisses[exp].wrong[typ] = (typingStats.keyMisses[exp].wrong[typ] || 0) + 1;
   }
+  if (misses.length > 0) {
+    rebuildPersonalKeyDiscounts();
+  }
 
   schedulePersistTypingStats();
 }
@@ -312,6 +391,33 @@ function recordAutocorrectUndoToStats(original, replaced, timestamp) {
       if (entry.count <= 0) {
         delete typingStats.typoPairs[pairKey];
       }
+    }
+
+    const misses = extractKeyMisses(orig, repl);
+    let keyMissChanged = false;
+    for (let i = 0; i < misses.length; i += 1) {
+      const exp = misses[i].expected;
+      const typ = misses[i].typed;
+      const km = typingStats.keyMisses[exp];
+      if (!km) continue;
+      if (km.wrong && km.wrong[typ] > 0) {
+        km.wrong[typ] -= 1;
+        if (km.wrong[typ] <= 0) {
+          delete km.wrong[typ];
+        }
+        if (km.count > 0) km.count -= 1;
+        keyMissChanged = true;
+      } else if (km.count > 0) {
+        km.count -= 1;
+        keyMissChanged = true;
+      }
+      if (km.count <= 0 || !km.wrong || Object.keys(km.wrong).length === 0) {
+        delete typingStats.keyMisses[exp];
+        keyMissChanged = true;
+      }
+    }
+    if (keyMissChanged) {
+      rebuildPersonalKeyDiscounts();
     }
   }
   schedulePersistTypingStats();
@@ -403,7 +509,9 @@ function computeTypingStatsSummary() {
     speedSamplesCount: typingStats.speedWindow.length,
     topTypos,
     keyMisses: keyMissesOut,
-    totalKeyMisses
+    totalKeyMisses,
+    personalKeyActivePairs: personalKeyPairsCount,
+    personalKeyVersion
   };
 }
 

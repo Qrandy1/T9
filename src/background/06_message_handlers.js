@@ -22,6 +22,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           minAutocorrectLength: message.minAutocorrectLength,
           aggressiveness: message.aggressiveness,
           keyboardProximity: message.keyboardProximity,
+          adaptiveAutocorrect: message.adaptiveAutocorrect,
           hyphenSupport: message.hyphenSupport,
           ignoreUppercase: message.ignoreUppercase,
           protectSlang: message.protectSlang,
@@ -57,6 +58,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           minAutocorrectLength: message.minAutocorrectLength,
           aggressiveness: message.aggressiveness,
           keyboardProximity: message.keyboardProximity,
+          adaptiveAutocorrect: message.adaptiveAutocorrect,
           hyphenSupport: message.hyphenSupport,
           ignoreUppercase: message.ignoreUppercase,
           protectSlang: message.protectSlang,
@@ -89,6 +91,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           minAutocorrectLength: message.minAutocorrectLength,
           aggressiveness: message.aggressiveness,
           keyboardProximity: message.keyboardProximity,
+          adaptiveAutocorrect: message.adaptiveAutocorrect,
           hyphenSupport: message.hyphenSupport,
           ignoreUppercase: message.ignoreUppercase,
           ignoreWordsWithDigits: message.ignoreWordsWithDigits,
@@ -580,6 +583,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     loadUserData()
       .then(() => {
         typingStats = createEmptyTypingStats();
+        rebuildPersonalKeyDiscounts({ resetVersion: true });
         persistTypingStatsImmediate();
         sendResponse({ ok: true, typingStats: computeTypingStatsSummary() });
       })
@@ -602,6 +606,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         trigramsByPair = new Map();
         autocorrectLog = [];
         typingStats = createEmptyTypingStats();
+        rebuildPersonalKeyDiscounts({ resetVersion: true });
         if (saveTypingStatsTimer) {
           clearTimeout(saveTypingStatsTimer);
           saveTypingStatsTimer = null;
@@ -646,6 +651,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         trigramsByPair = new Map();
         autocorrectLog = [];
         typingStats = createEmptyTypingStats();
+        rebuildPersonalKeyDiscounts({ resetVersion: true });
         if (saveTypingStatsTimer) {
           clearTimeout(saveTypingStatsTimer);
           saveTypingStatsTimer = null;
@@ -729,6 +735,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           autocorrectLog: autocorrectLog.slice(),
           suppressedAutocorrects: { ...suppressedAutocorrects },
           suppressedCount: suppressedAutocorrectWords.size + suppressedAutocorrectPairs.size,
+          personalKeyVersion,
+          personalKeyActivePairs: personalKeyPairsCount,
           typingStats: computeTypingStatsSummary()
         });
       })

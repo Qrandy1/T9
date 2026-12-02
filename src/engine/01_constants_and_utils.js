@@ -31,6 +31,8 @@
   const DP_COST_BUF = new Float64Array(DP_STRIDE * DP_STRIDE);
   const DP_EDIT_BUF = new Int32Array(DP_STRIDE * DP_STRIDE);
   const CODE_BUF_A = new Int32Array(MAX_DP_LEN + 2);
+  const PERSONAL_KEY_MAX_DISCOUNT = 0.16;
+  const PERSONAL_KEY_MIN_SUB_COST = 0.35;
 
   const SINGLE_CHAR_SPLIT_HEADS = new Set(['я', 'в', 'и', 'к', 'с', 'у', 'о', 'а', 'i', 'a']);
   const SINGLE_CHAR_SPLIT_TAILS = new Set(['с', 'в', 'к', 'у', 'о', 'ж']);

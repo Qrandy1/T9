@@ -730,5 +730,8 @@
 
     // Tab 7
     optDebugEl.checked = currentSettings.debug;
+    if (typeof renderPersonalHeatmapStatus === 'function') {
+      renderPersonalHeatmapStatus(currentTypingStats);
+    }
   }
 

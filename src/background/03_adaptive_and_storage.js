@@ -37,6 +37,9 @@ function markAutocorrectLogUndone(id, rawOriginal, rawReplaced) {
   if (targetId) {
     for (let i = autocorrectLog.length - 1; i >= 0; i -= 1) {
       if (autocorrectLog[i].id === targetId) {
+        if (autocorrectLog[i].undoneByBackspace) {
+          return false;
+        }
         if (!orig) orig = autocorrectLog[i].original;
         if (!repl) repl = autocorrectLog[i].replaced;
         undoTs = autocorrectLog[i].timestamp || undoTs;
@@ -308,6 +311,7 @@ function loadUserData() {
         autocorrectLog = normalizeAutocorrectLogList(items ? items.autocorrectLog : []);
         suppressedAutocorrects = normalizeSuppressedAutocorrects(items ? items.suppressedAutocorrects : {});
         typingStats = normalizeTypingStats(items ? items.typingStats : {});
+        rebuildPersonalKeyDiscounts();
         rebuildUserDictCache();
         rebuildUserBoostsCache();
         rebuildIgnoredWordsCache();

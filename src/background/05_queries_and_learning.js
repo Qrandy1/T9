@@ -856,6 +856,16 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
     if (changes.adaptiveAutocorrect || changes.protectSlang) {
       invalidateQueryCache();
     }
+    if (changes.typingStats && !saveTypingStatsTimer) {
+      const nextVal = changes.typingStats.newValue;
+      const isEmptyReset =
+        !nextVal ||
+        typeof nextVal !== 'object' ||
+        Array.isArray(nextVal) ||
+        Object.keys(nextVal).length === 0;
+      typingStats = normalizeTypingStats(nextVal);
+      rebuildPersonalKeyDiscounts(isEmptyReset ? { resetVersion: true } : undefined);
+    }
     if (changes.enabledLanguages) {
       const nextIds = REGISTRY.normalizeEnabledLanguages(changes.enabledLanguages.newValue);
       if (nextIds.join(',') !== activeLanguageIds.join(',')) {
