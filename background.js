@@ -27,7 +27,7 @@ const SYMSPELL_CHUNK_SIZE = 2500;
 const INDEX_CACHE_DB_NAME = 't9-index-cache';
 const INDEX_CACHE_STORE_NAME = 'snapshots';
 const INDEX_CACHE_DB_VERSION = 1;
-const INDEX_SNAPSHOT_SCHEMA = 'v100-1';
+const INDEX_SNAPSHOT_SCHEMA = 'v100-2';
 const MODERN_DICT_PATH = 'data/modern_dict.json';
 const STARTER_TRIGRAMS_PATH = 'data/starter_trigrams.json';
 const NGRAMS_PATH = 'data/ngrams.txt.gz';
@@ -207,8 +207,8 @@ function normalizeForSearch(str) {
   return ENGINE.normalizeWithFold(str, FOLD_CFG);
 }
 
-function parseDictionaryText(text, pattern, wordMap, langId, wordLangMap) {
-  return ENGINE.parseDictionaryText(text, pattern, wordMap, langId, wordLangMap);
+function parseDictionaryText(text, pattern, wordMap, langId, wordLangMap, options) {
+  return ENGINE.parseDictionaryText(text, pattern, wordMap, langId, wordLangMap, options);
 }
 
 function buildSearchIndex(wordMap, activeLangs, wordLangMap, options = {}) {
@@ -891,22 +891,47 @@ async function fetchModernDictOverlay() {
 }
 
 function parseNgramTargetList(targetsStr, lang) {
-  const parts = targetsStr.split(',');
   const out = [];
-  for (let i = 0; i < parts.length; i += 1) {
-    const seg = parts[i];
-    if (!seg) continue;
-    const colonIdx = seg.lastIndexOf(':');
-    const rawWord = colonIdx !== -1 ? seg.slice(0, colonIdx) : seg;
-    const freq = colonIdx !== -1 ? Number(seg.slice(colonIdx + 1)) || 1 : 1;
-    const word = rawWord.trim().toLowerCase();
-    if (!word) continue;
-    const norm = normalizeForSearch(word);
-    const entry = { word, freq, lang };
-    if (norm !== word) {
-      entry.norm = norm;
+  const strLen = targetsStr ? targetsStr.length : 0;
+  let pos = 0;
+  while (pos < strLen) {
+    let commaIdx = targetsStr.indexOf(',', pos);
+    if (commaIdx === -1) commaIdx = strLen;
+    if (commaIdx > pos) {
+      let segEnd = commaIdx;
+      const colonIdx = targetsStr.lastIndexOf(':', commaIdx - 1);
+      let freq = 1;
+      if (colonIdx >= pos) {
+        segEnd = colonIdx;
+        let f = 0;
+        let allDigits = colonIdx + 1 < commaIdx;
+        for (let k = colonIdx + 1; k < commaIdx; k += 1) {
+          const d = targetsStr.charCodeAt(k) - 48;
+          if (d < 0 || d > 9) {
+            allDigits = false;
+            break;
+          }
+          f = f * 10 + d;
+        }
+        freq = (allDigits ? f : Number(targetsStr.slice(colonIdx + 1, commaIdx))) || 1;
+      }
+      while (pos < segEnd && targetsStr.charCodeAt(pos) <= 32) pos += 1;
+      while (segEnd > pos && targetsStr.charCodeAt(segEnd - 1) <= 32) segEnd -= 1;
+      if (segEnd > pos) {
+        let word = targetsStr.slice(pos, segEnd);
+        for (let k = 0; k < word.length; k += 1) {
+          const c = word.charCodeAt(k);
+          if ((c >= 65 && c <= 90) || (c >= 1040 && c <= 1071) || c === 1025) {
+            word = word.toLowerCase();
+            break;
+          }
+        }
+        const norm = normalizeForSearch(word);
+        const entry = norm !== word ? { word, norm, freq, lang } : { word, freq, lang };
+        out.push(entry);
+      }
     }
-    out.push(entry);
+    pos = commaIdx + 1;
   }
   return out;
 }
@@ -937,17 +962,24 @@ function parseCorpusNgramsText(text) {
     while (start < len) {
       let end = text.indexOf('\n', start);
       if (end === -1) end = len;
-      let line = text.slice(start, end);
+      let lineEnd = end;
+      if (lineEnd > start && text.charCodeAt(lineEnd - 1) === 13) lineEnd -= 1;
+      const lineStart = start;
       start = end + 1;
-      if (line.endsWith('\r')) line = line.slice(0, -1);
-      if (!line || line.charCodeAt(0) === 35) continue; // '#'
+      if (lineStart >= lineEnd || text.charCodeAt(lineStart) === 35) continue; // '#'
 
-      const parts = line.split('\t');
-      const kind = parts[0];
-      if (kind === 'B' && parts.length >= 4) {
-        const lang = parts[1] || '';
-        const prev = parts[2].trim().toLowerCase();
-        const entries = parseNgramTargetList(parts[3], lang);
+      const t1 = text.indexOf('\t', lineStart);
+      if (t1 === -1 || t1 >= lineEnd) continue;
+      const kind = text.slice(lineStart, t1);
+      const t2 = text.indexOf('\t', t1 + 1);
+      if (t2 === -1 || t2 >= lineEnd) continue;
+      const lang = text.slice(t1 + 1, t2);
+      const t3 = text.indexOf('\t', t2 + 1);
+      if (t3 === -1 || t3 >= lineEnd) continue;
+
+      if (kind === 'B') {
+        const prev = text.slice(t2 + 1, t3).trim().toLowerCase();
+        const entries = parseNgramTargetList(text.slice(t3 + 1, lineEnd), lang);
         if (!prev || entries.length === 0) continue;
         biPairs += entries.length;
         appendNgramEntriesToMap(biByPrev, prev, entries);
@@ -955,11 +987,12 @@ function parseCorpusNgramsText(text) {
         if (normPrev !== prev) {
           appendNgramEntriesToMap(biByNorm, normPrev, entries);
         }
-      } else if (kind === 'T' && parts.length >= 5) {
-        const lang = parts[1] || '';
-        const w1 = parts[2].trim().toLowerCase();
-        const w2 = parts[3].trim().toLowerCase();
-        const entries = parseNgramTargetList(parts[4], lang);
+      } else if (kind === 'T') {
+        const t4 = text.indexOf('\t', t3 + 1);
+        if (t4 === -1 || t4 >= lineEnd) continue;
+        const w1 = text.slice(t2 + 1, t3).trim().toLowerCase();
+        const w2 = text.slice(t3 + 1, t4).trim().toLowerCase();
+        const entries = parseNgramTargetList(text.slice(t4 + 1, lineEnd), lang);
         if (!w1 || !w2 || entries.length === 0) continue;
         triPairs += entries.length;
         const pairKey = `${w1}\t${w2}`;
@@ -1274,21 +1307,34 @@ async function loadDictionaries(targetLangIds, gen) {
   for (let i = 0; i < activeLangs.length; i += 1) {
     const lang = activeLangs[i];
     const item = fetched[i] || { text: '', compressedBytes: 0 };
-    parseDictionaryText(item.text, lang.wordPattern, collector, lang.id);
 
-    const overlayMap = modernOverlay && modernOverlay[lang.id];
-    if (overlayMap && typeof overlayMap === 'object') {
-      let overlayLines = '';
-      const overlayWords = Object.keys(overlayMap);
-      for (let j = 0; j < overlayWords.length; j += 1) {
-        const w = overlayWords[j];
-        const f = Number(overlayMap[w]);
-        if (w && Number.isFinite(f) && f > 0) {
-          overlayLines += `${w} ${f}\n`;
+    const overlayObj = modernOverlay && modernOverlay[lang.id];
+    let overlayMap = null;
+    if (overlayObj && typeof overlayObj === 'object') {
+      const overlayWords = Object.keys(overlayObj);
+      if (overlayWords.length > 0) {
+        overlayMap = new Map();
+        for (let j = 0; j < overlayWords.length; j += 1) {
+          const w = String(overlayWords[j] || '').trim().toLowerCase();
+          const f = Number(overlayObj[overlayWords[j]]);
+          if (w && Number.isFinite(f) && f > 0 && lang.wordPattern.test(w)) {
+            overlayMap.set(w, Math.round(f));
+          }
         }
       }
-      if (overlayLines) {
-        parseDictionaryText(overlayLines, lang.wordPattern, collector, lang.id);
+    }
+
+    parseDictionaryText(item.text, lang.wordPattern, collector, lang.id, null, {
+      trustedClean: true,
+      overlayMap
+    });
+
+    if (overlayMap && overlayMap.size > 0) {
+      for (const [w, f] of overlayMap.entries()) {
+        collector.words.push(w);
+        collector.freqs.push(f);
+        collector.langSlots.push(i);
+        collector.counts[i] += 1;
       }
     }
 
@@ -1316,10 +1362,9 @@ async function loadDictionaries(targetLangIds, gen) {
   index.loadTimeMs = performance.now() - startedAt;
   index.loadedFromCache = false;
 
-  // Асинхронно сохраняем снапшот в IndexedDB для быстрого пробуждения Service Worker в будущем.
+  // Асинхронно сохраняем снапшот в IndexedDB (без дублирующего norms — он быстро восстанавливается при пробуждении).
   writeIndexSnapshotToIDB(snapshotKey, {
     words: index.words,
-    norms: index.norms,
     freqs: index.freqs,
     wordLangIdx: index.wordLangIdx,
     sortedIndices: index.sortedIndices,

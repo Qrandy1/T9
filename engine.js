@@ -24,6 +24,8 @@
     en: 1500
   };
   const MAX_DEL_BUCKET = 16;
+  const EMPTY_DEL_KEY = -2147483648;
+  const DEL_BUCKET_BUF = new Int32Array(MAX_DEL_BUCKET);
   const MAX_DP_LEN = 32;
   const DP_STRIDE = MAX_DP_LEN + 2;
   const DP_COST_BUF = new Float64Array(DP_STRIDE * DP_STRIDE);
@@ -131,11 +133,16 @@
     }
     const keys = Object.keys(foldMap);
     const foldRe = keys.length > 0 ? new RegExp(`[${keys.join('')}]`, 'g') : null;
-    return { foldMap, foldRe };
+    const singleFrom = keys.length === 1 ? keys[0] : '';
+    const singleTo = keys.length === 1 ? foldMap[keys[0]] : '';
+    return { foldMap, foldRe, singleFrom, singleTo };
   }
 
   function normalizeWithFold(str, foldCfg) {
     if (!str || !foldCfg || !foldCfg.foldRe) return str;
+    if (foldCfg.singleFrom) {
+      return str.indexOf(foldCfg.singleFrom) === -1 ? str : str.replace(foldCfg.foldRe, foldCfg.singleTo);
+    }
     return str.replace(foldCfg.foldRe, (ch) => foldCfg.foldMap[ch] || ch);
   }
 
@@ -228,7 +235,147 @@
     return out;
   }
 
+  function createFlatDelMap(initialPow2, initialPoolCap) {
+    let cap = 1 << (initialPow2 || 19);
+    let mask = cap - 1;
+    let keys = new Int32Array(cap);
+    keys.fill(EMPTY_DEL_KEY);
+    let vals = new Int32Array(cap);
+    let counts = new Uint8Array(cap);
+
+    let poolCap = Math.max(initialPoolCap || 65536, 1024);
+    let poolVal = new Int32Array(poolCap);
+    let poolNext = new Int32Array(poolCap);
+    let poolLen = 0;
+    let tableSize = 0;
+
+    function allocNode(val, next) {
+      if (poolLen >= poolCap) {
+        const nextCap = poolCap * 2;
+        const nv = new Int32Array(nextCap);
+        nv.set(poolVal);
+        const nn = new Int32Array(nextCap);
+        nn.set(poolNext);
+        poolVal = nv;
+        poolNext = nn;
+        poolCap = nextCap;
+      }
+      const id = poolLen;
+      poolLen += 1;
+      poolVal[id] = val;
+      poolNext[id] = next;
+      return id;
+    }
+
+    function growTable() {
+      const oldKeys = keys;
+      const oldVals = vals;
+      const oldCounts = counts;
+      cap <<= 1;
+      mask = cap - 1;
+      keys = new Int32Array(cap);
+      keys.fill(EMPTY_DEL_KEY);
+      vals = new Int32Array(cap);
+      counts = new Uint8Array(cap);
+      for (let i = 0; i < oldKeys.length; i += 1) {
+        const k = oldKeys[i];
+        if (k === EMPTY_DEL_KEY) continue;
+        let slot = k & mask;
+        while (keys[slot] !== EMPTY_DEL_KEY) slot = (slot + 1) & mask;
+        keys[slot] = k;
+        vals[slot] = oldVals[i];
+        counts[slot] = oldCounts[i];
+      }
+    }
+
+    return {
+      get size() {
+        return tableSize;
+      },
+      add(key, idx) {
+        if (tableSize * 10 >= cap * 7) growTable();
+        let slot = key & mask;
+        while (true) {
+          const k = keys[slot];
+          if (k === EMPTY_DEL_KEY) {
+            keys[slot] = key;
+            vals[slot] = idx;
+            counts[slot] = 1;
+            tableSize += 1;
+            return;
+          }
+          if (k === key) {
+            const cnt = counts[slot];
+            if (cnt >= MAX_DEL_BUCKET) return;
+            const cur = vals[slot];
+            if (cnt === 1) {
+              if (cur === idx) return;
+              const n1 = allocNode(cur, -1);
+              const n2 = allocNode(idx, n1);
+              vals[slot] = ~n2;
+              counts[slot] = 2;
+            } else {
+              const head = ~cur;
+              if (poolVal[head] === idx) return;
+              const n = allocNode(idx, head);
+              vals[slot] = ~n;
+              counts[slot] = cnt + 1;
+            }
+            return;
+          }
+          slot = (slot + 1) & mask;
+        }
+      },
+      getInto(key, outBuf) {
+        let slot = key & mask;
+        while (true) {
+          const k = keys[slot];
+          if (k === EMPTY_DEL_KEY) return 0;
+          if (k === key) {
+            const cnt = counts[slot];
+            const v = vals[slot];
+            if (cnt === 1) {
+              outBuf[0] = v;
+              return 1;
+            }
+            let p = ~v;
+            for (let i = cnt - 1; i >= 0; i -= 1) {
+              outBuf[i] = poolVal[p];
+              p = poolNext[p];
+            }
+            return cnt;
+          }
+          slot = (slot + 1) & mask;
+        }
+      },
+      get(key) {
+        let slot = key & mask;
+        while (true) {
+          const k = keys[slot];
+          if (k === EMPTY_DEL_KEY) return undefined;
+          if (k === key) {
+            const cnt = counts[slot];
+            const v = vals[slot];
+            if (cnt === 1) return v;
+            const arr = new Array(cnt);
+            let p = ~v;
+            for (let i = cnt - 1; i >= 0; i -= 1) {
+              arr[i] = poolVal[p];
+              p = poolNext[p];
+            }
+            return arr;
+          }
+          slot = (slot + 1) & mask;
+        }
+      }
+    };
+  }
+
   function addToDelMap(delMap, key, idx) {
+    if (typeof delMap.add === 'function') {
+      delMap.add(key, idx);
+      return;
+    }
     const existing = delMap.get(key);
     if (existing === undefined) {
       delMap.set(key, idx);
@@ -259,13 +406,50 @@
     return langPos < index.activeLangs.length ? index.activeLangs[langPos].id : '';
   }
 
+  function findExactNormRange(norms, sortedIndices, norm) {
+    let lo = 0;
+    let hi = sortedIndices.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (norms[sortedIndices[mid]] < norm) lo = mid + 1;
+      else hi = mid;
+    }
+    const start = lo;
+    let end = start;
+    while (end < sortedIndices.length && norms[sortedIndices[end]] === norm) {
+      end += 1;
+    }
+    return { start, end };
+  }
+
+  function findExactWordIndexInArrays(words, norms, sortedIndices, lowerWord, normWord) {
+    let lo = 0;
+    let hi = sortedIndices.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (norms[sortedIndices[mid]] < normWord) lo = mid + 1;
+      else hi = mid;
+    }
+    while (lo < sortedIndices.length) {
+      const idx = sortedIndices[lo];
+      if (norms[idx] !== normWord) break;
+      if (words[idx] === lowerWord) return idx;
+      lo += 1;
+    }
+    return -1;
+  }
+
+  function findExactWordIndexByNorm(index, lowerWord, normWord) {
+    return findExactWordIndexInArrays(index.words, index.norms, index.sortedIndices, lowerWord, normWord);
+  }
+
   function lookupNormIndices(index, norm) {
     const alias = index.foldAliasMap.get(norm);
     if (alias !== undefined) {
       return typeof alias === 'number' ? [alias] : alias;
     }
-    const exactIdx = index.exactWordMap.get(norm);
-    return exactIdx !== undefined ? [exactIdx] : null;
+    const exactIdx = findExactWordIndexByNorm(index, norm, norm);
+    return exactIdx !== -1 ? [exactIdx] : null;
   }
 
   function findPrefixRange(norms, sortedIndices, normPrefix) {
@@ -397,9 +581,11 @@
     return src;
   }
 
-  function parseDictionaryText(text, pattern, targetStore, langId, wordLangMap) {
+  function parseDictionaryText(text, pattern, targetStore, langId, wordLangMap, options) {
     const textLen = text ? text.length : 0;
     const isCollector = Boolean(targetStore && targetStore._isCollector);
+    const trustedClean = Boolean(isCollector && options && options.trustedClean);
+    const overlayMap = trustedClean && options.overlayMap ? options.overlayMap : null;
     const langSlot =
       isCollector && langId && Object.prototype.hasOwnProperty.call(targetStore.langIdToSlot, langId)
         ? targetStore.langIdToSlot[langId]
@@ -410,21 +596,60 @@
       let nl = text.indexOf('\n', pos);
       if (nl === -1) nl = textLen;
       let end = nl;
-      if (end > pos && text.charCodeAt(end - 1) === 13) end -= 1;
-
-      const rawLine = text.slice(pos, end).trim();
+      while (end > pos && text.charCodeAt(end - 1) <= 32) end -= 1;
+      while (pos < end && text.charCodeAt(pos) <= 32) pos += 1;
+      const lineStart = pos;
       pos = nl + 1;
-      if (!rawLine) continue;
+      if (lineStart >= end) continue;
 
-      const sepIdx = rawLine.lastIndexOf(' ');
-      if (sepIdx <= 0) continue;
+      let sepIdx = text.lastIndexOf(' ', end - 1);
+      if (sepIdx <= lineStart) continue;
 
-      const rawWord = rawLine.slice(0, sepIdx).trim();
-      const word = rawWord.toLowerCase();
-      if (!pattern.test(word)) continue;
-
-      const freq = Number(rawLine.slice(sepIdx + 1));
+      let freq = 0;
+      let validDigits = true;
+      for (let k = sepIdx + 1; k < end; k += 1) {
+        const d = text.charCodeAt(k) - 48;
+        if (d < 0 || d > 9) {
+          validDigits = false;
+          break;
+        }
+        freq = freq * 10 + d;
+      }
+      if (!validDigits) {
+        freq = Number(text.slice(sepIdx + 1, end));
+      }
       if (!Number.isFinite(freq) || freq <= 0) continue;
+
+      while (sepIdx > lineStart && text.charCodeAt(sepIdx - 1) <= 32) sepIdx -= 1;
+      if (sepIdx <= lineStart) continue;
+
+      let word = text.slice(lineStart, sepIdx);
+      let hasUpper = false;
+      for (let k = 0; k < word.length; k += 1) {
+        const c = word.charCodeAt(k);
+        if ((c >= 65 && c <= 90) || (c >= 1040 && c <= 1071) || c === 1025) {
+          hasUpper = true;
+          break;
+        }
+      }
+      if (hasUpper) word = word.toLowerCase();
+
+      if (trustedClean) {
+        if (overlayMap) {
+          const ovFreq = overlayMap.get(word);
+          if (ovFreq !== undefined) {
+            if (ovFreq > freq) freq = ovFreq;
+            overlayMap.delete(word);
+          }
+        }
+        targetStore.words.push(word);
+        targetStore.freqs.push(freq);
+        targetStore.langSlots.push(langSlot);
+        if (langSlot !== 255) targetStore.counts[langSlot] += 1;
+        continue;
+      }
+
+      if (!pattern.test(word)) continue;
 
       if (isCollector) {
         const existingSlot = targetStore.wordToSlot.get(word);
@@ -622,7 +847,7 @@
       // Быстрое восстановление из IndexedDB-кэша без повторного парсинга и сортировок.
       words = source.words;
       norms = source.norms;
-      freqs = source.freqs instanceof Float64Array ? source.freqs : new Float64Array(source.freqs);
+      freqs = source.freqs instanceof Int32Array ? source.freqs : new Int32Array(source.freqs);
       wordLangIdx =
         source.wordLangIdx instanceof Uint8Array ? source.wordLangIdx : new Uint8Array(source.wordLangIdx);
       preSortedIndices =
@@ -643,7 +868,7 @@
 
       words = new Array(totalWords);
       norms = new Array(totalWords);
-      freqs = new Float64Array(totalWords);
+      freqs = new Int32Array(totalWords);
       wordLangIdx = new Uint8Array(totalWords);
 
       for (let i = 0; i < totalWords; i += 1) {
@@ -669,7 +894,7 @@
 
       words = new Array(totalWords);
       norms = new Array(totalWords);
-      freqs = new Float64Array(totalWords);
+      freqs = new Int32Array(totalWords);
       wordLangIdx = new Uint8Array(totalWords);
       for (let i = 0; i < totalWords; i += 1) {
         const w = mapKeys[order[i]];
@@ -689,13 +914,20 @@
       }
     }
 
-    const exactWordMap = new Map();
+    let totalQuota = 0;
+    for (let l = 0; l < activeLangs.length; l += 1) {
+      totalQuota += SYMSPELL_DEL1_QUOTA[activeLangs[l].id] || 40000;
+    }
+    const delPow2 = totalQuota <= 35000 ? 18 : totalQuota <= 70000 ? 19 : 20;
+    const delPoolCap = totalQuota <= 35000 ? 65536 : 262144;
+
     const foldAliasMap = new Map();
     const hotShortBuckets = new Map();
-    const delMap = new Map();
+    const delMap = createFlatDelMap(delPow2, delPoolCap);
     const ruPhoneticMap = new Map();
     const strictYoMap = new Map();
     const byPrefix2 = preSortedIndices ? null : new Map();
+    const yoIndices = [];
 
     const langsWithFold = (activeLangs || []).filter((lang) => lang.foldRe);
     const ambiguousSet = new Set();
@@ -711,29 +943,8 @@
       if (!hasPrecomputedNorms) {
         norms[i] = norm;
       }
-      exactWordMap.set(word, i);
-
       if (word !== norm) {
-        if (!foldAliasMap.has(norm)) {
-          const plainIdx = exactWordMap.get(norm);
-          if (plainIdx !== undefined) {
-            foldAliasMap.set(norm, [plainIdx, i]);
-          } else {
-            foldAliasMap.set(norm, i);
-          }
-        } else {
-          addToIndexMap(foldAliasMap, norm, i);
-        }
-
-        if (langsWithFold.length > 0 && !ambiguousSet.has(norm)) {
-          const eIdx = exactWordMap.get(norm);
-          const eFreq = eIdx !== undefined ? freqs[eIdx] : 0;
-          if (!strictYoMap.has(norm) && (eFreq === 0 || freqs[i] >= eFreq * 0.25)) {
-            strictYoMap.set(norm, word);
-          }
-        }
-      } else if (foldAliasMap.has(norm)) {
-        addToIndexMap(foldAliasMap, norm, i);
+        yoIndices.push(i);
       }
 
       const p2Key = norm.length >= 2 ? norm.slice(0, 2) : norm;
@@ -776,17 +987,6 @@
       }
     }
 
-    for (let l = 0; l < langsWithFold.length; l += 1) {
-      const curated = langsWithFold[l].curatedStrictFoldForms || [];
-      for (let i = 0; i < curated.length; i += 1) {
-        const strictWord = curated[i];
-        const baseForm = normalizeWithFold(strictWord, cfg);
-        if (!ambiguousSet.has(baseForm)) {
-          strictYoMap.set(baseForm, strictWord);
-        }
-      }
-    }
-
     // Плоский отсортированный Int32Array индексов без дублирующего строкового массива sortedNorms.
     let sortedIndices = preSortedIndices;
     if (!sortedIndices) {
@@ -804,13 +1004,48 @@
       byPrefix2.clear();
     }
 
+    for (let y = 0; y < yoIndices.length; y += 1) {
+      const i = yoIndices[y];
+      const word = words[i];
+      const norm = norms[i];
+      if (!foldAliasMap.has(norm)) {
+        const range = findExactNormRange(norms, sortedIndices, norm);
+        if (range.end - range.start === 1) {
+          foldAliasMap.set(norm, sortedIndices[range.start]);
+        } else if (range.end > range.start) {
+          const list = new Array(range.end - range.start);
+          for (let r = range.start; r < range.end; r += 1) {
+            list[r - range.start] = sortedIndices[r];
+          }
+          foldAliasMap.set(norm, list);
+        }
+      }
+      if (langsWithFold.length > 0 && !ambiguousSet.has(norm) && !strictYoMap.has(norm)) {
+        const eIdx = findExactWordIndexInArrays(words, norms, sortedIndices, norm, norm);
+        const eFreq = eIdx !== -1 ? freqs[eIdx] : 0;
+        if (eFreq === 0 || freqs[i] >= eFreq * 0.25) {
+          strictYoMap.set(norm, word);
+        }
+      }
+    }
+
+    for (let l = 0; l < langsWithFold.length; l += 1) {
+      const curated = langsWithFold[l].curatedStrictFoldForms || [];
+      for (let i = 0; i < curated.length; i += 1) {
+        const strictWord = curated[i];
+        const baseForm = normalizeWithFold(strictWord, cfg);
+        if (!ambiguousSet.has(baseForm)) {
+          strictYoMap.set(baseForm, strictWord);
+        }
+      }
+    }
+
     const index = {
       totalWords,
       words,
       norms,
       freqs,
       wordLangIdx,
-      exactWordMap,
       foldAliasMap,
       hotShortBuckets,
       sortedIndices,
@@ -1901,8 +2136,8 @@
   function getBestKnownFrequency(index, lowerWord, normWord, yoMode) {
     let bestFreq = 0;
     if (yoMode === 'off') {
-      const idx = index.exactWordMap.get(lowerWord);
-      if (idx !== undefined) bestFreq = index.freqs[idx];
+      const idx = findExactWordIndexByNorm(index, lowerWord, normWord);
+      if (idx !== -1) bestFreq = index.freqs[idx];
     } else {
       const indices = lookupNormIndices(index, normWord);
       if (indices && indices.length > 0) {
@@ -1932,17 +2167,17 @@
   function isKnownWord(index, lowerWord, normWord, yoMode, ctx) {
     if (isInUserDict(lowerWord, normWord, yoMode, ctx)) return true;
     if (yoMode === 'off') {
-      return index.exactWordMap.has(lowerWord);
+      return findExactWordIndexByNorm(index, lowerWord, normWord) !== -1;
     }
-    return index.exactWordMap.has(normWord) || index.foldAliasMap.has(normWord);
+    return index.foldAliasMap.has(normWord) || findExactWordIndexByNorm(index, normWord, normWord) !== -1;
   }
 
   function getBaseFrequency(index, lowerWord, foldCfg) {
-    const exactIdx = index.exactWordMap.get(lowerWord);
-    if (exactIdx !== undefined) {
+    const norm = normalizeWithFold(lowerWord, foldCfg);
+    const exactIdx = findExactWordIndexByNorm(index, lowerWord, norm);
+    if (exactIdx !== -1) {
       return index.freqs[exactIdx];
     }
-    const norm = normalizeWithFold(lowerWord, foldCfg);
     const indices = lookupNormIndices(index, norm);
     if (!indices || indices.length === 0) return 0;
     return index.freqs[indices[0]];
@@ -2278,8 +2513,8 @@
       const candLang = detectWordLangIdForUserEntry(w, context.registry, foldCfg);
       if (activeLangSet && candLang && !activeLangSet.has(candLang)) return;
 
-      const exactIdx = index.exactWordMap.get(w);
-      if (exactIdx !== undefined) {
+      const exactIdx = findExactWordIndexByNorm(index, w, wNorm);
+      if (exactIdx !== -1) {
         considerCandidateIdx(exactIdx);
         return;
       }
@@ -3039,11 +3274,11 @@
         const convNorm = normalizeWithFold(converted, foldCfg);
         const exactLayoutIndices = lookupNormIndices(index, convNorm);
         if (exactLayoutIndices && exactLayoutIndices.length > 0) {
-          const explicitExactIdx = converted !== convNorm ? index.exactWordMap.get(converted) : undefined;
-          const idx = explicitExactIdx !== undefined ? explicitExactIdx : exactLayoutIndices[0];
+          const explicitExactIdx = converted !== convNorm ? findExactWordIndexByNorm(index, converted, convNorm) : -1;
+          const idx = explicitExactIdx !== -1 ? explicitExactIdx : exactLayoutIndices[0];
           let layoutCandidateWord = index.words[idx];
           if (
-            explicitExactIdx === undefined &&
+            explicitExactIdx === -1 &&
             strictYoEnabled &&
             normalizeWithFold(layoutCandidateWord, foldCfg) === layoutCandidateWord &&
             index.strictYoMap.has(convNorm)
@@ -3111,6 +3346,13 @@
               const probeLayoutHash = (hash) => {
                 if (probedLayoutHashes.has(hash)) return;
                 probedLayoutHashes.add(hash);
+                if (typeof index.delMap.getInto === 'function') {
+                  const cnt = index.delMap.getInto(hash, DEL_BUCKET_BUF);
+                  for (let b = 0; b < cnt; b += 1) {
+                    evalLayoutFuzzyIdx(DEL_BUCKET_BUF[b]);
+                  }
+                  return;
+                }
                 const bucket = index.delMap.get(hash);
                 if (bucket === undefined) return;
                 if (typeof bucket === 'number') {
@@ -3356,6 +3598,13 @@
       function probeDelHash(hash) {
         if (probedHashes.has(hash)) return;
         probedHashes.add(hash);
+        if (typeof index.delMap.getInto === 'function') {
+          const cnt = index.delMap.getInto(hash, DEL_BUCKET_BUF);
+          for (let b = 0; b < cnt; b += 1) {
+            evaluateIndex(DEL_BUCKET_BUF[b], '');
+          }
+          return;
+        }
         const bucket = index.delMap.get(hash);
         if (bucket === undefined) return;
         if (typeof bucket === 'number') {
