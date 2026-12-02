@@ -233,6 +233,7 @@
   const keyboardHeatmapEl = document.getElementById('keyboard-heatmap');
   const heatmapSummaryEl = document.getElementById('heatmap-summary');
   const heatmapEngineStatusEl = document.getElementById('heatmap-engine-status');
+  const heatmapPairsListEl = document.getElementById('heatmap-pairs-list');
   const topTyposListEl = document.getElementById('top-typos-list');
   const typingStatsFeedbackEl = document.getElementById('typing-stats-feedback');
 
@@ -1320,6 +1321,41 @@
       heatmapEngineStatusEl.classList.remove('is-active');
       heatmapEngineStatusEl.textContent =
         'Активно в движке: 0 пар клавиш (активация от 3 устойчивых промахов)';
+    }
+
+    if (heatmapPairsListEl) {
+      const pairs = stats && Array.isArray(stats.personalKeyPairs) ? stats.personalKeyPairs : [];
+      heatmapPairsListEl.textContent = '';
+      heatmapPairsListEl.hidden = pairs.length === 0;
+      heatmapPairsListEl.classList.toggle('is-disabled', !adaptiveOn);
+
+      const maxVisible = Math.min(pairs.length, 16);
+      for (let i = 0; i < maxVisible; i += 1) {
+        const pair = pairs[i];
+        if (!pair || !pair.expected || !pair.typed) continue;
+
+        const li = document.createElement('li');
+        li.className = 'heatmap-pair-chip';
+
+        const lbl = document.createElement('span');
+        const discStr = Number(pair.discount || 0).toFixed(2);
+        lbl.textContent =
+          pair.kind === 'omit'
+            ? `пропуск ${String(pair.expected).toUpperCase()} (−${discStr})`
+            : `${String(pair.typed).toUpperCase()} → ${String(pair.expected).toUpperCase()} (−${discStr})`;
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'heatmap-pair-del';
+        delBtn.dataset.typed = pair.typed;
+        delBtn.dataset.expected = pair.expected;
+        delBtn.title = 'Сбросить эту пару';
+        delBtn.textContent = '×';
+
+        li.appendChild(lbl);
+        li.appendChild(delBtn);
+        heatmapPairsListEl.appendChild(li);
+      }
     }
   }
 
@@ -2745,6 +2781,36 @@
         renderTypingStats(currentTypingStats);
         updateStorageUsage();
         setFeedback(typingStatsFeedbackEl, 'Статистика печати и карта опечаток очищены', 'ok');
+      });
+    });
+  }
+
+  if (heatmapPairsListEl) {
+    heatmapPairsListEl.addEventListener('click', (event) => {
+      const btn =
+        event.target && typeof event.target.closest === 'function'
+          ? event.target.closest('.heatmap-pair-del')
+          : null;
+      if (!btn || !chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') return;
+      const typed = btn.dataset.typed || '';
+      const expected = btn.dataset.expected || '';
+      if (!typed || !expected) return;
+
+      chrome.runtime.sendMessage({ type: 'T9_REMOVE_PERSONAL_KEY_PAIR', typed, expected }, (res) => {
+        if (chrome.runtime.lastError || !res || !res.ok) {
+          setFeedback(typingStatsFeedbackEl, 'Не удалось сбросить пару клавиш', 'error');
+          return;
+        }
+        currentTypingStats = res.typingStats || currentTypingStats;
+        renderTypingStats(currentTypingStats);
+        updateStorageUsage();
+        setFeedback(
+          typingStatsFeedbackEl,
+          typed === '_omit'
+            ? `Сброшен пропуск клавиши «${expected.toUpperCase()}»`
+            : `Сброшена пара «${typed.toUpperCase()} → ${expected.toUpperCase()}»`,
+          'ok'
+        );
       });
     });
   }

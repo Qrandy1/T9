@@ -593,6 +593,24 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'T9_REMOVE_PERSONAL_KEY_PAIR') {
+    loadUserData()
+      .then(() => {
+        const removed = removePersonalKeyPair(message.typed, message.expected);
+        sendResponse({
+          ok: true,
+          removed,
+          personalKeyVersion,
+          personalKeyActivePairs: personalKeyPairsCount,
+          typingStats: computeTypingStatsSummary()
+        });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
   if (message.type === 'T9_CLEAR_STATS') {
     ensureReady()
       .then(() => {

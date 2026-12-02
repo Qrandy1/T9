@@ -121,6 +121,7 @@
     }
 
     const isRu = Boolean(lang && lang.id === 'ru');
+    const personalOmitRow = personalKeyDiscounts ? personalKeyDiscounts._omit : null;
     const costBuf = DP_COST_BUF;
     const editBuf = DP_EDIT_BUF;
     const stride = DP_STRIDE;
@@ -140,6 +141,13 @@
       else if (tChar === '-') stepCost = 0.25;
       else if (j >= 2 && tChar === target[j - 2]) stepCost = 0.42;
       else if (isRu && isRussianSilentInsert(target, j - 1)) stepCost = 0.35;
+      if (personalOmitRow && stepCost > PERSONAL_OMIT_MIN_INS_COST) {
+        const rawOmit = personalOmitRow[tChar];
+        if (rawOmit > 0) {
+          const clampedOmit = rawOmit > PERSONAL_OMIT_MAX_DISCOUNT ? PERSONAL_OMIT_MAX_DISCOUNT : rawOmit;
+          stepCost = Math.max(PERSONAL_OMIT_MIN_INS_COST, stepCost - clampedOmit);
+        }
+      }
       costBuf[j] = costBuf[j - 1] + stepCost;
       editBuf[j] = j;
     }
@@ -207,6 +215,13 @@
         else if (tChar === '-') insStepCost = 0.25;
         else if ((j >= 2 && tChar === target[j - 2]) || (j < n && tChar === target[j])) insStepCost = 0.42;
         else if (isRu && isRussianSilentInsert(target, j - 1)) insStepCost = 0.35;
+        if (personalOmitRow && insStepCost > PERSONAL_OMIT_MIN_INS_COST) {
+          const rawOmit = personalOmitRow[tChar];
+          if (rawOmit > 0) {
+            const clampedOmit = rawOmit > PERSONAL_OMIT_MAX_DISCOUNT ? PERSONAL_OMIT_MAX_DISCOUNT : rawOmit;
+            insStepCost = Math.max(PERSONAL_OMIT_MIN_INS_COST, insStepCost - clampedOmit);
+          }
+        }
 
         const iCost = costBuf[rowOff + (j - 1)] + insStepCost;
         const iEdits = editBuf[rowOff + (j - 1)] + 1;
@@ -233,6 +248,46 @@
       cost: costBuf[m * stride + n],
       edits: editBuf[m * stride + n]
     };
+  }
+
+  function computePersonalAdjacentTieBonus(query, target, lang, keyboardProximity, personalKeyDiscounts) {
+    if (!personalKeyDiscounts || !query || !target || query.length !== target.length) {
+      return 0;
+    }
+    let diffIdx = -1;
+    for (let k = 0; k < query.length; k += 1) {
+      if (query[k] !== target[k]) {
+        if (diffIdx !== -1) return 0;
+        diffIdx = k;
+      }
+    }
+    if (diffIdx === -1) return 0;
+
+    const qChar = query[diffIdx];
+    const tChar = target[diffIdx];
+    const row = personalKeyDiscounts[qChar];
+    const rawDisc = row ? row[tChar] : 0;
+    if (!(rawDisc > 0)) return 0;
+
+    const clampedDisc = rawDisc > PERSONAL_KEY_MAX_DISCOUNT ? PERSONAL_KEY_MAX_DISCOUNT : rawDisc;
+    let keyCost = 0.75;
+    if (keyboardProximity && lang) {
+      const dist = getKeyDistance(qChar, tChar, lang);
+      if (dist <= 1.45) keyCost = 0.35;
+      else if (dist <= 2.35) keyCost = 0.75;
+      else keyCost = 1.20;
+    }
+    let baseSubCost = keyCost;
+    if (lang && lang.id === 'ru') {
+      const subRow = RU_SUB_COST_MAP[qChar];
+      const phonCost = (subRow && subRow[tChar]) || 99;
+      baseSubCost = Math.min(keyCost, phonCost);
+    }
+
+    const appliedInCost = baseSubCost - Math.max(PERSONAL_KEY_MIN_SUB_COST, baseSubCost - clampedDisc);
+    const unusedDisc = clampedDisc - appliedInCost;
+    if (unusedDisc <= 1e-9) return 0;
+    return Math.min(PERSONAL_ADJ_MAX_BONUS, Math.round(unusedDisc * 1.35 * 1000) / 1000);
   }
 
   function isOneCharShift2(a, b) {

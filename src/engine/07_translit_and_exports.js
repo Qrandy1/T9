@@ -456,6 +456,7 @@
     createQueryCache,
     detectWordLangIdForUserEntry,
     computeWeightedDamerauLevenshtein,
+    computePersonalAdjacentTieBonus,
     isKnownWord,
     getBaseFrequency,
     collectPrefixMatches,

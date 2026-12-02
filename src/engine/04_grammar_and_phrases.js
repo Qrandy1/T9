@@ -168,6 +168,97 @@
     return mult;
   }
 
+  const RU_STRICT_GEN_PREPS = new Set([
+    'без', 'для', 'до', 'из', 'изо', 'от', 'ото', 'после', 'около', 'кроме',
+    'вместо', 'ради', 'среди', 'вокруг', 'мимо', 'против', 'ввиду', 'вследствие',
+    'вдоль', 'возле', 'внутри', 'вне', 'напротив', 'из-за', 'насчёт', 'насчет'
+  ]);
+  const RU_STRICT_DAT_PREPS = new Set(['к', 'ко', 'благодаря', 'вопреки', 'согласно', 'навстречу']);
+  const RU_STRICT_PRE_PREPS = new Set(['при', 'об', 'обо']);
+  const RU_O_PREP_PREV2 = new Set([
+    'думаю', 'думал', 'думала', 'думаем', 'думать',
+    'говорю', 'говорил', 'говорила', 'говорим', 'говорить',
+    'рассказать', 'расскажи', 'рассказал', 'рассказала',
+    'знаю', 'знал', 'знать', 'помню', 'помнить', 'забыл', 'забыла',
+    'слышал', 'слышала', 'мечтаю', 'пишу', 'написал', 'читаю', 'читал',
+    'спросил', 'спросила', 'речь', 'вопрос', 'разговор', 'новость',
+    'информация', 'данные', 'отчёт', 'отчет', 'забота', 'мнение',
+    'сообщил', 'сообщить', 'напомни', 'напомнить', 'переживаю', 'беспокоюсь'
+  ]);
+  const RU_FEM_SOFT_NOUNS = new Set([
+    'помощь', 'жизнь', 'ночь', 'сеть', 'связь', 'память', 'печать', 'дверь',
+    'запись', 'подпись', 'мысль', 'цель', 'роль', 'боль', 'часть', 'область',
+    'власть', 'вещь', 'смерть', 'честь', 'нефть', 'кровь', 'любовь', 'новость',
+    'скорость', 'радость', 'грусть', 'площадь', 'тетрадь', 'очередь'
+  ]);
+  const RU_NEUTER_O_NOUNS = new Set([
+    'начало', 'утро', 'лето', 'дело', 'слово', 'место', 'окно', 'письмо',
+    'число', 'правило', 'право', 'лицо', 'молоко', 'масло', 'мясо', 'вино',
+    'пиво', 'небо', 'зеркало', 'кресло', 'кольцо', 'тело', 'стекло', 'село', 'крыло'
+  ]);
+  const RU_FEM_A_GEN_MAP = Object.freeze({
+    работа: 'работы', вода: 'воды', встреча: 'встречи', душа: 'души',
+    проблема: 'проблемы', погода: 'погоды', голова: 'головы', рука: 'руки',
+    нога: 'ноги', цена: 'цены', страна: 'страны', земля: 'земли',
+    книга: 'книги', дорога: 'дороги', школа: 'школы', неделя: 'недели',
+    минута: 'минуты', секунда: 'секунды', ошибка: 'ошибки', задача: 'задачи',
+    система: 'системы', программа: 'программы', компания: 'компании',
+    история: 'истории', семья: 'семьи', победа: 'победы', причина: 'причины'
+  });
+  const RU_MASC_GEN_MAP = Object.freeze({
+    пример: 'примера', обед: 'обеда', дом: 'дома', город: 'города',
+    мир: 'мира', разговор: 'разговора', вопрос: 'вопроса', ответ: 'ответа',
+    проект: 'проекта', результат: 'результата', успех: 'успеха', конец: 'конца',
+    час: 'часа', год: 'года', месяц: 'месяца', день: 'дня', вечер: 'вечера',
+    заказ: 'заказа', сайт: 'сайта', сервер: 'сервера', клиент: 'клиента',
+    список: 'списка', текст: 'текста', формат: 'формата', уровень: 'уровня'
+  });
+
+  function getRuPrepositionalCaseCandidate(prev2Lower, prevLower, normQuery) {
+    if (!prevLower || !normQuery || normQuery.length < 4) return null;
+    let reqCase = '';
+    if (RU_STRICT_GEN_PREPS.has(prevLower)) reqCase = 'gen';
+    else if (RU_STRICT_DAT_PREPS.has(prevLower)) reqCase = 'dat';
+    else if (RU_STRICT_PRE_PREPS.has(prevLower)) reqCase = 'pre';
+    else if (prevLower === 'о' && (normQuery.endsWith('ие') || (prev2Lower && RU_O_PREP_PREV2.has(prev2Lower)))) {
+      reqCase = 'pre';
+    }
+    if (!reqCase) return null;
+
+    if (reqCase === 'gen') {
+      if (Object.prototype.hasOwnProperty.call(RU_FEM_A_GEN_MAP, normQuery)) {
+        return { targetNorm: RU_FEM_A_GEN_MAP[normQuery], minFreq: 200 };
+      }
+      if (Object.prototype.hasOwnProperty.call(RU_MASC_GEN_MAP, normQuery)) {
+        return { targetNorm: RU_MASC_GEN_MAP[normQuery], minFreq: 200 };
+      }
+    }
+    if (normQuery.length >= 6 && normQuery.endsWith('ие')) {
+      const stem = normQuery.slice(0, -1);
+      if (reqCase === 'gen') return { targetNorm: stem + 'я', minFreq: 100 };
+      if (reqCase === 'dat') return { targetNorm: stem + 'ю', minFreq: 100 };
+      if (reqCase === 'pre') return { targetNorm: stem + 'и', minFreq: 100 };
+    }
+    if (normQuery.length >= 6 && normQuery.endsWith('ье')) {
+      const stem = normQuery.slice(0, -1);
+      if (reqCase === 'dat') return { targetNorm: stem + 'ю', minFreq: 100 };
+      if (reqCase === 'gen') return { targetNorm: stem + 'я', minFreq: 100 };
+    }
+    if (/(?:ость|есть)$/.test(normQuery) || RU_FEM_SOFT_NOUNS.has(normQuery)) {
+      return { targetNorm: normQuery.slice(0, -1) + 'и', minFreq: 120 };
+    }
+    if (RU_NEUTER_O_NOUNS.has(normQuery)) {
+      const stem = normQuery.slice(0, -1);
+      if (reqCase === 'gen') return { targetNorm: stem + 'а', minFreq: 150 };
+      if (reqCase === 'dat') return { targetNorm: stem + 'у', minFreq: 150 };
+      if (reqCase === 'pre') return { targetNorm: stem + 'е', minFreq: 150 };
+    }
+    if (reqCase === 'pre' && normQuery.length >= 5 && /[^аеёиоуыэюя]а$/.test(normQuery)) {
+      return { targetNorm: normQuery.slice(0, -1) + 'е', minFreq: 200 };
+    }
+    return null;
+  }
+
   const RU_PHRASES_BY_PREV = Object.freeze({
     в: [
       'данном случае', 'данный момент', 'первую очередь', 'конце концов', 'свою очередь',

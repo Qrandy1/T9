@@ -172,6 +172,8 @@ const HEATMAP_VALID_KEYS = new Set(
 const PERSONAL_KEY_MIN_COUNT = 3;
 const PERSONAL_KEY_MIN_SHARE = 0.25;
 const PERSONAL_KEY_MAX_DISCOUNT = 0.16;
+const PERSONAL_OMIT_MIN_COUNT = 3;
+const PERSONAL_OMIT_MAX_DISCOUNT = 0.14;
 const RU_HEATMAP_KEY_RE = /^[а-яё]$/;
 const EN_HEATMAP_KEY_RE = /^[a-z]$/;
 
@@ -184,9 +186,19 @@ function computePersonalKeyDiscount(pairCount, subTotal) {
   return Math.min(PERSONAL_KEY_MAX_DISCOUNT, Math.round(raw * 100) / 100);
 }
 
+function computePersonalOmitDiscount(omitCount, totalCount) {
+  if (omitCount < PERSONAL_OMIT_MIN_COUNT || totalCount <= 0 || omitCount / totalCount < PERSONAL_KEY_MIN_SHARE) {
+    return 0;
+  }
+  const tier = Math.floor(Math.log2(omitCount / PERSONAL_OMIT_MIN_COUNT));
+  const raw = 0.06 + Math.min(2, Math.max(0, tier)) * 0.04;
+  return Math.min(PERSONAL_OMIT_MAX_DISCOUNT, Math.round(raw * 100) / 100);
+}
+
 function rebuildPersonalKeyDiscounts(opts) {
   const map = Object.create(null);
   const sigParts = [];
+  const activeList = [];
   let activePairs = 0;
 
   const expKeys = Object.keys(typingStats.keyMisses).sort();
@@ -209,29 +221,51 @@ function rebuildPersonalKeyDiscounts(opts) {
         subTotal += cnt;
       }
     }
-    if (subTotal < PERSONAL_KEY_MIN_COUNT) continue;
 
-    for (let j = 0; j < wrongKeys.length; j += 1) {
-      const typ = wrongKeys[j];
-      const cnt = Number(item.wrong[typ]) || 0;
-      if (cnt <= 0 || typ === exp) continue;
-      if (expIsRu ? !RU_HEATMAP_KEY_RE.test(typ) : !EN_HEATMAP_KEY_RE.test(typ)) continue;
+    if (subTotal >= PERSONAL_KEY_MIN_COUNT) {
+      for (let j = 0; j < wrongKeys.length; j += 1) {
+        const typ = wrongKeys[j];
+        const cnt = Number(item.wrong[typ]) || 0;
+        if (cnt <= 0 || typ === exp) continue;
+        if (expIsRu ? !RU_HEATMAP_KEY_RE.test(typ) : !EN_HEATMAP_KEY_RE.test(typ)) continue;
 
-      const discount = computePersonalKeyDiscount(cnt, subTotal);
-      if (discount > 0) {
-        if (!map[typ]) map[typ] = Object.create(null);
-        map[typ][exp] = discount;
-        activePairs += 1;
-        sigParts.push(`${typ}>${exp}:${discount}`);
+        const discount = computePersonalKeyDiscount(cnt, subTotal);
+        if (discount > 0) {
+          if (!map[typ]) map[typ] = Object.create(null);
+          map[typ][exp] = discount;
+          activePairs += 1;
+          sigParts.push(`${typ}>${exp}:${discount}`);
+          activeList.push({ typed: typ, expected: exp, count: cnt, discount, kind: 'sub' });
+        }
       }
     }
+
+    const omitCount = Math.max(0, Number(item.wrong._omit) || 0);
+    const totalMisses = subTotal + omitCount;
+    const omitDisc = computePersonalOmitDiscount(omitCount, totalMisses);
+    if (omitDisc > 0) {
+      if (!map._omit) map._omit = Object.create(null);
+      map._omit[exp] = omitDisc;
+      activePairs += 1;
+      sigParts.push(`_omit>${exp}:${omitDisc}`);
+      activeList.push({ typed: '_omit', expected: exp, count: omitCount, discount: omitDisc, kind: 'omit' });
+    }
   }
+
+  activeList.sort(
+    (a, b) =>
+      b.discount - a.discount ||
+      b.count - a.count ||
+      a.expected.localeCompare(b.expected) ||
+      a.typed.localeCompare(b.typed)
+  );
 
   const nextSignature = sigParts.join('|');
   const changed = nextSignature !== personalKeySignature;
   personalKeyDiscounts = activePairs > 0 ? map : null;
   personalKeyPairsCount = activePairs;
   personalKeySignature = nextSignature;
+  personalKeyActiveList = activeList;
 
   if (opts && opts.resetVersion) {
     const hadVersion = personalKeyVersion !== 0;
@@ -244,6 +278,27 @@ function rebuildPersonalKeyDiscounts(opts) {
   }
 
   return changed;
+}
+
+function removePersonalKeyPair(rawTyped, rawExpected) {
+  const exp = String(rawExpected || '').trim().toLowerCase();
+  const typ = rawTyped === '_omit' ? '_omit' : String(rawTyped || '').trim().toLowerCase();
+  if (!HEATMAP_VALID_KEYS.has(exp) || (typ !== '_omit' && !HEATMAP_VALID_KEYS.has(typ))) {
+    return false;
+  }
+  const km = typingStats.keyMisses[exp];
+  if (!km || !km.wrong || !km.wrong[typ]) {
+    return false;
+  }
+  const removedCnt = Number(km.wrong[typ]) || 0;
+  delete km.wrong[typ];
+  km.count = Math.max(0, (Number(km.count) || 0) - removedCnt);
+  if (km.count <= 0 || Object.keys(km.wrong).length === 0) {
+    delete typingStats.keyMisses[exp];
+  }
+  rebuildPersonalKeyDiscounts();
+  persistTypingStatsImmediate();
+  return true;
 }
 
 function extractKeyMisses(original, replaced) {
@@ -511,7 +566,8 @@ function computeTypingStatsSummary() {
     keyMisses: keyMissesOut,
     totalKeyMisses,
     personalKeyActivePairs: personalKeyPairsCount,
-    personalKeyVersion
+    personalKeyVersion,
+    personalKeyPairs: personalKeyActiveList.map((item) => ({ ...item }))
   };
 }
 

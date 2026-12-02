@@ -77,7 +77,27 @@ async function run() {
   approxEq(adjFloor.cost, 0.35, 'Adjacent key floor must stay >= 0.35');
   const phonFloor = engine.computeWeightedDamerauLevenshtein('корова', 'карова', ruLang, true, 1, { 'о': { 'а': 0.16 } });
   approxEq(phonFloor.cost, 0.35, 'RU phonetic floor must stay >= 0.35');
-  console.log('✓ Unit tests for computeWeightedDamerauLevenshtein discount, ceiling (0.16) & floor (0.35) passed');
+
+  // Personal _omit insertion discount (normal 0.65 -> 0.51, floor 0.50, silent/repeat/apostrophe untouched)
+  const baseOmit = engine.computeWeightedDamerauLevenshtein('првет', 'привет', ruLang, true, 1);
+  approxEq(baseOmit.cost, 0.65, 'Base normal insertion cost');
+  const discOmit = engine.computeWeightedDamerauLevenshtein('првет', 'привет', ruLang, true, 1, { _omit: { 'и': 0.14 } });
+  approxEq(discOmit.cost, 0.51, 'Personal _omit insertion cost (0.65 - 0.14)');
+  const floorOmit = engine.computeWeightedDamerauLevenshtein('првет', 'привет', ruLang, true, 1, { _omit: { 'и': 0.99 } });
+  approxEq(floorOmit.cost, 0.51, 'Personal _omit insertion clamped at 0.14 and >= 0.50');
+  const silentOmit = engine.computeWeightedDamerauLevenshtein('празник', 'праздник', ruLang, true, 1, { _omit: { 'д': 0.14 } });
+  approxEq(silentOmit.cost, 0.35, 'Silent insertion (0.35) must not be lowered by _omit');
+  const apostropheOmit = engine.computeWeightedDamerauLevenshtein('dont', "don't", enLang, true, 1, { _omit: { "'": 0.14 } });
+  approxEq(apostropheOmit.cost, 0.20, 'Apostrophe insertion (0.20) must not be lowered by _omit');
+
+  // Adjacent tie-breaker micro-bonus: > 0 & <= 0.22 on adjacent keys, 0 on medium/distant keys (no double-count)
+  const adjTieBonus = engine.computePersonalAdjacentTieBonus('какре', 'какое', ruLang, true, { 'р': { 'о': 0.16 } });
+  assert(adjTieBonus > 0 && adjTieBonus <= 0.22, `Adjacent tie bonus must be in (0, 0.22], got ${adjTieBonus}`);
+  const medTieBonus = engine.computePersonalAdjacentTieBonus('сгать', 'спать', ruLang, true, { 'г': { 'п': 0.16 } });
+  approxEq(medTieBonus, 0, 'Medium-distance key must not double-count in tie bonus');
+  const distTieBonus = engine.computePersonalAdjacentTieBonus('qake', 'make', enLang, true, { q: { m: 0.16 } });
+  approxEq(distTieBonus, 0, 'Distant key must not double-count in tie bonus');
+  console.log('✓ Unit tests for computeWeightedDamerauLevenshtein (_omit, floor 0.50) & adjacent tie bonus passed');
 
   // ==========================================================
   // 2. THRESHOLD (< 3 vs >= 3), TIE-BREAKER, CACHE VERSION & SHARE GUARD
@@ -394,12 +414,99 @@ async function run() {
   assert(statusEl.textContent.includes('Активно в движке: 2 пары клавиш'));
   assert(statusEl.classList.contains('is-active'));
 
+  // Verify #heatmap-pairs-list chip rendering and single-pair removal via × button
+  const pairsListEl = optDoc.getElementById('heatmap-pairs-list');
+  assert.strictEqual(pairsListEl.hidden, false, '#heatmap-pairs-list must be visible when pairs exist');
+  assert.strictEqual(pairsListEl.childNodes.length, 2, `Expected 2 chips in #heatmap-pairs-list, got ${pairsListEl.childNodes.length}`);
+  const firstChipDel = pairsListEl.querySelector('.heatmap-pair-del');
+  assert(firstChipDel, 'Each chip must render a .heatmap-pair-del button');
+  firstChipDel.click();
+  await tick(40);
+  assert.strictEqual(pairsListEl.childNodes.length, 1, 'Clicking × on chip must remove only that pair');
+  assert(statusEl.textContent.includes('Активно в движке: 1 пара клавиш'));
+
   // Reset typing stats button -> 0 active pairs
   optDoc.getElementById('btn-reset-typing-stats').click();
   await tick(40);
   assert(statusEl.textContent.includes('Активно в движке: 0 пар клавиш'), `Expected 0 active pairs after reset, got "${statusEl.textContent}"`);
   assert(!statusEl.classList.contains('is-active'));
-  console.log('✓ Options UI heatmap active-pairs status rendering verified');
+  assert.strictEqual(pairsListEl.hidden, true, '#heatmap-pairs-list must hide after reset');
+  console.log('✓ Options UI heatmap active-pairs status, chip list & single-pair removal verified');
+
+  // ==========================================================
+  // 6. ADJACENT TIE-BREAKER E2E & _OMIT ACTIVATION
+  // ==========================================================
+  await env.sendBgMessage({ type: 'T9_CLEAR_TYPING_STATS' });
+  const baseAdjE2E = await env.sendBgMessage({ type: 'T9_AUTOCORRECT', word: 'какре' });
+  assert.strictEqual(baseAdjE2E.autocorrect, 'какие', 'Baseline "какре" should choose "какие"');
+
+  // Train adjacent pair о <- р via unrelated words
+  for (let i = 0; i < 3; i += 1) {
+    await env.sendBgMessage({ type: 'T9_LOG_AUTOCORRECT', id: `adj-${i}`, original: 'ртчет', replaced: 'отчет', timestamp: Date.now() });
+  }
+  const afterAdjE2E = await env.sendBgMessage({ type: 'T9_AUTOCORRECT', word: 'какре' });
+  assert.strictEqual(afterAdjE2E.autocorrect, 'какое', 'Adjacent tie-breaker must switch "какре" to "какое" after training о <- р');
+
+  // Train _omit for 'и' and verify it activates in personalKeyPairs and can be removed cleanly
+  for (let i = 0; i < 3; i += 1) {
+    await env.sendBgMessage({ type: 'T9_LOG_AUTOCORRECT', id: `om-${i}`, original: 'првет', replaced: 'привет', timestamp: Date.now() });
+  }
+  const stOmit = await env.sendBgMessage({ type: 'T9_STATS' });
+  assert(
+    (stOmit.typingStats.personalKeyPairs || []).some((p) => p.kind === 'omit' && p.expected === 'и'),
+    'Expected active _omit pair for "и" in personalKeyPairs'
+  );
+  const rmOmit = await env.sendBgMessage({ type: 'T9_REMOVE_PERSONAL_KEY_PAIR', typed: '_omit', expected: 'и' });
+  assert.strictEqual(rmOmit.removed, true);
+  assert.strictEqual(rmOmit.personalKeyActivePairs, 1, 'Removing _omit pair must leave only о <- р active');
+  await env.sendBgMessage({ type: 'T9_CLEAR_TYPING_STATS' });
+  console.log('✓ Adjacent tie-breaker E2E ("какре" -> "какое") & _omit activation/removal passed');
+
+  // ==========================================================
+  // 7. ENGINE QUALITY v2: LONG WORDS, CONTRACTIONS, PREPOSITIONAL CASE & ZERO FP
+  // ==========================================================
+  const qualityCases = [
+    ['автоматизацыя', '', '', 'автоматизация'],
+    ['документацыя', '', '', 'документация'],
+    ['прогроммироване', '', '', 'программирование'],
+    ['достопремечательность', '', '', 'достопримечательность'],
+    ['whats', '', '', "what's"],
+    ['wierd', '', '', 'weird'],
+    ['succesful', '', '', 'successful'],
+    ['enviroment', '', '', 'environment'],
+    ['меде', 'крайней', 'по', 'мере'],
+    ['голом', 'новым', 'с', 'годом'],
+    ['сожаление', 'к', '', 'сожалению'],
+    ['условие', 'при', '', 'условии'],
+    ['помощь', 'при', '', 'помощи'],
+    ['начало', 'для', '', 'начала'],
+    ['проблема', 'о', 'думаю', 'проблеме']
+  ];
+  for (const [w, p1, p2, exp] of qualityCases) {
+    const r = await env.sendBgMessage({ type: 'T9_AUTOCORRECT', word: w, prevWord: p1, prev2Word: p2 });
+    assert.strictEqual(r.autocorrect, exp, `Quality case "${[p2, p1, w].filter(Boolean).join(' ')}" expected "${exp}", got "${r.autocorrect}"`);
+  }
+
+  const safeWordsAndPhrases = [
+    ['mutex', ''],
+    ['npm', ''],
+    ['hashmap', ''],
+    ['ноушн', ''],
+    ['омг', ''],
+    ['проблем', 'без'],
+    ['дома', 'без'],
+    ['сайта', 'для'],
+    ['да', 'о'],
+    ['тема', 'о'],
+    ['счастье', 'о'],
+    ['дом', 'в'],
+    ['утра', 'с']
+  ];
+  for (const [w, p1] of safeWordsAndPhrases) {
+    const r = await env.sendBgMessage({ type: 'T9_AUTOCORRECT', word: w, prevWord: p1 });
+    assert.strictEqual(r.autocorrect, null, `Zero-FP check failed for "${p1 ? p1 + ' ' : ''}${w}" -> got "${r.autocorrect}"`);
+  }
+  console.log('✓ Engine quality v2 (long words, contractions, prepositional case & zero FP) verified');
 }
 
 run().catch((err) => {

@@ -502,6 +502,10 @@
           if (minF < 40) continue;
         } else if (rawLeft.length === 1) {
           if (f1 < 50000 || f2 < 3000) continue;
+        } else if (rawLeft.length <= 2 || rawRight.length <= 2) {
+          if (minF < 15000) continue;
+        } else if (rawLeft.length === 3 || rawRight.length === 3) {
+          if (minF < 5000) continue;
         } else {
           if (minF < 1200) continue;
         }
@@ -661,6 +665,7 @@
       }
     }
 
+    let deferredStrictYoWord = '';
     if (
       strictYoEnabled &&
       normalizeWithFold(lowerQuery, foldCfg) === lowerQuery &&
@@ -668,10 +673,15 @@
     ) {
       const strictYoWord = index.strictYoMap.get(normQuery);
       if (strictYoWord && strictYoWord !== lowerQuery && !isIgnored(strictYoWord, ignoredWordsSet)) {
-        return {
-          autocorrect: { word: strictYoWord, reason: 'yo', freq: USER_DICT_BASE_WEIGHT },
-          extras: []
-        };
+        const strictBaseFreq = prevLower ? getBestKnownFrequency(index, strictYoWord, normQuery, 'off') : 999999;
+        if (prevLower && strictBaseFreq <= 200) {
+          deferredStrictYoWord = strictYoWord;
+        } else {
+          return {
+            autocorrect: { word: strictYoWord, reason: 'yo', freq: USER_DICT_BASE_WEIGHT },
+            extras: []
+          };
+        }
       }
     }
 
@@ -891,10 +901,10 @@
       if (knownFreq <= maxKnownFreq && !hasStrongExistingContext) {
         const expectedNext = [];
         const seenCand = new Set();
-        const pushExpect = (cand, isUser, count, isTrigram) => {
+        const pushExpect = (cand, isUser, count, isTrigram, isStarter) => {
           if (!cand || seenCand.has(cand)) return;
           seenCand.add(cand);
-          expectedNext.push({ word: cand, isUser, count, isTrigram });
+          expectedNext.push({ word: cand, isUser, count, isTrigram, isStarter: Boolean(isStarter) });
         };
 
         const prevNorm = normalizeWithFold(prevLower, foldCfg);
@@ -905,20 +915,20 @@
           const uTri = context.trigramsByPair && (context.trigramsByPair.get(pairKey) || (pairNorm !== pairKey ? context.trigramsByPair.get(pairNorm) : null));
           if (uTri) {
             for (let i = 0; i < uTri.length && i < 8; i += 1) {
-              pushExpect(uTri[i].next, true, uTri[i].count || 1, true);
+              pushExpect(uTri[i].next, true, uTri[i].count || 1, true, false);
             }
           }
           const sTri = context.starterTrigramsByPair && (context.starterTrigramsByPair.get(pairKey) || (context.starterTrigramsByNorm ? context.starterTrigramsByNorm.get(pairNorm) : null));
           if (sTri) {
             for (let i = 0; i < sTri.length && i < 6; i += 1) {
-              pushExpect(sTri[i], false, 1, true);
+              pushExpect(sTri[i], false, 1, true, true);
             }
           }
           const cTri = context.corpusTrigramsByPair && (context.corpusTrigramsByPair.get(pairKey) || (context.corpusTrigramsByNorm ? context.corpusTrigramsByNorm.get(pairNorm) : null));
           if (cTri) {
             for (let i = 0; i < cTri.length && i < 6; i += 1) {
               if (!activeLangSet || !cTri[i].lang || activeLangSet.has(cTri[i].lang)) {
-                pushExpect(cTri[i].word, false, 1, true);
+                pushExpect(cTri[i].word, false, 1, true, false);
               }
             }
           }
@@ -927,7 +937,7 @@
         const userBgBucket = context.bigramsByPrev && context.bigramsByPrev.get(prevLower);
         if (userBgBucket) {
           for (let i = 0; i < userBgBucket.length && i < 12; i += 1) {
-            pushExpect(userBgBucket[i].next, true, userBgBucket[i].count || 1, false);
+            pushExpect(userBgBucket[i].next, true, userBgBucket[i].count || 1, false, false);
           }
         }
         const starterBg =
@@ -937,7 +947,7 @@
             context.starterBigramsByNorm.get(prevNorm));
         if (starterBg) {
           for (let i = 0; i < starterBg.length; i += 1) {
-            pushExpect(starterBg[i], false, 1, false);
+            pushExpect(starterBg[i], false, 1, false, true);
           }
         }
         const corpusBg =
@@ -949,7 +959,7 @@
         if (corpusBg) {
           for (let i = 0; i < corpusBg.length && i < 6; i += 1) {
             if (!activeLangSet || !corpusBg[i].lang || activeLangSet.has(corpusBg[i].lang)) {
-              pushExpect(corpusBg[i].word, false, 1, false);
+              pushExpect(corpusBg[i].word, false, 1, false, false);
             }
           }
         }
@@ -972,11 +982,23 @@
             1,
             personalKeyDiscounts
           );
-          if (dl.edits !== 1 || dl.cost > maxCost) continue;
+          if (dl.edits !== 1) continue;
 
           const candFreq = getBestKnownFrequency(index, cand, candNorm, yoMode);
-          const effectiveRatio = item.isUser && item.count >= 2 ? Math.max(4, minRatio / 3) : minRatio;
-          if (candFreq < Math.max(knownFreq * effectiveRatio, 2000)) continue;
+          const effectiveMaxCost =
+            item.isTrigram && candFreq >= Math.max(knownFreq * 200, 10000)
+              ? Math.max(maxCost, 1.25)
+              : maxCost;
+          if (dl.cost > effectiveMaxCost) continue;
+          const isStrongExpect = (item.isTrigram || item.isStarter) && dl.cost <= 0.42;
+          const effectiveRatio =
+            item.isUser && item.count >= 2
+              ? Math.max(4, minRatio / 3)
+              : isStrongExpect
+                ? Math.max(8, minRatio * 0.6)
+                : minRatio;
+          const minCandFreq = isStrongExpect ? 1000 : 2000;
+          if (candFreq < Math.max(knownFreq * effectiveRatio, minCandFreq)) continue;
 
           let finalCand = cand;
           if (
@@ -990,11 +1012,16 @@
             }
           }
 
+          const personalTieBonus =
+            personalKeyDiscounts && dl.edits === 1 && normQuery.length === candNorm.length
+              ? computePersonalAdjacentTieBonus(normQuery, candNorm, activeMatchEarly, keyboardProximity, personalKeyDiscounts)
+              : 0;
           const rank =
             Math.log10(candFreq + 1) -
             dl.cost * 3.0 +
             (item.isUser ? 1.0 : 0) +
-            (item.isTrigram ? 0.8 : 0);
+            (item.isTrigram ? 0.8 : 0) +
+            personalTieBonus;
           if (!bestContextCandidate || rank > bestContextCandidate.rank) {
             bestContextCandidate = { word: finalCand, freq: candFreq, rank };
           }
@@ -1011,11 +1038,42 @@
           };
         }
       }
+
+      if (!hasStrongExistingContext && activeMatchEarly.id === 'ru' && aggressiveness !== 'soft' && !inUser) {
+        const prepFix = getRuPrepositionalCaseCandidate(prev2Lower, prevLower, normQuery);
+        if (prepFix) {
+          const prepHit = pickBestIndexedWordForLang(
+            index,
+            prepFix.targetNorm,
+            'ru',
+            strictYoEnabled,
+            yoMode,
+            ignoredWordsSet,
+            hyphenSupport,
+            foldCfg,
+            userDict
+          );
+          if (prepHit && prepHit.word !== lowerQuery && prepHit.freq >= prepFix.minFreq) {
+            return {
+              autocorrect: { word: prepHit.word, reason: 'context', freq: prepHit.freq },
+              extras: [prepHit.word]
+            };
+          }
+        }
+      }
+    }
+
+    if (deferredStrictYoWord) {
+      return {
+        autocorrect: { word: deferredStrictYoWord, reason: 'yo', freq: USER_DICT_BASE_WEIGHT },
+        extras: []
+      };
     }
 
     let overrideMode = false;
     let overrideMinRatio = 0;
     let overrideTrailingOnly = false;
+    let overrideEnStrict = false;
     if (knownFreq > 0) {
       if (knownFreq <= 30) {
         overrideMode = true;
@@ -1023,6 +1081,10 @@
       } else if (knownFreq <= 120 && normQuery.length <= 4) {
         overrideMode = true;
         overrideMinRatio = 1000;
+      } else if (activeMatchEarly && activeMatchEarly.id === 'en' && normQuery.length >= 5 && knownFreq <= 125) {
+        overrideMode = true;
+        overrideMinRatio = 250;
+        overrideEnStrict = true;
       } else if (opts.isCommittedWord && normQuery.length >= 6 && knownFreq <= 45) {
         overrideMode = true;
         overrideMinRatio = 500;
@@ -1299,7 +1361,7 @@
       ? buildQueryContextLookup(prev2Lower, prevLower, context, foldCfg, activeLangSet)
       : null;
 
-    function pushScoredCandidate(word, freq, adjCost, edits, langId, kindFlags, targetNormForPhon) {
+    function pushScoredCandidate(word, freq, adjCost, edits, langId, kindFlags, targetNormForPhon, personalTieBonus) {
       const boostVal = learningEnabled ? (userBoosts[word] || 0) : 0;
       const hasBoost = boostVal > 0;
       const boostTs = hasBoost && userBoostTimestamps ? (userBoostTimestamps[word] || 0) : 0;
@@ -1312,9 +1374,14 @@
           candNorm.length === normQuery.length + 1 &&
           candNorm.startsWith(normQuery);
         if (overrideTrailingOnly && !isMissingSingleTrailing) return;
-        if (adjCost > 0.65) return;
+        if (overrideEnStrict) {
+          if (effectiveFreq < 10000) return;
+          if (adjCost > (knownFreq > 45 ? 0.45 : 0.65)) return;
+        } else {
+          if (adjCost > 0.65) return;
+          if (normQuery.length >= 6 && kindFlags !== 'phonetic' && !isMissingSingleTrailing && adjCost > 0.55) return;
+        }
         if (effectiveFreq < knownFreq * overrideMinRatio) return;
-        if (normQuery.length >= 6 && kindFlags !== 'phonetic' && !isMissingSingleTrailing && adjCost > 0.55) return;
       }
 
       if (normQuery.length === 3 && edits >= 2) {
@@ -1389,12 +1456,32 @@
         normQuery[1] === normalizeWithFold(word[0], foldCfg);
       const firstBonus = sameFirst ? 0.55 : firstTwoSwap ? 0.25 : 0;
       const prioBonus = priorityLang !== 'auto' && langId === priorityLang ? 0.65 : 0;
+      const apostropheExactBonus =
+        langId === 'en' &&
+        edits === 1 &&
+        candNorm.length === normQuery.length + 1 &&
+        candNorm.indexOf("'") !== -1 &&
+        candNorm.replace("'", '') === normQuery &&
+        effectiveFreq >= 5000
+          ? 0.85
+          : 0;
+      const tieBonus = Number(personalTieBonus) || 0;
 
       const costLimit =
         effectiveFreq >= 20000 || ctxMatch ? thresholds.highFreqMaxCost : thresholds.maxCost;
       if (adjCost > costLimit && !hasBoost) return;
 
-      const score = Math.log10(effectiveFreq + 1) + firstBonus + prioBonus + bgBonus + grammarBonus + topicBonus + phoneticBonus - adjCost * 2.45;
+      const score =
+        Math.log10(effectiveFreq + 1) +
+        firstBonus +
+        prioBonus +
+        bgBonus +
+        grammarBonus +
+        topicBonus +
+        phoneticBonus +
+        apostropheExactBonus +
+        tieBonus -
+        adjCost * 2.45;
       if (!hasBoost && !ctxMatch && score < thresholds.extraMinScore) return;
 
       const protectSlangOpt =
@@ -1434,13 +1521,27 @@
         (kindFlags === 'phonetic' || adjCost >= 0.65) &&
         effectiveFreq < 50000;
 
+      let effectiveMinFreq = thresholds.minFreq;
+      let effectiveAutoMinScore = thresholds.autoMinScore;
+      if (normQuery.length >= 10 && aggressiveness !== 'soft') {
+        if (normQuery.length >= 12 && edits === 1 && adjCost <= 0.45) {
+          effectiveMinFreq = Math.min(effectiveMinFreq, 2);
+          effectiveAutoMinScore = Math.min(effectiveAutoMinScore, -0.80);
+        } else if (edits === 1 && adjCost <= 0.50) {
+          effectiveMinFreq = Math.min(effectiveMinFreq, 8);
+          effectiveAutoMinScore = Math.min(effectiveAutoMinScore, -0.35);
+        } else if (edits >= 2 && normQuery.length >= 12 && adjCost <= 1.15) {
+          effectiveAutoMinScore = Math.min(effectiveAutoMinScore, -0.25);
+        }
+      }
+
       const canAutocorrect =
         !isDistantUnseenSubstitution &&
         !isAggressiveShrinkToTiny &&
         !isOverAggressiveShortRewrite &&
         (hasBoost ||
           Boolean(ctxMatch && adjCost <= 1.25 && effectiveFreq >= 100) ||
-          (effectiveFreq >= thresholds.minFreq && score >= thresholds.autoMinScore));
+          (effectiveFreq >= effectiveMinFreq && score >= effectiveAutoMinScore));
 
       fuzzyCandidates.push({
         word,
@@ -1494,7 +1595,11 @@
       }
       if (isIgnored(word, ignoredWordsSet) || isIgnored(rawWord, ignoredWordsSet)) return;
 
-      pushScoredCandidate(word, freq, adjCost, dl.edits, langId, effKindFlags, targetNorm);
+      const personalTieBonus =
+        personalKeyDiscounts && dl.edits === 1 && normQuery.length === targetNorm.length
+          ? computePersonalAdjacentTieBonus(normQuery, targetNorm, activeMatch, keyboardProximity, personalKeyDiscounts)
+          : 0;
+      pushScoredCandidate(word, freq, adjCost, dl.edits, langId, effKindFlags, targetNorm, personalTieBonus);
     }
 
     function evaluateIndex(idx, sourceKind) {
@@ -1617,6 +1722,26 @@
             const s2 = normQuery.slice(0, j) + normQuery.slice(j + 1, k) + normQuery.slice(k + 1);
             probeStringAndPrefixHash(s2);
           }
+        }
+      }
+
+      // B2) Скан хвоста длинных слов (>= 8 букв) по префиксному диапазону,
+      // чтобы не терять редкие/длинные формы за пределами SymSpell-квоты.
+      if (normQuery.length >= 8) {
+        const scanLongPrefixRange = (prefixStr, maxSpan) => {
+          const range = findPrefixRange(index.norms, index.sortedIndices, prefixStr);
+          const span = range.end - range.start;
+          if (span <= 0 || span > maxSpan) return;
+          for (let p = range.start; p < range.end; p += 1) {
+            const idx = index.sortedIndices[p];
+            if (getWordLangId(index, idx) !== activeMatch.id) continue;
+            if (Math.abs(index.norms[idx].length - normQuery.length) > 2) continue;
+            evaluateIndex(idx, '');
+          }
+        };
+        scanLongPrefixRange(normQuery.slice(0, 7), 160);
+        if (normQuery.length >= 9) {
+          scanLongPrefixRange(normQuery.slice(0, 6), 96);
         }
       }
 

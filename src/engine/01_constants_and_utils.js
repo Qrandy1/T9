@@ -33,6 +33,9 @@
   const CODE_BUF_A = new Int32Array(MAX_DP_LEN + 2);
   const PERSONAL_KEY_MAX_DISCOUNT = 0.16;
   const PERSONAL_KEY_MIN_SUB_COST = 0.35;
+  const PERSONAL_OMIT_MAX_DISCOUNT = 0.14;
+  const PERSONAL_OMIT_MIN_INS_COST = 0.50;
+  const PERSONAL_ADJ_MAX_BONUS = 0.22;
 
   const SINGLE_CHAR_SPLIT_HEADS = new Set(['я', 'в', 'и', 'к', 'с', 'у', 'о', 'а', 'i', 'a']);
   const SINGLE_CHAR_SPLIT_TAILS = new Set(['с', 'в', 'к', 'у', 'о', 'ж']);
@@ -183,8 +186,11 @@
     return isAllUppercaseToken(token) || (Boolean(token) && /^[A-Z]{2,}'?s$/.test(token));
   }
 
+  const DOUBLE_CAPS_BRAND_EXCEPTIONS = new Set(['ВКонтакте', 'МВидео']);
+
   function isAccidentalDoubleCaps(rawToken) {
     if (!rawToken || rawToken.length < 3) return false;
+    if (DOUBLE_CAPS_BRAND_EXCEPTIONS.has(rawToken)) return false;
     return /^[А-ЯЁ]{2}[а-яё]+$/.test(rawToken) || /^[A-Z]{2}[a-z]{2,}$/.test(rawToken);
   }
 

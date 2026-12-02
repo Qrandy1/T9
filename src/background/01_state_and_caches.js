@@ -154,6 +154,7 @@ let personalKeyDiscounts = null; // { [typedChar]: { [expectedChar]: discount } 
 let personalKeyVersion = 0;
 let personalKeyPairsCount = 0;
 let personalKeySignature = '';
+let personalKeyActiveList = [];
 let engineLatencySumMs = 0;
 let engineLatencyCount = 0;
 let e2eLatencySumMs = 0;

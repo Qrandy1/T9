@@ -951,6 +951,36 @@
     });
   }
 
+  if (heatmapPairsListEl) {
+    heatmapPairsListEl.addEventListener('click', (event) => {
+      const btn =
+        event.target && typeof event.target.closest === 'function'
+          ? event.target.closest('.heatmap-pair-del')
+          : null;
+      if (!btn || !chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') return;
+      const typed = btn.dataset.typed || '';
+      const expected = btn.dataset.expected || '';
+      if (!typed || !expected) return;
+
+      chrome.runtime.sendMessage({ type: 'T9_REMOVE_PERSONAL_KEY_PAIR', typed, expected }, (res) => {
+        if (chrome.runtime.lastError || !res || !res.ok) {
+          setFeedback(typingStatsFeedbackEl, 'Не удалось сбросить пару клавиш', 'error');
+          return;
+        }
+        currentTypingStats = res.typingStats || currentTypingStats;
+        renderTypingStats(currentTypingStats);
+        updateStorageUsage();
+        setFeedback(
+          typingStatsFeedbackEl,
+          typed === '_omit'
+            ? `Сброшен пропуск клавиши «${expected.toUpperCase()}»`
+            : `Сброшена пара «${typed.toUpperCase()} → ${expected.toUpperCase()}»`,
+          'ok'
+        );
+      });
+    });
+  }
+
   optDebugEl.addEventListener('change', () => savePatch({ debug: optDebugEl.checked }));
 
   if (chrome.storage && chrome.storage.onChanged) {

@@ -232,6 +232,7 @@
   const keyboardHeatmapEl = document.getElementById('keyboard-heatmap');
   const heatmapSummaryEl = document.getElementById('heatmap-summary');
   const heatmapEngineStatusEl = document.getElementById('heatmap-engine-status');
+  const heatmapPairsListEl = document.getElementById('heatmap-pairs-list');
   const topTyposListEl = document.getElementById('top-typos-list');
   const typingStatsFeedbackEl = document.getElementById('typing-stats-feedback');
 
