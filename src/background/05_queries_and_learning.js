@@ -776,10 +776,17 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         score *= gMult > 1 ? 1 + (gMult - 1) * 0.18 : Math.max(0.65, gMult);
       }
     }
-    if (semanticCtxVec && cand.indexOf(' ') === -1) {
-      const semMult = ENGINE.computeSemanticBoost(semanticCtxVec, cand, semanticEmbeddings, prevLangId);
-      if (semMult > 1) {
-        score *= personalTriSet.has(cand) ? 1 + (semMult - 1) * 0.25 : semMult;
+    if (semanticCtxVec) {
+      if (cand.indexOf(' ') === -1) {
+        const semMult = ENGINE.computeSemanticBoost(semanticCtxVec, cand, semanticEmbeddings, prevLangId);
+        if (semMult > 1) {
+          score *= personalTriSet.has(cand) ? 1 + (semMult - 1) * 0.25 : semMult;
+        }
+      } else if (typeof ENGINE.computePhraseSemanticBoost === 'function') {
+        const pMult = ENGINE.computePhraseSemanticBoost(semanticCtxVec, cand, semanticEmbeddings, prevLangId);
+        if (pMult > 1) {
+          score *= personalTriSet.has(cand) ? 1 + (pMult - 1) * 0.25 : 1 + (pMult - 1) * 0.7;
+        }
       }
     }
     ranked.push([cand, score]);

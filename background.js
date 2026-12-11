@@ -2019,8 +2019,26 @@ function parseSemanticEmbeddingsBuffer(rawBuf) {
   }
 
   const wordsText = decodeUtf8Bytes(new Uint8Array(ab, baseOffset + HEADER_SIZE, wordsByteLen));
+  const words = new Array(totalCount);
   const ruIndexMap = new Map();
   const enIndexMap = new Map();
+  const ruP1Temp = new Map();
+  const ruP2Temp = new Map();
+  const enP1Temp = new Map();
+  const enP2Temp = new Map();
+  const P1_CAP = 140;
+  const P2_CAP = 160;
+
+  function addPrefixBucket(map, key, idx, cap) {
+    if (!key) return;
+    let list = map.get(key);
+    if (!list) {
+      map.set(key, [idx]);
+    } else if (list.length < cap) {
+      list.push(idx);
+    }
+  }
+
   let pos = 0;
   let rowIdx = 0;
   const textLen = wordsText.length;
@@ -2028,17 +2046,35 @@ function parseSemanticEmbeddingsBuffer(rawBuf) {
     let nl = wordsText.indexOf('\n', pos);
     if (nl === -1) nl = textLen;
     const word = wordsText.slice(pos, nl);
+    words[rowIdx] = word;
     if (word) {
       if (rowIdx < ruCount) {
         ruIndexMap.set(word, rowIdx);
+        addPrefixBucket(ruP1Temp, word[0], rowIdx, P1_CAP);
+        if (word.length >= 2) {
+          addPrefixBucket(ruP2Temp, word.slice(0, 2), rowIdx, P2_CAP);
+        }
       } else {
         enIndexMap.set(word, rowIdx);
+        addPrefixBucket(enP1Temp, word[0], rowIdx, P1_CAP);
+        if (word.length >= 2) {
+          addPrefixBucket(enP2Temp, word.slice(0, 2), rowIdx, P2_CAP);
+        }
       }
     }
     rowIdx += 1;
     pos = nl + 1;
   }
   if (rowIdx !== totalCount) return null;
+
+  const BucketArray = totalCount <= 65535 && typeof Uint16Array === 'function' ? Uint16Array : Int32Array;
+  function compactPrefixMap(tempMap) {
+    const out = new Map();
+    for (const [k, list] of tempMap.entries()) {
+      out.set(k, new BucketArray(list));
+    }
+    return out;
+  }
 
   const vecByteCount = totalCount * dim;
   const vectors = new Int8Array(vecByteCount);
@@ -2050,8 +2086,13 @@ function parseSemanticEmbeddingsBuffer(rawBuf) {
     ruCount,
     enCount,
     totalCount,
+    words,
     ruIndexMap,
     enIndexMap,
+    ruByPrefix1: compactPrefixMap(ruP1Temp),
+    ruByPrefix2: compactPrefixMap(ruP2Temp),
+    enByPrefix1: compactPrefixMap(enP1Temp),
+    enByPrefix2: compactPrefixMap(enP2Temp),
     vectors
   };
 }
@@ -3267,10 +3308,17 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         score *= gMult > 1 ? 1 + (gMult - 1) * 0.18 : Math.max(0.65, gMult);
       }
     }
-    if (semanticCtxVec && cand.indexOf(' ') === -1) {
-      const semMult = ENGINE.computeSemanticBoost(semanticCtxVec, cand, semanticEmbeddings, prevLangId);
-      if (semMult > 1) {
-        score *= personalTriSet.has(cand) ? 1 + (semMult - 1) * 0.25 : semMult;
+    if (semanticCtxVec) {
+      if (cand.indexOf(' ') === -1) {
+        const semMult = ENGINE.computeSemanticBoost(semanticCtxVec, cand, semanticEmbeddings, prevLangId);
+        if (semMult > 1) {
+          score *= personalTriSet.has(cand) ? 1 + (semMult - 1) * 0.25 : semMult;
+        }
+      } else if (typeof ENGINE.computePhraseSemanticBoost === 'function') {
+        const pMult = ENGINE.computePhraseSemanticBoost(semanticCtxVec, cand, semanticEmbeddings, prevLangId);
+        if (pMult > 1) {
+          score *= personalTriSet.has(cand) ? 1 + (pMult - 1) * 0.25 : 1 + (pMult - 1) * 0.7;
+        }
       }
     }
     ranked.push([cand, score]);

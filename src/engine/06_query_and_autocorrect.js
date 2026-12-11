@@ -417,7 +417,12 @@
           lowerQuery,
           normQuery,
           prefixRes.words,
-          { yoMode, hyphenSupport },
+          {
+            yoMode,
+            hyphenSupport,
+            semanticCtxVec: prefixRes.semanticCtxVec,
+            semanticLangId: prefixRes.semanticLangId
+          },
           context,
           foldCfg,
           index.activeLangSet

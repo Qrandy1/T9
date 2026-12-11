@@ -2071,9 +2071,10 @@
 
     const results = [];
     const seen = new Set();
+    const semanticCtxVec = opts && opts.semanticCtxVec ? opts.semanticCtxVec : null;
+    const semanticLangId = (opts && opts.semanticLangId) || '';
 
-    function tryAddPhrase(rawPhrase, requireSpace) {
-      if (results.length >= 2) return;
+    function tryAddPhrase(rawPhrase, requireSpace, baseScore) {
       const phrase = formatPhraseForSettings(rawPhrase, yoMode, hyphenSupport, ignoredWordsSet);
       if (!phrase || (requireSpace && phrase.indexOf(' ') === -1) || seen.has(phrase)) return;
       const matchesPrefix = foldEquivalence
@@ -2081,7 +2082,17 @@
         : phrase.startsWith(lowerPrefix);
       if (!matchesPrefix || phrase.length <= lowerPrefix.length) return;
       seen.add(phrase);
-      results.push(phrase);
+      let score = baseScore;
+      if (semanticCtxVec && ctx.semanticEmbeddings) {
+        const pMult = computePhraseSemanticBoost(
+          semanticCtxVec,
+          phrase,
+          ctx.semanticEmbeddings,
+          semanticLangId
+        );
+        if (pMult > 1) score *= pMult;
+      }
+      results.push({ phrase, score });
     }
 
     if (allowRuPhrases) {
@@ -2090,8 +2101,8 @@
           RU_PHRASES_BY_PAIR[`${prev2Lower}\t${prevLower}`] ||
           (foldEquivalence ? RU_PHRASES_BY_PAIR[`${prev2Norm}\t${prevNorm}`] : null);
         if (pairPhrases) {
-          for (let i = 0; i < pairPhrases.length && results.length < 2; i += 1) {
-            tryAddPhrase(pairPhrases[i], false);
+          for (let i = 0; i < pairPhrases.length; i += 1) {
+            tryAddPhrase(pairPhrases[i], false, Math.max(100, 220 - i * 8));
           }
         }
       }
@@ -2100,8 +2111,8 @@
         RU_PHRASES_BY_PREV[prevLower] ||
         (foldEquivalence ? RU_PHRASES_BY_PREV[prevNorm] : null);
       if (prevPhrases) {
-        for (let i = 0; i < prevPhrases.length && results.length < 2; i += 1) {
-          tryAddPhrase(prevPhrases[i], true);
+        for (let i = 0; i < prevPhrases.length; i += 1) {
+          tryAddPhrase(prevPhrases[i], true, Math.max(85, 140 - i * 2));
         }
       }
     }
@@ -2109,9 +2120,9 @@
     // Динамическая сцепка триграмм (работает на RU и EN при длине префикса >= 2):
     // если prev + w1 уверенно тянет за собой w2 в пользовательских или корпусных триграммах,
     // предлагаем готовую 2-словную связку "w1 w2".
-    if (lowerPrefix.length >= 2 && results.length < 2 && Array.isArray(topSingleWords)) {
-      const pairLimit = Math.min(topSingleWords.length, 2);
-      for (let i = 0; i < pairLimit && results.length < 2; i += 1) {
+    if (lowerPrefix.length >= 2 && Array.isArray(topSingleWords)) {
+      const pairLimit = Math.min(topSingleWords.length, 3);
+      for (let i = 0; i < pairLimit; i += 1) {
         const w1 = topSingleWords[i];
         if (!w1 || w1.indexOf(' ') !== -1) continue;
         const w1Lower = w1.toLowerCase();
@@ -2132,28 +2143,54 @@
             (foldEquivalence && ctx.corpusTrigramsByNorm ? ctx.corpusTrigramsByNorm.get(pairNorm) : null);
           if (cTri && cTri.length > 0) {
             let bestEntry = null;
+            let bestScore = -1;
+            let bestSemMult = 1;
             let totalFreq = 0;
             for (let j = 0; j < cTri.length; j += 1) {
               const e = cTri[j];
               if (activeLangSet && e.lang && !activeLangSet.has(e.lang)) continue;
               const f = Number(e.freq) || 0;
               totalFreq += f;
-              if (!bestEntry || f > (Number(bestEntry.freq) || 0)) {
+              let s = f;
+              let semMult = 1;
+              if (semanticCtxVec && ctx.semanticEmbeddings && e.word) {
+                semMult = computePhraseSemanticBoost(
+                  semanticCtxVec,
+                  e.word,
+                  ctx.semanticEmbeddings,
+                  semanticLangId
+                );
+                if (semMult > 1) s *= semMult;
+              }
+              if (s > bestScore) {
+                bestScore = s;
                 bestEntry = e;
+                bestSemMult = semMult;
               }
             }
-            if (bestEntry && totalFreq > 0 && (Number(bestEntry.freq) || 0) >= 35 && bestEntry.freq / totalFreq >= 0.55) {
+            const bestFreq = bestEntry ? Number(bestEntry.freq) || 0 : 0;
+            const minFreq = bestSemMult >= 1.25 ? 20 : 35;
+            const minRatio = bestSemMult >= 1.25 ? 0.38 : 0.55;
+            if (bestEntry && totalFreq > 0 && bestFreq >= minFreq && bestFreq / totalFreq >= minRatio) {
               chainW2 = bestEntry.word;
             }
           }
         }
         if (chainW2) {
-          tryAddPhrase(`${w1Lower} ${chainW2}`, true);
+          tryAddPhrase(`${w1Lower} ${chainW2}`, true, Math.max(80, 125 - i * 10));
         }
       }
     }
 
-    return results;
+    if (results.length <= 1) {
+      return results.map((r) => r.phrase);
+    }
+    results.sort((a, b) => b.score - a.score);
+    const out = [];
+    for (let i = 0; i < results.length && i < 2; i += 1) {
+      out.push(results[i].phrase);
+    }
+    return out;
   }
 
   function getNextPhraseSuggestions(prev2Lower, prevLower, opts, context, activeLangSet) {
@@ -2710,6 +2747,83 @@
     const t = Math.min(1, (cosSim - SEMANTIC_COS_THRESHOLD) / 0.58);
     return 1 + (SEMANTIC_MAX_BOOST - 1) * t;
   }
+
+  function computePhraseSemanticBoost(ctxVec, phrase, embeddings, langId) {
+    if (!ctxVec || !phrase || !embeddings || !embeddings.vectors) return 1;
+    const str = String(phrase);
+    let pos = 0;
+    const len = str.length;
+    let bestBoost = 1;
+    while (pos < len) {
+      while (pos < len && str.charCodeAt(pos) <= 32) pos += 1;
+      if (pos >= len) break;
+      let end = str.indexOf(' ', pos);
+      if (end === -1) end = len;
+      if (end - pos >= 3) {
+        const b = computeSemanticBoost(ctxVec, str.slice(pos, end), embeddings, langId);
+        if (b > bestBoost) bestBoost = b;
+      }
+      pos = end + 1;
+    }
+    return bestBoost > 1 ? 1 + (bestBoost - 1) * 0.85 : 1;
+  }
+
+  function findSemanticPrefixCandidates(ctxVec, normPrefix, embeddings, langId, maxResults) {
+    if (!ctxVec || !normPrefix || !embeddings || !embeddings.vectors || !embeddings.words) return [];
+    if (langId !== 'ru' && langId !== 'en') return [];
+    const pLen = normPrefix.length;
+    if (pLen !== 1 && pLen !== 2) return [];
+
+    const byPrefix =
+      langId === 'ru'
+        ? (pLen === 1 ? embeddings.ruByPrefix1 : embeddings.ruByPrefix2)
+        : (pLen === 1 ? embeddings.enByPrefix1 : embeddings.enByPrefix2);
+    if (!byPrefix || byPrefix.size === 0) return [];
+
+    const cleanPrefix = langId === 'ru' && normPrefix.indexOf('ё') !== -1 ? normPrefix.replace(/ё/g, 'е') : normPrefix;
+    const bucket = byPrefix.get(cleanPrefix);
+    if (!bucket || bucket.length === 0) return [];
+
+    const dim = embeddings.dim;
+    const vecs = embeddings.vectors;
+    const words = embeddings.words;
+    if (!(dim > 0) || ctxVec.length !== dim) return [];
+
+    const minCos = pLen === 1 ? 0.46 : 0.36;
+    const cap = Math.max(1, Math.min(Number(maxResults) || 4, 8));
+    const top = [];
+
+    for (let i = 0; i < bucket.length; i += 1) {
+      const rowIdx = bucket[i];
+      const word = words[rowIdx];
+      if (!word || word.length <= pLen) continue;
+      const offset = rowIdx * dim;
+      if (offset + dim > vecs.length) continue;
+      let dot = 0;
+      for (let d = 0; d < dim; d += 1) {
+        dot += ctxVec[d] * vecs[offset + d];
+      }
+      const cosSim = dot / 127;
+      if (!(cosSim >= minCos)) continue;
+
+      if (top.length < cap) {
+        top.push({ word, cosSim });
+        if (top.length === cap) top.sort((a, b) => b.cosSim - a.cosSim);
+      } else if (cosSim > top[cap - 1].cosSim) {
+        top[cap - 1] = { word, cosSim };
+        for (let k = cap - 1; k > 0 && top[k].cosSim > top[k - 1].cosSim; k -= 1) {
+          const tmp = top[k - 1];
+          top[k - 1] = top[k];
+          top[k] = tmp;
+        }
+      }
+    }
+
+    if (top.length > 1 && top.length < cap) {
+      top.sort((a, b) => b.cosSim - a.cosSim);
+    }
+    return top;
+  }
   function collectPrefixMatches(index, normPrefix, lowerPrefix, limit, options, ctx) {
     const opts = options || {};
     const context = ctx || {};
@@ -3182,6 +3296,69 @@
       }
     }
 
+    let hasDistinctTopicWord = false;
+    if (topicSet && topicSet.size > 0) {
+      for (const tw of topicSet) {
+        if (tw !== prevLower) {
+          hasDistinctTopicWord = true;
+          break;
+        }
+      }
+    }
+
+    if (
+      semanticCtxVec &&
+      hasDistinctTopicWord &&
+      len <= 2 &&
+      context.semanticEmbeddings &&
+      typeof findSemanticPrefixCandidates === 'function'
+    ) {
+      const semCands = findSemanticPrefixCandidates(
+        semanticCtxVec,
+        normPrefix,
+        context.semanticEmbeddings,
+        semanticLangId,
+        4
+      );
+      const prioMult = resolveWordLangPriorityWeight(semanticLangId, priorityLang);
+      for (let i = 0; i < semCands.length; i += 1) {
+        const sc = semCands[i];
+        const w = sc.word;
+        if (!w || (!hyphenSupport && w.indexOf('-') !== -1)) continue;
+        if (!foldEquivalence && !w.startsWith(lowerPrefix)) continue;
+        const displayWord = pickDisplayWord(w);
+        if (displayWord === lowerPrefix || isIgnored(displayWord, ignoredWordsSet) || isIgnored(w, ignoredWordsSet)) {
+          continue;
+        }
+        const dRec = dismissalBucket
+          ? dismissalBucket.get(displayWord) || (w !== displayWord ? dismissalBucket.get(w) : null)
+          : null;
+        if (dRec) continue;
+
+        injectContextWord(w, false);
+        const curScore = scoredMap.get(displayWord) || 0;
+        if (curScore > 0) {
+          let gMult = 1;
+          if (prevLower) {
+            gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
+            if (gMult > 1) gMult = 1 + (gMult - 1) * 0.35;
+            else if (gMult < 1) gMult = Math.max(0.45, gMult);
+          }
+          const scale2 = semanticLangId === 'en' ? 520000 : 95000;
+          const cap2 = semanticLangId === 'en' ? 220000 : 48000;
+          const scale1 = semanticLangId === 'en' ? 180000 : 38000;
+          const cap1 = semanticLangId === 'en' ? 90000 : 22000;
+          const rawFloor =
+            len === 2
+              ? Math.min(cap2, Math.round((sc.cosSim - 0.34) * scale2 * prioMult * gMult))
+              : Math.min(cap1, Math.round((sc.cosSim - 0.42) * scale1 * prioMult * gMult));
+          if (rawFloor > curScore) {
+            scoredMap.set(displayWord, rawFloor);
+          }
+        }
+      }
+    }
+
     const ranked = Array.from(scoredMap.entries()).sort((a, b) => b[1] - a[1]);
     const words = [];
     const scores = [];
@@ -3193,7 +3370,7 @@
     const bestFreq = ranked.length > 0 ? ranked[0][1] : 0;
     const bestWord = ranked.length > 0 ? ranked[0][0] : '';
     const secondFreq = ranked.length > 1 ? ranked[1][1] : 0;
-    return { words, scores, bestFreq, bestWord, secondFreq };
+    return { words, scores, bestFreq, bestWord, secondFreq, semanticCtxVec, semanticLangId };
   }
 
   const FUZZY_PREFIX_KEY_NEIGHBORS = Object.create(null);
@@ -5459,7 +5636,12 @@
           lowerQuery,
           normQuery,
           prefixRes.words,
-          { yoMode, hyphenSupport },
+          {
+            yoMode,
+            hyphenSupport,
+            semanticCtxVec: prefixRes.semanticCtxVec,
+            semanticLangId: prefixRes.semanticLangId
+          },
           context,
           foldCfg,
           index.activeLangSet
@@ -6404,6 +6586,8 @@
     getRuGrammarCaseMultiplier,
     buildSemanticContextVector,
     computeSemanticBoost,
+    computePhraseSemanticBoost,
+    findSemanticPrefixCandidates,
     computeRecencyDecay,
     computeDismissalMultiplier
   };

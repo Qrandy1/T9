@@ -472,6 +472,8 @@
     getRuGrammarCaseMultiplier,
     buildSemanticContextVector,
     computeSemanticBoost,
+    computePhraseSemanticBoost,
+    findSemanticPrefixCandidates,
     computeRecencyDecay,
     computeDismissalMultiplier
   };

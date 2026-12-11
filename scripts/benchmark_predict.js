@@ -1,0 +1,351 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Бенчмарк качества предсказания длинных фраз RU/EN T9 (Top-1, Top-3, Top-5, MRR, latency).
+ * Сравнивает качество подсказок при отключённом и включённом семантическом контексте
+ * на реальных словарях, N-граммах и int8-эмбеддингах (data/embeddings.bin.gz).
+ *
+ * Запуск:
+ *   node scripts/benchmark_predict.js
+ */
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..');
+
+const CASES = [
+  // === 1. RU: короткие префиксы (1–2 буквы) в тематических длинных фразах ===
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ак', prev2Word: 'быстро', prevWord: 'садится', topicWords: ['ноутбук', 'экран', 'разрядился', 'клавиатура'], expected: ['аккумулятор'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'эк', prev2Word: 'у', prevWord: 'ноутбука', topicWords: ['аккумулятор', 'клавиатура', 'зарядка', 'яркость'], expected: ['экран'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'кл', prev2Word: 'на', prevWord: 'ноутбуке', topicWords: ['экран', 'мышка', 'кнопки', 'работает'], expected: ['клавиатура', 'клавиатуре', 'клавиатуру'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ро', prev2Word: 'нужна', prevWord: 'свободная', topicWords: ['кабель', 'адаптер', 'зарядка', 'ноутбуком'], expected: ['розетка'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ба', prev2Word: 'упала', prevWord: 'на', topicWords: ['сервер', 'код', 'программа', 'ошибка'], expected: ['база', 'базе'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'пр', prev2Word: 'написать', prevWord: 'новую', topicWords: ['сервере', 'код', 'ошибка', 'система'], expected: ['программу', 'программа'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ош', prev2Word: 'возникла', prevWord: 'критическая', topicWords: ['сервер', 'код', 'система', 'программа'], expected: ['ошибка'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'си', prev2Word: 'нагружается', prevWord: 'вся', topicWords: ['сервер', 'база', 'программа', 'сеть'], expected: ['система'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'бр', prev2Word: 'открыть', prevWord: 'в', topicWords: ['сайт', 'страница', 'интернет', 'ссылка'], expected: ['браузере', 'браузер'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'па', prev2Word: 'ввести', prevWord: 'новый', topicWords: ['аккаунт', 'вход', 'логин', 'доступ'], expected: ['пароль'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ча', prev2Word: 'горячий', prevWord: 'свежий', topicWords: ['кофе', 'завтрак', 'кухня', 'сахар'], expected: ['чай'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ча', prev2Word: 'на', prevWord: 'столе', topicWords: ['кофе', 'утром', 'завтрак', 'кухня'], expected: ['чашка', 'чай', 'чашки'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'мо', prev2Word: 'добавить', prevWord: 'тёплое', topicWords: ['кофе', 'чашка', 'утром', 'завтрак'], expected: ['молоко'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'за', prev2Word: 'приготовить', prevWord: 'вкусный', topicWords: ['кофе', 'кухня', 'утром', 'хлеб'], expected: ['завтрак'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'та', prev2Word: 'поставить', prevWord: 'чистую', topicWords: ['кухня', 'обед', 'ложка', 'вилка'], expected: ['тарелку', 'тарелка'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'хл', prev2Word: 'купить', prevWord: 'свежий', topicWords: ['завтрак', 'масло', 'сыр', 'магазин'], expected: ['хлеб'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'би', prev2Word: 'нужно', prevWord: 'купить', topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'], expected: ['билет', 'билеты'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'че', prev2Word: 'собрать', prevWord: 'большой', topicWords: ['аэропорт', 'рейс', 'паспорт', 'отель'], expected: ['чемодан'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'па', prev2Word: 'проверить', prevWord: 'загран', topicWords: ['аэропорт', 'рейс', 'билет', 'виза'], expected: ['паспорт'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'от', prev2Word: 'забронировать', prevWord: 'хороший', topicWords: ['аэропорт', 'поездка', 'билет', 'чемодан'], expected: ['отель'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ре', prev2Word: 'задержали', prevWord: 'наш', topicWords: ['аэропорт', 'билет', 'самолет', 'посадка'], expected: ['рейс'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'по', prev2Word: 'успеть', prevWord: 'на', topicWords: ['вокзал', 'билет', 'станция', 'вагон'], expected: ['поезд'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'от', prev2Word: 'отправить', prevWord: 'подробный', topicWords: ['офис', 'проект', 'работа', 'задача'], expected: ['отчет', 'отчёт'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'вс', prev2Word: 'назначить', prevWord: 'рабочую', topicWords: ['офис', 'проект', 'команда', 'звонок'], expected: ['встречу', 'встреча'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'до', prev2Word: 'подписать', prevWord: 'новый', topicWords: ['компания', 'клиент', 'сделка', 'оплата'], expected: ['договор'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'сч', prev2Word: 'оплатить', prevWord: 'выставленный', topicWords: ['банк', 'оплата', 'сумма', 'договор'], expected: ['счет', 'счёт'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ка', prev2Word: 'оплатить', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карта'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'вр', prev2Word: 'записаться', prevWord: 'к', topicWords: ['больница', 'лечение', 'таблетки', 'анализы'], expected: ['врачу', 'врач'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ле', prev2Word: 'купить', prevWord: 'нужное', topicWords: ['аптека', 'врач', 'температура', 'болезнь'], expected: ['лекарство', 'лекарства'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'те', prev2Word: 'высокая', prevWord: 'поднялась', topicWords: ['врач', 'болезнь', 'лекарство', 'градусник'], expected: ['температура'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ма', prev2Word: 'поставить', prevWord: 'свою', topicWords: ['дорога', 'парковка', 'водитель', 'гараж'], expected: ['машину', 'машина'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'бе', prev2Word: 'залить', prevWord: 'полный', topicWords: ['машина', 'дорога', 'заправка', 'двигатель'], expected: ['бензин', 'бензина'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'кн', prev2Word: 'прочитать', prevWord: 'интересную', topicWords: ['автор', 'роман', 'страница', 'библиотека'], expected: ['книгу', 'книга'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'эк', prev2Word: 'сдать', prevWord: 'сложный', topicWords: ['университет', 'студент', 'лекция', 'диплом'], expected: ['экзамен'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'до', prev2Word: 'сильный', prevWord: 'пошёл', topicWords: ['погода', 'зонт', 'ветер', 'небо'], expected: ['дождь'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'хо', prev2Word: 'на', prevWord: 'улице', topicWords: ['зима', 'снег', 'мороз', 'куртка'], expected: ['холодно'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ги', prev2Word: 'играть', prevWord: 'на', topicWords: ['музыка', 'песня', 'концерт', 'аккорды'], expected: ['гитаре', 'гитара'] },
+  { group: 'ru_short_prefix', type: 'query', prefix: 'ка', prev2Word: 'сделать', prevWord: 'красивое', topicWords: ['фото', 'снимок', 'объектив', 'портрет'], expected: ['кадр', 'качество'] },
+
+  // === 2. EN: короткие префиксы (1–2 буквы) в тематических длинных фразах ===
+  { group: 'en_short_prefix', type: 'query', prefix: 'ba', prev2Word: 'my', prevWord: 'laptop', topicWords: ['screen', 'charger', 'power', 'charging'], expected: ['battery'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'ch', prev2Word: 'forgot', prevWord: 'the', topicWords: ['laptop', 'battery', 'cable', 'power'], expected: ['charger', 'charge'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'ke', prev2Word: 'broken', prevWord: 'mechanical', topicWords: ['laptop', 'mouse', 'monitor', 'typing'], expected: ['keyboard'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'sc', prev2Word: 'cracked', prevWord: 'the', topicWords: ['laptop', 'battery', 'monitor', 'display'], expected: ['screen'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'da', prev2Word: 'deploy', prevWord: 'new', topicWords: ['server', 'cloud', 'software', 'backup'], expected: ['database', 'data'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'se', prev2Word: 'restart', prevWord: 'the', topicWords: ['deploy', 'database', 'network', 'cloud'], expected: ['server'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'ne', prev2Word: 'check', prevWord: 'the', topicWords: ['server', 'router', 'internet', 'connection'], expected: ['network'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'so', prev2Word: 'install', prevWord: 'the', topicWords: ['server', 'computer', 'update', 'code'], expected: ['software'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'co', prev2Word: 'review', prevWord: 'the', topicWords: ['software', 'server', 'function', 'bug'], expected: ['code'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'bu', prev2Word: 'fix', prevWord: 'this', topicWords: ['code', 'software', 'server', 'error'], expected: ['bug'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'br', prev2Word: 'morning', prevWord: 'hot', topicWords: ['coffee', 'kitchen', 'milk', 'toast'], expected: ['breakfast', 'bread'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'ki', prev2Word: 'clean', prevWord: 'the', topicWords: ['coffee', 'breakfast', 'cooking', 'dinner'], expected: ['kitchen'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'co', prev2Word: 'drink', prevWord: 'morning', topicWords: ['breakfast', 'cup', 'milk', 'sugar'], expected: ['coffee'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 're', prev2Word: 'follow', prevWord: 'the', topicWords: ['kitchen', 'cooking', 'dinner', 'cake'], expected: ['recipe'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'di', prev2Word: 'cook', prevWord: 'a', topicWords: ['kitchen', 'recipe', 'restaurant', 'salad'], expected: ['dinner'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'lu', prev2Word: 'pack', prevWord: 'your', topicWords: ['airport', 'flight', 'hotel', 'ticket'], expected: ['luggage'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'pa', prev2Word: 'bring', prevWord: 'your', topicWords: ['airport', 'flight', 'luggage', 'ticket'], expected: ['passport'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'ti', prev2Word: 'book', prevWord: 'a', topicWords: ['airport', 'flight', 'hotel', 'train'], expected: ['ticket'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'ho', prev2Word: 'book', prevWord: 'a', topicWords: ['airport', 'flight', 'luggage', 'vacation'], expected: ['hotel'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'fl', prev2Word: 'missed', prevWord: 'my', topicWords: ['airport', 'ticket', 'luggage', 'passport'], expected: ['flight'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'me', prev2Word: 'schedule', prevWord: 'a', topicWords: ['office', 'project', 'team', 'calendar'], expected: ['meeting'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'pr', prev2Word: 'finish', prevWord: 'the', topicWords: ['office', 'meeting', 'deadline', 'team'], expected: ['project'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 're', prev2Word: 'send', prevWord: 'the', topicWords: ['office', 'project', 'manager', 'weekly'], expected: ['report'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'co', prev2Word: 'sign', prevWord: 'the', topicWords: ['client', 'company', 'agreement', 'legal'], expected: ['contract'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'in', prev2Word: 'pay', prevWord: 'the', topicWords: ['bank', 'payment', 'client', 'account'], expected: ['invoice'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'do', prev2Word: 'visit', prevWord: 'the', topicWords: ['hospital', 'medicine', 'fever', 'nurse'], expected: ['doctor'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'ho', prev2Word: 'taken', prevWord: 'to', topicWords: ['doctor', 'medicine', 'emergency', 'ambulance'], expected: ['hospital'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'me', prev2Word: 'take', prevWord: 'this', topicWords: ['doctor', 'hospital', 'sick', 'pharmacy'], expected: ['medicine'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'en', prev2Word: 'check', prevWord: 'the', topicWords: ['car', 'driving', 'road', 'fuel'], expected: ['engine'] },
+  { group: 'en_short_prefix', type: 'query', prefix: 'we', prev2Word: 'check', prevWord: 'the', topicWords: ['rain', 'sunny', 'forecast', 'cold'], expected: ['weather'] },
+
+  // === 3. Next-Word: прогноз следующего слова с учётом смысла предложения ===
+  { group: 'next_word', type: 'next', prev2Word: 'новый', prevWord: 'хороший', topicWords: ['кофе', 'завтрак', 'кухня', 'чашка'], expected: ['ресторан'] },
+  { group: 'next_word', type: 'next', prev2Word: 'вышел', prevWord: 'хороший', topicWords: ['кино', 'актёр', 'режиссёр', 'сценарий'], expected: ['фильм'] },
+  { group: 'next_word', type: 'next', prev2Word: 'на', prevWord: 'столе', topicWords: ['кофе', 'завтрак', 'кухня', 'тарелка'], expected: ['чашка', 'лежит', 'стоит'] },
+  { group: 'next_word', type: 'next', prev2Word: 'нужен', prevWord: 'новый', topicWords: ['сервер', 'код', 'программа', 'компьютер'], expected: ['компьютер', 'сайт', 'проект'] },
+  { group: 'next_word', type: 'next', prev2Word: 'нужно', prevWord: 'купить', topicWords: ['аэропорт', 'рейс', 'чемодан', 'поездка'], expected: ['билет', 'билеты'] },
+  { group: 'next_word', type: 'next', prev2Word: 'нужно', prevWord: 'купить', topicWords: ['завтрак', 'молоко', 'магазин', 'масло'], expected: ['хлеб', 'продукты'] },
+  { group: 'next_word', type: 'next', prev2Word: 'очень', prevWord: 'вкусный', topicWords: ['чашка', 'утром', 'кофе', 'сахар'], expected: ['кофе', 'чай', 'завтрак'] },
+  { group: 'next_word', type: 'next', prev2Word: 'deploy', prevWord: 'new', topicWords: ['server', 'cloud', 'database', 'software'], expected: ['project', 'version', 'feature'] },
+  { group: 'next_word', type: 'next', prev2Word: 'book', prevWord: 'new', topicWords: ['airport', 'flight', 'ticket', 'luggage'], expected: ['hotel', 'flight'] },
+  { group: 'next_word', type: 'next', prev2Word: 'check', prevWord: 'your', topicWords: ['airport', 'flight', 'luggage', 'ticket'], expected: ['passport', 'bag', 'email'] },
+  { group: 'next_word', type: 'next', prev2Word: 'drink', prevWord: 'hot', topicWords: ['morning', 'breakfast', 'kitchen', 'cup'], expected: ['coffee', 'tea'] },
+  { group: 'next_word', type: 'next', prev2Word: 'write', prevWord: 'clean', topicWords: ['server', 'software', 'database', 'deploy'], expected: ['code'] },
+  { group: 'next_word', type: 'next', prev2Word: 'schedule', prevWord: 'team', topicWords: ['office', 'project', 'calendar', 'manager'], expected: ['meeting'] },
+  { group: 'next_word', type: 'next', prev2Word: 'need', prevWord: 'more', topicWords: ['battery', 'laptop', 'charger', 'cable'], expected: ['power', 'time'] },
+  { group: 'next_word', type: 'next', prev2Word: 'open', prevWord: 'the', topicWords: ['laptop', 'browser', 'website', 'link'], expected: ['door', 'window', 'page', 'browser'] },
+  { group: 'next_word', type: 'next', prev2Word: 'fix', prevWord: 'the', topicWords: ['server', 'code', 'software', 'error'], expected: ['problem', 'bug', 'issue'] },
+
+  // === 4. Phrase Completion: 2-словные фразовые подсказки по контексту ===
+  { group: 'phrase_completion', type: 'query', prefix: 'ко', prev2Word: '', prevWord: 'в', topicWords: ['неделя', 'месяц', 'понедельник', 'пятница'], expected: ['конце недели'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'ко', prev2Word: '', prevWord: 'в', topicWords: ['спор', 'итог', 'история', 'разговор'], expected: ['конце концов'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'ок', prev2Word: '', prevWord: 'после', topicWords: ['проект', 'офис', 'задача', 'совещание'], expected: ['окончания работы'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'б', prev2Word: '', prevWord: 'в', topicWords: ['завтра', 'сроки', 'неделя', 'планы'], expected: ['ближайшее время', 'ближайшие дни'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'вр', prev2Word: '', prevWord: 'доброго', topicWords: ['утро', 'письмо', 'коллеги', 'здравствуйте'], expected: ['времени суток'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'ап', prev2Word: '', prevWord: 'приятного', topicWords: ['завтрак', 'обед', 'кухня', 'еда'], expected: ['аппетита'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'ве', prev2Word: '', prevWord: 'приятного', topicWords: ['кино', 'фильм', 'отдых', 'вечеринка'], expected: ['вечера'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'дн', prev2Word: '', prevWord: 'хорошего', topicWords: ['утро', 'работа', 'кофе', 'настроение'], expected: ['дня и настроения'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'ра', prev2Word: '', prevWord: 'для', topicWords: ['проект', 'офис', 'алгоритм', 'задача'], expected: ['решения задачи', 'работы'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'ре', prev2Word: '', prevWord: 'для', topicWords: ['код', 'программа', 'ошибка', 'система'], expected: ['решения задачи'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'по', prev2Word: '', prevWord: 'без', topicWords: ['сервер', 'установка', 'запуск', 'система'], expected: ['проблем'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'св', prev2Word: '', prevWord: 'в', topicWords: ['письмо', 'работа', 'документ', 'перенос'], expected: ['связи с тем'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'ст', prev2Word: '', prevWord: 'в', topicWords: ['редактор', 'отчет', 'документ', 'работа'], expected: ['стадии', 'строке', 'статье'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'бл', prev2Word: '', prevWord: 'заранее', topicWords: ['ответ', 'письмо', 'помощь', 'вопрос'], expected: ['благодарю за ответ', 'благодарен за помощь'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'sp', prev2Word: '', prevWord: 'to', topicWords: ['office', 'manager', 'meeting', 'team'], expected: ['speak'] },
+  { group: 'phrase_completion', type: 'query', prefix: 'co', prev2Word: '', prevWord: 'looking', topicWords: ['meeting', 'project', 'team', 'tomorrow'], expected: ['continue', 'collaborate', 'company'] }
+];
+
+function createEnv() {
+  const storageData = {
+    enabled: true,
+    learningEnabled: true,
+    yoMode: 'force',
+    hyphenSupport: true,
+    bigramSuggestions: true,
+    semanticRerank: true,
+    showSuggestions: true,
+    maxSuggestions: 5
+  };
+  const listeners = [];
+  const chrome = {
+    runtime: {
+      lastError: null,
+      getURL: (rel) => path.join(ROOT, rel),
+      onMessage: { addListener: (fn) => listeners.push(fn) },
+      onInstalled: { addListener() {} }
+    },
+    storage: {
+      local: {
+        get(defaults, cb) {
+          const out = { ...defaults, ...storageData };
+          if (cb) cb(out);
+          return Promise.resolve(out);
+        },
+        set(items, cb) {
+          Object.assign(storageData, items);
+          if (cb) cb();
+          return Promise.resolve();
+        }
+      },
+      onChanged: { addListener() {} }
+    }
+  };
+
+  const sandbox = {
+    console, setTimeout, clearTimeout, performance: globalThis.performance, URL,
+    Date, Math, Map, Set, RegExp, Array, Object, JSON, Promise, Number, String, Boolean, Error,
+    Float64Array, Int32Array, Uint8Array, Blob, Response, DecompressionStream,
+    chrome,
+    fetch(p) {
+      const buf = fs.readFileSync(p);
+      return Promise.resolve({
+        ok: true,
+        body: new Blob([buf]).stream(),
+        arrayBuffer: () => Promise.resolve(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)),
+        text: () => Promise.resolve(buf.toString('utf8')),
+        json: () => Promise.resolve(JSON.parse(buf.toString('utf8')))
+      });
+    },
+    importScripts(...files) {
+      for (const f of files) {
+        vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+      }
+    }
+  };
+  sandbox.globalThis = sandbox;
+  sandbox.self = sandbox;
+  const ctx = vm.createContext(sandbox);
+  for (const f of ['languages.js', 'settings.js', 'engine.js', 'background.js']) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+  }
+
+  function send(msg) {
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (resp) => {
+        if (done) return;
+        done = true;
+        resolve(resp);
+      };
+      let handled = false;
+      for (const fn of listeners) {
+        if (fn(msg, {}, finish) === true) handled = true;
+      }
+      if (!handled && !done) reject(new Error('Unhandled message ' + msg.type));
+    });
+  }
+
+  return { send, ctx };
+}
+
+function findBestRank(suggestions, expectedList) {
+  if (!Array.isArray(suggestions) || suggestions.length === 0) return -1;
+  let best = -1;
+  for (let i = 0; i < suggestions.length; i += 1) {
+    const s = String(suggestions[i]).toLowerCase();
+    for (const exp of expectedList) {
+      if (s === exp.toLowerCase()) {
+        const rank = i + 1;
+        if (best === -1 || rank < best) best = rank;
+      }
+    }
+  }
+  return best;
+}
+
+async function runMode(send, ctx, semanticRerank) {
+  vm.runInContext('queryCache.clear()', ctx);
+  const byGroup = Object.create(null);
+  const total = { count: 0, top1: 0, top3: 0, top5: 0, mrrSum: 0, msSum: 0 };
+
+  for (const tc of CASES) {
+    if (!byGroup[tc.group]) {
+      byGroup[tc.group] = { count: 0, top1: 0, top3: 0, top5: 0, mrrSum: 0, msSum: 0 };
+    }
+    const g = byGroup[tc.group];
+    const t0 = performance.now();
+    const res =
+      tc.type === 'next'
+        ? await send({
+            type: 'T9_NEXT_WORD',
+            prevWord: tc.prevWord,
+            prev2Word: tc.prev2Word || '',
+            topicWords: tc.topicWords || [],
+            semanticRerank,
+            limit: 5
+          })
+        : await send({
+            type: 'T9_QUERY',
+            prefix: tc.prefix,
+            prevWord: tc.prevWord || '',
+            prev2Word: tc.prev2Word || '',
+            topicWords: tc.topicWords || [],
+            semanticRerank,
+            limit: 5
+          });
+    const elapsed = performance.now() - t0;
+    const rank = findBestRank(res && res.suggestions, tc.expected);
+
+    for (const bucket of [g, total]) {
+      bucket.count += 1;
+      bucket.msSum += elapsed;
+      if (rank === 1) bucket.top1 += 1;
+      if (rank > 0 && rank <= 3) bucket.top3 += 1;
+      if (rank > 0 && rank <= 5) bucket.top5 += 1;
+      if (rank > 0) bucket.mrrSum += 1 / rank;
+    }
+  }
+
+  return { byGroup, total };
+}
+
+function fmtPct(n, d) {
+  return `${((n / Math.max(1, d)) * 100).toFixed(1)}%`;
+}
+
+async function main() {
+  const { send, ctx } = createEnv();
+  const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
+  console.log(
+    `[Predict Benchmark] Слов: ${stats.totalWords}, векторов: ${stats.semanticVectorsCount} (RU: ${stats.semanticRuVectors}, EN: ${stats.semanticEnVectors}), кейсов: ${CASES.length}\n`
+  );
+
+  // Прогрев JIT перед замером latency
+  for (let i = 0; i < 6; i += 1) {
+    const wc = CASES[i];
+    await send({
+      type: 'T9_QUERY',
+      prefix: wc.prefix || 'п',
+      prevWord: wc.prevWord || '',
+      prev2Word: wc.prev2Word || '',
+      topicWords: wc.topicWords || [],
+      semanticRerank: i % 2 === 1,
+      limit: 5
+    });
+  }
+
+  const base = await runMode(send, ctx, false);
+  const sem = await runMode(send, ctx, true);
+
+  console.log('Группа             | N  | Top-1 (base->sem)   | Top-3 (base->sem)   | Top-5 (base->sem)   | MRR (base->sem)  | Avg ms');
+  console.log('-------------------+----+---------------------+---------------------+---------------------+------------------+-------');
+  for (const grp of Object.keys(sem.byGroup)) {
+    const b = base.byGroup[grp];
+    const s = sem.byGroup[grp];
+    const bMrr = (b.mrrSum / b.count).toFixed(3);
+    const sMrr = (s.mrrSum / s.count).toFixed(3);
+    console.log(
+      `${grp.padEnd(18)} | ${String(s.count).padStart(2)} | ` +
+        `${fmtPct(b.top1, b.count).padStart(6)} -> ${fmtPct(s.top1, s.count).padEnd(9)} | ` +
+        `${fmtPct(b.top3, b.count).padStart(6)} -> ${fmtPct(s.top3, s.count).padEnd(9)} | ` +
+        `${fmtPct(b.top5, b.count).padStart(6)} -> ${fmtPct(s.top5, s.count).padEnd(9)} | ` +
+        `${bMrr} -> ${sMrr.padEnd(9)} | ${(s.msSum / s.count).toFixed(3)}`
+    );
+  }
+
+  const bt = base.total;
+  const st = sem.total;
+  const bMrr = bt.mrrSum / bt.count;
+  const sMrr = st.mrrSum / st.count;
+  const avgMs = st.msSum / st.count;
+  console.log('-------------------+----+---------------------+---------------------+---------------------+------------------+-------');
+  console.log(
+    `${'TOTAL'.padEnd(18)} | ${String(st.count).padStart(2)} | ` +
+      `${fmtPct(bt.top1, bt.count).padStart(6)} -> ${fmtPct(st.top1, st.count).padEnd(9)} | ` +
+      `${fmtPct(bt.top3, bt.count).padStart(6)} -> ${fmtPct(st.top3, st.count).padEnd(9)} | ` +
+      `${fmtPct(bt.top5, bt.count).padStart(6)} -> ${fmtPct(st.top5, st.count).padEnd(9)} | ` +
+      `${bMrr.toFixed(3)} -> ${sMrr.toFixed(3).padEnd(9)} | ${avgMs.toFixed(3)}`
+  );
+
+  const deltaTop1 = ((st.top1 - bt.top1) / st.count) * 100;
+  const deltaTop3 = ((st.top3 - bt.top3) / st.count) * 100;
+  const deltaTop5 = ((st.top5 - bt.top5) / st.count) * 100;
+  const deltaMrr = sMrr - bMrr;
+  console.log(
+    `\nПрирост семантики: Top-1 ${deltaTop1 >= 0 ? '+' : ''}${deltaTop1.toFixed(1)} п.п., ` +
+      `Top-3 ${deltaTop3 >= 0 ? '+' : ''}${deltaTop3.toFixed(1)} п.п., ` +
+      `Top-5 ${deltaTop5 >= 0 ? '+' : ''}${deltaTop5.toFixed(1)} п.п., ` +
+      `MRR ${deltaMrr >= 0 ? '+' : ''}${deltaMrr.toFixed(3)}, ` +
+      `avg=${avgMs.toFixed(3)} мс`
+  );
+
+  if (sMrr < bMrr || avgMs >= 1.5) {
+    process.exitCode = 1;
+  }
+}
+
+main().catch((err) => {
+  console.error('PREDICT BENCHMARK ERROR:', err);
+  process.exitCode = 1;
+});

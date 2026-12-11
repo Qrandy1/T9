@@ -470,6 +470,69 @@
       }
     }
 
+    let hasDistinctTopicWord = false;
+    if (topicSet && topicSet.size > 0) {
+      for (const tw of topicSet) {
+        if (tw !== prevLower) {
+          hasDistinctTopicWord = true;
+          break;
+        }
+      }
+    }
+
+    if (
+      semanticCtxVec &&
+      hasDistinctTopicWord &&
+      len <= 2 &&
+      context.semanticEmbeddings &&
+      typeof findSemanticPrefixCandidates === 'function'
+    ) {
+      const semCands = findSemanticPrefixCandidates(
+        semanticCtxVec,
+        normPrefix,
+        context.semanticEmbeddings,
+        semanticLangId,
+        4
+      );
+      const prioMult = resolveWordLangPriorityWeight(semanticLangId, priorityLang);
+      for (let i = 0; i < semCands.length; i += 1) {
+        const sc = semCands[i];
+        const w = sc.word;
+        if (!w || (!hyphenSupport && w.indexOf('-') !== -1)) continue;
+        if (!foldEquivalence && !w.startsWith(lowerPrefix)) continue;
+        const displayWord = pickDisplayWord(w);
+        if (displayWord === lowerPrefix || isIgnored(displayWord, ignoredWordsSet) || isIgnored(w, ignoredWordsSet)) {
+          continue;
+        }
+        const dRec = dismissalBucket
+          ? dismissalBucket.get(displayWord) || (w !== displayWord ? dismissalBucket.get(w) : null)
+          : null;
+        if (dRec) continue;
+
+        injectContextWord(w, false);
+        const curScore = scoredMap.get(displayWord) || 0;
+        if (curScore > 0) {
+          let gMult = 1;
+          if (prevLower) {
+            gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
+            if (gMult > 1) gMult = 1 + (gMult - 1) * 0.35;
+            else if (gMult < 1) gMult = Math.max(0.45, gMult);
+          }
+          const scale2 = semanticLangId === 'en' ? 520000 : 95000;
+          const cap2 = semanticLangId === 'en' ? 220000 : 48000;
+          const scale1 = semanticLangId === 'en' ? 180000 : 38000;
+          const cap1 = semanticLangId === 'en' ? 90000 : 22000;
+          const rawFloor =
+            len === 2
+              ? Math.min(cap2, Math.round((sc.cosSim - 0.34) * scale2 * prioMult * gMult))
+              : Math.min(cap1, Math.round((sc.cosSim - 0.42) * scale1 * prioMult * gMult));
+          if (rawFloor > curScore) {
+            scoredMap.set(displayWord, rawFloor);
+          }
+        }
+      }
+    }
+
     const ranked = Array.from(scoredMap.entries()).sort((a, b) => b[1] - a[1]);
     const words = [];
     const scores = [];
@@ -481,7 +544,7 @@
     const bestFreq = ranked.length > 0 ? ranked[0][1] : 0;
     const bestWord = ranked.length > 0 ? ranked[0][0] : '';
     const secondFreq = ranked.length > 1 ? ranked[1][1] : 0;
-    return { words, scores, bestFreq, bestWord, secondFreq };
+    return { words, scores, bestFreq, bestWord, secondFreq, semanticCtxVec, semanticLangId };
   }
 
   const FUZZY_PREFIX_KEY_NEIGHBORS = Object.create(null);

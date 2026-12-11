@@ -387,11 +387,73 @@ async function runTests() {
     );
     sumBoost += realEng.computeSemanticBoost(cv, 'аккумулятор', realEmb, 'ru');
     sumBoost += realEng.computeSemanticBoost(cv, 'солнце', realEmb, 'ru');
+    const scList = realEng.findSemanticPrefixCandidates(cv, 'ак', realEmb, 'ru', 4);
+    sumBoost += scList.length;
+    sumBoost += realEng.computePhraseSemanticBoost(cv, 'разрядился аккумулятор', realEmb, 'ru');
   }
   const avgSemanticMs = (performance.now() - tPerfStart) / 1000;
   assert(sumBoost > 0);
   assert(avgSemanticMs < 0.1, `Expected semantic rerank avg < 0.1 ms, got ${avgSemanticMs.toFixed(4)} ms`);
-  console.log(`✓ Semantic rerank latency: ${avgSemanticMs.toFixed(4)} ms/query (< 0.1 ms target)`);
+  console.log(`✓ Semantic rerank + prefix-bucket latency: ${avgSemanticMs.toFixed(4)} ms/query (< 0.1 ms target)`);
+
+  // 4c. Unit & E2E tests for short-prefix semantic injection & topic-aware phrase completions
+  const laptopSemVec = realEng.buildSemanticContextVector(['ноутбук', 'экран', 'разрядился'], 'быстро', 'садится', realEmb, 'ru');
+  const akCands = realEng.findSemanticPrefixCandidates(laptopSemVec, 'ак', realEmb, 'ru', 4);
+  assert(akCands.some((c) => c.word === 'аккумулятор'), `findSemanticPrefixCandidates("ак") must surface "аккумулятор", got ${JSON.stringify(akCands)}`);
+  assert.strictEqual(realEng.findSemanticPrefixCandidates(laptopSemVec, 'акк', realEmb, 'ru', 4).length, 0, 'Only 1-2 char prefixes allowed');
+
+  const qShortAkOff = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'ак',
+    prevWord: 'садится',
+    topicWords: ['ноутбук', 'экран', 'разрядился'],
+    semanticRerank: false,
+    limit: 5
+  });
+  const qShortAkOn = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'ак',
+    prevWord: 'садится',
+    topicWords: ['ноутбук', 'экран', 'разрядился'],
+    semanticRerank: true,
+    limit: 5
+  });
+  assert(!qShortAkOff.suggestions.includes('аккумулятор'), `Expected "аккумулятор" absent without semantic injection, got ${JSON.stringify(qShortAkOff.suggestions)}`);
+  assert(qShortAkOn.suggestions.slice(0, 3).includes('аккумулятор'), `Short-prefix semantic injection must surface "аккумулятор" in Top-3, got ${JSON.stringify(qShortAkOn.suggestions)}`);
+
+  const qShortDaOn = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'da',
+    prevWord: 'new',
+    topicWords: ['server', 'deploy', 'cloud', 'software'],
+    semanticRerank: true,
+    limit: 5
+  });
+  assert(
+    qShortDaOn.suggestions.includes('data') || qShortDaOn.suggestions.includes('database'),
+    `EN short-prefix semantic injection on "da" must surface data/database, got ${JSON.stringify(qShortDaOn.suggestions)}`
+  );
+
+  // Topic-aware phrase completions ("в ко..." -> "конце недели" vs "конце концов")
+  const phraseDeadline = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'ко',
+    prevWord: 'в',
+    topicWords: ['неделя', 'месяц', 'понедельник', 'пятница'],
+    semanticRerank: true,
+    limit: 5
+  });
+  const phraseArgument = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'ко',
+    prevWord: 'в',
+    topicWords: ['спор', 'итог', 'история', 'разговор'],
+    semanticRerank: true,
+    limit: 5
+  });
+  assert.strictEqual(phraseDeadline.suggestions[0], 'конце недели', `Schedule context must rank "конце недели" #1, got ${JSON.stringify(phraseDeadline.suggestions)}`);
+  assert.strictEqual(phraseArgument.suggestions[0], 'конце концов', `Argument context must keep "конце концов" #1, got ${JSON.stringify(phraseArgument.suggestions)}`);
+  console.log('✓ Short-prefix semantic injection & topic-aware phrase completions verified');
 
   // 5. E2E Semantic Reranking via T9_QUERY and T9_NEXT_WORD
   // 5a. RU travel: "купить би..." with airport/flight/luggage/hotel lifts "билет" to #1
