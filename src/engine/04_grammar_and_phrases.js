@@ -203,7 +203,8 @@
     книга: 'книги', дорога: 'дороги', школа: 'школы', неделя: 'недели',
     минута: 'минуты', секунда: 'секунды', ошибка: 'ошибки', задача: 'задачи',
     система: 'системы', программа: 'программы', компания: 'компании',
-    история: 'истории', семья: 'семьи', победа: 'победы', причина: 'причины'
+    история: 'истории', семья: 'семьи', победа: 'победы', причина: 'причины',
+    поддержка: 'поддержки'
   });
   const RU_MASC_GEN_MAP = Object.freeze({
     пример: 'примера', обед: 'обеда', дом: 'дома', город: 'города',
@@ -213,9 +214,41 @@
     заказ: 'заказа', сайт: 'сайта', сервер: 'сервера', клиент: 'клиента',
     список: 'списка', текст: 'текста', формат: 'формата', уровень: 'уровня'
   });
+  const RU_MASC_DAT_MAP = Object.freeze({
+    пример: 'примеру', обед: 'обеду', дом: 'дому', город: 'городу',
+    мир: 'миру', разговор: 'разговору', вопрос: 'вопросу', ответ: 'ответу',
+    проект: 'проекту', результат: 'результату', успех: 'успеху', конец: 'концу',
+    час: 'часу', год: 'году', месяц: 'месяцу', день: 'дню', вечер: 'вечеру',
+    заказ: 'заказу', сайт: 'сайту', сервер: 'серверу', клиент: 'клиенту',
+    список: 'списку', текст: 'тексту', формат: 'формату', уровень: 'уровню',
+    договор: 'договору', закон: 'закону', приказ: 'приказу', план: 'плану',
+    совет: 'совету', вывод: 'выводу', итог: 'итогу'
+  });
+  const RU_MASC_PRE_MAP = Object.freeze({
+    пример: 'примере', обед: 'обеде', дом: 'доме', город: 'городе',
+    мир: 'мире', разговор: 'разговоре', вопрос: 'вопросе', ответ: 'ответе',
+    проект: 'проекте', результат: 'результате', успех: 'успехе', конец: 'конце',
+    час: 'часе', год: 'годе', месяц: 'месяце', день: 'дне', вечер: 'вечере',
+    заказ: 'заказе', сайт: 'сайте', сервер: 'сервере', клиент: 'клиенте',
+    список: 'списке', текст: 'тексте', формат: 'формате', уровень: 'уровне',
+    договор: 'договоре', закон: 'законе', приказ: 'приказе', план: 'плане',
+    вход: 'входе', выход: 'выходе', запуск: 'запуске', переход: 'переходе',
+    выбор: 'выборе', переезд: 'переезде'
+  });
+  const RU_PREP_PHRASE_FIXES = Object.freeze({
+    'в\tотличии': { targetNorm: 'отличие', minFreq: 200, forceOverrideContext: true },
+    'во\tизбежании': { targetNorm: 'избежание', minFreq: 100, forceOverrideContext: true },
+    'на\tпротяжение': { targetNorm: 'протяжении', minFreq: 100, forceOverrideContext: true },
+    'в\tпреддверие': { targetNorm: 'преддверии', minFreq: 50, forceOverrideContext: true },
+    'по\tистечению': { targetNorm: 'истечении', minFreq: 50, forceOverrideContext: true }
+  });
 
   function getRuPrepositionalCaseCandidate(prev2Lower, prevLower, normQuery) {
     if (!prevLower || !normQuery || normQuery.length < 4) return null;
+    const phraseKey = `${prevLower}\t${normQuery}`;
+    if (Object.prototype.hasOwnProperty.call(RU_PREP_PHRASE_FIXES, phraseKey)) {
+      return RU_PREP_PHRASE_FIXES[phraseKey];
+    }
     let reqCase = '';
     if (RU_STRICT_GEN_PREPS.has(prevLower)) reqCase = 'gen';
     else if (RU_STRICT_DAT_PREPS.has(prevLower)) reqCase = 'dat';
@@ -232,6 +265,17 @@
       if (Object.prototype.hasOwnProperty.call(RU_MASC_GEN_MAP, normQuery)) {
         return { targetNorm: RU_MASC_GEN_MAP[normQuery], minFreq: 200 };
       }
+    }
+    if (reqCase === 'dat') {
+      if (Object.prototype.hasOwnProperty.call(RU_MASC_DAT_MAP, normQuery)) {
+        return { targetNorm: RU_MASC_DAT_MAP[normQuery], minFreq: 150 };
+      }
+      if (Object.prototype.hasOwnProperty.call(RU_FEM_A_GEN_MAP, normQuery) && normQuery.endsWith('а')) {
+        return { targetNorm: normQuery.slice(0, -1) + 'е', minFreq: 150 };
+      }
+    }
+    if (reqCase === 'pre' && Object.prototype.hasOwnProperty.call(RU_MASC_PRE_MAP, normQuery)) {
+      return { targetNorm: RU_MASC_PRE_MAP[normQuery], minFreq: 150 };
     }
     if (normQuery.length >= 6 && normQuery.endsWith('ие')) {
       const stem = normQuery.slice(0, -1);

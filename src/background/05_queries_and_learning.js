@@ -856,7 +856,11 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
     if (changes.adaptiveAutocorrect || changes.protectSlang) {
       invalidateQueryCache();
     }
-    if (changes.typingStats && !saveTypingStatsTimer) {
+    if (changes.typingStats && !pendingSelfTypingStatsWrites) {
+      if (saveTypingStatsTimer) {
+        clearTimeout(saveTypingStatsTimer);
+        saveTypingStatsTimer = null;
+      }
       const nextVal = changes.typingStats.newValue;
       const isEmptyReset =
         !nextVal ||
@@ -865,6 +869,7 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
         Object.keys(nextVal).length === 0;
       typingStats = normalizeTypingStats(nextVal);
       rebuildPersonalKeyDiscounts(isEmptyReset ? { resetVersion: true } : undefined);
+      invalidateQueryCache();
     }
     if (changes.enabledLanguages) {
       const nextIds = REGISTRY.normalizeEnabledLanguages(changes.enabledLanguages.newValue);

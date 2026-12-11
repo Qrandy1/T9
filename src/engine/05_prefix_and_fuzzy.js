@@ -1039,9 +1039,9 @@
         }
       }
 
-      if (!hasStrongExistingContext && activeMatchEarly.id === 'ru' && aggressiveness !== 'soft' && !inUser) {
+      if (activeMatchEarly.id === 'ru' && aggressiveness !== 'soft' && !inUser) {
         const prepFix = getRuPrepositionalCaseCandidate(prev2Lower, prevLower, normQuery);
-        if (prepFix) {
+        if (prepFix && (!hasStrongExistingContext || prepFix.forceOverrideContext)) {
           const prepHit = pickBestIndexedWordForLang(
             index,
             prepFix.targetNorm,
@@ -1246,20 +1246,22 @@
               const probedLayoutHashes = new Set();
               let bestLayoutFuzzy = null;
               const layoutMaxCost = convNorm.length >= 5 ? 1.25 : 0.75;
+              const minLayoutFuzzyFreq = convNorm.length >= 8 ? 300 : convNorm.length >= 6 ? 1500 : 5000;
 
               const evalLayoutFuzzyIdx = (idx) => {
                 if (seenLayoutFuzzy.has(idx)) return;
                 seenLayoutFuzzy.add(idx);
                 if (getWordLangId(index, idx) !== targetLang.id) return;
                 const candFreq = index.freqs[idx];
-                if (candFreq < 5000) return;
+                if (candFreq < minLayoutFuzzyFreq) return;
                 const rawW = index.words[idx];
                 if (!hyphenSupport && rawW.indexOf('-') !== -1) return;
                 const tNorm = !foldEquivalence ? rawW : index.norms[idx];
                 if (!foldEquivalence && rawW !== tNorm) return;
                 if (Math.abs(tNorm.length - convNorm.length) > 1) return;
                 const dl = computeWeightedDamerauLevenshtein(convNorm, tNorm, targetLang, keyboardProximity, 1, personalKeyDiscounts);
-                if (dl.edits !== 1 || dl.cost > layoutMaxCost) return;
+                const effectiveLayoutMaxCost = candFreq < 5000 ? Math.min(layoutMaxCost, 0.75) : layoutMaxCost;
+                if (dl.edits !== 1 || dl.cost > effectiveLayoutMaxCost) return;
                 let finalW = rawW;
                 if (
                   strictYoEnabled &&

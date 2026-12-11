@@ -19,11 +19,52 @@
     return false;
   }
 
+  const EXACT_BROKEN_SPACE_JOINS = Object.freeze({
+    'в\tпоследствии': 'впоследствии',
+    'в\tкратце': 'вкратце',
+    'в\tпопыхах': 'впопыхах',
+    'в\tпритык': 'впритык',
+    'в\tдребезги': 'вдребезги',
+    'в\tпросак': 'впросак',
+    'на\tбекрень': 'набекрень',
+    'на\tвскидку': 'навскидку',
+    'на\tотмашь': 'наотмашь',
+    'по\tнапрасну': 'понапрасну',
+    'с\tпозаранку': 'спозаранку',
+    'в\tтихаря': 'втихаря'
+  });
+
   function tryJoinBrokenSpaceWords(index, prev2Word, prevWord, lowerQuery, normQuery, opts, context, foldCfg) {
-    if (!prevWord || prevWord.length < 2 || lowerQuery.length < 2 || prevWord.length + lowerQuery.length < 5) {
+    if (!prevWord || !lowerQuery) {
       return null;
     }
+    const settings = context.settings || {};
+    const yoMode = opts.yoMode || settings.yoMode || 'force';
+    const aggressiveness = opts.aggressiveness || settings.autocorrectAggressiveness || 'normal';
     const ignoredWordsSet = context.ignoredWordsSet;
+
+    const exactJoinKey = `${prevWord}\t${lowerQuery}`;
+    if (
+      aggressiveness !== 'soft' &&
+      Object.prototype.hasOwnProperty.call(EXACT_BROKEN_SPACE_JOINS, exactJoinKey)
+    ) {
+      const targetJoin = EXACT_BROKEN_SPACE_JOINS[exactJoinKey];
+      if (
+        !isIgnored(prevWord, ignoredWordsSet) &&
+        !isIgnored(lowerQuery, ignoredWordsSet) &&
+        !isIgnored(targetJoin, ignoredWordsSet) &&
+        !isAutocorrectSuppressed(lowerQuery, null, context) &&
+        !isAutocorrectSuppressed(`${prevWord} ${lowerQuery}`, targetJoin, context) &&
+        !isInUserDict(lowerQuery, normQuery, yoMode, context)
+      ) {
+        return targetJoin;
+      }
+      return null;
+    }
+
+    if (prevWord.length < 2 || lowerQuery.length < 2 || prevWord.length + lowerQuery.length < 5) {
+      return null;
+    }
     if (isIgnored(prevWord, ignoredWordsSet) || isIgnored(lowerQuery, ignoredWordsSet)) {
       return null;
     }
@@ -40,8 +81,6 @@
       return null;
     }
 
-    const settings = context.settings || {};
-    const yoMode = opts.yoMode || settings.yoMode || 'force';
     const userDictObj = context.userDict || {};
     const joinedLower = prevWord + lowerQuery;
     const joinedNorm = normalizeWithFold(joinedLower, foldCfg);

@@ -157,6 +157,34 @@
     return out;
   }
 
+  function sanitizeKeyMisses(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    for (const ch of Object.keys(raw)) {
+      if (ch.length !== 1) continue;
+      const item = raw[ch];
+      if (!isPlainObject(item) || !isPlainObject(item.wrong)) continue;
+      const wrongOut = {};
+      let sumWrong = 0;
+      for (const wKey of Object.keys(item.wrong)) {
+        if (wKey !== '_omit' && wKey.length !== 1) continue;
+        const wCnt = Number(item.wrong[wKey]);
+        if (!Number.isFinite(wCnt) || wCnt < 1) continue;
+        const cleanCnt = Math.min(100000, Math.round(wCnt));
+        wrongOut[wKey] = cleanCnt;
+        sumWrong += cleanCnt;
+      }
+      if (sumWrong <= 0) continue;
+      const rawTotal = Number(item.count);
+      const cleanTotal =
+        Number.isFinite(rawTotal) && rawTotal >= 1
+          ? Math.min(1000000, Math.max(sumWrong, Math.round(rawTotal)))
+          : sumWrong;
+      out[ch] = { count: cleanTotal, wrong: wrongOut };
+    }
+    return out;
+  }
+
   function parseAndValidateBackup(rawText) {
     let parsed;
     try {
@@ -194,7 +222,8 @@
       'userBoosts' in data ||
       'userBigrams' in data ||
       'userTrigrams' in data ||
-      'userSnippets' in data;
+      'userSnippets' in data ||
+      'personalKeyMisses' in data;
     if (!hasAnyKnownSection) {
       return { ok: false, error: 'В резервной копии нет поддерживаемых разделов данных' };
     }
@@ -228,6 +257,9 @@
     }
     if ('userSnippets' in data && !isPlainObject(data.userSnippets)) {
       return { ok: false, error: 'Повреждён раздел userSnippets' };
+    }
+    if ('personalKeyMisses' in data && !isPlainObject(data.personalKeyMisses)) {
+      return { ok: false, error: 'Повреждён раздел personalKeyMisses' };
     }
 
     const patchToSave = {};
@@ -294,8 +326,18 @@
       patchToSave.userSnippets = sanitizeUserSnippets(data.userSnippets);
       summaryParts.push(`сниппетов: ${Object.keys(patchToSave.userSnippets).length}`);
     }
+    let importedKeyMisses;
+    if ('personalKeyMisses' in data) {
+      importedKeyMisses = sanitizeKeyMisses(data.personalKeyMisses);
+      summaryParts.push(`модель клавиш: ${Object.keys(importedKeyMisses).length}`);
+    }
 
-    return { ok: true, payload: patchToSave, summaryText: summaryParts.join(', ') };
+    return {
+      ok: true,
+      payload: patchToSave,
+      importedKeyMisses,
+      summaryText: summaryParts.join(', ')
+    };
   }
 
   function loadInitial() {

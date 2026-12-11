@@ -102,6 +102,9 @@ const HARD_TYPO_CASES = [
   { word: 'причом', expected: 'причём', group: 'split_join' },
   { word: 'вет', prevWord: 'при', expected: 'привет', replacePrevWord: true, group: 'split_join' },
   { word: 'жалуйста', prevWord: 'по', expected: 'пожалуйста', replacePrevWord: true, group: 'split_join' },
+  { word: 'последствии', prevWord: 'в', expected: 'впоследствии', replacePrevWord: true, group: 'split_join' },
+  { word: 'кратце', prevWord: 'в', expected: 'вкратце', replacePrevWord: true, group: 'split_join' },
+  { word: 'вскидку', prevWord: 'на', expected: 'навскидку', replacePrevWord: true, group: 'split_join' },
 
   // 5. Сложная раскладка (со знаками и опечатками)
   { word: 'ghbdtn', expected: 'привет', group: 'layout_hard' },
@@ -138,7 +141,16 @@ const HARD_TYPO_CASES = [
   { word: 'встреча', prevWord: 'после', expected: 'встречи', group: 'realword_case' },
   { word: 'встреча', prevWord: 'до', expected: 'встречи', group: 'realword_case' },
   { word: 'утро', prevWord: 'до', expected: 'утра', group: 'realword_case' },
-  { word: 'душа', prevWord: 'от', expected: 'души', group: 'realword_case' }
+  { word: 'душа', prevWord: 'от', expected: 'души', group: 'realword_case' },
+  { word: 'отличии', prevWord: 'в', expected: 'отличие', group: 'realword_case' },
+  { word: 'протяжение', prevWord: 'на', expected: 'протяжении', group: 'realword_case' },
+  { word: 'истечению', prevWord: 'по', expected: 'истечении', group: 'realword_case' },
+  { word: 'избежании', prevWord: 'во', expected: 'избежание', group: 'realword_case' },
+  { word: 'преддверие', prevWord: 'в', expected: 'преддверии', group: 'realword_case' },
+  { word: 'договор', prevWord: 'согласно', expected: 'договору', group: 'realword_case' },
+  { word: 'вечер', prevWord: 'к', expected: 'вечеру', group: 'realword_case' },
+  { word: 'вход', prevWord: 'при', expected: 'входе', group: 'realword_case' },
+  { word: 'проект', prev2Word: 'говорю', prevWord: 'о', expected: 'проекте', group: 'realword_case' }
 ];
 
 const VALID_HARD_WORDS = [
@@ -206,7 +218,18 @@ const VALID_CONTEXT_PHRASES = [
   { word: 'времени', prevWord: 'доброго' },
   { word: 'morning', prevWord: 'good' },
   { word: 'you', prevWord: 'thank' },
-  { word: 'soon', prevWord: 'as' }
+  { word: 'soon', prevWord: 'as' },
+  { word: 'течении', prevWord: 'в' },
+  { word: 'заключении', prevWord: 'в' },
+  { word: 'продолжении', prevWord: 'в' },
+  { word: 'счёт', prevWord: 'на' },
+  { word: 'виду', prevWord: 'в' },
+  { word: 'отличие', prevWord: 'в' },
+  { word: 'протяжении', prevWord: 'на' },
+  { word: 'истечении', prevWord: 'по' },
+  { word: 'договору', prevWord: 'согласно' },
+  { word: 'входе', prevWord: 'при' },
+  { word: 'проекте', prev2Word: 'говорю', prevWord: 'о' }
 ];
 
 function createRuntimeEnv() {

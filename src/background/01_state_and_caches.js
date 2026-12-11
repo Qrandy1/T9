@@ -165,6 +165,7 @@ let saveBigramsTimer = null;
 let saveTrigramsTimer = null;
 let saveUnknownTimer = null;
 let saveTypingStatsTimer = null;
+let pendingSelfTypingStatsWrites = 0;
 
 function rebuildIgnoredWordsCache() {
   const nextSet = new Set();

@@ -345,6 +345,19 @@ async function run() {
     mkO(tag, id, attrs);
   }
 
+  let lastExportedBlob = null;
+  const mockOptURL = Object.assign(
+    function (...args) {
+      return new URL(...args);
+    },
+    {
+      createObjectURL(blob) {
+        lastExportedBlob = blob;
+        return 'blob:mock-backup';
+      },
+      revokeObjectURL() {}
+    }
+  );
   const optCtx = vm.createContext({
     console,
     Date,
@@ -362,7 +375,7 @@ async function run() {
     parseFloat,
     parseInt,
     isNaN,
-    URL,
+    URL: mockOptURL,
     Blob: globalThis.Blob,
     performance: globalThis.performance,
     setTimeout,
@@ -480,7 +493,13 @@ async function run() {
     ['условие', 'при', '', 'условии'],
     ['помощь', 'при', '', 'помощи'],
     ['начало', 'для', '', 'начала'],
-    ['проблема', 'о', 'думаю', 'проблеме']
+    ['проблема', 'о', 'думаю', 'проблеме'],
+    ['rjyhrtnyj', '', '', 'конкретно'],
+    ['отличии', 'в', '', 'отличие'],
+    ['протяжение', 'на', '', 'протяжении'],
+    ['последствии', 'в', '', 'впоследствии'],
+    ['договор', 'согласно', '', 'договору'],
+    ['вход', 'при', '', 'входе']
   ];
   for (const [w, p1, p2, exp] of qualityCases) {
     const r = await env.sendBgMessage({ type: 'T9_AUTOCORRECT', word: w, prevWord: p1, prev2Word: p2 });
@@ -500,13 +519,103 @@ async function run() {
     ['тема', 'о'],
     ['счастье', 'о'],
     ['дом', 'в'],
-    ['утра', 'с']
+    ['утра', 'с'],
+    ['течении', 'в'],
+    ['заключении', 'в'],
+    ['виду', 'в']
   ];
   for (const [w, p1] of safeWordsAndPhrases) {
     const r = await env.sendBgMessage({ type: 'T9_AUTOCORRECT', word: w, prevWord: p1 });
     assert.strictEqual(r.autocorrect, null, `Zero-FP check failed for "${p1 ? p1 + ' ' : ''}${w}" -> got "${r.autocorrect}"`);
   }
   console.log('✓ Engine quality v2 (long words, contractions, prepositional case & zero FP) verified');
+
+  // ==========================================================
+  // 8. Selective JSON backup export & import of personalKeyMisses
+  // ==========================================================
+  // Seed personal key misses ("ртчет" -> "отчет" x4) & unrelated typingStats counters
+  await env.sendBgMessage({ type: 'T9_CLEAR_TYPING_STATS' });
+  for (let i = 0; i < 4; i += 1) {
+    await env.sendBgMessage({
+      type: 'T9_LOG_AUTOCORRECT',
+      id: `bk-adj-${i}`,
+      original: 'ртчет',
+      replaced: 'отчет',
+      timestamp: Date.now()
+    });
+  }
+  await env.sendBgMessage({
+    type: 'T9_REPORT_TYPING_STATS',
+    suggestionsAccepted: 7,
+    charsSaved: 42
+  });
+  await tick(1300); // wait for debounced typingStats save + check engine tie-breaker active
+
+  const activeBeforeExport = await env.sendBgMessage({ type: 'T9_AUTOCORRECT', word: 'какре' });
+  assert.strictEqual(activeBeforeExport.autocorrect, 'какое', 'Personal tie-breaker must be active before export');
+
+  const expKeyCb = optDoc.getElementById('exp-key-model');
+  const btnExport = optDoc.getElementById('btn-export-json');
+  const btnImport = optDoc.getElementById('input-import-json');
+
+  // 8a. Export EXCLUDES personalKeyMisses when unchecked
+  expKeyCb.checked = false;
+  lastExportedBlob = null;
+  btnExport.click();
+  await tick(30);
+  assert(lastExportedBlob, 'Export must generate JSON blob');
+  const excludedJson = JSON.parse(await lastExportedBlob.text());
+  assert(!('personalKeyMisses' in excludedJson.data), 'Unchecked exp-key-model must omit personalKeyMisses');
+
+  // 8b. Export INCLUDES personalKeyMisses when checked
+  expKeyCb.checked = true;
+  lastExportedBlob = null;
+  btnExport.click();
+  await tick(30);
+  const includedJson = JSON.parse(await lastExportedBlob.text());
+  assert(
+    includedJson.data.personalKeyMisses &&
+      includedJson.data.personalKeyMisses['о'] &&
+      includedJson.data.personalKeyMisses['о'].wrong['р'] >= 4,
+    'Checked exp-key-model must export personalKeyMisses'
+  );
+
+  // Clear typing stats completely, then add fresh unrelated stats (charsSaved = 42)
+  await env.sendBgMessage({ type: 'T9_CLEAR_TYPING_STATS' });
+  const clearedCheck = await env.sendBgMessage({ type: 'T9_AUTOCORRECT', word: 'какре' });
+  assert.strictEqual(clearedCheck.autocorrect, 'какие', 'After clearing stats, tie-breaker must revert');
+
+  await env.sendBgMessage({
+    type: 'T9_REPORT_TYPING_STATS',
+    suggestionsAccepted: 1,
+    charsSaved: 42
+  });
+  await tick(1300);
+  const verBeforeImport = (await env.sendBgMessage({ type: 'T9_STATS' })).personalKeyVersion;
+
+  // Import key-model-only JSON backup -> must restore keyMisses & personalKeyVersion while preserving charsSaved
+  const importPayload = JSON.stringify({
+    format: 'ru-en-t9-backup',
+    schemaVersion: 1,
+    data: { personalKeyMisses: includedJson.data.personalKeyMisses }
+  });
+  btnImport.files = [{ size: importPayload.length, text: async () => importPayload }];
+  btnImport.dispatchEvent(new MockEvent('change', { bubbles: true }));
+  await tick(60);
+
+  const statsAfterImport = await env.sendBgMessage({ type: 'T9_STATS' });
+  assert(
+    statsAfterImport.personalKeyVersion > verBeforeImport,
+    `personalKeyVersion must advance after importing personalKeyMisses (${verBeforeImport} -> ${statsAfterImport.personalKeyVersion})`
+  );
+  assert.strictEqual(
+    statsAfterImport.typingStats.allTime.charsSaved,
+    42,
+    'Importing personalKeyMisses must preserve unrelated typingStats counters'
+  );
+  const restoredCheck = await env.sendBgMessage({ type: 'T9_AUTOCORRECT', word: 'какре' });
+  assert.strictEqual(restoredCheck.autocorrect, 'какое', 'Personal tie-breaker must work again after JSON import');
+  console.log('✓ Selective JSON export/import of personalKeyMisses + regression checks passed');
 }
 
 run().catch((err) => {

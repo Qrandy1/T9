@@ -136,13 +136,32 @@ function serializeTypingStats() {
   };
 }
 
+function writeTypingStatsToStorage() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+  pendingSelfTypingStatsWrites += 1;
+  let decremented = false;
+  const done = () => {
+    if (!decremented) {
+      decremented = true;
+      pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
+    }
+  };
+  try {
+    const maybePromise = chrome.storage.local.set({ typingStats: serializeTypingStats() }, done);
+    if (maybePromise && typeof maybePromise.then === 'function') {
+      maybePromise.then(done, done);
+    }
+  } catch (_) {
+    done();
+  }
+}
+
 function persistTypingStatsImmediate() {
   if (saveTypingStatsTimer) {
     clearTimeout(saveTypingStatsTimer);
     saveTypingStatsTimer = null;
   }
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({ typingStats: serializeTypingStats() });
+  writeTypingStatsToStorage();
 }
 
 function schedulePersistTypingStats() {
@@ -150,7 +169,7 @@ function schedulePersistTypingStats() {
   if (saveTypingStatsTimer) clearTimeout(saveTypingStatsTimer);
   saveTypingStatsTimer = setTimeout(() => {
     saveTypingStatsTimer = null;
-    chrome.storage.local.set({ typingStats: serializeTypingStats() });
+    writeTypingStatsToStorage();
   }, 1200);
 }
 

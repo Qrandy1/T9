@@ -166,6 +166,7 @@ let saveBigramsTimer = null;
 let saveTrigramsTimer = null;
 let saveUnknownTimer = null;
 let saveTypingStatsTimer = null;
+let pendingSelfTypingStatsWrites = 0;
 
 function rebuildIgnoredWordsCache() {
   const nextSet = new Set();
@@ -554,13 +555,32 @@ function serializeTypingStats() {
   };
 }
 
+function writeTypingStatsToStorage() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+  pendingSelfTypingStatsWrites += 1;
+  let decremented = false;
+  const done = () => {
+    if (!decremented) {
+      decremented = true;
+      pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
+    }
+  };
+  try {
+    const maybePromise = chrome.storage.local.set({ typingStats: serializeTypingStats() }, done);
+    if (maybePromise && typeof maybePromise.then === 'function') {
+      maybePromise.then(done, done);
+    }
+  } catch (_) {
+    done();
+  }
+}
+
 function persistTypingStatsImmediate() {
   if (saveTypingStatsTimer) {
     clearTimeout(saveTypingStatsTimer);
     saveTypingStatsTimer = null;
   }
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({ typingStats: serializeTypingStats() });
+  writeTypingStatsToStorage();
 }
 
 function schedulePersistTypingStats() {
@@ -568,7 +588,7 @@ function schedulePersistTypingStats() {
   if (saveTypingStatsTimer) clearTimeout(saveTypingStatsTimer);
   saveTypingStatsTimer = setTimeout(() => {
     saveTypingStatsTimer = null;
-    chrome.storage.local.set({ typingStats: serializeTypingStats() });
+    writeTypingStatsToStorage();
   }, 1200);
 }
 
@@ -2928,7 +2948,11 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
     if (changes.adaptiveAutocorrect || changes.protectSlang) {
       invalidateQueryCache();
     }
-    if (changes.typingStats && !saveTypingStatsTimer) {
+    if (changes.typingStats && !pendingSelfTypingStatsWrites) {
+      if (saveTypingStatsTimer) {
+        clearTimeout(saveTypingStatsTimer);
+        saveTypingStatsTimer = null;
+      }
       const nextVal = changes.typingStats.newValue;
       const isEmptyReset =
         !nextVal ||
@@ -2937,6 +2961,7 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
         Object.keys(nextVal).length === 0;
       typingStats = normalizeTypingStats(nextVal);
       rebuildPersonalKeyDiscounts(isEmptyReset ? { resetVersion: true } : undefined);
+      invalidateQueryCache();
     }
     if (changes.enabledLanguages) {
       const nextIds = REGISTRY.normalizeEnabledLanguages(changes.enabledLanguages.newValue);

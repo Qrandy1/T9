@@ -195,6 +195,7 @@
   const expDictsEl = document.getElementById('exp-dicts');
   const expSnippetsEl = document.getElementById('exp-snippets');
   const expSitesEl = document.getElementById('exp-sites');
+  const expKeyModelEl = document.getElementById('exp-key-model');
   const btnExportJsonEl = document.getElementById('btn-export-json');
   const btnImportJsonEl = document.getElementById('btn-import-json');
   const inputImportJsonEl = document.getElementById('input-import-json');

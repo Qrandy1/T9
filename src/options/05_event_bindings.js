@@ -588,8 +588,9 @@
     const wantDicts = !expDictsEl || expDictsEl.checked;
     const wantSnippets = !expSnippetsEl || expSnippetsEl.checked;
     const wantSites = !expSitesEl || expSitesEl.checked;
+    const wantKeyModel = !expKeyModelEl || expKeyModelEl.checked;
 
-    if (!wantSettings && !wantDicts && !wantSnippets && !wantSites) {
+    if (!wantSettings && !wantDicts && !wantSnippets && !wantSites && !wantKeyModel) {
       setFeedback(backupFeedbackEl, 'Выберите хотя бы один раздел для экспорта', 'error');
       return;
     }
@@ -603,7 +604,8 @@
         userBoosts: {},
         userBigrams: [],
         userTrigrams: [],
-        userSnippets: {}
+        userSnippets: {},
+        typingStats: null
       },
       (items) => {
         const cleanSettings = normalizeSettings(items);
@@ -635,6 +637,10 @@
         }
         if (wantSnippets) {
           exportData.userSnippets = sanitizeUserSnippets(items ? items.userSnippets : {});
+        }
+        if (wantKeyModel) {
+          const rawKeyMisses = items && isPlainObject(items.typingStats) ? items.typingStats.keyMisses : {};
+          exportData.personalKeyMisses = sanitizeKeyMisses(rawKeyMisses);
         }
 
         const payload = {
@@ -687,24 +693,53 @@
       }
       if (!chrome.storage || !chrome.storage.local) return;
 
-      chrome.storage.local.set(result.payload, () => {
-        if ('userDict' in result.payload) currentUserDict = result.payload.userDict;
-        if ('ignoredWords' in result.payload) currentIgnoredWords = result.payload.ignoredWords;
-        if ('suppressedAutocorrects' in result.payload) {
-          currentSuppressedAutocorrects = result.payload.suppressedAutocorrects;
-        }
-        if ('userBigrams' in result.payload) currentUserBigrams = result.payload.userBigrams;
-        if ('userTrigrams' in result.payload) currentUserTrigrams = result.payload.userTrigrams;
-        if ('userSnippets' in result.payload) currentSnippets = result.payload.userSnippets;
-        currentSettings = normalizeSettings({ ...currentSettings, ...result.payload });
-        resetSnippetEditForm();
-        renderAll();
-        renderAutocorrectLog();
-        fetchStats(currentSettings.enabledLanguages);
-        flashSaved();
-        updateStorageUsage();
-        setFeedback(backupFeedbackEl, `Импорт успешен (${result.summaryText})`, 'ok');
-      });
+      const commitPayload = (payloadToSave) => {
+        chrome.storage.local.set(payloadToSave, () => {
+          if ('userDict' in payloadToSave) currentUserDict = payloadToSave.userDict;
+          if ('ignoredWords' in payloadToSave) currentIgnoredWords = payloadToSave.ignoredWords;
+          if ('suppressedAutocorrects' in payloadToSave) {
+            currentSuppressedAutocorrects = payloadToSave.suppressedAutocorrects;
+          }
+          if ('userBigrams' in payloadToSave) currentUserBigrams = payloadToSave.userBigrams;
+          if ('userTrigrams' in payloadToSave) currentUserTrigrams = payloadToSave.userTrigrams;
+          if ('userSnippets' in payloadToSave) currentSnippets = payloadToSave.userSnippets;
+          if ('typingStats' in payloadToSave && isPlainObject(payloadToSave.typingStats)) {
+            currentTypingStats = {
+              ...(isPlainObject(currentTypingStats) ? currentTypingStats : {}),
+              ...payloadToSave.typingStats
+            };
+          }
+          currentSettings = normalizeSettings({ ...currentSettings, ...payloadToSave });
+          resetSnippetEditForm();
+          renderAll();
+          renderAutocorrectLog();
+          fetchStats(currentSettings.enabledLanguages);
+          flashSaved();
+          updateStorageUsage();
+          setFeedback(backupFeedbackEl, `Импорт успешен (${result.summaryText})`, 'ok');
+        });
+      };
+
+      if (result.importedKeyMisses !== undefined) {
+        chrome.storage.local.get({ typingStats: null }, (items) => {
+          const prevStats = items && isPlainObject(items.typingStats) ? items.typingStats : {};
+          const mergedTypingStats = {
+            version: 1,
+            totalCorrections: Math.max(0, Number(prevStats.totalCorrections) || 0),
+            totalSuggestionsAccepted: Math.max(0, Number(prevStats.totalSuggestionsAccepted) || 0),
+            totalCharsSaved: Math.max(0, Number(prevStats.totalCharsSaved) || 0),
+            totalUndos: Math.max(0, Number(prevStats.totalUndos) || 0),
+            daily: isPlainObject(prevStats.daily) ? prevStats.daily : {},
+            typoPairs: isPlainObject(prevStats.typoPairs) ? prevStats.typoPairs : {},
+            speedWindow: Array.isArray(prevStats.speedWindow) ? prevStats.speedWindow : [],
+            keyMisses: result.importedKeyMisses
+          };
+          commitPayload({ ...result.payload, typingStats: mergedTypingStats });
+        });
+        return;
+      }
+
+      commitPayload(result.payload);
     };
 
     if (typeof file.text === 'function') {

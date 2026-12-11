@@ -196,6 +196,7 @@
   const expDictsEl = document.getElementById('exp-dicts');
   const expSnippetsEl = document.getElementById('exp-snippets');
   const expSitesEl = document.getElementById('exp-sites');
+  const expKeyModelEl = document.getElementById('exp-key-model');
   const btnExportJsonEl = document.getElementById('btn-export-json');
   const btnImportJsonEl = document.getElementById('btn-import-json');
   const inputImportJsonEl = document.getElementById('input-import-json');
@@ -1636,6 +1637,34 @@
     return out;
   }
 
+  function sanitizeKeyMisses(raw) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    for (const ch of Object.keys(raw)) {
+      if (ch.length !== 1) continue;
+      const item = raw[ch];
+      if (!isPlainObject(item) || !isPlainObject(item.wrong)) continue;
+      const wrongOut = {};
+      let sumWrong = 0;
+      for (const wKey of Object.keys(item.wrong)) {
+        if (wKey !== '_omit' && wKey.length !== 1) continue;
+        const wCnt = Number(item.wrong[wKey]);
+        if (!Number.isFinite(wCnt) || wCnt < 1) continue;
+        const cleanCnt = Math.min(100000, Math.round(wCnt));
+        wrongOut[wKey] = cleanCnt;
+        sumWrong += cleanCnt;
+      }
+      if (sumWrong <= 0) continue;
+      const rawTotal = Number(item.count);
+      const cleanTotal =
+        Number.isFinite(rawTotal) && rawTotal >= 1
+          ? Math.min(1000000, Math.max(sumWrong, Math.round(rawTotal)))
+          : sumWrong;
+      out[ch] = { count: cleanTotal, wrong: wrongOut };
+    }
+    return out;
+  }
+
   function parseAndValidateBackup(rawText) {
     let parsed;
     try {
@@ -1673,7 +1702,8 @@
       'userBoosts' in data ||
       'userBigrams' in data ||
       'userTrigrams' in data ||
-      'userSnippets' in data;
+      'userSnippets' in data ||
+      'personalKeyMisses' in data;
     if (!hasAnyKnownSection) {
       return { ok: false, error: 'В резервной копии нет поддерживаемых разделов данных' };
     }
@@ -1707,6 +1737,9 @@
     }
     if ('userSnippets' in data && !isPlainObject(data.userSnippets)) {
       return { ok: false, error: 'Повреждён раздел userSnippets' };
+    }
+    if ('personalKeyMisses' in data && !isPlainObject(data.personalKeyMisses)) {
+      return { ok: false, error: 'Повреждён раздел personalKeyMisses' };
     }
 
     const patchToSave = {};
@@ -1773,8 +1806,18 @@
       patchToSave.userSnippets = sanitizeUserSnippets(data.userSnippets);
       summaryParts.push(`сниппетов: ${Object.keys(patchToSave.userSnippets).length}`);
     }
+    let importedKeyMisses;
+    if ('personalKeyMisses' in data) {
+      importedKeyMisses = sanitizeKeyMisses(data.personalKeyMisses);
+      summaryParts.push(`модель клавиш: ${Object.keys(importedKeyMisses).length}`);
+    }
 
-    return { ok: true, payload: patchToSave, summaryText: summaryParts.join(', ') };
+    return {
+      ok: true,
+      payload: patchToSave,
+      importedKeyMisses,
+      summaryText: summaryParts.join(', ')
+    };
   }
 
   function loadInitial() {
@@ -2422,8 +2465,9 @@
     const wantDicts = !expDictsEl || expDictsEl.checked;
     const wantSnippets = !expSnippetsEl || expSnippetsEl.checked;
     const wantSites = !expSitesEl || expSitesEl.checked;
+    const wantKeyModel = !expKeyModelEl || expKeyModelEl.checked;
 
-    if (!wantSettings && !wantDicts && !wantSnippets && !wantSites) {
+    if (!wantSettings && !wantDicts && !wantSnippets && !wantSites && !wantKeyModel) {
       setFeedback(backupFeedbackEl, 'Выберите хотя бы один раздел для экспорта', 'error');
       return;
     }
@@ -2437,7 +2481,8 @@
         userBoosts: {},
         userBigrams: [],
         userTrigrams: [],
-        userSnippets: {}
+        userSnippets: {},
+        typingStats: null
       },
       (items) => {
         const cleanSettings = normalizeSettings(items);
@@ -2469,6 +2514,10 @@
         }
         if (wantSnippets) {
           exportData.userSnippets = sanitizeUserSnippets(items ? items.userSnippets : {});
+        }
+        if (wantKeyModel) {
+          const rawKeyMisses = items && isPlainObject(items.typingStats) ? items.typingStats.keyMisses : {};
+          exportData.personalKeyMisses = sanitizeKeyMisses(rawKeyMisses);
         }
 
         const payload = {
@@ -2521,24 +2570,53 @@
       }
       if (!chrome.storage || !chrome.storage.local) return;
 
-      chrome.storage.local.set(result.payload, () => {
-        if ('userDict' in result.payload) currentUserDict = result.payload.userDict;
-        if ('ignoredWords' in result.payload) currentIgnoredWords = result.payload.ignoredWords;
-        if ('suppressedAutocorrects' in result.payload) {
-          currentSuppressedAutocorrects = result.payload.suppressedAutocorrects;
-        }
-        if ('userBigrams' in result.payload) currentUserBigrams = result.payload.userBigrams;
-        if ('userTrigrams' in result.payload) currentUserTrigrams = result.payload.userTrigrams;
-        if ('userSnippets' in result.payload) currentSnippets = result.payload.userSnippets;
-        currentSettings = normalizeSettings({ ...currentSettings, ...result.payload });
-        resetSnippetEditForm();
-        renderAll();
-        renderAutocorrectLog();
-        fetchStats(currentSettings.enabledLanguages);
-        flashSaved();
-        updateStorageUsage();
-        setFeedback(backupFeedbackEl, `Импорт успешен (${result.summaryText})`, 'ok');
-      });
+      const commitPayload = (payloadToSave) => {
+        chrome.storage.local.set(payloadToSave, () => {
+          if ('userDict' in payloadToSave) currentUserDict = payloadToSave.userDict;
+          if ('ignoredWords' in payloadToSave) currentIgnoredWords = payloadToSave.ignoredWords;
+          if ('suppressedAutocorrects' in payloadToSave) {
+            currentSuppressedAutocorrects = payloadToSave.suppressedAutocorrects;
+          }
+          if ('userBigrams' in payloadToSave) currentUserBigrams = payloadToSave.userBigrams;
+          if ('userTrigrams' in payloadToSave) currentUserTrigrams = payloadToSave.userTrigrams;
+          if ('userSnippets' in payloadToSave) currentSnippets = payloadToSave.userSnippets;
+          if ('typingStats' in payloadToSave && isPlainObject(payloadToSave.typingStats)) {
+            currentTypingStats = {
+              ...(isPlainObject(currentTypingStats) ? currentTypingStats : {}),
+              ...payloadToSave.typingStats
+            };
+          }
+          currentSettings = normalizeSettings({ ...currentSettings, ...payloadToSave });
+          resetSnippetEditForm();
+          renderAll();
+          renderAutocorrectLog();
+          fetchStats(currentSettings.enabledLanguages);
+          flashSaved();
+          updateStorageUsage();
+          setFeedback(backupFeedbackEl, `Импорт успешен (${result.summaryText})`, 'ok');
+        });
+      };
+
+      if (result.importedKeyMisses !== undefined) {
+        chrome.storage.local.get({ typingStats: null }, (items) => {
+          const prevStats = items && isPlainObject(items.typingStats) ? items.typingStats : {};
+          const mergedTypingStats = {
+            version: 1,
+            totalCorrections: Math.max(0, Number(prevStats.totalCorrections) || 0),
+            totalSuggestionsAccepted: Math.max(0, Number(prevStats.totalSuggestionsAccepted) || 0),
+            totalCharsSaved: Math.max(0, Number(prevStats.totalCharsSaved) || 0),
+            totalUndos: Math.max(0, Number(prevStats.totalUndos) || 0),
+            daily: isPlainObject(prevStats.daily) ? prevStats.daily : {},
+            typoPairs: isPlainObject(prevStats.typoPairs) ? prevStats.typoPairs : {},
+            speedWindow: Array.isArray(prevStats.speedWindow) ? prevStats.speedWindow : [],
+            keyMisses: result.importedKeyMisses
+          };
+          commitPayload({ ...result.payload, typingStats: mergedTypingStats });
+        });
+        return;
+      }
+
+      commitPayload(result.payload);
     };
 
     if (typeof file.text === 'function') {
