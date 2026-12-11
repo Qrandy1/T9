@@ -633,6 +633,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
       : { pairPhrases: [], prevPhrases: [] };
 
   // 1. Персональные триграммы (prev2 + prev1 -> next).
+  const personalTriSet = new Set();
   if (hasValidPrev2 && trigramsByPair.size > 0) {
     const triBucket = trigramsByPair.get(`${prev2}\t${prev}`);
     if (triBucket) {
@@ -641,6 +642,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         const recency = decayFn(rec.updatedAt, 30, 0.45, nowMs);
         const s = (1250 + Math.log2((rec.count || 1) + 1) * 320) * recency;
         addNextScore(rec.next, s);
+        personalTriSet.add(rec.next);
       }
     }
   }
@@ -739,6 +741,25 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   const grammarFn =
     typeof ENGINE.getRuGrammarCaseMultiplier === 'function' ? ENGINE.getRuGrammarCaseMultiplier : null;
   const effectivePrev2 = hasValidPrev2 ? prev2 : '';
+  const prevLangId = detectWordLangIdForUserEntry(prev);
+  let hasDistinctTopicWord = false;
+  if (topicSet.size > 0) {
+    for (const tw of topicSet) {
+      if (tw !== prev) {
+        hasDistinctTopicWord = true;
+        break;
+      }
+    }
+  }
+  const hasBroaderContext = Boolean(effectivePrev2) || hasDistinctTopicWord;
+  const semanticCtxVec =
+    hasBroaderContext &&
+    semanticEmbeddings &&
+    (prevLangId === 'ru' || prevLangId === 'en') &&
+    typeof ENGINE.buildSemanticContextVector === 'function' &&
+    typeof ENGINE.computeSemanticBoost === 'function'
+      ? ENGINE.buildSemanticContextVector(rawTopicWords, effectivePrev2, prev, semanticEmbeddings, prevLangId)
+      : null;
   const ranked = [];
 
   for (const [cand, rawScore] of candScores.entries()) {
@@ -750,6 +771,12 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
       const gMult = grammarFn(effectivePrev2, prev, cand);
       if (gMult !== 1) {
         score *= gMult > 1 ? 1 + (gMult - 1) * 0.18 : Math.max(0.65, gMult);
+      }
+    }
+    if (semanticCtxVec && cand.indexOf(' ') === -1) {
+      const semMult = ENGINE.computeSemanticBoost(semanticCtxVec, cand, semanticEmbeddings, prevLangId);
+      if (semMult > 1) {
+        score *= personalTriSet.has(cand) ? 1 + (semMult - 1) * 0.25 : semMult;
       }
     }
     ranked.push([cand, score]);

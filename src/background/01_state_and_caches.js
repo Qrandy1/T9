@@ -38,6 +38,9 @@ const STARTER_TRIGRAMS_PATH = 'data/starter_trigrams.json';
 const NGRAMS_PATH = 'data/ngrams.txt.gz';
 const NGRAMS_CACHE_KEY = 'ngrams:v098-1';
 const NGRAMS_CACHE_SCHEMA = 'ngrams-v098-1';
+const SEMANTIC_EMBEDDINGS_PATH = 'data/embeddings.bin.gz';
+const SEMANTIC_EMBEDDINGS_CACHE_KEY = 'embeddings:v101-1';
+const SEMANTIC_EMBEDDINGS_CACHE_SCHEMA = 'embeddings-v101-1';
 
 const PURE_LEARNABLE_RE = COMBINED_PATTERNS.learnableWordRe;
 const ALNUM_LEARNABLE_RE = new RegExp(
@@ -148,6 +151,10 @@ let corpusNgramsPromise = null;
 let corpusNgramsBytes = 0;
 let corpusBigramPairsCount = 0;
 let corpusTrigramPairsCount = 0;
+let semanticEmbeddings = null;
+let semanticEmbeddingsPromise = null;
+let semanticEmbeddingsBytes = 0;
+let semanticEmbeddingsFromCache = false;
 let slangWordsSet = new Set();
 let slangWordsNormSet = new Set();
 let slangDictPromise = null;
@@ -223,6 +230,7 @@ function getEngineContext() {
     corpusTrigramsByNorm,
     personalKeyDiscounts,
     personalKeyVersion,
+    semanticEmbeddings,
     queryCache
   };
 }

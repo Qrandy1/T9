@@ -743,7 +743,7 @@
         normQuery,
         lowerQuery,
         2,
-        { yoMode, hyphenSupport, priorityLanguage, prevWord, prev2Word, topicWords },
+        { yoMode, hyphenSupport, priorityLanguage, prevWord, prev2Word, topicWords, disableSemanticBoost: true },
         context
       );
       bestPrefixFreq = prefixRes.bestFreq;

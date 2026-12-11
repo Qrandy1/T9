@@ -31,6 +31,28 @@
       ? buildQueryContextLookup(prev2Lower, prevLower, context, foldCfg, activeLangSet)
       : null;
 
+    let semanticCtxVec = null;
+    let semanticLangId = '';
+    if (
+      !opts.disableSemanticBoost &&
+      context.semanticEmbeddings &&
+      (prevLower || prev2Lower || topicWords.length > 0)
+    ) {
+      const detectedLang = detectQueryLanguage(normPrefix, index.activeLangs);
+      semanticLangId = detectedLang
+        ? detectedLang.id
+        : detectWordLangIdForUserEntry(normPrefix, context.registry, foldCfg);
+      if (semanticLangId === 'ru' || semanticLangId === 'en') {
+        semanticCtxVec = buildSemanticContextVector(
+          topicWords,
+          prev2Lower,
+          prevLower,
+          context.semanticEmbeddings,
+          semanticLangId
+        );
+      }
+    }
+
     const len = normPrefix.length;
     const dismissalBucket =
       context.dismissalsByPrefix && context.dismissalsByPrefix.size > 0
@@ -105,6 +127,20 @@
         }
       }
 
+      if (semanticCtxVec) {
+        const semMult = computeSemanticBoost(
+          semanticCtxVec,
+          displayWord,
+          context.semanticEmbeddings,
+          semanticLangId
+        );
+        if (semMult > 1) {
+          const isStrongTri =
+            ctxMatch && (ctxMatch.tier === 'user_trigram' || ctxMatch.tier === 'starter_trigram');
+          score *= isStrongTri ? 1 + (semMult - 1) * 0.25 : semMult;
+        }
+      }
+
       if (len >= 3 && !ctxMatch && !hasTopic && !hasUserBoost && displayWord.length - len >= 9 && (baseFreqHint || 0) < 25000) {
         score *= 0.72;
       }
@@ -161,7 +197,7 @@
       const hot = index.hotShortBuckets.get(normPrefix);
       if (hot && hot.length > 0) {
         let validCount = 0;
-        const earlyStopCap = prevLower ? hot.length : limit * 3;
+        const earlyStopCap = prevLower || semanticCtxVec ? hot.length : limit * 3;
         for (let i = 0; i < hot.length; i += 1) {
           if (considerCandidateIdx(hot[i])) {
             validCount += 1;
@@ -182,7 +218,7 @@
           considerCandidateIdx(index.sortedIndices[p]);
         }
       } else {
-        const maxKeep = prevLower ? Math.max(limit * 8, 64) : Math.max(limit * 5, 32);
+        const maxKeep = prevLower || semanticCtxVec ? Math.max(limit * 8, 64) : Math.max(limit * 5, 32);
         const topIdx = [];
         const topScore = [];
         let minScore = -1;
@@ -192,7 +228,14 @@
           const idx = index.sortedIndices[p];
           const prioMult = resolveWordLangPriorityWeight(getWordLangId(index, idx), priorityLang);
           const rawScore = index.freqs[idx] * prioMult;
-          if (topIdx.length >= maxKeep && (!prevLower ? rawScore <= minScore : rawScore * 6 <= minScore)) continue;
+          if (
+            topIdx.length >= maxKeep &&
+            (!prevLower
+              ? (semanticCtxVec ? rawScore * 2 <= minScore : rawScore <= minScore)
+              : rawScore * 6 <= minScore)
+          ) {
+            continue;
+          }
 
           const rawWord = index.words[idx];
           if (!hyphenSupport && rawWord.indexOf('-') !== -1) continue;
@@ -211,6 +254,15 @@
               const gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
               if (gMult !== 1) scanScore *= gMult;
             }
+          }
+          if (semanticCtxVec) {
+            const semMult = computeSemanticBoost(
+              semanticCtxVec,
+              displayWord,
+              context.semanticEmbeddings,
+              semanticLangId
+            );
+            if (semMult > 1) scanScore *= semMult;
           }
           if (topIdx.length >= maxKeep && scanScore <= minScore) continue;
 

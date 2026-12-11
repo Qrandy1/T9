@@ -976,6 +976,7 @@
       const windowText = fullText.slice(winStart, winEnd);
       const counts = new Map();
       const lastPos = new Map();
+      const beforeSeq = [];
 
       if (windowText) {
         TOPIC_WORD_EXTRACT_RE.lastIndex = 0;
@@ -983,27 +984,40 @@
         while ((m = TOPIC_WORD_EXTRACT_RE.exec(windowText)) !== null) {
           const w = m[0].toLowerCase();
           if (w.length < 4 || ignoredWordsSet.has(w) || TOPIC_STOP_WORDS.has(w)) continue;
+          const absStart = winStart + m.index;
+          const absEnd = absStart + w.length;
           // Исключаем незаконченное слово прямо под курсором в input
-          if (target.kind === 'input') {
-            const absEnd = winStart + m.index + w.length;
-            const absStart = winStart + m.index;
-            if (caret >= absStart && caret <= absEnd) continue;
+          if (target.kind === 'input' && caret >= absStart && caret <= absEnd) {
+            continue;
           }
           counts.set(w, (counts.get(w) || 0) + 1);
           lastPos.set(w, m.index);
+          if (absEnd <= caret) {
+            beforeSeq.push(w);
+          }
+        }
+      }
+
+      const combined = [];
+      const seen = new Set();
+      // Сначала сохраняем последние ~20 значимых слов строго в порядке убывания близости к курсору
+      for (let i = beforeSeq.length - 1; i >= 0 && combined.length < 20; i -= 1) {
+        const w = beforeSeq[i];
+        if (!seen.has(w)) {
+          seen.add(w);
+          combined.push(w);
         }
       }
 
       const scored = [];
       for (const [w, cnt] of counts.entries()) {
+        if (seen.has(w)) continue;
         const dist = Math.abs((caret - winStart) - (lastPos.get(w) || 0));
         const recency = Math.max(0, 1 - dist / 2500);
         scored.push({ word: w, score: cnt * 2 + recency });
       }
       scored.sort((a, b) => b.score - a.score);
 
-      const combined = [];
-      const seen = new Set();
       for (let i = 0; i < scored.length && combined.length < 24; i += 1) {
         const w = scored[i].word;
         if (!seen.has(w)) {

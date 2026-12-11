@@ -470,6 +470,8 @@
     transliterateWordToRu,
     transliterateTextToRu,
     getRuGrammarCaseMultiplier,
+    buildSemanticContextVector,
+    computeSemanticBoost,
     computeRecencyDecay,
     computeDismissalMultiplier
   };

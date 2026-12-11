@@ -331,7 +331,7 @@ async function run() {
   // Wait for full SymSpell + async IDB snapshot write
   await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
   await new Promise((r) => setTimeout(r, 80));
-  assert.strictEqual(fetch1.gzCount, 3, 'First boot should fetch 3 .gz files (ru, en, ngrams)');
+  assert.strictEqual(fetch1.gzCount, 4, 'First boot should fetch 4 .gz files (ru, en, ngrams, embeddings)');
   console.log('✓ Hot SymSpell 5k startup batch & expanded bigrams verified');
 
   // 2. Cold boot #2 (simulating Chrome MV3 Service Worker wake-up): loads from IndexedDB without fetching .gz!

@@ -275,7 +275,7 @@ async function run() {
 
   // Wait briefly for IDB ngrams/index snapshot persistence.
   await new Promise((r) => setTimeout(r, 90));
-  assert.strictEqual(fetch1.gzCount, 3, 'Initial cold boot loads ru, en, and ngrams .gz');
+  assert.strictEqual(fetch1.gzCount, 4, 'Initial cold boot loads ru, en, ngrams, and embeddings .gz');
 
   // Verify no Tatoeba Tom/Mary leaks in corpus ngrams maps.
   const leaks = vm.runInContext(`

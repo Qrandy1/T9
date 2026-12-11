@@ -1,0 +1,562 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const zlib = require('zlib');
+const assert = require('assert');
+const { createRuntimeHarness } = require('./helpers/mock_env');
+
+const ROOT = process.argv[2] || path.resolve(__dirname, '..');
+const sources = {};
+for (const f of ['languages.js', 'settings.js', 'engine.js', 'emoji.js', 'background.js', 'content.js']) {
+  sources[f] = fs.readFileSync(path.join(ROOT, f), 'utf8');
+}
+
+const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+
+function createMockIndexedDB() {
+  const dbs = new Map();
+  return {
+    open(name) {
+      const req = { result: null, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+      setTimeout(() => {
+        let storeMap = dbs.get(name);
+        const isNew = !storeMap;
+        if (!storeMap) {
+          storeMap = new Map();
+          dbs.set(name, storeMap);
+        }
+        const db = {
+          objectStoreNames: { contains: (s) => storeMap.has(s) },
+          createObjectStore(s) {
+            if (!storeMap.has(s)) storeMap.set(s, new Map());
+          },
+          transaction(s) {
+            const tx = {
+              oncomplete: null,
+              onerror: null,
+              objectStore() {
+                const map = storeMap.get(s) || new Map();
+                return {
+                  get(key) {
+                    const gr = { result: undefined, onsuccess: null, onerror: null };
+                    setTimeout(() => {
+                      gr.result = map.get(key);
+                      if (gr.onsuccess) gr.onsuccess();
+                    }, 0);
+                    return gr;
+                  },
+                  put(val) {
+                    map.set(val.cacheKey, val);
+                    setTimeout(() => {
+                      if (tx.oncomplete) tx.oncomplete();
+                    }, 0);
+                  },
+                  clear() {
+                    map.clear();
+                    setTimeout(() => {
+                      if (tx.oncomplete) tx.oncomplete();
+                    }, 0);
+                  }
+                };
+              }
+            };
+            return tx;
+          },
+          close() {}
+        };
+        req.result = db;
+        if (isNew && req.onupgradeneeded) req.onupgradeneeded();
+        if (req.onsuccess) req.onsuccess();
+      }, 0);
+      return req;
+    }
+  };
+}
+
+function createBgEnv(sharedStorage, sharedIDB, fetchCounter, customFetchOverride) {
+  const storageListeners = [];
+  const bgMessageListeners = [];
+
+  const makeChrome = (isBg) => ({
+    runtime: {
+      lastError: null,
+      getURL: (r) => path.join(ROOT, r),
+      onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
+      onInstalled: { addListener() {} },
+      sendMessage(msg, cb) {
+        return new Promise((resolve) => {
+          let settled = false;
+          const finish = (resp) => {
+            if (settled) return;
+            settled = true;
+            const out = clone(resp);
+            if (typeof cb === 'function') cb(out);
+            resolve(out);
+          };
+          for (const fn of bgMessageListeners) fn(msg, {}, finish);
+        });
+      }
+    },
+    storage: {
+      local: {
+        get(keys, cb) {
+          const out = {};
+          if (keys == null) {
+            for (const k of Object.keys(sharedStorage)) out[k] = clone(sharedStorage[k]);
+          } else if (typeof keys === 'object' && !Array.isArray(keys)) {
+            for (const k of Object.keys(keys)) out[k] = k in sharedStorage ? clone(sharedStorage[k]) : clone(keys[k]);
+          }
+          if (typeof cb === 'function') cb(out);
+          return Promise.resolve(out);
+        },
+        set(items, cb) {
+          const changes = {};
+          for (const k of Object.keys(items)) {
+            changes[k] = { oldValue: clone(sharedStorage[k]), newValue: clone(items[k]) };
+            sharedStorage[k] = clone(items[k]);
+          }
+          for (const fn of [...storageListeners]) fn(clone(changes), 'local');
+          if (typeof cb === 'function') cb();
+          return Promise.resolve();
+        }
+      },
+      onChanged: { addListener: (fn) => storageListeners.push(fn) }
+    }
+  });
+
+  const bgObj = {
+    console, setTimeout, clearTimeout, performance: globalThis.performance, URL,
+    Date, Math, Map, Set, RegExp, Array, Object, JSON, Promise, Number, String, Boolean, Error,
+    Float64Array, Int32Array, Uint8Array, Blob, Response, DecompressionStream,
+    indexedDB: sharedIDB,
+    chrome: makeChrome(true),
+    fetch(p) {
+      fetchCounter.count += 1;
+      if (String(p).endsWith('.gz')) fetchCounter.gzCount += 1;
+      if (typeof customFetchOverride === 'function') {
+        const custom = customFetchOverride(p);
+        if (custom) return custom;
+      }
+      const buf = fs.readFileSync(p);
+      return Promise.resolve({
+        ok: true,
+        body: new Blob([buf]).stream(),
+        arrayBuffer: () => Promise.resolve(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)),
+        text: () => Promise.resolve(buf.toString('utf8')),
+        json: () => Promise.resolve(JSON.parse(buf.toString('utf8')))
+      });
+    },
+    importScripts(...files) {
+      for (const f of files) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), bgCtx, { filename: f });
+    }
+  };
+  bgObj.globalThis = bgObj;
+  bgObj.self = bgObj;
+  const bgCtx = vm.createContext(bgObj);
+  vm.runInContext(sources['background.js'], bgCtx, { filename: 'background.js' });
+  return { clientChrome: makeChrome(false), bgCtx };
+}
+
+async function runTests() {
+  // 1. Validate binary format & budget of data/embeddings.bin.gz
+  const embGzPath = path.join(ROOT, 'data', 'embeddings.bin.gz');
+  assert(fs.existsSync(embGzPath), 'data/embeddings.bin.gz must exist');
+  const gzBuf = fs.readFileSync(embGzPath);
+  assert(gzBuf.byteLength <= 700 * 1024, `embeddings.bin.gz must be <= 700 KB, got ${(gzBuf.byteLength / 1024).toFixed(1)} KB`);
+
+  const rawBuf = zlib.gunzipSync(gzBuf);
+  assert(rawBuf.byteLength <= 1.5 * 1024 * 1024, `Uncompressed buffer must be <= 1.5 MB, got ${(rawBuf.byteLength / 1024).toFixed(1)} KB`);
+  assert.strictEqual(rawBuf.slice(0, 4).toString('ascii'), 'T9EB', 'Header magic must be T9EB');
+
+  const dv = new DataView(rawBuf.buffer, rawBuf.byteOffset, rawBuf.byteLength);
+  const version = dv.getUint16(4, true);
+  const dim = dv.getUint16(6, true);
+  const ruCount = dv.getInt32(8, true);
+  const enCount = dv.getInt32(12, true);
+  const wordsByteLen = dv.getInt32(16, true);
+
+  assert.strictEqual(version, 1, 'Embeddings version must be 1');
+  assert.strictEqual(dim, 32, 'Embeddings dim must be 32');
+  assert(ruCount >= 10000, `Expected >= 10,000 RU vectors, got ${ruCount}`);
+  assert(enCount >= 5000, `Expected >= 5,000 EN vectors, got ${enCount}`);
+  assert.strictEqual(20 + wordsByteLen + (ruCount + enCount) * dim, rawBuf.byteLength, 'Binary section lengths must sum to total size');
+  assert(!/\bUint32Array\b/.test(sources['engine.js']) && !/\bUint32Array\b/.test(sources['background.js']), 'No Uint32Array allowed in runtime');
+  console.log(`✓ Binary format verified (${(gzBuf.byteLength / 1024).toFixed(1)} KB gz, ${(rawBuf.byteLength / 1024).toFixed(1)} KB raw, RU=${ruCount}, EN=${enCount}, dim=${dim})`);
+
+  // 2. Unit tests for buildSemanticContextVector & computeSemanticBoost
+  const engineCtx = vm.createContext({
+    console, Date, Math, Map, Set, RegExp, Array, Object, JSON, Number, String, Boolean, Error,
+    Float64Array, Float32Array, Int32Array, Int8Array, Uint8Array, performance: globalThis.performance
+  });
+  engineCtx.globalThis = engineCtx;
+  engineCtx.self = engineCtx;
+  vm.runInContext(sources['languages.js'], engineCtx, { filename: 'languages.js' });
+  vm.runInContext(sources['engine.js'], engineCtx, { filename: 'engine.js' });
+  const ENGINE = engineCtx.T9_ENGINE;
+
+  const syntheticDim = 32;
+  const makeUnitInt8 = (primaryIdx, secondaryIdx = -1, secWeight = 0) => {
+    const arr = new Float64Array(syntheticDim);
+    arr[primaryIdx] = 1.0;
+    if (secondaryIdx >= 0) arr[secondaryIdx] = secWeight;
+    const norm = Math.hypot(...arr);
+    const out = new Int8Array(syntheticDim);
+    for (let i = 0; i < syntheticDim; i += 1) {
+      out[i] = Math.round((arr[i] / norm) * 127);
+    }
+    return out;
+  };
+
+  const ruMap = new Map([
+    ['ноутбук', 0],
+    ['батарея', 1],
+    ['самолет', 2],
+    ['шум', 3],
+    ['ортогональ', 4]
+  ]);
+  const enMap = new Map([
+    ['server', 5],
+    ['database', 6]
+  ]);
+  const synVecs = new Int8Array(7 * syntheticDim);
+  synVecs.set(makeUnitInt8(0), 0 * syntheticDim); // ноутбук
+  synVecs.set(makeUnitInt8(0, 1, 0.2), 1 * syntheticDim); // батарея (cos ~0.98 with ноутбук)
+  synVecs.set(makeUnitInt8(2), 2 * syntheticDim); // самолет (orthog)
+  synVecs.set(makeUnitInt8(0, 3, 4.9), 3 * syntheticDim); // шум (cos ~0.20 <= 0.22)
+  synVecs.set(makeUnitInt8(4), 4 * syntheticDim); // ортогональ
+  synVecs.set(makeUnitInt8(0), 5 * syntheticDim); // server (EN space, same coords as RU idx 0, must NOT leak to RU)
+  synVecs.set(makeUnitInt8(0), 6 * syntheticDim); // database (EN space)
+
+  const synEmb = { version: 1, dim: syntheticDim, ruCount: 5, enCount: 2, totalCount: 7, ruIndexMap: ruMap, enIndexMap: enMap, vectors: synVecs };
+
+  assert.strictEqual(ENGINE.buildSemanticContextVector(['ноутбук'], '', '', null, 'ru'), null, 'Null embeddings must return null');
+  assert.strictEqual(ENGINE.buildSemanticContextVector(['oovword'], '', '', synEmb, 'ru'), null, 'All-OOV context must return null');
+  assert.strictEqual(ENGINE.computeSemanticBoost(null, 'батарея', synEmb, 'ru'), 1, 'Null ctxVec must return 1');
+
+  const ruCtx = ENGINE.buildSemanticContextVector(['ноутбук'], '', '', synEmb, 'ru');
+  assert(ruCtx instanceof engineCtx.Float32Array && ruCtx.length === syntheticDim, 'Context vector must be Float32Array(32)');
+
+  // Separate RU/EN spaces
+  assert.strictEqual(ENGINE.computeSemanticBoost(ruCtx, 'server', synEmb, 'ru'), 1, 'EN word in RU space must return 1');
+  const enCtxFromRuWords = ENGINE.buildSemanticContextVector(['ноутбук'], '', '', synEmb, 'en');
+  assert.strictEqual(enCtxFromRuWords, null, 'RU words must not match EN embedding space');
+  const enCtx = ENGINE.buildSemanticContextVector(['server'], '', '', synEmb, 'en');
+  assert(ENGINE.computeSemanticBoost(enCtx, 'database', synEmb, 'en') > 1.8, 'EN context must boost EN candidate in EN space');
+  assert.strictEqual(ENGINE.computeSemanticBoost(enCtx, 'ноутбук', synEmb, 'en'), 1, 'RU word in EN space must return 1');
+
+  // Threshold <= 0.22 -> 1.0 & hard cap <= 1.9
+  assert.strictEqual(ENGINE.computeSemanticBoost(ruCtx, 'шум', synEmb, 'ru'), 1, 'cosSim <= 0.22 must yield 1.0');
+  assert.strictEqual(ENGINE.computeSemanticBoost(ruCtx, 'ортогональ', synEmb, 'ru'), 1, 'Orthogonal vector must yield 1.0');
+  const selfBoost = ENGINE.computeSemanticBoost(ruCtx, 'ноутбук', synEmb, 'ru');
+  assert(selfBoost > 1.8 && selfBoost <= 1.9, `Self-similarity boost must be capped <= 1.9, got ${selfBoost}`);
+  const nearBoost = ENGINE.computeSemanticBoost(ruCtx, 'батарея', synEmb, 'ru');
+  assert(nearBoost > 1.5 && nearBoost <= 1.9, `High similarity boost must be in (1.5, 1.9], got ${nearBoost}`);
+
+  // ё/е folding in RU embedding lookup
+  const planeCtx = ENGINE.buildSemanticContextVector(['самолёт'], '', '', synEmb, 'ru');
+  assert(planeCtx !== null, 'RU ё->е fallback must match самолет in ruIndexMap');
+  assert(ENGINE.computeSemanticBoost(planeCtx, 'самолёт', synEmb, 'ru') > 1.8, 'computeSemanticBoost must support ё->е');
+
+  // Proximity weighting: closer word dominates distant word
+  const proxClose = ENGINE.buildSemanticContextVector(['ноутбук', 'ортогональ'], '', '', synEmb, 'ru');
+  const proxFar = ENGINE.buildSemanticContextVector(['ортогональ', 'ноутбук'], '', '', synEmb, 'ru');
+  assert(
+    ENGINE.computeSemanticBoost(proxClose, 'батарея', synEmb, 'ru') >
+    ENGINE.computeSemanticBoost(proxFar, 'батарея', synEmb, 'ru'),
+    'Closer topicWord (index 0) must receive higher weight than distant topicWord (index 1)'
+  );
+  console.log('✓ Unit tests for buildSemanticContextVector & computeSemanticBoost passed');
+
+  // 3. IndexedDB cold-start caching + real runtime boot
+  const sharedStorage = {
+    learningEnabled: true,
+    yoMode: 'force',
+    suggestMinChars: 1,
+    nextWordPrediction: true,
+    autocorrectTypos: true,
+    autocorrectAggressiveness: 'normal'
+  };
+  const sharedIDB = createMockIndexedDB();
+  const fetch1 = { count: 0, gzCount: 0 };
+
+  const bg1 = createBgEnv(sharedStorage, sharedIDB, fetch1);
+  const st1 = await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  assert.strictEqual(st1.ok, true);
+  assert.strictEqual(st1.semanticDim, 32);
+  assert.strictEqual(st1.semanticVectorsCount, ruCount + enCount);
+  assert.strictEqual(st1.semanticRuVectors, ruCount);
+  assert.strictEqual(st1.semanticEnVectors, enCount);
+  assert.strictEqual(st1.semanticLoadedFromCache, false);
+
+  await new Promise((r) => setTimeout(r, 120));
+  assert.strictEqual(fetch1.gzCount, 4, 'Cold boot must fetch 4 .gz files');
+
+  // Boot #2 from IndexedDB
+  const fetch2 = { count: 0, gzCount: 0 };
+  const bg2 = createBgEnv(sharedStorage, sharedIDB, fetch2);
+  const st2 = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  assert.strictEqual(st2.ok, true);
+  assert.strictEqual(fetch2.gzCount, 0, 'Warm IDB wake-up must fetch 0 .gz files');
+  assert.strictEqual(st2.semanticLoadedFromCache, true, 'Embeddings must restore from IndexedDB cache');
+  assert.strictEqual(st2.semanticVectorsCount, st1.semanticVectorsCount);
+  console.log(`✓ IndexedDB cold-start cache verified (${st2.semanticVectorsCount} vectors, 0 .gz fetches)`);
+
+  // 4. Performance micro-benchmark (< 0.1 ms per semantic scoring)
+  const realEmb = vm.runInContext('semanticEmbeddings', bg2.bgCtx);
+  const realEng = vm.runInContext('ENGINE', bg2.bgCtx);
+  const tPerfStart = performance.now();
+  let sumBoost = 0;
+  for (let i = 0; i < 1000; i += 1) {
+    const cv = realEng.buildSemanticContextVector(
+      ['ноутбук', 'экран', 'клавиатура', 'кабель', 'зарядка', 'программа'],
+      'быстро',
+      'садится',
+      realEmb,
+      'ru'
+    );
+    sumBoost += realEng.computeSemanticBoost(cv, 'аккумулятор', realEmb, 'ru');
+    sumBoost += realEng.computeSemanticBoost(cv, 'солнце', realEmb, 'ru');
+  }
+  const avgSemanticMs = (performance.now() - tPerfStart) / 1000;
+  assert(sumBoost > 0);
+  assert(avgSemanticMs < 0.1, `Expected semantic rerank avg < 0.1 ms, got ${avgSemanticMs.toFixed(4)} ms`);
+  console.log(`✓ Semantic rerank latency: ${avgSemanticMs.toFixed(4)} ms/query (< 0.1 ms target)`);
+
+  // 5. E2E Semantic Reranking via T9_QUERY and T9_NEXT_WORD
+  // 5a. RU travel: "купить би..." with airport/flight/luggage/hotel lifts "билет" to #1
+  const qTravelNo = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'би',
+    prevWord: 'купить',
+    topicWords: [],
+    limit: 5
+  });
+  const qTravelYes = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'би',
+    prevWord: 'купить',
+    topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'],
+    limit: 5
+  });
+  assert.strictEqual(qTravelNo.suggestions[0], 'бизнес');
+  assert.strictEqual(qTravelYes.suggestions[0], 'билет', `Travel context should rank "билет" #1, got ${JSON.stringify(qTravelYes.suggestions)}`);
+
+  // 5b. RU IT/programming: "написать прог..." with server/code/bug/database boosts "программе"/"программа"
+  const qItNo = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'прог',
+    prevWord: 'написать',
+    topicWords: [],
+    limit: 6
+  });
+  const qItYes = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'прог',
+    prevWord: 'написать',
+    topicWords: ['сервер', 'код', 'ошибка', 'база'],
+    limit: 6
+  });
+  assert(qItYes.suggestions.includes('программа'), `IT context should surface "программа", got ${JSON.stringify(qItYes.suggestions)}`);
+  assert(
+    qItYes.suggestions.indexOf('программе') < qItNo.suggestions.indexOf('программе'),
+    `IT context should promote "программе": ${JSON.stringify(qItYes.suggestions)} vs ${JSON.stringify(qItNo.suggestions)}`
+  );
+
+  // 5c. RU food/coffee: T9_NEXT_WORD after "хороший" with coffee/breakfast/kitchen/cup lifts "ресторан" to #1
+  const nwFood = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prevWord: 'хороший',
+    topicWords: ['кофе', 'завтрак', 'кухня', 'чашка'],
+    limit: 6
+  });
+  assert.strictEqual(nwFood.suggestions[0], 'ресторан', `Food context should rank "ресторан" #1 after "хороший", got ${JSON.stringify(nwFood.suggestions)}`);
+
+  // 5d. EN IT/server: T9_NEXT_WORD after "new" with server/deploy/cloud/database lifts project/feature/version over york
+  const nwEnNo = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prevWord: 'new',
+    topicWords: [],
+    limit: 6
+  });
+  const nwEnIt = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prevWord: 'new',
+    topicWords: ['server', 'deploy', 'cloud', 'database'],
+    limit: 6
+  });
+  assert.strictEqual(nwEnNo.suggestions[0], 'year');
+  assert(
+    nwEnIt.suggestions.indexOf('project') < nwEnIt.suggestions.indexOf('york') &&
+    nwEnIt.suggestions.indexOf('version') < nwEnIt.suggestions.indexOf('york'),
+    `EN IT context should lift project/version above york, got ${JSON.stringify(nwEnIt.suggestions)}`
+  );
+
+  // 5e. EN food/kitchen: T9_QUERY "bre" after "morning" with coffee/kitchen/milk/toast boosts breakfast & bread
+  const qEnFood = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'bre',
+    prevWord: 'morning',
+    topicWords: ['coffee', 'kitchen', 'milk', 'toast'],
+    limit: 5
+  });
+  assert(
+    qEnFood.suggestions.slice(0, 3).includes('breakfast') && qEnFood.suggestions.slice(0, 3).includes('bread'),
+    `EN kitchen context should lift breakfast & bread into top 3, got ${JSON.stringify(qEnFood.suggestions)}`
+  );
+
+  // 5f. EN laptop/battery: T9_QUERY "cha" after "need" with laptop/battery/cable/power promotes "charge"
+  const qEnBatNo = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'cha',
+    prevWord: 'need',
+    topicWords: [],
+    limit: 6
+  });
+  const qEnBatYes = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'cha',
+    prevWord: 'need',
+    topicWords: ['laptop', 'battery', 'cable', 'power'],
+    limit: 6
+  });
+  assert(
+    qEnBatYes.suggestions.indexOf('charge') < qEnBatNo.suggestions.indexOf('charge'),
+    `Laptop context should promote "charge": ${JSON.stringify(qEnBatYes.suggestions)} vs ${JSON.stringify(qEnBatNo.suggestions)}`
+  );
+
+  // 5g. RU laptop/battery vs sunset flip on T9_NEXT_WORD ("быстро садится ...")
+  // Seed equal-count user bigrams for "садится" -> ["солнце", "аккумулятор", "зарядка"]
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_COMMIT_WORD', prevWord: 'садится', word: 'солнце' });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_COMMIT_WORD', prevWord: 'садится', word: 'аккумулятор' });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_COMMIT_WORD', prevWord: 'садится', word: 'зарядка' });
+
+  const nwLaptop = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'быстро',
+    prevWord: 'садится',
+    topicWords: ['ноутбук', 'купил', 'экран', 'разрядился'],
+    limit: 6
+  });
+  const nwSunset = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'быстро',
+    prevWord: 'садится',
+    topicWords: ['закат', 'небо', 'горизонт', 'вечер'],
+    limit: 6
+  });
+  assert(
+    nwLaptop.suggestions.indexOf('аккумулятор') < nwLaptop.suggestions.indexOf('солнце'),
+    `Laptop context must rank "аккумулятор" above "солнце", got ${JSON.stringify(nwLaptop.suggestions)}`
+  );
+  assert(
+    nwSunset.suggestions.indexOf('солнце') < nwSunset.suggestions.indexOf('аккумулятор'),
+    `Sunset context must flip "солнце" above "аккумулятор", got ${JSON.stringify(nwSunset.suggestions)}`
+  );
+
+  // 5h. Personal trigram dominance: strong personal trigram stays #1 even under unrelated semantic topic
+  await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_COMMIT_WORD',
+    prev2Word: 'быстро',
+    prevWord: 'работает',
+    word: 'скрипт'
+  });
+  await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_COMMIT_WORD',
+    prev2Word: 'быстро',
+    prevWord: 'работает',
+    word: 'скрипт'
+  });
+  const nwTriDom = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'быстро',
+    prevWord: 'работает',
+    topicWords: ['кофе', 'завтрак', 'кухня', 'чашка'],
+    limit: 5
+  });
+  assert.strictEqual(nwTriDom.suggestions[0], 'скрипт', `Personal trigram must dominate semantic topic, got ${JSON.stringify(nwTriDom.suggestions)}`);
+
+  // 5i. Autocorrect FP safety under semantic context
+  const acSafe = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_AUTOCORRECT',
+    word: 'дом',
+    prevWord: 'мой',
+    topicWords: ['ноутбук', 'сервер', 'аккумулятор']
+  });
+  assert.strictEqual(acSafe.autocorrect, null, 'Semantic context must NOT trigger autocorrect FP on valid words');
+  console.log('✓ E2E semantic reranking (RU/EN T9_QUERY & T9_NEXT_WORD, trigram dominance, FP safety) passed');
+
+  // 6. Content-script collectTopicWords proximity ordering check via live DOM input event
+  const harness2 = createRuntimeHarness(ROOT);
+  const ta = harness2.doc.createElement('textarea');
+  harness2.doc.body.appendChild(ta);
+  ta.focus();
+  // Repeat "аэропорт" and "чемодан" far back so frequency would put them first unless proximity wins
+  ta.value =
+    'аэропорт аэропорт аэропорт чемодан чемодан чемодан ' +
+    'вчера купил новый ноутбук экран клавиатура разрядился аккумулятор быстро садится б';
+  ta.selectionStart = ta.selectionEnd = ta.value.length;
+  const capturedQueries = [];
+  const origBgSend = harness2.ctCtx.chrome.runtime.sendMessage;
+  harness2.ctCtx.chrome.runtime.sendMessage = (msg, cb) => {
+    if (msg && msg.type === 'T9_QUERY') capturedQueries.push(msg);
+    return origBgSend(msg, cb);
+  };
+  ta.dispatchEvent(new (require('./helpers/mock_env').MockEvent)('input', { bubbles: true }));
+  await harness2.flush(90);
+  const lastTopicQ = capturedQueries[capturedQueries.length - 1];
+  assert(lastTopicQ && Array.isArray(lastTopicQ.topicWords), 'Content script must send topicWords with T9_QUERY');
+  const topicOrdered = lastTopicQ.topicWords;
+  assert(topicOrdered.length >= 8, `Expected >= 8 topicWords, got ${JSON.stringify(topicOrdered)}`);
+  assert.strictEqual(topicOrdered[0], 'садится', `Expected closest word "садится" at index 0, got ${JSON.stringify(topicOrdered)}`);
+  assert.strictEqual(topicOrdered[1], 'быстро', `Expected second closest "быстро" at index 1, got ${JSON.stringify(topicOrdered)}`);
+  assert.strictEqual(topicOrdered[2], 'аккумулятор', `Expected third closest "аккумулятор" at index 2, got ${JSON.stringify(topicOrdered)}`);
+  assert.strictEqual(topicOrdered[3], 'разрядился', `Expected fourth closest "разрядился" at index 3, got ${JSON.stringify(topicOrdered)}`);
+  console.log('✓ Content collectTopicWords proximity ordering verified');
+
+  // 7. Graceful degradation when embeddings.bin.gz is missing or corrupted
+  const missingBg = createBgEnv(
+    sharedStorage,
+    createMockIndexedDB(),
+    { count: 0, gzCount: 0 },
+    (p) => (String(p).endsWith('embeddings.bin.gz') ? Promise.resolve({ ok: false, status: 404 }) : null)
+  );
+  const stMissing = await missingBg.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  assert.strictEqual(stMissing.ok, true);
+  assert.strictEqual(stMissing.semanticVectorsCount, 0);
+  const qMissing = await missingBg.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'прив',
+    topicWords: ['ноутбук'],
+    limit: 5
+  });
+  assert.strictEqual(qMissing.ok, true);
+  assert(qMissing.suggestions.includes('привет'));
+
+  const badGz = zlib.gzipSync(Buffer.from('BADHEADER1234567890'));
+  const corruptBg = createBgEnv(
+    sharedStorage,
+    createMockIndexedDB(),
+    { count: 0, gzCount: 0 },
+    (p) => {
+      if (!String(p).endsWith('embeddings.bin.gz')) return null;
+      return Promise.resolve({
+        ok: true,
+        body: new Blob([badGz]).stream(),
+        arrayBuffer: () => Promise.resolve(badGz.buffer.slice(badGz.byteOffset, badGz.byteOffset + badGz.byteLength))
+      });
+    }
+  );
+  const stCorrupt = await corruptBg.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  assert.strictEqual(stCorrupt.ok, true);
+  assert.strictEqual(stCorrupt.semanticVectorsCount, 0);
+  console.log('✓ Graceful degradation verified on missing and corrupted embeddings.bin.gz');
+
+  console.log('\nALL SEMANTIC EMBEDDING TESTS PASSED!');
+}
+
+runTests().catch((err) => {
+  console.error('TEST FAILED:', err);
+  process.exit(1);
+});

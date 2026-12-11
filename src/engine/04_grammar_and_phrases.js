@@ -921,3 +921,100 @@
     return index.freqs[indices[0]];
   }
 
+  const SEMANTIC_COS_THRESHOLD = 0.22;
+  const SEMANTIC_MAX_BOOST = 1.9;
+  const SEMANTIC_MAX_CONTEXT_WORDS = 20;
+
+  function lookupSemanticVectorRow(embeddings, langId, rawWord) {
+    if (!embeddings || !embeddings.vectors || !rawWord) return -1;
+    const map = langId === 'ru' ? embeddings.ruIndexMap : langId === 'en' ? embeddings.enIndexMap : null;
+    if (!map || map.size === 0) return -1;
+    const lower = String(rawWord).trim().toLowerCase();
+    if (!lower) return -1;
+    let row = map.get(lower);
+    if (row === undefined && langId === 'ru' && lower.indexOf('ё') !== -1) {
+      row = map.get(lower.replace(/ё/g, 'е'));
+    }
+    return row === undefined ? -1 : row;
+  }
+
+  function buildSemanticContextVector(topicWords, prev2Word, prevWord, embeddings, langId) {
+    if (!embeddings || !embeddings.vectors || !(embeddings.dim > 0)) return null;
+    if (langId !== 'ru' && langId !== 'en') return null;
+
+    const dim = embeddings.dim;
+    const vecs = embeddings.vectors;
+    const acc = new Float32Array(dim);
+    const seen = new Set();
+    let hitCount = 0;
+
+    function addContextWord(rawWord, weight) {
+      if (!rawWord) return false;
+      const lower = String(rawWord).trim().toLowerCase();
+      if (!lower || lower.length < 2) return false;
+      const key = langId === 'ru' && lower.indexOf('ё') !== -1 ? lower.replace(/ё/g, 'е') : lower;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      const row = lookupSemanticVectorRow(embeddings, langId, key);
+      if (row < 0) return false;
+      const offset = row * dim;
+      if (offset + dim > vecs.length) return false;
+      for (let d = 0; d < dim; d += 1) {
+        acc[d] += vecs[offset + d] * weight;
+      }
+      hitCount += 1;
+      return true;
+    }
+
+    if (prevWord) addContextWord(prevWord, 1.0);
+    if (prev2Word) addContextWord(prev2Word, 0.85);
+
+    if (Array.isArray(topicWords)) {
+      let topicIdx = 0;
+      for (let i = 0; i < topicWords.length && topicIdx < SEMANTIC_MAX_CONTEXT_WORDS; i += 1) {
+        const w = topicWords[i];
+        if (!w) continue;
+        const weight = 1 / (1 + topicIdx * 0.14);
+        if (addContextWord(w, weight)) {
+          topicIdx += 1;
+        }
+      }
+    }
+
+    if (hitCount === 0) return null;
+
+    let normSq = 0;
+    for (let d = 0; d < dim; d += 1) {
+      normSq += acc[d] * acc[d];
+    }
+    if (!(normSq > 1e-9)) return null;
+    const invNorm = 1 / Math.sqrt(normSq);
+    for (let d = 0; d < dim; d += 1) {
+      acc[d] *= invNorm;
+    }
+    return acc;
+  }
+
+  function computeSemanticBoost(ctxVec, candidateWord, embeddings, langId) {
+    if (!ctxVec || !candidateWord || !embeddings || !embeddings.vectors || !(embeddings.dim > 0)) {
+      return 1;
+    }
+    const row = lookupSemanticVectorRow(embeddings, langId, candidateWord);
+    if (row < 0) return 1;
+    const dim = embeddings.dim;
+    const vecs = embeddings.vectors;
+    const offset = row * dim;
+    if (offset + dim > vecs.length || ctxVec.length !== dim) return 1;
+
+    let dot = 0;
+    for (let d = 0; d < dim; d += 1) {
+      dot += ctxVec[d] * vecs[offset + d];
+    }
+    const cosSim = dot / 127;
+    if (!(cosSim > SEMANTIC_COS_THRESHOLD)) {
+      return 1;
+    }
+    const t = Math.min(1, (cosSim - SEMANTIC_COS_THRESHOLD) / 0.58);
+    return 1 + (SEMANTIC_MAX_BOOST - 1) * t;
+  }
+
