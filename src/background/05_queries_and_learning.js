@@ -853,6 +853,11 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
       rebuildSuppressedAutocorrectsCache();
       invalidateQueryCache();
     }
+    if (changes.suggestionDismissals) {
+      suggestionDismissals = normalizeSuggestionDismissals(changes.suggestionDismissals.newValue);
+      rebuildSuggestionDismissalsCache();
+      invalidateQueryCache();
+    }
     if (changes.adaptiveAutocorrect || changes.protectSlang) {
       invalidateQueryCache();
     }

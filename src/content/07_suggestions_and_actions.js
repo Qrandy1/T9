@@ -815,14 +815,27 @@
       return;
     }
 
+    const acceptedTarget = activeTarget;
     const word = suggestions[index];
-    const wordInfo = getTokenBeforeCursor(activeTarget);
+    const wordInfo = getTokenBeforeCursor(acceptedTarget);
     if (!wordInfo) {
       hidePopup();
       return;
     }
     const isCalc = wordInfo.mode === 'calc' || currentMode === 'calc';
-    const isSensitive = isSensitiveField(activeTarget.el);
+    const isSnippet =
+      wordInfo.mode === 'snippet' ||
+      (index === 0 && Boolean(currentAutocorrect && currentAutocorrectReason === 'snippet'));
+    const isMidWord = Boolean(wordInfo.isMidWord);
+    const originalPrefix = wordInfo.prefix || '';
+    const canBackspaceUndo =
+      wordInfo.mode === 'prefix' &&
+      !isCalc &&
+      !isSnippet &&
+      !isMidWord &&
+      Boolean(originalPrefix) &&
+      word.length > originalPrefix.length;
+    const isSensitive = isSensitiveField(acceptedTarget.el);
 
     latestRequestId += 1;
     lastAutocorrect = null;
@@ -832,15 +845,15 @@
 
     let appendSpace = '';
     if (!isCalc && settings.insertSpaceAfterAccept) {
-      if (activeTarget.kind === 'input') {
-        const nextChar = (activeTarget.el.value || '').slice(wordInfo.end, wordInfo.end + 1);
+      if (acceptedTarget.kind === 'input') {
+        const nextChar = (acceptedTarget.el.value || '').slice(wordInfo.end, wordInfo.end + 1);
         if (!nextChar || !/^\s/.test(nextChar)) {
           appendSpace = ' ';
         }
       } else if (wordInfo.wordRange) {
         const endProbe = wordInfo.wordRange.cloneRange();
         endProbe.collapse(false);
-        const nextChar = getCharAfterCaret(activeTarget.el, endProbe);
+        const nextChar = getCharAfterCaret(acceptedTarget.el, endProbe);
         if (!nextChar || !/^\s/.test(nextChar)) {
           appendSpace = ' ';
         }
@@ -850,18 +863,18 @@
     const insertText = word + appendSpace;
     debugLog(isCalc ? 'Принят расчёт:' : 'Принята подсказка:', word, appendSpace ? '(+пробел)' : '');
 
-    if (activeTarget.kind === 'input') {
-      activeTarget.el.focus({ preventScroll: true });
-      replaceInputFieldText(activeTarget.el, insertText, wordInfo.start, wordInfo.end);
+    if (acceptedTarget.kind === 'input') {
+      acceptedTarget.el.focus({ preventScroll: true });
+      replaceInputFieldText(acceptedTarget.el, insertText, wordInfo.start, wordInfo.end);
     } else {
-      replaceContentEditableText(activeTarget.el, wordInfo.wordRange, insertText);
+      replaceContentEditableText(acceptedTarget.el, wordInfo.wordRange, insertText);
     }
 
     if (appendSpace === ' ') {
       lastAutoInsertedSpace = {
-        kind: activeTarget.kind,
-        el: activeTarget.el,
-        caretAfterSpace: activeTarget.kind === 'input' ? wordInfo.start + insertText.length : -1
+        kind: acceptedTarget.kind,
+        el: acceptedTarget.el,
+        caretAfterSpace: acceptedTarget.kind === 'input' ? wordInfo.start + insertText.length : -1
       };
     } else {
       lastAutoInsertedSpace = null;
@@ -891,7 +904,7 @@
     const charsSaved =
       wordInfo.mode === 'next'
         ? word.length
-        : Math.max(0, word.length - (wordInfo.prefix || '').length);
+        : Math.max(0, word.length - originalPrefix.length);
 
     if (settings.learningEnabled) {
       sendBackgroundMessage(
@@ -905,30 +918,45 @@
         },
         () => {}
       );
-      lastAcceptedSuggestion = {
-        kind: activeTarget.kind,
-        el: activeTarget.el,
-        word,
-        prevWord: wordInfo.prevWord || null,
-        prev2Word: wordInfo.prev2Word || null,
-        start: wordInfo.start,
-        endWithSpace: activeTarget.kind === 'input' ? wordInfo.start + insertText.length : -1,
-        learned: true,
-        timestamp: Date.now()
-      };
-    } else {
-      if (!isSensitive) {
-        sendBackgroundMessage(
-          { type: 'T9_REPORT_TYPING_STATS', suggestionsAccepted: 1, charsSaved },
-          () => {}
-        );
-      }
-      lastAcceptedSuggestion = null;
+    } else if (!isSensitive) {
+      sendBackgroundMessage(
+        { type: 'T9_REPORT_TYPING_STATS', suggestionsAccepted: 1, charsSaved },
+        () => {}
+      );
     }
+
+    lastAcceptedSuggestion = {
+      kind: acceptedTarget.kind,
+      el: acceptedTarget.el,
+      mode: wordInfo.mode,
+      originalPrefix,
+      word,
+      appendSpace,
+      insertedText: insertText,
+      canBackspaceUndo,
+      prevWord: wordInfo.prevWord || null,
+      prev2Word: wordInfo.prev2Word || null,
+      start: wordInfo.start,
+      endWithSpace: acceptedTarget.kind === 'input' ? wordInfo.start + insertText.length : -1,
+      learned: Boolean(settings.learningEnabled),
+      timestamp: Date.now()
+    };
 
     lastCompletedByT9Sig = `${wordInfo.start}:${wordInfo.start + word.length}:${word}`;
     dismissedSignature = null;
     hidePopup();
+
+    // Поточное дописывание (Chained Next-Word) после принятия обычной подсказки с автопробелом.
+    if (
+      !isCalc &&
+      !isSnippet &&
+      !isMidWord &&
+      appendSpace === ' ' &&
+      settings.showSuggestions &&
+      settings.bigramSuggestions
+    ) {
+      updateForTarget(acceptedTarget, { ignoreDismissed: true });
+    }
   }
 
   function ignoreSuggestionAtIndex(index) {

@@ -32,6 +32,10 @@
       : null;
 
     const len = normPrefix.length;
+    const dismissalBucket =
+      context.dismissalsByPrefix && context.dismissalsByPrefix.size > 0
+        ? context.dismissalsByPrefix.get(normPrefix) || null
+        : null;
     const scoredMap = new Map();
 
     function pickDisplayWord(word) {
@@ -80,8 +84,13 @@
         }
       }
 
+      const dRec = dismissalBucket
+        ? dismissalBucket.get(displayWord) ||
+          (rawWord !== displayWord ? dismissalBucket.get(rawWord) : null)
+        : null;
+
       const hasTopic = Boolean(topicSet && (topicSet.has(displayWord) || topicSet.has(rawWord)));
-      if (hasTopic) {
+      if (hasTopic && !dRec) {
         score = Math.max(score * 3.5, 45000);
       }
 
@@ -98,6 +107,10 @@
 
       if (len >= 3 && !ctxMatch && !hasTopic && !hasUserBoost && displayWord.length - len >= 9 && (baseFreqHint || 0) < 25000) {
         score *= 0.72;
+      }
+
+      if (dRec) {
+        score *= computeDismissalMultiplier(dRec, nowMs);
       }
 
       return score;
@@ -404,14 +417,377 @@
 
     const ranked = Array.from(scoredMap.entries()).sort((a, b) => b[1] - a[1]);
     const words = [];
+    const scores = [];
     for (let i = 0; i < ranked.length && i < limit; i += 1) {
       words.push(ranked[i][0]);
+      scores.push(ranked[i][1]);
     }
 
     const bestFreq = ranked.length > 0 ? ranked[0][1] : 0;
     const bestWord = ranked.length > 0 ? ranked[0][0] : '';
     const secondFreq = ranked.length > 1 ? ranked[1][1] : 0;
-    return { words, bestFreq, bestWord, secondFreq };
+    return { words, scores, bestFreq, bestWord, secondFreq };
+  }
+
+  const FUZZY_PREFIX_KEY_NEIGHBORS = Object.create(null);
+  const EN_FUZZY_PREFIX_SUBS = Object.freeze({
+    a: ['e', 'o'],
+    e: ['a', 'i'],
+    i: ['e', 'y'],
+    o: ['a', 'u'],
+    u: ['o', 'e'],
+    y: ['i'],
+    c: ['s', 'k'],
+    s: ['c', 'z'],
+    z: ['s'],
+    k: ['c'],
+    f: ['v'],
+    v: ['f']
+  });
+
+  function getFuzzyPrefixKeyNeighbors(lang) {
+    if (!lang || !lang.id || !lang.keyPositions) return null;
+    if (FUZZY_PREFIX_KEY_NEIGHBORS[lang.id]) {
+      return FUZZY_PREFIX_KEY_NEIGHBORS[lang.id];
+    }
+    const posMap = lang.keyPositions;
+    const keys = Object.keys(posMap);
+    const neighbors = Object.create(null);
+    for (let i = 0; i < keys.length; i += 1) {
+      const a = keys[i];
+      if (lang.singleLangLowerRe && !lang.singleLangLowerRe.test(a)) continue;
+      const list = [];
+      for (let j = 0; j < keys.length; j += 1) {
+        if (i === j) continue;
+        const b = keys[j];
+        if (lang.singleLangLowerRe && !lang.singleLangLowerRe.test(b)) continue;
+        const d = getKeyDistance(a, b, lang);
+        if (d <= 1.15) {
+          list.push({ ch: b, d });
+        }
+      }
+      list.sort((x, y) => x.d - y.d);
+      neighbors[a] = list.slice(0, 4).map((x) => x.ch);
+    }
+    FUZZY_PREFIX_KEY_NEIGHBORS[lang.id] = neighbors;
+    return neighbors;
+  }
+
+  function collectFuzzyPrefixMatches(index, normPrefix, lowerPrefix, limit, options, ctx) {
+    if (!index || !normPrefix || normPrefix.length < 4 || normPrefix.length > 14) {
+      return { words: [], entries: [] };
+    }
+
+    const startedAt = performance.now();
+    const lang = detectQueryLanguage(normPrefix, index.activeLangs);
+    if (!lang) {
+      return { words: [], entries: [] };
+    }
+
+    const opts = options || {};
+    const context = ctx || {};
+    const foldCfg = context.foldCfg || buildFoldConfig(context.registry);
+    const settings = context.settings || {};
+    const yoMode = opts.yoMode || settings.yoMode || 'force';
+    const hyphenSupport =
+      opts.hyphenSupport !== undefined ? opts.hyphenSupport !== false : settings.hyphenSupport !== false;
+    const priorityLang = opts.priorityLanguage || settings.priorityLanguage || 'auto';
+    const prevLower = opts.prevWord ? String(opts.prevWord).trim().toLowerCase() : '';
+    const prev2Lower = opts.prev2Word ? String(opts.prev2Word).trim().toLowerCase() : '';
+    const topicWords = Array.isArray(opts.topicWords) ? opts.topicWords : [];
+    let topicSet = null;
+    if (topicWords.length > 0) {
+      topicSet = new Set();
+      for (let i = 0; i < topicWords.length && i < 32; i += 1) {
+        const tw = String(topicWords[i] || '').trim().toLowerCase();
+        if (tw) topicSet.add(tw);
+      }
+    }
+
+    const activeLangSet = index.activeLangSet || null;
+    const learningEnabled = settings.learningEnabled !== false;
+    const strictYoEnabled = yoMode === 'force';
+    const foldEquivalence = yoMode !== 'off';
+    const userDict = context.userDict || {};
+    const userBoosts = context.userBoosts || {};
+    const userBoostTimestamps = context.userBoostTimestamps || null;
+    const ignoredWordsSet = context.ignoredWordsSet;
+    const nowMs = Date.now();
+    const ctxLookup = prevLower
+      ? buildQueryContextLookup(prev2Lower, prevLower, context, foldCfg, activeLangSet)
+      : null;
+    const dismissalBucket =
+      context.dismissalsByPrefix && context.dismissalsByPrefix.size > 0
+        ? context.dismissalsByPrefix.get(normPrefix) || null
+        : null;
+
+    const len = normPrefix.length;
+    const maxVariants = 48;
+    const variants = [];
+    const seenVariants = new Set([normPrefix]);
+
+    function addVariant(prefixStr, cost) {
+      if (variants.length >= maxVariants || !prefixStr || prefixStr.length < 3) return;
+      if (seenVariants.has(prefixStr)) return;
+      seenVariants.add(prefixStr);
+      variants.push({ prefix: prefixStr, cost });
+    }
+
+    // 1. Соседние транспозиции ("ркеомен" -> "рекомен", "предолж" -> "предлож", "автмо" -> "автом").
+    for (let i = 0; i < len - 1 && variants.length < maxVariants; i += 1) {
+      if (normPrefix[i] !== normPrefix[i + 1]) {
+        addVariant(
+          normPrefix.slice(0, i) + normPrefix[i + 1] + normPrefix[i] + normPrefix.slice(i + 2),
+          0.40
+        );
+      }
+    }
+
+    // 2. Удаление лишней буквы (дубли типа "результт" -> "результ", "reccom" -> "recom", затем одиночные).
+    if (len >= 5) {
+      for (let i = 1; i < len && variants.length < maxVariants; i += 1) {
+        if (normPrefix[i] === normPrefix[i - 1]) {
+          addVariant(normPrefix.slice(0, i) + normPrefix.slice(i + 1), 0.42);
+        }
+      }
+      for (let i = 1; i < len && variants.length < maxVariants; i += 1) {
+        addVariant(normPrefix.slice(0, i) + normPrefix.slice(i + 1), 0.78);
+      }
+    }
+
+    // 3. Фонетические/гласные замены и соседние клавиши ("прогром" -> "програм").
+    for (let i = 0; i < len && variants.length < maxVariants; i += 1) {
+      const ch = normPrefix[i];
+      if (lang.id === 'ru') {
+        const subRow = RU_SUB_COST_MAP[ch];
+        if (subRow) {
+          const repChars = Object.keys(subRow);
+          for (let r = 0; r < repChars.length && variants.length < maxVariants; r += 1) {
+            if (i === 0 && len < 5) continue;
+            addVariant(normPrefix.slice(0, i) + repChars[r] + normPrefix.slice(i + 1), i === 0 ? 0.55 : 0.42);
+          }
+        }
+      } else {
+        const subList = EN_FUZZY_PREFIX_SUBS[ch];
+        if (subList) {
+          for (let r = 0; r < subList.length && variants.length < maxVariants; r += 1) {
+            if (i === 0 && len < 5) continue;
+            addVariant(normPrefix.slice(0, i) + subList[r] + normPrefix.slice(i + 1), i === 0 ? 0.55 : 0.42);
+          }
+        }
+      }
+    }
+
+    const keyNeighbors = getFuzzyPrefixKeyNeighbors(lang);
+    if (keyNeighbors) {
+      for (let i = 1; i < len && variants.length < maxVariants; i += 1) {
+        const list = keyNeighbors[normPrefix[i]];
+        if (!list) continue;
+        for (let r = 0; r < list.length && variants.length < maxVariants; r += 1) {
+          addVariant(normPrefix.slice(0, i) + list[r] + normPrefix.slice(i + 1), 0.48);
+        }
+      }
+    }
+
+    const scoredMap = new Map();
+
+    function pickDisplayWord(word) {
+      if (strictYoEnabled && normalizeWithFold(word, foldCfg) === word) {
+        const yoForm = index.strictYoMap.get(word);
+        if (yoForm && !Object.prototype.hasOwnProperty.call(userDict, word) && !isIgnored(yoForm, ignoredWordsSet)) {
+          return yoForm;
+        }
+      }
+      return word;
+    }
+
+    function considerFuzzyIdx(idx, editCost) {
+      if (getWordLangId(index, idx) !== lang.id) return;
+      const candNorm = index.norms[idx];
+      if (!candNorm || candNorm.length < len + 1) return;
+      const rawWord = index.words[idx];
+      if (!hyphenSupport && rawWord.indexOf('-') !== -1) return;
+      if (!foldEquivalence && rawWord.indexOf('ё') !== -1 && lowerPrefix.indexOf('ё') === -1) return;
+
+      const displayWord = pickDisplayWord(rawWord);
+      if (displayWord === lowerPrefix || isIgnored(displayWord, ignoredWordsSet) || isIgnored(rawWord, ignoredWordsSet)) {
+        return;
+      }
+
+      const baseFreq = index.freqs[idx];
+      let boostCount = 0;
+      let boostTs = 0;
+      if (learningEnabled) {
+        if (userBoosts[displayWord]) {
+          boostCount = userBoosts[displayWord];
+          boostTs = userBoostTimestamps ? (userBoostTimestamps[displayWord] || 0) : 0;
+        } else if (userBoosts[rawWord]) {
+          boostCount = userBoosts[rawWord];
+          boostTs = userBoostTimestamps ? (userBoostTimestamps[rawWord] || 0) : 0;
+        }
+      }
+
+      let ctxMatch = null;
+      if (ctxLookup) {
+        ctxMatch = lookupContextMatch(ctxLookup, displayWord, candNorm, foldCfg);
+        if (!ctxMatch && rawWord !== displayWord) {
+          ctxMatch = lookupContextMatch(ctxLookup, rawWord, null, foldCfg);
+        }
+      }
+      const hasTopic = Boolean(topicSet && (topicSet.has(displayWord) || topicSet.has(rawWord)));
+      if (baseFreq < 120 && boostCount <= 0 && !ctxMatch && !hasTopic) return;
+
+      const prioMult = resolveWordLangPriorityWeight(lang.id, priorityLang);
+      let score = (baseFreq + computeEffectiveBoostScore(boostCount, boostTs, nowMs)) * prioMult;
+      if (ctxMatch) {
+        if (ctxMatch.tier === 'user_trigram') {
+          const recency = computeRecencyDecay(ctxMatch.updatedAt, 30, 0.45, nowMs);
+          score = Math.max(score * 25 * recency, 500000 * recency);
+        } else if (ctxMatch.tier === 'starter_trigram') {
+          score = Math.max(score * 32, 650000);
+        } else if (ctxMatch.tier === 'corpus_trigram') {
+          score = Math.max(score * 18, 450000);
+        } else if (ctxMatch.tier === 'user_bigram') {
+          const recency = computeRecencyDecay(ctxMatch.updatedAt, 30, 0.45, nowMs);
+          score = Math.max(score * 10 * recency, 160000 * recency);
+        } else if (ctxMatch.tier === 'starter_bigram') {
+          score *= 9;
+        } else if (ctxMatch.tier === 'corpus_bigram') {
+          score *= 3.5 + Math.min(9, Math.log10((ctxMatch.freq || 1) + 1) * 4.5);
+        }
+      }
+      if (hasTopic) {
+        score = Math.max(score * 3.5, 45000);
+      }
+      if (prevLower) {
+        if (!ctxMatch) {
+          score *= getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
+        } else if (ctxMatch.tier === 'corpus_bigram' || ctxMatch.tier === 'starter_bigram') {
+          const gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
+          if (gMult !== 1) {
+            score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.55, gMult);
+          }
+        }
+      }
+
+      const editPenalty = Math.max(0.25, 1 - editCost * 0.65) * 0.45;
+      score *= editPenalty;
+
+      if (dismissalBucket) {
+        const dRec =
+          dismissalBucket.get(displayWord) ||
+          (rawWord !== displayWord ? dismissalBucket.get(rawWord) : null);
+        if (dRec) {
+          score *= computeDismissalMultiplier(dRec, nowMs);
+        }
+      }
+
+      const prevScore = scoredMap.get(displayWord) || 0;
+      if (score > prevScore) {
+        scoredMap.set(displayWord, score);
+      }
+    }
+
+    function probeRangeWithBudget(range, editCost, filterTail, filterAt) {
+      const span = range.end - range.start;
+      if (span <= 0) return;
+      if (span <= 64 && !filterTail) {
+        for (let p = range.start; p < range.end; p += 1) {
+          considerFuzzyIdx(index.sortedIndices[p], editCost);
+        }
+        return;
+      }
+      const scanCap = filterTail ? Math.min(span, 450) : Math.min(span, 320);
+      const maxKeep = 12;
+      const topIdx = [];
+      const topFreq = [];
+      let minFreq = -1;
+      let minSlot = 0;
+
+      for (let off = 0; off < scanCap; off += 1) {
+        const idx = index.sortedIndices[range.start + off];
+        const f = index.freqs[idx];
+        if (topIdx.length >= maxKeep && f <= minFreq) continue;
+        if (getWordLangId(index, idx) !== lang.id) continue;
+        const candNorm = index.norms[idx];
+        if (filterTail) {
+          if (candNorm.length < len + 2 || !candNorm.startsWith(filterTail, filterAt)) continue;
+        } else if (candNorm.length < len + 1) {
+          continue;
+        }
+        if (topIdx.length < maxKeep) {
+          const slot = topIdx.length;
+          topIdx.push(idx);
+          topFreq.push(f);
+          if (slot === 0 || f < minFreq) {
+            minFreq = f;
+            minSlot = slot;
+          }
+        } else {
+          topIdx[minSlot] = idx;
+          topFreq[minSlot] = f;
+          minFreq = topFreq[0];
+          minSlot = 0;
+          for (let t = 1; t < maxKeep; t += 1) {
+            if (topFreq[t] < minFreq) {
+              minFreq = topFreq[t];
+              minSlot = t;
+            }
+          }
+        }
+      }
+      for (let i = 0; i < topIdx.length; i += 1) {
+        considerFuzzyIdx(topIdx[i], editCost);
+      }
+    }
+
+    for (let i = 0; i < variants.length; i += 1) {
+      if ((i & 3) === 3 && performance.now() - startedAt > 1.8) break;
+      const v = variants[i];
+      const range = findPrefixRange(index.norms, index.sortedIndices, v.prefix);
+      if (range.end > range.start) {
+        probeRangeWithBudget(range, v.cost, '', 0);
+      }
+    }
+
+    // 4. Пропущенная буква внутри префикса ("инфом" -> "информ", "envirom" -> "environm").
+    if (performance.now() - startedAt <= 1.8 && scoredMap.size < limit * 2) {
+      const freqChars = lang.id === 'ru' ? 'оеаинтрс' : 'etaoinrs';
+      const minSplit = Math.max(3, len - 3);
+      for (let k = len - 1; k >= minSplit; k -= 1) {
+        if (performance.now() - startedAt > 1.8) break;
+        const head = normPrefix.slice(0, k);
+        const tail = normPrefix.slice(k);
+        const range = findPrefixRange(index.norms, index.sortedIndices, head);
+        const span = range.end - range.start;
+        if (span <= 0) continue;
+        if (span <= 450) {
+          probeRangeWithBudget(range, 0.62, tail, k + 1);
+        } else {
+          for (let c = 0; c < freqChars.length; c += 1) {
+            if (performance.now() - startedAt > 1.8) break;
+            const probeStr = head + freqChars[c] + tail;
+            const subRange = findPrefixRange(index.norms, index.sortedIndices, probeStr);
+            if (subRange.end > subRange.start) {
+              probeRangeWithBudget(subRange, 0.62, '', 0);
+            }
+          }
+        }
+      }
+    }
+
+    if (scoredMap.size === 0) {
+      return { words: [], entries: [] };
+    }
+
+    const ranked = Array.from(scoredMap.entries()).sort((a, b) => b[1] - a[1]);
+    const words = [];
+    const entries = [];
+    for (let i = 0; i < ranked.length && i < limit; i += 1) {
+      words.push(ranked[i][0]);
+      entries.push({ word: ranked[i][0], score: ranked[i][1] });
+    }
+    return { words, entries };
   }
 
   function getAggressivenessThresholds(level, wordLen) {

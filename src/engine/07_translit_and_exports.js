@@ -460,15 +460,18 @@
     isKnownWord,
     getBaseFrequency,
     collectPrefixMatches,
+    collectFuzzyPrefixMatches,
     findFuzzyAndLayoutCandidates,
     querySuggestions,
     queryAutocorrectOnly,
     getNextPhraseSuggestions,
+    getShorthandSuggestions,
     findLayoutSwitchStart,
     transliterateWordToRu,
     transliterateTextToRu,
     getRuGrammarCaseMultiplier,
-    computeRecencyDecay
+    computeRecencyDecay,
+    computeDismissalMultiplier
   };
 
   root.T9_ENGINE = exported;

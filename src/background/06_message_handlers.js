@@ -198,6 +198,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         for (let i = 0; i < tokens.length; i += 1) {
           const tok = tokens[i];
           recordSelectionBoost(tok);
+          clearDismissalsForWord(tok);
           if (p1) {
             recordBigramPair(p1, tok);
             if (p2) {
@@ -211,6 +212,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           recordSuggestionAcceptedToStats(message.charsSaved || 0, Date.now());
         }
         sendResponse({ ok: true });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
+  if (message.type === 'T9_RECORD_DISMISSAL') {
+    loadUserData()
+      .then(() => {
+        const res = recordSuggestionDismissal(message.prefix, message.word);
+        sendResponse({ ok: Boolean(res && res.recorded), ...res });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });
@@ -622,6 +635,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         bigramsByPrev = new Map();
         flatTrigrams = new Map();
         trigramsByPair = new Map();
+        suggestionDismissals = Object.create(null);
+        dismissalsByPrefix = new Map();
+        if (saveDismissalsTimer) {
+          clearTimeout(saveDismissalsTimer);
+          saveDismissalsTimer = null;
+        }
         autocorrectLog = [];
         typingStats = createEmptyTypingStats();
         rebuildPersonalKeyDiscounts({ resetVersion: true });
@@ -641,6 +660,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             unknownCounts: {},
             userBigrams: [],
             userTrigrams: [],
+            suggestionDismissals: {},
             autocorrectLog: [],
             typingStats: serializeTypingStats()
           });
@@ -667,6 +687,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         bigramsByPrev = new Map();
         flatTrigrams = new Map();
         trigramsByPair = new Map();
+        suggestionDismissals = Object.create(null);
+        dismissalsByPrefix = new Map();
+        if (saveDismissalsTimer) {
+          clearTimeout(saveDismissalsTimer);
+          saveDismissalsTimer = null;
+        }
         autocorrectLog = [];
         typingStats = createEmptyTypingStats();
         rebuildPersonalKeyDiscounts({ resetVersion: true });
@@ -753,6 +779,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           autocorrectLog: autocorrectLog.slice(),
           suppressedAutocorrects: { ...suppressedAutocorrects },
           suppressedCount: suppressedAutocorrectWords.size + suppressedAutocorrectPairs.size,
+          dismissalCount: Object.keys(suggestionDismissals).length,
           personalKeyVersion,
           personalKeyActivePairs: personalKeyPairsCount,
           typingStats: computeTypingStatsSummary()

@@ -24,6 +24,7 @@ const MAX_TRIGRAMS = 1500;
 const MAX_UNKNOWN_CACHE = 500;
 const MAX_AUTOCORRECT_LOG = 50;
 const MAX_SUPPRESSED_AUTOCORRECTS = 300;
+const MAX_SUGGESTION_DISMISSALS = 300;
 const MAX_TYPING_STATS_DAYS = 30;
 const MAX_TYPO_PAIRS = 100;
 const MAX_SPEED_SAMPLES = 30;
@@ -125,6 +126,8 @@ let ignoredWordsSet = new Set();
 let suppressedAutocorrects = Object.create(null); // key: `${orig}\t${replOrStar}` -> { original, replaced, undoCount, suppressed, source, updatedAt }
 let suppressedAutocorrectWords = new Set();
 let suppressedAutocorrectPairs = new Set();
+let suggestionDismissals = Object.create(null); // key: `${prefixNorm}\t${wordLower}` -> { prefix, word, count, updatedAt }
+let dismissalsByPrefix = new Map(); // prefixNorm -> Map<wordLower, { count, updatedAt }>
 let userBoosts = Object.create(null); // { [word]: number }
 let userBoostTimestamps = Object.create(null); // { [word]: number }
 let userBoostsByFirstChar = new Map(); // norm[0] -> Array<{ word, norm, boost, langId, updatedAt }>
@@ -165,6 +168,7 @@ let saveBoostsTimer = null;
 let saveBigramsTimer = null;
 let saveTrigramsTimer = null;
 let saveUnknownTimer = null;
+let saveDismissalsTimer = null;
 let saveTypingStatsTimer = null;
 let pendingSelfTypingStatsWrites = 0;
 
@@ -204,6 +208,7 @@ function getEngineContext() {
     slangWordsNormSet,
     suppressedAutocorrectWords,
     suppressedAutocorrectPairs,
+    dismissalsByPrefix,
     userBoosts,
     userBoostTimestamps,
     userBoostsByFirstChar,
@@ -1250,6 +1255,129 @@ function removeSuppressedAutocorrect(rawKey, rawOriginal) {
   return removed;
 }
 
+function normalizeSuggestionDismissals(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return Object.create(null);
+  }
+  const cleanList = [];
+  const rawKeys = Object.keys(raw);
+  for (let i = 0; i < rawKeys.length; i += 1) {
+    const entry = raw[rawKeys[i]];
+    if (!entry || typeof entry !== 'object') continue;
+    const prefix = normalizeForSearch(String(entry.prefix || '').trim().toLowerCase());
+    const word = String(entry.word || '').trim().toLowerCase();
+    if (!prefix || !word || prefix.length > 32 || word.length > 48) continue;
+    const count = Math.max(1, Math.min(50, Math.round(Number(entry.count) || 1)));
+    const updatedAt = Number(entry.updatedAt) || Date.now();
+    cleanList.push({ key: `${prefix}\t${word}`, prefix, word, count, updatedAt });
+  }
+  if (cleanList.length > MAX_SUGGESTION_DISMISSALS) {
+    cleanList.sort((a, b) => b.updatedAt - a.updatedAt);
+    cleanList.length = MAX_SUGGESTION_DISMISSALS;
+  }
+  const out = Object.create(null);
+  for (let i = 0; i < cleanList.length; i += 1) {
+    const item = cleanList[i];
+    out[item.key] = {
+      prefix: item.prefix,
+      word: item.word,
+      count: item.count,
+      updatedAt: item.updatedAt
+    };
+  }
+  return out;
+}
+
+function rebuildSuggestionDismissalsCache() {
+  const next = new Map();
+  const keys = Object.keys(suggestionDismissals);
+  for (let i = 0; i < keys.length; i += 1) {
+    const entry = suggestionDismissals[keys[i]];
+    if (!entry || !entry.prefix || !entry.word || !(entry.count > 0)) continue;
+    let bucket = next.get(entry.prefix);
+    if (!bucket) {
+      bucket = new Map();
+      next.set(entry.prefix, bucket);
+    }
+    bucket.set(entry.word, { count: entry.count, updatedAt: entry.updatedAt || 0 });
+  }
+  dismissalsByPrefix = next;
+}
+
+function schedulePersistDismissals() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+  if (saveDismissalsTimer) clearTimeout(saveDismissalsTimer);
+  saveDismissalsTimer = setTimeout(() => {
+    saveDismissalsTimer = null;
+    chrome.storage.local.set({ suggestionDismissals: { ...suggestionDismissals } });
+  }, 250);
+}
+
+function recordSuggestionDismissal(rawPrefix, rawWord) {
+  const rawLower = String(rawPrefix || '').trim().toLowerCase();
+  const prefixNorm = normalizeForSearch(rawLower);
+  const wordLower = String(rawWord || '').trim().toLowerCase();
+  if (!prefixNorm || !wordLower || prefixNorm.length > 32 || wordLower.length > 48) {
+    return { recorded: false, count: 0, key: '' };
+  }
+
+  const key = `${prefixNorm}\t${wordLower}`;
+  const prev = suggestionDismissals[key];
+  const nextCount = Math.min(50, (prev ? Number(prev.count) || 0 : 0) + 1);
+  const now = Date.now();
+  suggestionDismissals[key] = {
+    prefix: prefixNorm,
+    word: wordLower,
+    count: nextCount,
+    updatedAt: now
+  };
+
+  const keys = Object.keys(suggestionDismissals);
+  if (keys.length > MAX_SUGGESTION_DISMISSALS) {
+    keys.sort((a, b) => (suggestionDismissals[b].updatedAt || 0) - (suggestionDismissals[a].updatedAt || 0));
+    const trimmed = Object.create(null);
+    for (let i = 0; i < MAX_SUGGESTION_DISMISSALS; i += 1) {
+      trimmed[keys[i]] = suggestionDismissals[keys[i]];
+    }
+    suggestionDismissals = trimmed;
+    rebuildSuggestionDismissalsCache();
+  } else {
+    let bucket = dismissalsByPrefix.get(prefixNorm);
+    if (!bucket) {
+      bucket = new Map();
+      dismissalsByPrefix.set(prefixNorm, bucket);
+    }
+    bucket.set(wordLower, { count: nextCount, updatedAt: now });
+  }
+
+  invalidateQueryCacheForWord(prefixNorm);
+  if (rawLower && rawLower[0] !== prefixNorm[0]) {
+    invalidateQueryCacheForWord(rawLower);
+  }
+  schedulePersistDismissals();
+  return { recorded: true, count: nextCount, key };
+}
+
+function clearDismissalsForWord(rawWord) {
+  const wordLower = String(rawWord || '').trim().toLowerCase();
+  if (!wordLower) return false;
+  let removed = false;
+  const keys = Object.keys(suggestionDismissals);
+  for (let i = 0; i < keys.length; i += 1) {
+    const entry = suggestionDismissals[keys[i]];
+    if (entry && entry.word === wordLower) {
+      delete suggestionDismissals[keys[i]];
+      removed = true;
+    }
+  }
+  if (removed) {
+    rebuildSuggestionDismissalsCache();
+    invalidateQueryCache();
+    schedulePersistDismissals();
+  }
+  return removed;
+}
+
 function recordEngineLatency(tookMs) {
   const v = Number(tookMs);
   if (Number.isFinite(v) && v >= 0 && v < 60000) {
@@ -1290,6 +1418,7 @@ function loadUserData() {
         unknownCounts: {},
         autocorrectLog: [],
         suppressedAutocorrects: {},
+        suggestionDismissals: {},
         typingStats: {}
       },
       (items) => {
@@ -1320,12 +1449,14 @@ function loadUserData() {
         }
         autocorrectLog = normalizeAutocorrectLogList(items ? items.autocorrectLog : []);
         suppressedAutocorrects = normalizeSuppressedAutocorrects(items ? items.suppressedAutocorrects : {});
+        suggestionDismissals = normalizeSuggestionDismissals(items ? items.suggestionDismissals : {});
         typingStats = normalizeTypingStats(items ? items.typingStats : {});
         rebuildPersonalKeyDiscounts();
         rebuildUserDictCache();
         rebuildUserBoostsCache();
         rebuildIgnoredWordsCache();
         rebuildSuppressedAutocorrectsCache();
+        rebuildSuggestionDismissalsCache();
         rebuildBigramCache(items ? items.userBigrams : []);
         rebuildTrigramCache(items ? items.userTrigrams : []);
         resolve();
@@ -2945,6 +3076,11 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
       rebuildSuppressedAutocorrectsCache();
       invalidateQueryCache();
     }
+    if (changes.suggestionDismissals) {
+      suggestionDismissals = normalizeSuggestionDismissals(changes.suggestionDismissals.newValue);
+      rebuildSuggestionDismissalsCache();
+      invalidateQueryCache();
+    }
     if (changes.adaptiveAutocorrect || changes.protectSlang) {
       invalidateQueryCache();
     }
@@ -3173,6 +3309,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         for (let i = 0; i < tokens.length; i += 1) {
           const tok = tokens[i];
           recordSelectionBoost(tok);
+          clearDismissalsForWord(tok);
           if (p1) {
             recordBigramPair(p1, tok);
             if (p2) {
@@ -3186,6 +3323,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           recordSuggestionAcceptedToStats(message.charsSaved || 0, Date.now());
         }
         sendResponse({ ok: true });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
+  if (message.type === 'T9_RECORD_DISMISSAL') {
+    loadUserData()
+      .then(() => {
+        const res = recordSuggestionDismissal(message.prefix, message.word);
+        sendResponse({ ok: Boolean(res && res.recorded), ...res });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });
@@ -3597,6 +3746,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         bigramsByPrev = new Map();
         flatTrigrams = new Map();
         trigramsByPair = new Map();
+        suggestionDismissals = Object.create(null);
+        dismissalsByPrefix = new Map();
+        if (saveDismissalsTimer) {
+          clearTimeout(saveDismissalsTimer);
+          saveDismissalsTimer = null;
+        }
         autocorrectLog = [];
         typingStats = createEmptyTypingStats();
         rebuildPersonalKeyDiscounts({ resetVersion: true });
@@ -3616,6 +3771,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             unknownCounts: {},
             userBigrams: [],
             userTrigrams: [],
+            suggestionDismissals: {},
             autocorrectLog: [],
             typingStats: serializeTypingStats()
           });
@@ -3642,6 +3798,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         bigramsByPrev = new Map();
         flatTrigrams = new Map();
         trigramsByPair = new Map();
+        suggestionDismissals = Object.create(null);
+        dismissalsByPrefix = new Map();
+        if (saveDismissalsTimer) {
+          clearTimeout(saveDismissalsTimer);
+          saveDismissalsTimer = null;
+        }
         autocorrectLog = [];
         typingStats = createEmptyTypingStats();
         rebuildPersonalKeyDiscounts({ resetVersion: true });
@@ -3728,6 +3890,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           autocorrectLog: autocorrectLog.slice(),
           suppressedAutocorrects: { ...suppressedAutocorrects },
           suppressedCount: suppressedAutocorrectWords.size + suppressedAutocorrectPairs.size,
+          dismissalCount: Object.keys(suggestionDismissals).length,
           personalKeyVersion,
           personalKeyActivePairs: personalKeyPairsCount,
           typingStats: computeTypingStatsSummary()

@@ -588,12 +588,35 @@ async function run() {
 
   const bsEv = new MockEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
   ta.dispatchEvent(bsEv);
-  assert.strictEqual(bsEv.defaultPrevented, false, 'Backspace rollback must not prevent native character deletion');
+  assert.strictEqual(bsEv.defaultPrevented, true, 'One-Backspace Undo after accept must restore original prefix');
+  assert.strictEqual(ta.value, 'это очень прив', 'One-Backspace Undo must restore "это очень прив"');
   await new Promise((r) => setTimeout(r, 30));
   const stAfterRollback = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
   assert.strictEqual(stAfterRollback.boostCount, 0, 'Backspace after accept must roll back boost');
   assert.strictEqual(stAfterRollback.bigramCount, 0, 'Backspace after accept must roll back bigram');
   assert.strictEqual(stAfterRollback.userTrigramCount, 0, 'Backspace after accept must roll back trigram');
+
+  // With backspaceUndoEnabled=false, Backspace falls back to native char deletion + learning rollback.
+  await bg2.clientChrome.storage.local.set({ backspaceUndoEnabled: false });
+  await new Promise((r) => setTimeout(r, 20));
+  ta.value = 'это очень прив';
+  ta.selectionStart = ta.selectionEnd = ta.value.length;
+  ta.dispatchEvent(new MockEvent('input', { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 90));
+  const acceptAlt1NoUndo = new MockEvent('keydown', { key: '1', code: 'Digit1', altKey: true, bubbles: true, cancelable: true });
+  ta.dispatchEvent(acceptAlt1NoUndo);
+  assert.strictEqual(acceptAlt1NoUndo.defaultPrevented, true);
+  await new Promise((r) => setTimeout(r, 30));
+  const bsEvNoUndo = new MockEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
+  ta.dispatchEvent(bsEvNoUndo);
+  assert.strictEqual(bsEvNoUndo.defaultPrevented, false, 'When backspaceUndoEnabled=false, Backspace rollback must not prevent native char deletion');
+  await new Promise((r) => setTimeout(r, 30));
+  const stAfterNoUndoRollback = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  assert.strictEqual(stAfterNoUndoRollback.boostCount, 0, 'Backspace rollback with undo disabled must still roll back boost');
+  assert.strictEqual(stAfterNoUndoRollback.bigramCount, 0, 'Backspace rollback with undo disabled must still roll back bigram');
+  assert.strictEqual(stAfterNoUndoRollback.userTrigramCount, 0, 'Backspace rollback with undo disabled must still roll back trigram');
+  await bg2.clientChrome.storage.local.set({ backspaceUndoEnabled: true });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_CLEAR_STATS' });
   console.log('✓ Suggestion acceptance Backspace learning rollback verified');
 
   // Verify T9_NGRAM_REMOVE & T9_NGRAMS_CLEAR (and preservation of userDict).

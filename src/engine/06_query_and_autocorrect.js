@@ -234,6 +234,15 @@
         : settings.keyboardProximity !== false;
 
     const normQuery = normalizeWithFold(lowerQuery, foldCfg);
+    const ignoreUppercaseOpt =
+      opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false;
+    const skipUppercase = ignoreUppercaseOpt && isProtectedUppercaseToken(trimmedRaw);
+    const shorthandWords =
+      !skipUppercase && lowerQuery.length >= 2 && lowerQuery.length <= 12
+        ? getShorthandSuggestions(lowerQuery, { yoMode, hyphenSupport }, context, index.activeLangSet)
+        : [];
+    const isShorthandKey = shorthandWords.length > 0;
+
     const prefixRes = collectPrefixMatches(
       index,
       normQuery,
@@ -246,10 +255,7 @@
     let autocorrect = null;
     let extras = [];
 
-    if ((allowTypos || allowLayout || yoMode === 'force') && normQuery.length >= minAutoLen) {
-      const ignoreUppercaseOpt =
-        opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false;
-      const skipUppercase = ignoreUppercaseOpt && isProtectedUppercaseToken(trimmedRaw);
+    if (!isShorthandKey && (allowTypos || allowLayout || yoMode === 'force') && normQuery.length >= minAutoLen) {
       let skipFuzzyFast = skipUppercase;
       if (!skipFuzzyFast) {
         const userDictObj = context.userDict || {};
@@ -319,69 +325,152 @@
       }
     }
 
+    let fuzzyPrefixRes = null;
+    if (
+      !isShorthandKey &&
+      !skipUppercase &&
+      opts.allowTypos !== false &&
+      (!autocorrect || autocorrect.reason !== 'layout') &&
+      normQuery.length >= 4 &&
+      normQuery.length <= 14 &&
+      (prefixRes.words.length < 2 || prefixRes.bestFreq < 5000) &&
+      !isProtectedSlangWord(lowerQuery, normQuery, opts, context) &&
+      !isInUserDict(lowerQuery, normQuery, yoMode, context) &&
+      getBestKnownFrequency(index, lowerQuery, normQuery, yoMode) < 500
+    ) {
+      fuzzyPrefixRes = collectFuzzyPrefixMatches(
+        index,
+        normQuery,
+        lowerQuery,
+        limit,
+        { yoMode, hyphenSupport, priorityLanguage, prevWord, prev2Word, topicWords },
+        context
+      );
+    }
+
     const merged = [];
     const added = new Set();
 
-    const isPrefixOnlyAutocorrect =
-      Boolean(autocorrect) &&
-      autocorrect.reason !== 'layout' &&
-      normalizeWithFold(autocorrect.word, foldCfg).startsWith(normQuery);
-
-    if (prevWord && (!autocorrect || autocorrect.reason !== 'layout')) {
-      const phraseHits = collectPhraseCompletions(
-        prev2Word,
-        prevWord,
-        lowerQuery,
-        normQuery,
-        prefixRes.words,
-        { yoMode, hyphenSupport },
-        context,
-        foldCfg,
-        index.activeLangSet
-      );
-      if (autocorrect && !isPrefixOnlyAutocorrect && !added.has(autocorrect.word) && !isIgnored(autocorrect.word, ignoredWordsSet)) {
-        merged.push(autocorrect.word);
-        added.add(autocorrect.word);
+    if (isShorthandKey) {
+      const dismissalBucket =
+        context.dismissalsByPrefix && context.dismissalsByPrefix.size > 0
+          ? context.dismissalsByPrefix.get(normQuery) || null
+          : null;
+      const primaryShorthand = [];
+      const demotedShorthand = [];
+      for (let i = 0; i < shorthandWords.length; i += 1) {
+        const sw = shorthandWords[i];
+        const dRec = dismissalBucket ? dismissalBucket.get(sw) : null;
+        if (dRec && (Number(dRec.count) || 0) >= 2 && computeDismissalMultiplier(dRec) < 0.5) {
+          demotedShorthand.push(sw);
+        } else {
+          primaryShorthand.push(sw);
+        }
       }
-      if (phraseHits.length > 0) {
-        if (isPrefixOnlyAutocorrect) {
+      for (let i = 0; i < primaryShorthand.length && merged.length < limit; i += 1) {
+        const sw = primaryShorthand[i];
+        if (!added.has(sw) && !isIgnored(sw, ignoredWordsSet)) {
+          merged.push(sw);
+          added.add(sw);
+        }
+      }
+      for (let i = 0; i < prefixRes.words.length && merged.length < limit; i += 1) {
+        const w = prefixRes.words[i];
+        if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
+          merged.push(w);
+          added.add(w);
+        }
+      }
+      for (let i = 0; i < demotedShorthand.length && merged.length < limit; i += 1) {
+        const sw = demotedShorthand[i];
+        if (!added.has(sw) && !isIgnored(sw, ignoredWordsSet)) {
+          merged.push(sw);
+          added.add(sw);
+        }
+      }
+    } else {
+      const isPrefixOnlyAutocorrect =
+        Boolean(autocorrect) &&
+        autocorrect.reason !== 'layout' &&
+        normalizeWithFold(autocorrect.word, foldCfg).startsWith(normQuery);
+
+      if (prevWord && (!autocorrect || autocorrect.reason !== 'layout')) {
+        const phraseHits = collectPhraseCompletions(
+          prev2Word,
+          prevWord,
+          lowerQuery,
+          normQuery,
+          prefixRes.words,
+          { yoMode, hyphenSupport },
+          context,
+          foldCfg,
+          index.activeLangSet
+        );
+        if (autocorrect && !isPrefixOnlyAutocorrect && !added.has(autocorrect.word) && !isIgnored(autocorrect.word, ignoredWordsSet)) {
+          merged.push(autocorrect.word);
+          added.add(autocorrect.word);
+        }
+        if (phraseHits.length > 0) {
+          if (isPrefixOnlyAutocorrect) {
+            extras = [autocorrect.word, ...extras];
+            autocorrect = null;
+          }
+          for (let i = 0; i < phraseHits.length && merged.length < limit; i += 1) {
+            const p = phraseHits[i];
+            if (!added.has(p) && !isIgnored(p, ignoredWordsSet)) {
+              merged.push(p);
+              added.add(p);
+            }
+          }
+        } else if (isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
           extras = [autocorrect.word, ...extras];
           autocorrect = null;
-        }
-        for (let i = 0; i < phraseHits.length && merged.length < limit; i += 1) {
-          const p = phraseHits[i];
-          if (!added.has(p) && !isIgnored(p, ignoredWordsSet)) {
-            merged.push(p);
-            added.add(p);
-          }
         }
       } else if (isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
         extras = [autocorrect.word, ...extras];
         autocorrect = null;
       }
-    } else if (isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
-      extras = [autocorrect.word, ...extras];
-      autocorrect = null;
-    }
 
-    if (autocorrect && !added.has(autocorrect.word) && !isIgnored(autocorrect.word, ignoredWordsSet)) {
-      merged.push(autocorrect.word);
-      added.add(autocorrect.word);
-    }
-
-    for (let i = 0; i < prefixRes.words.length && merged.length < limit; i += 1) {
-      const w = prefixRes.words[i];
-      if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
-        merged.push(w);
-        added.add(w);
+      if (autocorrect && !added.has(autocorrect.word) && !isIgnored(autocorrect.word, ignoredWordsSet)) {
+        merged.push(autocorrect.word);
+        added.add(autocorrect.word);
       }
-    }
 
-    for (let i = 0; i < extras.length && merged.length < limit; i += 1) {
-      const w = extras[i];
-      if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
-        merged.push(w);
-        added.add(w);
+      if (fuzzyPrefixRes && fuzzyPrefixRes.entries.length > 0) {
+        const combinedEntries = [];
+        for (let i = 0; i < prefixRes.words.length; i += 1) {
+          combinedEntries.push({
+            word: prefixRes.words[i],
+            score: Array.isArray(prefixRes.scores) ? prefixRes.scores[i] : 0
+          });
+        }
+        for (let i = 0; i < fuzzyPrefixRes.entries.length; i += 1) {
+          combinedEntries.push(fuzzyPrefixRes.entries[i]);
+        }
+        combinedEntries.sort((a, b) => b.score - a.score);
+        for (let i = 0; i < combinedEntries.length && merged.length < limit; i += 1) {
+          const w = combinedEntries[i].word;
+          if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
+            merged.push(w);
+            added.add(w);
+          }
+        }
+      } else {
+        for (let i = 0; i < prefixRes.words.length && merged.length < limit; i += 1) {
+          const w = prefixRes.words[i];
+          if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
+            merged.push(w);
+            added.add(w);
+          }
+        }
+      }
+
+      for (let i = 0; i < extras.length && merged.length < limit; i += 1) {
+        const w = extras[i];
+        if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
+          merged.push(w);
+          added.add(w);
+        }
       }
     }
 
@@ -604,6 +693,13 @@
     }
 
     if (isProtectedSlangWord(lowerQuery, normQuery, opts, context)) {
+      if (canCache) {
+        queryCache.set(cacheKey, { autocorrect: null, autocorrectReason: null });
+      }
+      return { ok: true, autocorrect: null, autocorrectReason: null, cached: false, tookMs: performance.now() - startedAt };
+    }
+
+    if (hasActiveShorthand(lowerQuery, index.activeLangSet)) {
       if (canCache) {
         queryCache.set(cacheKey, { autocorrect: null, autocorrectReason: null });
       }

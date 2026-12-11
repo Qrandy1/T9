@@ -237,6 +237,13 @@
         content: "→ ";
         opacity: 0.65;
       }
+      .t9-replace-word {
+        font-weight: 600;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="chip"] .t9-item.is-active .t9-replace-word::before {
+        content: "→ ";
+        opacity: 0.6;
+      }
       .t9-popup[data-layout="ghost"][data-ghost-mode="chip"] .t9-badge {
         font-size: 10px;
         padding: 1px 6px;
@@ -1094,6 +1101,11 @@
 
         wordSpan.appendChild(prefixSpan);
         wordSpan.appendChild(restSpan);
+      } else if (prefix && currentMode === 'prefix') {
+        const replaceSpan = document.createElement('span');
+        replaceSpan.className = 't9-replace-word';
+        replaceSpan.textContent = word;
+        wordSpan.appendChild(replaceSpan);
       } else {
         wordSpan.textContent = word;
       }
@@ -1496,6 +1508,10 @@
     if (settings.popupLayout === 'ghost') {
       const activeWord = suggestions[selectedIndex] || '';
       const isAutoRow = selectedIndex === 0 && Boolean(currentAutocorrect);
+      const isNonPrefixReplacement =
+        currentMode === 'prefix' &&
+        Boolean(lastRenderedPrefix) &&
+        !activeWord.toLowerCase().startsWith(lastRenderedPrefix.toLowerCase());
       const isPrefixTail =
         Boolean(lastRenderedPrefix) &&
         activeWord.toLowerCase().startsWith(lastRenderedPrefix.toLowerCase()) &&
@@ -1504,6 +1520,7 @@
       const roomRight = Math.min(fieldRect.right > 0 ? fieldRect.right : viewportW - margin, viewportW - margin) - caretRect.left;
       const useInline =
         !isAutoRow &&
+        !isNonPrefixReplacement &&
         currentMode !== 'calc' &&
         !currentMidWordFix &&
         !currentIsMidWord &&

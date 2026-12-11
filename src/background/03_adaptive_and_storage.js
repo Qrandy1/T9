@@ -240,6 +240,129 @@ function removeSuppressedAutocorrect(rawKey, rawOriginal) {
   return removed;
 }
 
+function normalizeSuggestionDismissals(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return Object.create(null);
+  }
+  const cleanList = [];
+  const rawKeys = Object.keys(raw);
+  for (let i = 0; i < rawKeys.length; i += 1) {
+    const entry = raw[rawKeys[i]];
+    if (!entry || typeof entry !== 'object') continue;
+    const prefix = normalizeForSearch(String(entry.prefix || '').trim().toLowerCase());
+    const word = String(entry.word || '').trim().toLowerCase();
+    if (!prefix || !word || prefix.length > 32 || word.length > 48) continue;
+    const count = Math.max(1, Math.min(50, Math.round(Number(entry.count) || 1)));
+    const updatedAt = Number(entry.updatedAt) || Date.now();
+    cleanList.push({ key: `${prefix}\t${word}`, prefix, word, count, updatedAt });
+  }
+  if (cleanList.length > MAX_SUGGESTION_DISMISSALS) {
+    cleanList.sort((a, b) => b.updatedAt - a.updatedAt);
+    cleanList.length = MAX_SUGGESTION_DISMISSALS;
+  }
+  const out = Object.create(null);
+  for (let i = 0; i < cleanList.length; i += 1) {
+    const item = cleanList[i];
+    out[item.key] = {
+      prefix: item.prefix,
+      word: item.word,
+      count: item.count,
+      updatedAt: item.updatedAt
+    };
+  }
+  return out;
+}
+
+function rebuildSuggestionDismissalsCache() {
+  const next = new Map();
+  const keys = Object.keys(suggestionDismissals);
+  for (let i = 0; i < keys.length; i += 1) {
+    const entry = suggestionDismissals[keys[i]];
+    if (!entry || !entry.prefix || !entry.word || !(entry.count > 0)) continue;
+    let bucket = next.get(entry.prefix);
+    if (!bucket) {
+      bucket = new Map();
+      next.set(entry.prefix, bucket);
+    }
+    bucket.set(entry.word, { count: entry.count, updatedAt: entry.updatedAt || 0 });
+  }
+  dismissalsByPrefix = next;
+}
+
+function schedulePersistDismissals() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+  if (saveDismissalsTimer) clearTimeout(saveDismissalsTimer);
+  saveDismissalsTimer = setTimeout(() => {
+    saveDismissalsTimer = null;
+    chrome.storage.local.set({ suggestionDismissals: { ...suggestionDismissals } });
+  }, 250);
+}
+
+function recordSuggestionDismissal(rawPrefix, rawWord) {
+  const rawLower = String(rawPrefix || '').trim().toLowerCase();
+  const prefixNorm = normalizeForSearch(rawLower);
+  const wordLower = String(rawWord || '').trim().toLowerCase();
+  if (!prefixNorm || !wordLower || prefixNorm.length > 32 || wordLower.length > 48) {
+    return { recorded: false, count: 0, key: '' };
+  }
+
+  const key = `${prefixNorm}\t${wordLower}`;
+  const prev = suggestionDismissals[key];
+  const nextCount = Math.min(50, (prev ? Number(prev.count) || 0 : 0) + 1);
+  const now = Date.now();
+  suggestionDismissals[key] = {
+    prefix: prefixNorm,
+    word: wordLower,
+    count: nextCount,
+    updatedAt: now
+  };
+
+  const keys = Object.keys(suggestionDismissals);
+  if (keys.length > MAX_SUGGESTION_DISMISSALS) {
+    keys.sort((a, b) => (suggestionDismissals[b].updatedAt || 0) - (suggestionDismissals[a].updatedAt || 0));
+    const trimmed = Object.create(null);
+    for (let i = 0; i < MAX_SUGGESTION_DISMISSALS; i += 1) {
+      trimmed[keys[i]] = suggestionDismissals[keys[i]];
+    }
+    suggestionDismissals = trimmed;
+    rebuildSuggestionDismissalsCache();
+  } else {
+    let bucket = dismissalsByPrefix.get(prefixNorm);
+    if (!bucket) {
+      bucket = new Map();
+      dismissalsByPrefix.set(prefixNorm, bucket);
+    }
+    bucket.set(wordLower, { count: nextCount, updatedAt: now });
+  }
+
+  invalidateQueryCacheForWord(prefixNorm);
+  if (rawLower && rawLower[0] !== prefixNorm[0]) {
+    invalidateQueryCacheForWord(rawLower);
+  }
+  schedulePersistDismissals();
+  return { recorded: true, count: nextCount, key };
+}
+
+function clearDismissalsForWord(rawWord) {
+  const wordLower = String(rawWord || '').trim().toLowerCase();
+  if (!wordLower) return false;
+  let removed = false;
+  const keys = Object.keys(suggestionDismissals);
+  for (let i = 0; i < keys.length; i += 1) {
+    const entry = suggestionDismissals[keys[i]];
+    if (entry && entry.word === wordLower) {
+      delete suggestionDismissals[keys[i]];
+      removed = true;
+    }
+  }
+  if (removed) {
+    rebuildSuggestionDismissalsCache();
+    invalidateQueryCache();
+    schedulePersistDismissals();
+  }
+  return removed;
+}
+
 function recordEngineLatency(tookMs) {
   const v = Number(tookMs);
   if (Number.isFinite(v) && v >= 0 && v < 60000) {
@@ -280,6 +403,7 @@ function loadUserData() {
         unknownCounts: {},
         autocorrectLog: [],
         suppressedAutocorrects: {},
+        suggestionDismissals: {},
         typingStats: {}
       },
       (items) => {
@@ -310,12 +434,14 @@ function loadUserData() {
         }
         autocorrectLog = normalizeAutocorrectLogList(items ? items.autocorrectLog : []);
         suppressedAutocorrects = normalizeSuppressedAutocorrects(items ? items.suppressedAutocorrects : {});
+        suggestionDismissals = normalizeSuggestionDismissals(items ? items.suggestionDismissals : {});
         typingStats = normalizeTypingStats(items ? items.typingStats : {});
         rebuildPersonalKeyDiscounts();
         rebuildUserDictCache();
         rebuildUserBoostsCache();
         rebuildIgnoredWordsCache();
         rebuildSuppressedAutocorrectsCache();
+        rebuildSuggestionDismissalsCache();
         rebuildBigramCache(items ? items.userBigrams : []);
         rebuildTrigramCache(items ? items.userTrigrams : []);
         resolve();

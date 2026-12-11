@@ -322,6 +322,15 @@
     return floor + (1 - floor) * Math.pow(0.5, ageDays / halfLifeDays);
   }
 
+  function computeDismissalMultiplier(dismissalRec, nowMs) {
+    if (!dismissalRec || !(dismissalRec.count > 0)) return 1;
+    const count = Number(dismissalRec.count) || 0;
+    const targetMult = count === 1 ? 0.55 : count === 2 ? 0.25 : 0.14;
+    const recency = computeRecencyDecay(dismissalRec.updatedAt, 14, 0, nowMs);
+    if (recency <= 0.02) return 1;
+    return 1 - (1 - targetMult) * recency;
+  }
+
   function computeEffectiveBoostScore(boostCount, updatedAt, nowMs) {
     if (!boostCount || boostCount <= 0) return 0;
     const raw = Math.min(450000, Math.round(95000 * Math.log2(boostCount + 1)));

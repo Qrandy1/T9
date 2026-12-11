@@ -323,6 +323,73 @@
     );
   }
 
+  function tryUndoLastAcceptedSuggestion(target) {
+    if (!settings.backspaceUndoEnabled || !target || !target.el) return false;
+    const rec = lastAcceptedSuggestion;
+    if (!rec || !rec.canBackspaceUndo || !rec.insertedText || !rec.originalPrefix) return false;
+    if (rec.el !== target.el || rec.kind !== target.kind) return false;
+    if (Date.now() - rec.timestamp > 8000) {
+      lastAcceptedSuggestion = null;
+      return false;
+    }
+
+    if (target.kind === 'input') {
+      const el = target.el;
+      if (typeof el.selectionStart !== 'number' || el.selectionStart !== el.selectionEnd) return false;
+      if (el.selectionStart !== rec.endWithSpace) return false;
+      if ((el.value || '').slice(rec.start, rec.endWithSpace) !== rec.insertedText) return false;
+      replaceInputFieldText(el, rec.originalPrefix, rec.start, rec.endWithSpace);
+    } else {
+      const sel = getSelectionForNode(target.el);
+      if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+      const caretRange = sel.getRangeAt(0);
+      if (!target.el.contains(caretRange.startContainer)) return false;
+
+      const len = rec.insertedText.length;
+      const segments = collectBackwardSegments(target.el, caretRange, len + 16, 4);
+      const normBack = segments.map((s) => s.text).join('').replace(/\u00A0/g, ' ');
+      if (normBack.slice(-len) !== rec.insertedText) return false;
+
+      const undoRange = buildRangeForSuffix(segments, caretRange, len);
+      if (!undoRange) return false;
+      replaceContentEditableText(target.el, undoRange, rec.originalPrefix);
+    }
+
+    latestRequestId += 1;
+    lastAcceptedSuggestion = null;
+    lastAutoInsertedSpace = null;
+    lastCompletedByT9Sig = null;
+
+    const restoredToken = getTokenBeforeCursor(target);
+    dismissedSignature = restoredToken ? getFieldSignature(target, restoredToken) : null;
+    hidePopup(true);
+
+    if (rec.learned) {
+      sendBackgroundMessage(
+        {
+          type: 'T9_ROLLBACK_SELECTION',
+          word: rec.word,
+          prevWord: rec.prevWord || null,
+          prev2Word: rec.prev2Word || null
+        },
+        () => {}
+      );
+    }
+    if (!isSensitiveField(target.el) && rec.originalPrefix && rec.word) {
+      const undoneTokens = new Set(String(rec.word).trim().toLowerCase().split(/\s+/).filter(Boolean));
+      if (undoneTokens.size > 0 && sessionTopicWords.length > 0) {
+        sessionTopicWords = sessionTopicWords.filter((w) => !undoneTokens.has(w));
+        topicCacheState.at = 0;
+      }
+      sendBackgroundMessage(
+        { type: 'T9_RECORD_DISMISSAL', prefix: rec.originalPrefix, word: rec.word },
+        () => {}
+      );
+    }
+    debugLog('One-Backspace Undo подсказки:', rec.word, '→', rec.originalPrefix);
+    return true;
+  }
+
   function tryRollbackAcceptedSelection(target) {
     const rec = lastAcceptedSuggestion;
     if (!rec || !rec.learned || !target || !target.el) return false;
@@ -619,6 +686,7 @@
     }
 
     lastAutocorrect = null;
+    lastAcceptedSuggestion = null;
     lastAutoInsertedSpace = null;
     undoneSignature = null;
     lastCommittedTokenSig = null;
@@ -759,10 +827,15 @@
       }
     }
 
-    // Мгновенная отмена (Undo) по Backspace сразу после автозамены,
+    // Мгновенная отмена (Undo) по Backspace сразу после автозамены или принятой подсказки,
     // либо откат обучения при удалении только что принятой подсказки.
     if (event.key === 'Backspace' && !event.shiftKey) {
       if (tryUndoLastAutocorrect(target)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (tryUndoLastAcceptedSuggestion(target)) {
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -1129,6 +1202,23 @@
       event.stopPropagation();
       latestRequestId += 1;
       const wordInfo = getTokenBeforeCursor(activeTarget);
+      if (
+        currentMode === 'prefix' &&
+        suggestions.length > 0 &&
+        wordInfo &&
+        wordInfo.mode === 'prefix' &&
+        wordInfo.prefix &&
+        !(currentAutocorrect && currentAutocorrectReason === 'snippet') &&
+        !isSensitiveField(activeTarget.el)
+      ) {
+        const dismissedWord = suggestions[selectedIndex] || suggestions[0];
+        if (dismissedWord) {
+          sendBackgroundMessage(
+            { type: 'T9_RECORD_DISMISSAL', prefix: wordInfo.prefix, word: dismissedWord },
+            () => {}
+          );
+        }
+      }
       dismissedSignature = wordInfo ? getFieldSignature(activeTarget, wordInfo) : null;
       debugLog('Плашка закрыта по Esc');
       hidePopup();

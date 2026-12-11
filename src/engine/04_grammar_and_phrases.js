@@ -604,6 +604,89 @@
     return out;
   }
 
+  const SHORTHAND_EXPANSIONS = Object.freeze({
+    ru: Object.freeze({
+      пжлст: ['пожалуйста'],
+      пжл: ['пожалуйста'],
+      сгдн: ['сегодня'],
+      звтр: ['завтра'],
+      сйчс: ['сейчас'],
+      здрв: ['здравствуйте', 'здравствуй'],
+      здр: ['здравствуйте', 'здравствуй'],
+      кст: ['кстати'],
+      спсб: ['спасибо'],
+      вбщ: ['вообще'],
+      тлф: ['телефон'],
+      имнн: ['именно'],
+      обяз: ['обязательно'],
+      сообщ: ['сообщение', 'сообщить'],
+      сбщ: ['сообщение'],
+      хрш: ['хорошо'],
+      нрм: ['нормально'],
+      пчм: ['почему'],
+      кнчн: ['конечно'],
+      врм: ['время'],
+      мб: ['может быть']
+    }),
+    en: Object.freeze({
+      pls: ['please'],
+      plz: ['please'],
+      tmrw: ['tomorrow'],
+      tmr: ['tomorrow'],
+      msg: ['message'],
+      mtg: ['meeting'],
+      bc: ['because'],
+      bcs: ['because'],
+      thx: ['thanks'],
+      abt: ['about'],
+      smth: ['something'],
+      sth: ['something'],
+      govt: ['government'],
+      mgmt: ['management'],
+      dept: ['department']
+    })
+  });
+
+  function hasActiveShorthand(lowerQuery, activeLangSet) {
+    if (!lowerQuery) return false;
+    const langIds = Object.keys(SHORTHAND_EXPANSIONS);
+    for (let i = 0; i < langIds.length; i += 1) {
+      const langId = langIds[i];
+      if (activeLangSet && !activeLangSet.has(langId)) continue;
+      if (Object.prototype.hasOwnProperty.call(SHORTHAND_EXPANSIONS[langId], lowerQuery)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function getShorthandSuggestions(lowerQuery, opts, context, activeLangSet) {
+    if (!lowerQuery) return [];
+    const ctx = context || {};
+    const yoMode = (opts && opts.yoMode) || 'force';
+    const hyphenSupport = !opts || opts.hyphenSupport !== false;
+    const ignoredWordsSet = ctx.ignoredWordsSet;
+    const out = [];
+    const seen = new Set();
+
+    const langIds = Object.keys(SHORTHAND_EXPANSIONS);
+    for (let i = 0; i < langIds.length; i += 1) {
+      const langId = langIds[i];
+      if (activeLangSet && !activeLangSet.has(langId)) continue;
+      const map = SHORTHAND_EXPANSIONS[langId];
+      if (!Object.prototype.hasOwnProperty.call(map, lowerQuery)) continue;
+      const targets = map[lowerQuery];
+      for (let j = 0; j < targets.length; j += 1) {
+        const clean = formatPhraseForSettings(targets[j], yoMode, hyphenSupport, ignoredWordsSet);
+        if (clean && !seen.has(clean)) {
+          seen.add(clean);
+          out.push(clean);
+        }
+      }
+    }
+    return out;
+  }
+
   function buildQueryContextLookup(prev2Lower, prevLower, ctx, foldCfg, activeLangSet) {
     if (!prevLower || !ctx) return null;
     const byNorm = new Map();

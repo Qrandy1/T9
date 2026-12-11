@@ -2471,6 +2471,13 @@
         content: "→ ";
         opacity: 0.65;
       }
+      .t9-replace-word {
+        font-weight: 600;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="chip"] .t9-item.is-active .t9-replace-word::before {
+        content: "→ ";
+        opacity: 0.6;
+      }
       .t9-popup[data-layout="ghost"][data-ghost-mode="chip"] .t9-badge {
         font-size: 10px;
         padding: 1px 6px;
@@ -3328,6 +3335,11 @@
 
         wordSpan.appendChild(prefixSpan);
         wordSpan.appendChild(restSpan);
+      } else if (prefix && currentMode === 'prefix') {
+        const replaceSpan = document.createElement('span');
+        replaceSpan.className = 't9-replace-word';
+        replaceSpan.textContent = word;
+        wordSpan.appendChild(replaceSpan);
       } else {
         wordSpan.textContent = word;
       }
@@ -3730,6 +3742,10 @@
     if (settings.popupLayout === 'ghost') {
       const activeWord = suggestions[selectedIndex] || '';
       const isAutoRow = selectedIndex === 0 && Boolean(currentAutocorrect);
+      const isNonPrefixReplacement =
+        currentMode === 'prefix' &&
+        Boolean(lastRenderedPrefix) &&
+        !activeWord.toLowerCase().startsWith(lastRenderedPrefix.toLowerCase());
       const isPrefixTail =
         Boolean(lastRenderedPrefix) &&
         activeWord.toLowerCase().startsWith(lastRenderedPrefix.toLowerCase()) &&
@@ -3738,6 +3754,7 @@
       const roomRight = Math.min(fieldRect.right > 0 ? fieldRect.right : viewportW - margin, viewportW - margin) - caretRect.left;
       const useInline =
         !isAutoRow &&
+        !isNonPrefixReplacement &&
         currentMode !== 'calc' &&
         !currentMidWordFix &&
         !currentIsMidWord &&
@@ -5061,14 +5078,27 @@
       return;
     }
 
+    const acceptedTarget = activeTarget;
     const word = suggestions[index];
-    const wordInfo = getTokenBeforeCursor(activeTarget);
+    const wordInfo = getTokenBeforeCursor(acceptedTarget);
     if (!wordInfo) {
       hidePopup();
       return;
     }
     const isCalc = wordInfo.mode === 'calc' || currentMode === 'calc';
-    const isSensitive = isSensitiveField(activeTarget.el);
+    const isSnippet =
+      wordInfo.mode === 'snippet' ||
+      (index === 0 && Boolean(currentAutocorrect && currentAutocorrectReason === 'snippet'));
+    const isMidWord = Boolean(wordInfo.isMidWord);
+    const originalPrefix = wordInfo.prefix || '';
+    const canBackspaceUndo =
+      wordInfo.mode === 'prefix' &&
+      !isCalc &&
+      !isSnippet &&
+      !isMidWord &&
+      Boolean(originalPrefix) &&
+      word.length > originalPrefix.length;
+    const isSensitive = isSensitiveField(acceptedTarget.el);
 
     latestRequestId += 1;
     lastAutocorrect = null;
@@ -5078,15 +5108,15 @@
 
     let appendSpace = '';
     if (!isCalc && settings.insertSpaceAfterAccept) {
-      if (activeTarget.kind === 'input') {
-        const nextChar = (activeTarget.el.value || '').slice(wordInfo.end, wordInfo.end + 1);
+      if (acceptedTarget.kind === 'input') {
+        const nextChar = (acceptedTarget.el.value || '').slice(wordInfo.end, wordInfo.end + 1);
         if (!nextChar || !/^\s/.test(nextChar)) {
           appendSpace = ' ';
         }
       } else if (wordInfo.wordRange) {
         const endProbe = wordInfo.wordRange.cloneRange();
         endProbe.collapse(false);
-        const nextChar = getCharAfterCaret(activeTarget.el, endProbe);
+        const nextChar = getCharAfterCaret(acceptedTarget.el, endProbe);
         if (!nextChar || !/^\s/.test(nextChar)) {
           appendSpace = ' ';
         }
@@ -5096,18 +5126,18 @@
     const insertText = word + appendSpace;
     debugLog(isCalc ? 'Принят расчёт:' : 'Принята подсказка:', word, appendSpace ? '(+пробел)' : '');
 
-    if (activeTarget.kind === 'input') {
-      activeTarget.el.focus({ preventScroll: true });
-      replaceInputFieldText(activeTarget.el, insertText, wordInfo.start, wordInfo.end);
+    if (acceptedTarget.kind === 'input') {
+      acceptedTarget.el.focus({ preventScroll: true });
+      replaceInputFieldText(acceptedTarget.el, insertText, wordInfo.start, wordInfo.end);
     } else {
-      replaceContentEditableText(activeTarget.el, wordInfo.wordRange, insertText);
+      replaceContentEditableText(acceptedTarget.el, wordInfo.wordRange, insertText);
     }
 
     if (appendSpace === ' ') {
       lastAutoInsertedSpace = {
-        kind: activeTarget.kind,
-        el: activeTarget.el,
-        caretAfterSpace: activeTarget.kind === 'input' ? wordInfo.start + insertText.length : -1
+        kind: acceptedTarget.kind,
+        el: acceptedTarget.el,
+        caretAfterSpace: acceptedTarget.kind === 'input' ? wordInfo.start + insertText.length : -1
       };
     } else {
       lastAutoInsertedSpace = null;
@@ -5137,7 +5167,7 @@
     const charsSaved =
       wordInfo.mode === 'next'
         ? word.length
-        : Math.max(0, word.length - (wordInfo.prefix || '').length);
+        : Math.max(0, word.length - originalPrefix.length);
 
     if (settings.learningEnabled) {
       sendBackgroundMessage(
@@ -5151,30 +5181,45 @@
         },
         () => {}
       );
-      lastAcceptedSuggestion = {
-        kind: activeTarget.kind,
-        el: activeTarget.el,
-        word,
-        prevWord: wordInfo.prevWord || null,
-        prev2Word: wordInfo.prev2Word || null,
-        start: wordInfo.start,
-        endWithSpace: activeTarget.kind === 'input' ? wordInfo.start + insertText.length : -1,
-        learned: true,
-        timestamp: Date.now()
-      };
-    } else {
-      if (!isSensitive) {
-        sendBackgroundMessage(
-          { type: 'T9_REPORT_TYPING_STATS', suggestionsAccepted: 1, charsSaved },
-          () => {}
-        );
-      }
-      lastAcceptedSuggestion = null;
+    } else if (!isSensitive) {
+      sendBackgroundMessage(
+        { type: 'T9_REPORT_TYPING_STATS', suggestionsAccepted: 1, charsSaved },
+        () => {}
+      );
     }
+
+    lastAcceptedSuggestion = {
+      kind: acceptedTarget.kind,
+      el: acceptedTarget.el,
+      mode: wordInfo.mode,
+      originalPrefix,
+      word,
+      appendSpace,
+      insertedText: insertText,
+      canBackspaceUndo,
+      prevWord: wordInfo.prevWord || null,
+      prev2Word: wordInfo.prev2Word || null,
+      start: wordInfo.start,
+      endWithSpace: acceptedTarget.kind === 'input' ? wordInfo.start + insertText.length : -1,
+      learned: Boolean(settings.learningEnabled),
+      timestamp: Date.now()
+    };
 
     lastCompletedByT9Sig = `${wordInfo.start}:${wordInfo.start + word.length}:${word}`;
     dismissedSignature = null;
     hidePopup();
+
+    // Поточное дописывание (Chained Next-Word) после принятия обычной подсказки с автопробелом.
+    if (
+      !isCalc &&
+      !isSnippet &&
+      !isMidWord &&
+      appendSpace === ' ' &&
+      settings.showSuggestions &&
+      settings.bigramSuggestions
+    ) {
+      updateForTarget(acceptedTarget, { ignoreDismissed: true });
+    }
   }
 
   function ignoreSuggestionAtIndex(index) {
@@ -5822,6 +5867,73 @@
     );
   }
 
+  function tryUndoLastAcceptedSuggestion(target) {
+    if (!settings.backspaceUndoEnabled || !target || !target.el) return false;
+    const rec = lastAcceptedSuggestion;
+    if (!rec || !rec.canBackspaceUndo || !rec.insertedText || !rec.originalPrefix) return false;
+    if (rec.el !== target.el || rec.kind !== target.kind) return false;
+    if (Date.now() - rec.timestamp > 8000) {
+      lastAcceptedSuggestion = null;
+      return false;
+    }
+
+    if (target.kind === 'input') {
+      const el = target.el;
+      if (typeof el.selectionStart !== 'number' || el.selectionStart !== el.selectionEnd) return false;
+      if (el.selectionStart !== rec.endWithSpace) return false;
+      if ((el.value || '').slice(rec.start, rec.endWithSpace) !== rec.insertedText) return false;
+      replaceInputFieldText(el, rec.originalPrefix, rec.start, rec.endWithSpace);
+    } else {
+      const sel = getSelectionForNode(target.el);
+      if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+      const caretRange = sel.getRangeAt(0);
+      if (!target.el.contains(caretRange.startContainer)) return false;
+
+      const len = rec.insertedText.length;
+      const segments = collectBackwardSegments(target.el, caretRange, len + 16, 4);
+      const normBack = segments.map((s) => s.text).join('').replace(/\u00A0/g, ' ');
+      if (normBack.slice(-len) !== rec.insertedText) return false;
+
+      const undoRange = buildRangeForSuffix(segments, caretRange, len);
+      if (!undoRange) return false;
+      replaceContentEditableText(target.el, undoRange, rec.originalPrefix);
+    }
+
+    latestRequestId += 1;
+    lastAcceptedSuggestion = null;
+    lastAutoInsertedSpace = null;
+    lastCompletedByT9Sig = null;
+
+    const restoredToken = getTokenBeforeCursor(target);
+    dismissedSignature = restoredToken ? getFieldSignature(target, restoredToken) : null;
+    hidePopup(true);
+
+    if (rec.learned) {
+      sendBackgroundMessage(
+        {
+          type: 'T9_ROLLBACK_SELECTION',
+          word: rec.word,
+          prevWord: rec.prevWord || null,
+          prev2Word: rec.prev2Word || null
+        },
+        () => {}
+      );
+    }
+    if (!isSensitiveField(target.el) && rec.originalPrefix && rec.word) {
+      const undoneTokens = new Set(String(rec.word).trim().toLowerCase().split(/\s+/).filter(Boolean));
+      if (undoneTokens.size > 0 && sessionTopicWords.length > 0) {
+        sessionTopicWords = sessionTopicWords.filter((w) => !undoneTokens.has(w));
+        topicCacheState.at = 0;
+      }
+      sendBackgroundMessage(
+        { type: 'T9_RECORD_DISMISSAL', prefix: rec.originalPrefix, word: rec.word },
+        () => {}
+      );
+    }
+    debugLog('One-Backspace Undo подсказки:', rec.word, '→', rec.originalPrefix);
+    return true;
+  }
+
   function tryRollbackAcceptedSelection(target) {
     const rec = lastAcceptedSuggestion;
     if (!rec || !rec.learned || !target || !target.el) return false;
@@ -6118,6 +6230,7 @@
     }
 
     lastAutocorrect = null;
+    lastAcceptedSuggestion = null;
     lastAutoInsertedSpace = null;
     undoneSignature = null;
     lastCommittedTokenSig = null;
@@ -6258,10 +6371,15 @@
       }
     }
 
-    // Мгновенная отмена (Undo) по Backspace сразу после автозамены,
+    // Мгновенная отмена (Undo) по Backspace сразу после автозамены или принятой подсказки,
     // либо откат обучения при удалении только что принятой подсказки.
     if (event.key === 'Backspace' && !event.shiftKey) {
       if (tryUndoLastAutocorrect(target)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (tryUndoLastAcceptedSuggestion(target)) {
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -6628,6 +6746,23 @@
       event.stopPropagation();
       latestRequestId += 1;
       const wordInfo = getTokenBeforeCursor(activeTarget);
+      if (
+        currentMode === 'prefix' &&
+        suggestions.length > 0 &&
+        wordInfo &&
+        wordInfo.mode === 'prefix' &&
+        wordInfo.prefix &&
+        !(currentAutocorrect && currentAutocorrectReason === 'snippet') &&
+        !isSensitiveField(activeTarget.el)
+      ) {
+        const dismissedWord = suggestions[selectedIndex] || suggestions[0];
+        if (dismissedWord) {
+          sendBackgroundMessage(
+            { type: 'T9_RECORD_DISMISSAL', prefix: wordInfo.prefix, word: dismissedWord },
+            () => {}
+          );
+        }
+      }
       dismissedSignature = wordInfo ? getFieldSignature(activeTarget, wordInfo) : null;
       debugLog('Плашка закрыта по Esc');
       hidePopup();

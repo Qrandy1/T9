@@ -23,6 +23,7 @@ const MAX_TRIGRAMS = 1500;
 const MAX_UNKNOWN_CACHE = 500;
 const MAX_AUTOCORRECT_LOG = 50;
 const MAX_SUPPRESSED_AUTOCORRECTS = 300;
+const MAX_SUGGESTION_DISMISSALS = 300;
 const MAX_TYPING_STATS_DAYS = 30;
 const MAX_TYPO_PAIRS = 100;
 const MAX_SPEED_SAMPLES = 30;
@@ -124,6 +125,8 @@ let ignoredWordsSet = new Set();
 let suppressedAutocorrects = Object.create(null); // key: `${orig}\t${replOrStar}` -> { original, replaced, undoCount, suppressed, source, updatedAt }
 let suppressedAutocorrectWords = new Set();
 let suppressedAutocorrectPairs = new Set();
+let suggestionDismissals = Object.create(null); // key: `${prefixNorm}\t${wordLower}` -> { prefix, word, count, updatedAt }
+let dismissalsByPrefix = new Map(); // prefixNorm -> Map<wordLower, { count, updatedAt }>
 let userBoosts = Object.create(null); // { [word]: number }
 let userBoostTimestamps = Object.create(null); // { [word]: number }
 let userBoostsByFirstChar = new Map(); // norm[0] -> Array<{ word, norm, boost, langId, updatedAt }>
@@ -164,6 +167,7 @@ let saveBoostsTimer = null;
 let saveBigramsTimer = null;
 let saveTrigramsTimer = null;
 let saveUnknownTimer = null;
+let saveDismissalsTimer = null;
 let saveTypingStatsTimer = null;
 let pendingSelfTypingStatsWrites = 0;
 
@@ -203,6 +207,7 @@ function getEngineContext() {
     slangWordsNormSet,
     suppressedAutocorrectWords,
     suppressedAutocorrectPairs,
+    dismissalsByPrefix,
     userBoosts,
     userBoostTimestamps,
     userBoostsByFirstChar,

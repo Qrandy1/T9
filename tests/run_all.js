@@ -23,7 +23,8 @@ const ORDERED_TESTS = [
   'test_relevance_and_perf.js',
   'test_calc_translit_stats.js',
   'test_personal_heatmap_engine.js',
-  'test_editor_ux_hardening.js'
+  'test_editor_ux_hardening.js',
+  'test_mobile_t9_ux.js'
 ];
 
 function runStep(label, filePath, args = []) {
