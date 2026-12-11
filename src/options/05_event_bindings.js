@@ -122,6 +122,11 @@
   optBigramSuggestionsEl.addEventListener('change', () =>
     savePatch({ bigramSuggestions: optBigramSuggestionsEl.checked })
   );
+  if (optSemanticRerankEl) {
+    optSemanticRerankEl.addEventListener('change', () =>
+      savePatch({ semanticRerank: optSemanticRerankEl.checked })
+    );
+  }
   optEmojiEl.addEventListener('change', () =>
     savePatch({ emojiSuggestions: optEmojiEl.checked })
   );

@@ -77,7 +77,8 @@
       ((opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false) ? 32 : 0) |
       ((opts.protectSlang !== undefined ? opts.protectSlang !== false : settings.protectSlang !== false) ? 64 : 0) |
       ((opts.translitSuggestions !== undefined ? opts.translitSuggestions !== false : settings.translitSuggestions !== false) ? 128 : 0) |
-      (adaptiveEnabled ? 256 : 0);
+      (adaptiveEnabled ? 256 : 0) |
+      ((opts.semanticRerank !== undefined ? opts.semanticRerank !== false : settings.semanticRerank !== false) ? 512 : 0);
     const minLen = Math.min(Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2), 5);
     const prio = opts.priorityLanguage || settings.priorityLanguage || 'auto';
     const dir = opts.layoutDirection || settings.layoutDirection || 'both';

@@ -231,6 +231,7 @@
             prevWord: wordInfo.prevWord,
             prev2Word: wordInfo.prev2Word || '',
             topicWords,
+            semanticRerank: settings.semanticRerank,
             limit
           },
           (response) => {
@@ -382,6 +383,7 @@
             ignoreUppercase: settings.ignoreUppercase,
             protectSlang: settings.protectSlang,
             translitSuggestions: settings.translitSuggestions,
+            semanticRerank: settings.semanticRerank,
             priorityLanguage: settings.priorityLanguage,
             layoutDirection: settings.layoutDirection
           }

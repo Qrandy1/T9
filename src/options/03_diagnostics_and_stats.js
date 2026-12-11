@@ -159,8 +159,34 @@
     }
   }
 
+  function renderSemanticDiagStatus(res) {
+    if (!diagSemanticEl) return;
+    const semEnabled = currentSettings.semanticRerank !== false;
+    const vecs = res ? Number(res.semanticVectorsCount) || 0 : 0;
+    if (!semEnabled) {
+      diagSemanticEl.textContent =
+        vecs > 0 ? `выключено (${vecs.toLocaleString('ru-RU')} вект.)` : 'выключено в настройках';
+      return;
+    }
+    if (!res) {
+      diagSemanticEl.textContent = '—';
+      return;
+    }
+    if (vecs <= 0) {
+      diagSemanticEl.textContent = 'не загружена';
+      return;
+    }
+    const ruV = Number(res.semanticRuVectors) || 0;
+    const enV = Number(res.semanticEnVectors) || 0;
+    const semBytes = Number(res.semanticBytes) || 0;
+    const sizeNote = semBytes > 0 ? `${formatDiagBytes(semBytes)} · ` : '';
+    const srcNote = res.semanticLoadedFromCache ? 'IDB' : 'gz';
+    diagSemanticEl.textContent = `${sizeNote}${vecs.toLocaleString('ru-RU')} вект. (RU ${ruV.toLocaleString('ru-RU')} / EN ${enV.toLocaleString('ru-RU')}) · ${srcNote}`;
+  }
+
   function renderDiagnostics(res) {
     if (!res || !res.ok) return;
+    lastDiagStats = res;
     if (diagLoadTimeEl) {
       const loadMs = Math.round(Number(res.loadTimeMs) || 0);
       const decompMs = Math.round(Number(res.decompressMs) || 0);
@@ -168,12 +194,16 @@
       diagLoadTimeEl.textContent = `${loadMs} мс (${srcNote})`;
     }
     if (diagDbSizeEl) {
-      const totalBytes = (Number(res.dictBytes) || 0) + (Number(res.ngramsBytes) || 0);
+      const totalBytes =
+        (Number(res.dictBytes) || 0) +
+        (Number(res.ngramsBytes) || 0) +
+        (Number(res.semanticBytes) || 0);
       const sizeStr = totalBytes > 0 ? `${formatDiagBytes(totalBytes)} · ` : '';
       const ngramKeys = (Number(res.corpusBigramKeys) || 0) + (Number(res.corpusTrigramKeys) || 0);
       const ngramNote = ngramKeys > 0 ? ` · N-грамм: ${ngramKeys.toLocaleString('ru-RU')}` : '';
       diagDbSizeEl.textContent = `${sizeStr}${(res.totalWords || 0).toLocaleString('ru-RU')} слов${ngramNote}`;
     }
+    renderSemanticDiagStatus(res);
     if (diagSymSpellEl) {
       if (res.symSpellReady) {
         const cpuMs = Math.round(Number(res.symSpellCpuMs || res.symSpellTimeMs) || 0);

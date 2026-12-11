@@ -86,6 +86,7 @@
   const optPopupDelayEl = document.getElementById('opt-popup-delay');
   const valPopupDelayEl = document.getElementById('val-popup-delay');
   const optBigramSuggestionsEl = document.getElementById('opt-bigram-suggestions');
+  const optSemanticRerankEl = document.getElementById('opt-semantic-rerank');
   const optEmojiEl = document.getElementById('opt-emoji');
   const optSelectionToolbarEl = document.getElementById('opt-selection-toolbar');
   const optInlineCalculatorEl = document.getElementById('opt-inline-calculator');
@@ -206,6 +207,7 @@
   const optDebugEl = document.getElementById('opt-debug');
   const diagLoadTimeEl = document.getElementById('diag-load-time');
   const diagDbSizeEl = document.getElementById('diag-db-size');
+  const diagSemanticEl = document.getElementById('diag-semantic');
   const diagSymSpellEl = document.getElementById('diag-symspell');
   const diagAvgPingEl = document.getElementById('diag-avg-ping');
   const diagCacheStatsEl = document.getElementById('diag-cache-stats');
@@ -247,6 +249,7 @@
   let currentLangCounts = {};
   let currentAutocorrectLog = [];
   let currentTypingStats = null;
+  let lastDiagStats = null;
   let activeHeatmapLayout = 'ru';
   let symSpellPollTimer = null;
   let editingSnippetKey = null;

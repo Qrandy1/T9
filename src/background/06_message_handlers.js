@@ -27,6 +27,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           ignoreUppercase: message.ignoreUppercase,
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
+          semanticRerank: message.semanticRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -63,6 +64,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           ignoreUppercase: message.ignoreUppercase,
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
+          semanticRerank: message.semanticRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -97,6 +99,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           ignoreWordsWithDigits: message.ignoreWordsWithDigits,
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
+          semanticRerank: message.semanticRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -168,7 +171,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     ensureReady()
       .then(() => {
         sendResponse(
-          queryNextWordSuggestions(message.prevWord, message.limit, message.prev2Word, message.topicWords)
+          queryNextWordSuggestions(
+            message.prevWord,
+            message.limit,
+            message.prev2Word,
+            message.topicWords,
+            message.semanticRerank
+          )
         );
       })
       .catch((err) => {

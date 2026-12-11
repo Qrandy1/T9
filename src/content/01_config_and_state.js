@@ -51,6 +51,7 @@
         maxSuggestions: 5,
         popupDelayMs: 0,
         bigramSuggestions: true,
+        semanticRerank: true,
         emojiSuggestions: true,
         selectionToolbarEnabled: true,
         inlineCalculatorEnabled: true,

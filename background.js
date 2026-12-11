@@ -3051,7 +3051,7 @@ function handleCommittedWord(index, rawWord, rawPrevWord, skipBoostAndBigram, op
   return { learned: false };
 }
 
-function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, rawTopicWords) {
+function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, rawTopicWords, rawSemanticRerank) {
   const startedAt = performance.now();
   const limit = Math.min(Math.max(Number(requestedLimit) || DEFAULT_LIMIT, 1), MAX_LIMIT);
   const prev = String(rawPrevWord || '').trim().toLowerCase();
@@ -3243,7 +3243,10 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
     }
   }
   const hasBroaderContext = Boolean(effectivePrev2) || hasDistinctTopicWord;
+  const semanticEnabled =
+    rawSemanticRerank !== undefined ? rawSemanticRerank !== false : bgSettings.semanticRerank !== false;
   const semanticCtxVec =
+    semanticEnabled &&
     hasBroaderContext &&
     semanticEmbeddings &&
     (prevLangId === 'ru' || prevLangId === 'en') &&
@@ -3433,6 +3436,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           ignoreUppercase: message.ignoreUppercase,
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
+          semanticRerank: message.semanticRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -3469,6 +3473,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           ignoreUppercase: message.ignoreUppercase,
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
+          semanticRerank: message.semanticRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -3503,6 +3508,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           ignoreWordsWithDigits: message.ignoreWordsWithDigits,
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
+          semanticRerank: message.semanticRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -3574,7 +3580,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     ensureReady()
       .then(() => {
         sendResponse(
-          queryNextWordSuggestions(message.prevWord, message.limit, message.prev2Word, message.topicWords)
+          queryNextWordSuggestions(
+            message.prevWord,
+            message.limit,
+            message.prev2Word,
+            message.topicWords,
+            message.semanticRerank
+          )
         );
       })
       .catch((err) => {

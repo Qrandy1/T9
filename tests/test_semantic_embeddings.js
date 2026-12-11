@@ -303,9 +303,78 @@ async function runTests() {
   assert.strictEqual(st2.semanticVectorsCount, st1.semanticVectorsCount);
   console.log(`✓ IndexedDB cold-start cache verified (${st2.semanticVectorsCount} vectors, 0 .gz fetches)`);
 
-  // 4. Performance micro-benchmark (< 0.1 ms per semantic scoring)
+  // 4b. RU & EN morphological fallback on real data/embeddings.bin.gz
   const realEmb = vm.runInContext('semanticEmbeddings', bg2.bgCtx);
   const realEng = vm.runInContext('ENGINE', bg2.bgCtx);
+
+  const ruLaptopInflectedCtx = realEng.buildSemanticContextVector(
+    ['ноутбуком', 'клавиатурой', 'батарею'],
+    '',
+    'аккумулятором',
+    realEmb,
+    'ru'
+  );
+  assert(ruLaptopInflectedCtx !== null, 'RU oblique forms must resolve via morphological fallback');
+  assert(
+    realEng.computeSemanticBoost(ruLaptopInflectedCtx, 'аккумулятором', realEmb, 'ru') > 1.3,
+    'RU oblique candidate "аккумулятором" must resolve and receive boost'
+  );
+  assert(
+    realEng.computeSemanticBoost(ruLaptopInflectedCtx, 'клавиатурой', realEmb, 'ru') > 1.2,
+    'RU oblique candidate "клавиатурой" must resolve and receive boost'
+  );
+
+  const ruServerInflectedCtx = realEng.buildSemanticContextVector(
+    ['серверах', 'программой'],
+    '',
+    'сервером',
+    realEmb,
+    'ru'
+  );
+  assert(ruServerInflectedCtx !== null, 'RU server oblique forms must resolve');
+  assert(
+    realEng.computeSemanticBoost(ruServerInflectedCtx, 'программой', realEmb, 'ru') > 1.3,
+    'RU oblique candidate "программой" must match server context'
+  );
+
+  const ruKitchenInflectedCtx = realEng.buildSemanticContextVector(
+    ['завтраком', 'чашкой', 'тарелкой'],
+    '',
+    '',
+    realEmb,
+    'ru'
+  );
+  assert(ruKitchenInflectedCtx !== null, 'RU kitchen oblique forms must resolve');
+  assert(
+    realEng.computeSemanticBoost(ruKitchenInflectedCtx, 'тарелкой', realEmb, 'ru') > 1.3,
+    'RU oblique candidate "тарелкой" must match kitchen context'
+  );
+
+  const enInflectedCtx = realEng.buildSemanticContextVector(
+    ['servers', 'databases', 'deploying'],
+    '',
+    '',
+    realEmb,
+    'en'
+  );
+  assert(enInflectedCtx !== null, 'EN inflected forms must resolve via morphological fallback');
+  assert(
+    realEng.computeSemanticBoost(enInflectedCtx, 'databases', realEmb, 'en') > 1.4,
+    'EN plural candidate "databases" must resolve and boost'
+  );
+  assert(
+    realEng.computeSemanticBoost(enInflectedCtx, 'deploying', realEmb, 'en') > 1.3,
+    'EN -ing candidate "deploying" must resolve and boost'
+  );
+  const enLaptopInflectedCtx = realEng.buildSemanticContextVector(['laptops', 'chargers'], '', '', realEmb, 'en');
+  assert(enLaptopInflectedCtx !== null, 'EN laptops/chargers must resolve');
+  assert(
+    realEng.computeSemanticBoost(enLaptopInflectedCtx, 'chargers', realEmb, 'en') > 1.4,
+    'EN plural candidate "chargers" must resolve and boost'
+  );
+  console.log('✓ RU/EN morphological fallback in lookupSemanticVectorRow verified');
+
+  // 4. Performance micro-benchmark (< 0.1 ms per semantic scoring)
   const tPerfStart = performance.now();
   let sumBoost = 0;
   for (let i = 0; i < 1000; i += 1) {
@@ -477,7 +546,44 @@ async function runTests() {
   });
   assert.strictEqual(nwTriDom.suggestions[0], 'скрипт', `Personal trigram must dominate semantic topic, got ${JSON.stringify(nwTriDom.suggestions)}`);
 
-  // 5i. Autocorrect FP safety under semantic context
+  // 5i. semanticRerank: false disables reranking in both T9_QUERY and T9_NEXT_WORD & isolates cache keys
+  const qTravelOff = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'би',
+    prevWord: 'купить',
+    topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'],
+    semanticRerank: false,
+    limit: 5
+  });
+  assert.strictEqual(
+    qTravelOff.suggestions[0],
+    'бизнес',
+    `With semanticRerank=false, "бизнес" must remain #1 (cache isolated), got ${JSON.stringify(qTravelOff.suggestions)}`
+  );
+  const qTravelOnAgain = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'би',
+    prevWord: 'купить',
+    topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'],
+    semanticRerank: true,
+    limit: 5
+  });
+  assert.strictEqual(qTravelOnAgain.suggestions[0], 'билет');
+
+  const nwEnOff = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prevWord: 'new',
+    topicWords: ['server', 'deploy', 'cloud', 'database'],
+    semanticRerank: false,
+    limit: 6
+  });
+  assert.strictEqual(
+    nwEnOff.suggestions[0],
+    'year',
+    `With semanticRerank=false, T9_NEXT_WORD must fall back to "year", got ${JSON.stringify(nwEnOff.suggestions)}`
+  );
+
+  // 5j. Autocorrect FP safety under semantic context
   const acSafe = await bg2.clientChrome.runtime.sendMessage({
     type: 'T9_AUTOCORRECT',
     word: 'дом',
@@ -552,6 +658,81 @@ async function runTests() {
   assert.strictEqual(stCorrupt.ok, true);
   assert.strictEqual(stCorrupt.semanticVectorsCount, 0);
   console.log('✓ Graceful degradation verified on missing and corrupted embeddings.bin.gz');
+
+  // 8. Options UI toggle (#opt-semantic-rerank) & diagnostics tile (#diag-semantic)
+  const optionsHtml = fs.readFileSync(path.join(ROOT, 'options.html'), 'utf8');
+  const optionsSrc = fs.readFileSync(path.join(ROOT, 'options.js'), 'utf8');
+  const { MockDocument, MockEvent } = require('./helpers/mock_env');
+  const optDoc = new MockDocument();
+  const htmlIds = [...optionsHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  for (const id of htmlIds) {
+    let tag = 'div';
+    const attrs = {};
+    if (id.startsWith('opt-')) {
+      if (['opt-aggressiveness', 'opt-yo-mode', 'opt-accept-key', 'opt-digit-mode', 'opt-priority-language', 'opt-layout-direction', 'opt-popup-layout', 'opt-popup-placement', 'opt-popup-density', 'opt-snippet-trigger', 'opt-site-mode'].includes(id)) {
+        tag = 'select';
+      } else if (['opt-min-prefix', 'opt-min-autocorrect', 'opt-max-suggestions', 'opt-popup-delay', 'opt-popup-font-size', 'opt-popup-radius', 'opt-popup-opacity', 'opt-toast-duration', 'opt-learn-threshold'].includes(id)) {
+        tag = 'input'; attrs.type = 'range';
+      } else if (id === 'opt-accent-color') {
+        tag = 'input'; attrs.type = 'color';
+      } else {
+        tag = 'input'; attrs.type = 'checkbox';
+      }
+    } else if (id.startsWith('exp-')) {
+      tag = 'input'; attrs.type = 'checkbox'; attrs.checked = true;
+    } else if (id.startsWith('btn-')) {
+      tag = 'button';
+    } else if (id === 'input-bulk-words' || id === 'input-snippet-expansion') {
+      tag = 'textarea';
+    } else if (id === 'input-snippet-case-sensitive' || id === 'filter-undone-only') {
+      tag = 'input'; attrs.type = 'checkbox';
+    } else if (id === 'input-import-json') {
+      tag = 'input'; attrs.type = 'file';
+    } else if (id.startsWith('input-')) {
+      tag = 'input'; attrs.type = 'text';
+    } else if (id.endsWith('-form')) {
+      tag = 'form';
+    } else if (id === 'snippets-table-body' || id === 'autocorrect-log-body') {
+      tag = 'tbody';
+    } else if (id.endsWith('-list')) {
+      tag = 'ul';
+    }
+    const el = optDoc.createElement(tag);
+    el.setAttribute('id', id);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'checked') el.checked = Boolean(v);
+      else el.setAttribute(k, v);
+    }
+    optDoc.body.appendChild(el);
+  }
+  const optCtx = vm.createContext({
+    console, Date, Math, Array, Object, JSON, Promise, Set, Map, RegExp, Number, String, Boolean, parseFloat, parseInt, isNaN,
+    URL, performance: globalThis.performance, setTimeout, clearTimeout, requestAnimationFrame: (f) => f(),
+    navigator: { userAgent: 'Chrome/130' },
+    window: { location: { href: 'chrome-extension://id/options.html', protocol: 'chrome-extension:', hostname: 'id' }, innerWidth: 1200, innerHeight: 800, scrollX: 0, scrollY: 0, getSelection: () => optDoc.getSelection(), getComputedStyle: () => ({}), addEventListener() {}, matchMedia: () => ({ matches: false }) },
+    document: optDoc,
+    chrome: bg2.clientChrome
+  });
+  optCtx.globalThis = optCtx;
+  vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + optionsSrc, optCtx);
+  await new Promise((r) => setTimeout(r, 120));
+
+  const diagSemTextOn = optDoc.getElementById('diag-semantic').textContent;
+  assert(
+    diagSemTextOn.includes('вект.') && diagSemTextOn.includes('IDB'),
+    `Expected #diag-semantic to show vector count & IDB source, got "${diagSemTextOn}"`
+  );
+  const semToggle = optDoc.getElementById('opt-semantic-rerank');
+  assert.strictEqual(semToggle.checked, true);
+  semToggle.checked = false;
+  semToggle.dispatchEvent(new MockEvent('change', { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 40));
+  assert.strictEqual(sharedStorage.semanticRerank, false, '#opt-semantic-rerank toggle must persist semanticRerank=false');
+  assert(
+    optDoc.getElementById('diag-semantic').textContent.includes('выключено'),
+    `Expected #diag-semantic to reflect disabled state, got "${optDoc.getElementById('diag-semantic').textContent}"`
+  );
+  console.log(`✓ Options UI #opt-semantic-rerank & #diag-semantic verified ("${diagSemTextOn}")`);
 
   console.log('\nALL SEMANTIC EMBEDDING TESTS PASSED!');
 }

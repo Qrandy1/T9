@@ -248,7 +248,15 @@
       normQuery,
       lowerQuery,
       limit,
-      { yoMode, hyphenSupport, priorityLanguage, prevWord, prev2Word, topicWords },
+      {
+        yoMode,
+        hyphenSupport,
+        priorityLanguage,
+        prevWord,
+        prev2Word,
+        topicWords,
+        semanticRerank: opts.semanticRerank
+      },
       context
     );
 
@@ -343,7 +351,15 @@
         normQuery,
         lowerQuery,
         limit,
-        { yoMode, hyphenSupport, priorityLanguage, prevWord, prev2Word, topicWords },
+        {
+        yoMode,
+        hyphenSupport,
+        priorityLanguage,
+        prevWord,
+        prev2Word,
+        topicWords,
+        semanticRerank: opts.semanticRerank
+      },
         context
       );
     }

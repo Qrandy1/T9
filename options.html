@@ -281,6 +281,14 @@
                 <span class="switch"><input type="checkbox" id="opt-bigram-suggestions" checked><span class="slider"></span></span>
               </label>
 
+              <label class="toggle-row" for="opt-semantic-rerank">
+                <span class="toggle-text">
+                  <span class="toggle-title">Семантический контекст предложения (RU/EN)</span>
+                  <span class="toggle-sub">Учитывает смысл последних 15–20 слов через локальные int8-эмбеддинги</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-semantic-rerank" checked><span class="slider"></span></span>
+              </label>
+
               <label class="toggle-row" for="opt-emoji">
                 <span class="toggle-text">
                   <span class="toggle-title">Подсказки эмодзи</span>
@@ -911,6 +919,10 @@
               <div class="diag-tile">
                 <span class="diag-label">Размер баз</span>
                 <strong class="diag-value" id="diag-db-size">—</strong>
+              </div>
+              <div class="diag-tile">
+                <span class="diag-label">Семантическая модель</span>
+                <strong class="diag-value" id="diag-semantic">—</strong>
               </div>
               <div class="diag-tile">
                 <span class="diag-label">Сборка SymSpell</span>

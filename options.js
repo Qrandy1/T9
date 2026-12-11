@@ -87,6 +87,7 @@
   const optPopupDelayEl = document.getElementById('opt-popup-delay');
   const valPopupDelayEl = document.getElementById('val-popup-delay');
   const optBigramSuggestionsEl = document.getElementById('opt-bigram-suggestions');
+  const optSemanticRerankEl = document.getElementById('opt-semantic-rerank');
   const optEmojiEl = document.getElementById('opt-emoji');
   const optSelectionToolbarEl = document.getElementById('opt-selection-toolbar');
   const optInlineCalculatorEl = document.getElementById('opt-inline-calculator');
@@ -207,6 +208,7 @@
   const optDebugEl = document.getElementById('opt-debug');
   const diagLoadTimeEl = document.getElementById('diag-load-time');
   const diagDbSizeEl = document.getElementById('diag-db-size');
+  const diagSemanticEl = document.getElementById('diag-semantic');
   const diagSymSpellEl = document.getElementById('diag-symspell');
   const diagAvgPingEl = document.getElementById('diag-avg-ping');
   const diagCacheStatsEl = document.getElementById('diag-cache-stats');
@@ -248,6 +250,7 @@
   let currentLangCounts = {};
   let currentAutocorrectLog = [];
   let currentTypingStats = null;
+  let lastDiagStats = null;
   let activeHeatmapLayout = 'ru';
   let symSpellPollTimer = null;
   let editingSnippetKey = null;
@@ -914,6 +917,9 @@
     optPopupDelayEl.value = String(currentSettings.popupDelayMs);
     valPopupDelayEl.textContent = `${currentSettings.popupDelayMs} мс`;
     optBigramSuggestionsEl.checked = currentSettings.bigramSuggestions;
+    if (optSemanticRerankEl) {
+      optSemanticRerankEl.checked = currentSettings.semanticRerank !== false;
+    }
     optEmojiEl.checked = currentSettings.emojiSuggestions;
     if (optSelectionToolbarEl) {
       optSelectionToolbarEl.checked = currentSettings.selectionToolbarEnabled !== false;
@@ -988,6 +994,9 @@
     optDebugEl.checked = currentSettings.debug;
     if (typeof renderPersonalHeatmapStatus === 'function') {
       renderPersonalHeatmapStatus(currentTypingStats);
+    }
+    if (typeof renderSemanticDiagStatus === 'function' && lastDiagStats) {
+      renderSemanticDiagStatus(lastDiagStats);
     }
   }
   function formatDiagBytes(bytes) {
@@ -1151,8 +1160,34 @@
     }
   }
 
+  function renderSemanticDiagStatus(res) {
+    if (!diagSemanticEl) return;
+    const semEnabled = currentSettings.semanticRerank !== false;
+    const vecs = res ? Number(res.semanticVectorsCount) || 0 : 0;
+    if (!semEnabled) {
+      diagSemanticEl.textContent =
+        vecs > 0 ? `выключено (${vecs.toLocaleString('ru-RU')} вект.)` : 'выключено в настройках';
+      return;
+    }
+    if (!res) {
+      diagSemanticEl.textContent = '—';
+      return;
+    }
+    if (vecs <= 0) {
+      diagSemanticEl.textContent = 'не загружена';
+      return;
+    }
+    const ruV = Number(res.semanticRuVectors) || 0;
+    const enV = Number(res.semanticEnVectors) || 0;
+    const semBytes = Number(res.semanticBytes) || 0;
+    const sizeNote = semBytes > 0 ? `${formatDiagBytes(semBytes)} · ` : '';
+    const srcNote = res.semanticLoadedFromCache ? 'IDB' : 'gz';
+    diagSemanticEl.textContent = `${sizeNote}${vecs.toLocaleString('ru-RU')} вект. (RU ${ruV.toLocaleString('ru-RU')} / EN ${enV.toLocaleString('ru-RU')}) · ${srcNote}`;
+  }
+
   function renderDiagnostics(res) {
     if (!res || !res.ok) return;
+    lastDiagStats = res;
     if (diagLoadTimeEl) {
       const loadMs = Math.round(Number(res.loadTimeMs) || 0);
       const decompMs = Math.round(Number(res.decompressMs) || 0);
@@ -1160,12 +1195,16 @@
       diagLoadTimeEl.textContent = `${loadMs} мс (${srcNote})`;
     }
     if (diagDbSizeEl) {
-      const totalBytes = (Number(res.dictBytes) || 0) + (Number(res.ngramsBytes) || 0);
+      const totalBytes =
+        (Number(res.dictBytes) || 0) +
+        (Number(res.ngramsBytes) || 0) +
+        (Number(res.semanticBytes) || 0);
       const sizeStr = totalBytes > 0 ? `${formatDiagBytes(totalBytes)} · ` : '';
       const ngramKeys = (Number(res.corpusBigramKeys) || 0) + (Number(res.corpusTrigramKeys) || 0);
       const ngramNote = ngramKeys > 0 ? ` · N-грамм: ${ngramKeys.toLocaleString('ru-RU')}` : '';
       diagDbSizeEl.textContent = `${sizeStr}${(res.totalWords || 0).toLocaleString('ru-RU')} слов${ngramNote}`;
     }
+    renderSemanticDiagStatus(res);
     if (diagSymSpellEl) {
       if (res.symSpellReady) {
         const cpuMs = Math.round(Number(res.symSpellCpuMs || res.symSpellTimeMs) || 0);
@@ -1999,6 +2038,11 @@
   optBigramSuggestionsEl.addEventListener('change', () =>
     savePatch({ bigramSuggestions: optBigramSuggestionsEl.checked })
   );
+  if (optSemanticRerankEl) {
+    optSemanticRerankEl.addEventListener('change', () =>
+      savePatch({ semanticRerank: optSemanticRerankEl.checked })
+    );
+  }
   optEmojiEl.addEventListener('change', () =>
     savePatch({ emojiSuggestions: optEmojiEl.checked })
   );

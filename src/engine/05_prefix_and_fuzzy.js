@@ -33,8 +33,11 @@
 
     let semanticCtxVec = null;
     let semanticLangId = '';
-    if (
+    const semanticEnabled =
       !opts.disableSemanticBoost &&
+      (opts.semanticRerank !== undefined ? opts.semanticRerank !== false : settings.semanticRerank !== false);
+    if (
+      semanticEnabled &&
       context.semanticEmbeddings &&
       (prevLower || prev2Lower || topicWords.length > 0)
     ) {

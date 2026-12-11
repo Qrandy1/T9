@@ -931,11 +931,111 @@
     if (!map || map.size === 0) return -1;
     const lower = String(rawWord).trim().toLowerCase();
     if (!lower) return -1;
-    let row = map.get(lower);
-    if (row === undefined && langId === 'ru' && lower.indexOf('ё') !== -1) {
-      row = map.get(lower.replace(/ё/g, 'е'));
+    const key = langId === 'ru' && lower.indexOf('ё') !== -1 ? lower.replace(/ё/g, 'е') : lower;
+    let row = map.get(key);
+    if (row !== undefined) return row;
+    if (key.length < 5) return -1;
+
+    function trySuffixList(base, suffixes) {
+      if (!base || base.length < 4) return -1;
+      for (let i = 0; i < suffixes.length; i += 1) {
+        const hit = map.get(suffixes[i] ? base + suffixes[i] : base);
+        if (hit !== undefined) return hit;
+      }
+      return -1;
     }
-    return row === undefined ? -1 : row;
+
+    if (langId === 'ru') {
+      if (key.length >= 7) {
+        const tail3 = key.slice(-3);
+        const stem3 = key.slice(0, -3);
+        if (tail3 === 'ами' || tail3 === 'ями') {
+          row = trySuffixList(stem3, ['', 'а', 'я', 'ь']);
+          if (row !== -1) return row;
+        } else if (
+          tail3 === 'ого' ||
+          tail3 === 'его' ||
+          tail3 === 'ому' ||
+          tail3 === 'ему' ||
+          tail3 === 'ыми' ||
+          tail3 === 'ими'
+        ) {
+          row = trySuffixList(stem3, ['ый', 'ий', 'ой']);
+          if (row !== -1) return row;
+        }
+      }
+      if (key.length >= 6) {
+        const tail2 = key.slice(-2);
+        const stem2 = key.slice(0, -2);
+        if (tail2 === 'ом' || tail2 === 'ем') {
+          row = trySuffixList(stem2, ['', 'о', 'е', 'ь']);
+          if (row !== -1) return row;
+        } else if (tail2 === 'ой' || tail2 === 'ей' || tail2 === 'ою' || tail2 === 'ею') {
+          row = trySuffixList(stem2, ['а', 'я', 'ый', 'ий', 'ь']);
+          if (row !== -1) return row;
+        } else if (
+          tail2 === 'ах' ||
+          tail2 === 'ях' ||
+          tail2 === 'ам' ||
+          tail2 === 'ям' ||
+          tail2 === 'ов' ||
+          tail2 === 'ев'
+        ) {
+          row = trySuffixList(stem2, ['', 'а', 'я', 'ь']);
+          if (row !== -1) return row;
+        } else if (tail2 === 'ую' || tail2 === 'юю') {
+          row = trySuffixList(stem2, ['ый', 'ий', 'ой', 'а', 'я']);
+          if (row !== -1) return row;
+        } else if (tail2 === 'ых' || tail2 === 'их') {
+          row = trySuffixList(stem2, ['ый', 'ий', 'ой']);
+          if (row !== -1) return row;
+        } else if (tail2 === 'ии' || tail2 === 'ию' || tail2 === 'ия' || tail2 === 'ие') {
+          row = trySuffixList(stem2, ['ие', 'ия']);
+          if (row !== -1) return row;
+        }
+      }
+      const tail1 = key.slice(-1);
+      const stem1 = key.slice(0, -1);
+      if (tail1 === 'а' || tail1 === 'у' || tail1 === 'е' || tail1 === 'ы' || tail1 === 'и') {
+        return trySuffixList(stem1, ['', 'а', 'я', 'о', 'ь']);
+      }
+      if (tail1 === 'ю' || tail1 === 'я') {
+        return trySuffixList(stem1, ['я', 'а', '', 'ь']);
+      }
+      return -1;
+    }
+
+    if (langId === 'en') {
+      if (key.length >= 6 && key.endsWith('ies')) {
+        return trySuffixList(key.slice(0, -3), ['y']);
+      }
+      if (key.length >= 6 && key.endsWith('ing')) {
+        const stem = key.slice(0, -3);
+        row = trySuffixList(stem, ['', 'e']);
+        if (row !== -1) return row;
+        if (stem.length >= 5 && stem[stem.length - 1] === stem[stem.length - 2]) {
+          return trySuffixList(stem.slice(0, -1), ['']);
+        }
+        return -1;
+      }
+      if (key.endsWith('ed')) {
+        const stem = key.slice(0, -2);
+        row = trySuffixList(stem, ['', 'e']);
+        if (row !== -1) return row;
+        if (stem.length >= 5 && stem[stem.length - 1] === stem[stem.length - 2]) {
+          return trySuffixList(stem.slice(0, -1), ['']);
+        }
+        return -1;
+      }
+      if (key.endsWith('es')) {
+        return trySuffixList(key.slice(0, -2), ['', 'e']);
+      }
+      if (key.endsWith('s') && !key.endsWith('ss')) {
+        return trySuffixList(key.slice(0, -1), ['']);
+      }
+    }
+
+    return -1;
   }
 
   function buildSemanticContextVector(topicWords, prev2Word, prevWord, embeddings, langId) {

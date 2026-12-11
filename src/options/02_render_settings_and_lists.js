@@ -658,6 +658,9 @@
     optPopupDelayEl.value = String(currentSettings.popupDelayMs);
     valPopupDelayEl.textContent = `${currentSettings.popupDelayMs} мс`;
     optBigramSuggestionsEl.checked = currentSettings.bigramSuggestions;
+    if (optSemanticRerankEl) {
+      optSemanticRerankEl.checked = currentSettings.semanticRerank !== false;
+    }
     optEmojiEl.checked = currentSettings.emojiSuggestions;
     if (optSelectionToolbarEl) {
       optSelectionToolbarEl.checked = currentSettings.selectionToolbarEnabled !== false;
@@ -732,6 +735,9 @@
     optDebugEl.checked = currentSettings.debug;
     if (typeof renderPersonalHeatmapStatus === 'function') {
       renderPersonalHeatmapStatus(currentTypingStats);
+    }
+    if (typeof renderSemanticDiagStatus === 'function' && lastDiagStats) {
+      renderSemanticDiagStatus(lastDiagStats);
     }
   }
 
