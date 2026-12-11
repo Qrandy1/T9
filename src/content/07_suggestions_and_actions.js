@@ -652,6 +652,9 @@
             el.setSelectionRange(start, start + converted.length);
           } catch (_) {}
         }
+        if (converted !== selected && settings.showAutocorrectToast) {
+          showStatusToast('Раскладка переключена', 1200);
+        }
         return;
       }
 
@@ -681,6 +684,9 @@
               el.setSelectionRange(spanStart + converted.length + trailingLen, spanStart + converted.length + trailingLen);
             } catch (_) {}
           }
+          if (converted !== rawSpan && settings.showAutocorrectToast) {
+            showStatusToast('Раскладка переключена', 1200);
+          }
         }
       );
       return;
@@ -695,11 +701,15 @@
     if (!sel.isCollapsed) {
       const selected = range.toString();
       if (!selected) return;
-      replaceContentEditableText(target.el, range, toggleLayoutString(selected));
+      const converted = toggleLayoutString(selected);
+      replaceContentEditableText(target.el, range, converted);
+      if (converted !== selected && settings.showAutocorrectToast) {
+        showStatusToast('Раскладка переключена', 1200);
+      }
       return;
     }
 
-    const segments = collectBackwardSegments(target.el, range, 256);
+    const segments = collectBackwardSegments(target.el, range, 256, 32);
     if (segments.length === 0) return;
     const fullText = segments.map((s) => s.text).join('').replace(/\u00A0/g, ' ');
     const trailingMatch = fullText.match(/[ \t]+$/);
@@ -718,7 +728,11 @@
         const rawText = replaceRange.toString().replace(/\u00A0/g, ' ');
         const body = rawText.slice(0, rawText.length - trailingLen);
         const tail = rawText.slice(rawText.length - trailingLen);
-        replaceContentEditableText(target.el, replaceRange, toggleLayoutString(body) + tail);
+        const convertedBody = toggleLayoutString(body);
+        replaceContentEditableText(target.el, replaceRange, convertedBody + tail);
+        if (convertedBody !== body && settings.showAutocorrectToast) {
+          showStatusToast('Раскладка переключена', 1200);
+        }
       }
     );
   }

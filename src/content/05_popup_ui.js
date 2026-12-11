@@ -927,10 +927,23 @@
   function updateSelectionClasses() {
     if (!listEl) return;
     const items = listEl.children || listEl.childNodes || [];
+    const isGhostMulti = settings.popupLayout === 'ghost' && items.length > 1;
     for (let i = 0; i < items.length; i += 1) {
       const active = i === selectedIndex;
       items[i].classList.toggle('is-active', active);
       items[i].setAttribute('aria-selected', active ? 'true' : 'false');
+      const badge =
+        typeof items[i].querySelector === 'function' ? items[i].querySelector('.t9-badge') : null;
+      if (badge && badge.dataset && typeof badge.dataset.baseText === 'string') {
+        const baseText = badge.dataset.baseText;
+        if (isGhostMulti && active && i > 0) {
+          badge.textContent = `${i + 1}/${items.length}${baseText ? ' · ' + baseText : ''}`;
+          badge.hidden = false;
+        } else {
+          badge.textContent = baseText;
+          badge.hidden = badge.dataset.baseHidden === '1';
+        }
+      }
     }
     if (settings.popupLayout === 'ghost' && isOpen && activeTarget) {
       positionPopup(activeTarget, null);
@@ -1127,6 +1140,14 @@
         badge.textContent = acceptLabel;
       }
 
+      badge.dataset.baseText = badge.textContent;
+      badge.dataset.baseHidden = badge.hidden ? '1' : '0';
+      if (settings.popupLayout === 'ghost' && suggestions.length > 1 && i === selectedIndex && i > 0) {
+        const baseText = badge.textContent;
+        badge.textContent = `${i + 1}/${suggestions.length}${baseText ? ' · ' + baseText : ''}`;
+        badge.hidden = false;
+      }
+
       rightWrap.appendChild(badge);
       if (currentMode !== 'calc' && !(isAutocorrectRow && currentAutocorrectReason === 'snippet')) {
         const ignoreBtn = document.createElement('button');
@@ -1179,7 +1200,7 @@
     }
   }
 
-  function getInputCaretRect(el, fieldRect) {
+  function getInputCaretRect(el, fieldRect, caretOffsetOverride) {
     if (!mirrorEl || typeof window.getComputedStyle !== 'function') {
       return fieldRect;
     }
@@ -1231,8 +1252,14 @@
       };
     }
 
-    const caretPos = typeof el.selectionStart === 'number' ? el.selectionStart : 0;
+    const rawPos =
+      typeof caretOffsetOverride === 'number' && Number.isFinite(caretOffsetOverride)
+        ? caretOffsetOverride
+        : typeof el.selectionStart === 'number'
+          ? el.selectionStart
+          : 0;
     const val = el.value || '';
+    const caretPos = Math.max(0, Math.min(val.length, rawPos));
 
     if (mirrorTextNode && mirrorMarkerEl && mirrorMarkerEl.parentNode === mirrorEl) {
       mirrorTextNode.nodeValue = val.slice(0, caretPos);
@@ -1271,23 +1298,52 @@
   }
 
   function getContentEditableCaretRect(root, fieldRect, wordRange) {
-    if (typeof window.getSelection === 'function') {
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0) {
-        const range = sel.getRangeAt(0).cloneRange();
+    const isNonZeroRect = (r) => Boolean(r && (r.height > 0 || r.top > 0 || r.left > 0));
+    const sel = getSelectionForNode(root);
+    if (sel && sel.rangeCount > 0) {
+      const rawRange = sel.getRangeAt(0);
+      if (typeof root.contains !== 'function' || root.contains(rawRange.startContainer)) {
+        const range = rawRange.cloneRange();
         range.collapse(true);
 
         const clientRects = range.getClientRects ? range.getClientRects() : null;
-        if (clientRects && clientRects.length > 0) {
-          const r = clientRects[0];
-          if (r.height > 0 || r.top > 0 || r.left > 0) {
-            return r;
-          }
+        if (clientRects && clientRects.length > 0 && isNonZeroRect(clientRects[0])) {
+          return clientRects[0];
         }
 
         const bounding = range.getBoundingClientRect ? range.getBoundingClientRect() : null;
-        if (bounding && (bounding.height > 0 || bounding.top > 0 || bounding.left > 0)) {
+        if (isNonZeroRect(bounding)) {
           return bounding;
+        }
+
+        if (
+          rawRange.startContainer &&
+          rawRange.startContainer.nodeType === 3 &&
+          rawRange.startOffset > 0 &&
+          typeof document.createRange === 'function'
+        ) {
+          try {
+            const probeRange = document.createRange();
+            probeRange.setStart(rawRange.startContainer, rawRange.startOffset - 1);
+            probeRange.setEnd(rawRange.startContainer, rawRange.startOffset);
+            const probeRects = probeRange.getClientRects ? probeRange.getClientRects() : null;
+            const probeRect =
+              probeRects && probeRects.length > 0
+                ? probeRects[probeRects.length - 1]
+                : probeRange.getBoundingClientRect
+                  ? probeRange.getBoundingClientRect()
+                  : null;
+            if (isNonZeroRect(probeRect)) {
+              return {
+                left: probeRect.right,
+                right: probeRect.right,
+                top: probeRect.top,
+                bottom: probeRect.bottom,
+                width: 0,
+                height: probeRect.height
+              };
+            }
+          } catch (_) {}
         }
       }
     }
@@ -1296,13 +1352,29 @@
       const wRects = wordRange.getClientRects();
       if (wRects && wRects.length > 0) {
         const last = wRects[wRects.length - 1];
+        if (isNonZeroRect(last)) {
+          return {
+            left: last.right,
+            right: last.right,
+            top: last.top,
+            bottom: last.bottom,
+            width: 0,
+            height: last.height
+          };
+        }
+      }
+    }
+
+    if (wordRange && typeof wordRange.getBoundingClientRect === 'function') {
+      const wBound = wordRange.getBoundingClientRect();
+      if (isNonZeroRect(wBound)) {
         return {
-          left: last.right,
-          right: last.right,
-          top: last.top,
-          bottom: last.bottom,
+          left: wBound.right,
+          right: wBound.right,
+          top: wBound.top,
+          bottom: wBound.bottom,
           width: 0,
-          height: last.height
+          height: wBound.height
         };
       }
     }
@@ -1318,9 +1390,28 @@
 
   function syncGhostTypography(target) {
     if (!popupEl || !target || !target.el) return;
-    let src = mirrorStyleCache && mirrorStyleCache.el === target.el ? mirrorStyleCache : null;
+    let styleEl = target.el;
+    if (target.kind === 'contenteditable') {
+      const sel = getSelectionForNode(target.el);
+      if (sel && sel.rangeCount > 0) {
+        const sc = sel.getRangeAt(0).startContainer;
+        const caretEl = sc && sc.nodeType === 3 ? sc.parentElement : sc;
+        if (
+          caretEl &&
+          caretEl.nodeType === 1 &&
+          (caretEl === target.el || (typeof target.el.contains === 'function' && target.el.contains(caretEl)))
+        ) {
+          styleEl = caretEl;
+        }
+      }
+    }
+
+    let src =
+      styleEl === target.el && mirrorStyleCache && mirrorStyleCache.el === target.el
+        ? mirrorStyleCache
+        : null;
     if (!src && typeof window.getComputedStyle === 'function') {
-      const c = window.getComputedStyle(target.el);
+      const c = window.getComputedStyle(styleEl);
       if (c) {
         src = {
           fontFamily: c.fontFamily || '',
@@ -1591,6 +1682,10 @@
       clearTimeout(popupDelayTimer);
       popupDelayTimer = null;
     }
+    if (scrollRepositionRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(scrollRepositionRaf);
+    }
+    scrollRepositionRaf = 0;
     isOpen = false;
     lastRenderedKey = '';
     suggestions = [];

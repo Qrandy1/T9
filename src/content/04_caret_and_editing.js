@@ -255,7 +255,7 @@
         const slice = curNode.data.slice(0, curEndOffset);
         segments.unshift({ node: curNode, start: 0, end: curEndOffset, text: slice });
         collectedLen += slice.length;
-        const matches = slice.match(/[\s\u200B-\u200D\uFEFF]/g);
+        const matches = slice.match(/[\s\u00A0]/g);
         if (matches) {
           spaceCount += matches.length;
           // Собираем до 2 слов в блоке (для биграмм), если текст ещё короткий.
@@ -455,7 +455,10 @@
         caretRange,
         snippet.triggerStartOffsetFromEnd
       );
-      if (!snipRange || snipRange.toString() !== snippet.rawTrigger) return null;
+      const rawSnipText = snipRange
+        ? snipRange.toString().replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\u00A0/g, ' ')
+        : '';
+      if (!snipRange || rawSnipText !== snippet.rawTrigger) return null;
 
       return {
         mode: 'snippet',
@@ -483,7 +486,11 @@
     if (!wordRange) return null;
 
     const expectedSpanText = parsed.prefix + afterTail;
-    if (wordRange.toString() !== expectedSpanText) {
+    const rawSpanText = wordRange
+      .toString()
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/\u00A0/g, ' ');
+    if (rawSpanText !== expectedSpanText) {
       return null;
     }
 
@@ -660,6 +667,9 @@
     try {
       const beforeSnapshot = root.textContent;
       const stripZeroWidth = (s) => String(s || '').replace(/[\u200B-\u200D\uFEFF]/g, '');
+      const beforeNorm = stripZeroWidth(beforeSnapshot);
+      const rangeNorm = stripZeroWidth(wordRange.toString());
+      const replNorm = stripZeroWidth(replacement);
       sel.removeAllRanges();
       sel.addRange(wordRange);
 
@@ -672,29 +682,41 @@
         }
       }
 
-      // Если редактор (например, Slate/Draft.js/Lexical) перехватил beforeinput и уже обновил DOM, не вставляем повторно.
-      let editorHandledItself = !executed && stripZeroWidth(root.textContent) !== stripZeroWidth(beforeSnapshot);
+      const afterExecNorm = stripZeroWidth(root.textContent);
+      if (executed && afterExecNorm === beforeNorm && rangeNorm !== replNorm) {
+        executed = false;
+      }
 
-      // Адаптер для современных редакторов (Lexical/Slate/ProseMirror), слушающих beforeinput insertReplacementText.
+      // Если редактор (например, Slate/Draft.js/Lexical) перехватил beforeinput и уже обновил DOM, не вставляем повторно.
+      let editorHandledItself = !executed && afterExecNorm !== beforeNorm;
+
+      // Адаптер для современных редакторов (ProseMirror/Safari -> insertReplacementText, затем Lexical/Slate -> insertText).
       if (!executed && !editorHandledItself && typeof InputEvent === 'function') {
-        try {
-          const biEv = new InputEvent('beforeinput', {
-            bubbles: true,
-            cancelable: true,
-            inputType: 'insertReplacementText',
-            data: replacement
-          });
+        const tryDispatchBeforeInput = (inputType) => {
           try {
-            Object.defineProperty(biEv, 'getTargetRanges', {
-              value: () => [wordRange],
-              configurable: true
+            const biEv = new InputEvent('beforeinput', {
+              bubbles: true,
+              cancelable: true,
+              inputType,
+              data: replacement
             });
+            try {
+              Object.defineProperty(biEv, 'getTargetRanges', {
+                value: () => [wordRange],
+                configurable: true
+              });
+            } catch (_) {}
+            const notCanceled = root.dispatchEvent(biEv);
+            if (!notCanceled || stripZeroWidth(root.textContent) !== beforeNorm) {
+              return true;
+            }
           } catch (_) {}
-          const notCanceled = root.dispatchEvent(biEv);
-          if (!notCanceled || root.textContent !== beforeSnapshot) {
-            editorHandledItself = true;
-          }
-        } catch (_) {}
+          return false;
+        };
+
+        editorHandledItself =
+          tryDispatchBeforeInput('insertReplacementText') ||
+          tryDispatchBeforeInput('insertText');
       }
 
       // Запасной адаптер через синтетический paste (для редакторов вроде Discord/Slate без execCommand).
@@ -713,7 +735,7 @@
             clipboardData: dt
           });
           const notCanceled = root.dispatchEvent(pasteEv);
-          if (!notCanceled || root.textContent !== beforeSnapshot) {
+          if (!notCanceled || stripZeroWidth(root.textContent) !== beforeNorm) {
             editorHandledItself = true;
           }
         } catch (_) {}

@@ -265,6 +265,7 @@
   let typingStatsFlushTimer = null;
   let runtimeActivated = false;
   let ignoreScrollUntil = 0;
+  let scrollRepositionRaf = 0;
   let isProgrammaticEdit = false;
   let isTabPaused = false;
   let exactSnippetsMap = new Map(); // trigger exact -> { trigger, expansion, caseSensitive }
@@ -408,6 +409,10 @@
       clearTimeout(popupDelayTimer);
       popupDelayTimer = null;
     }
+    if (scrollRepositionRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(scrollRepositionRaf);
+    }
+    scrollRepositionRaf = 0;
     dismissedSignature = null;
     undoneSignature = null;
     lastAutocorrect = null;

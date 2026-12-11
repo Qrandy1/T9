@@ -198,6 +198,27 @@
       ></div>
     </div>
 
+    <div class="grid-2">
+      <div class="field">
+        <label for="scroll-ta">Прокручиваемая заметка (&lt;textarea&gt; + ghost ArrowRight)</label>
+        <span class="hint">Проверьте принятие ghost-подсказки по ArrowRight/Tab и стабильность при внутренней прокрутке.</span>
+        <textarea id="scroll-ta" rows="4" style="max-height: 110px; overflow-y: auto;" placeholder="Длинный текст с прокруткой, прив + ArrowRight..."></textarea>
+      </div>
+      <div class="field">
+        <label for="heading-rich-box">Заголовок и форматирование (H2 в contenteditable)</label>
+        <span class="hint">Ghost-подсказка подстраивает размер и жирность шрифта под &lt;h2&gt;; Alt+R чинит всю фразу (ghbdtn rfr ltkf xnj yjdjuj).</span>
+        <div id="heading-rich-box" class="rich-editor" contenteditable="true" role="textbox">
+          <h2 style="margin: 0 0 6px; font-size: 20px; font-weight: 700;">Заголовок: </h2>
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Редактор внутри открытого Shadow DOM</label>
+      <span class="hint">Позиционирование плашки по каретке внутри shadowRoot.getSelection().</span>
+      <div id="shadow-editor-host"></div>
+    </div>
+
     <div class="sensitive-box">
       <label>Приватные и чувствительные поля (T9 обязан молчать везде ниже)</label>
       <span class="hint">Ни подсказки, ни автозамена, ни сниппеты, ни автозаглавные не должны срабатывать.</span>
@@ -242,6 +263,17 @@
   <script>
     (function () {
       const statusBar = document.getElementById('status-bar');
+      const shadowHost = document.getElementById('shadow-editor-host');
+      if (shadowHost && typeof shadowHost.attachShadow === 'function') {
+        const sr = shadowHost.attachShadow({ mode: 'open' });
+        const ed = document.createElement('div');
+        ed.id = 'shadow-ce';
+        ed.setAttribute('contenteditable', 'true');
+        ed.setAttribute('role', 'textbox');
+        ed.style.cssText =
+          'min-height: 74px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font: 15px/1.5 inherit; color: #0f172a;';
+        sr.appendChild(ed);
+      }
       document.addEventListener('input', (event) => {
         const target = event.target;
         if (!target || !target.id) return;

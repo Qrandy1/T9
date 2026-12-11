@@ -27,14 +27,28 @@
       if (start < 0 || end <= start) return null;
       const text = (el.value || '').slice(start, end);
       if (text.trim().length < 2 || text.length > 2000) return null;
-      const caretRect = getInputCaretRect(el, fieldRect);
+      const startRect = getInputCaretRect(el, fieldRect, start);
+      const endRect = getInputCaretRect(el, fieldRect, end);
+      let rect = endRect || startRect || fieldRect;
+      if (startRect && endRect && Math.abs(startRect.top - endRect.top) < 4) {
+        const left = Math.min(startRect.left, endRect.left);
+        const right = Math.max(startRect.right, endRect.right);
+        rect = {
+          left,
+          right,
+          top: Math.min(startRect.top, endRect.top),
+          bottom: Math.max(startRect.bottom, endRect.bottom),
+          width: Math.abs(endRect.left - startRect.left),
+          height: Math.max(startRect.height, endRect.height)
+        };
+      }
       return {
         target,
         text,
         start,
         end,
         range: null,
-        rect: caretRect || fieldRect
+        rect
       };
     }
 

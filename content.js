@@ -266,6 +266,7 @@
   let typingStatsFlushTimer = null;
   let runtimeActivated = false;
   let ignoreScrollUntil = 0;
+  let scrollRepositionRaf = 0;
   let isProgrammaticEdit = false;
   let isTabPaused = false;
   let exactSnippetsMap = new Map(); // trigger exact -> { trigger, expansion, caseSensitive }
@@ -409,6 +410,10 @@
       clearTimeout(popupDelayTimer);
       popupDelayTimer = null;
     }
+    if (scrollRepositionRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(scrollRepositionRaf);
+    }
+    scrollRepositionRaf = 0;
     dismissedSignature = null;
     undoneSignature = null;
     lastAutocorrect = null;
@@ -1723,7 +1728,7 @@
         const slice = curNode.data.slice(0, curEndOffset);
         segments.unshift({ node: curNode, start: 0, end: curEndOffset, text: slice });
         collectedLen += slice.length;
-        const matches = slice.match(/[\s\u200B-\u200D\uFEFF]/g);
+        const matches = slice.match(/[\s\u00A0]/g);
         if (matches) {
           spaceCount += matches.length;
           // Собираем до 2 слов в блоке (для биграмм), если текст ещё короткий.
@@ -1923,7 +1928,10 @@
         caretRange,
         snippet.triggerStartOffsetFromEnd
       );
-      if (!snipRange || snipRange.toString() !== snippet.rawTrigger) return null;
+      const rawSnipText = snipRange
+        ? snipRange.toString().replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\u00A0/g, ' ')
+        : '';
+      if (!snipRange || rawSnipText !== snippet.rawTrigger) return null;
 
       return {
         mode: 'snippet',
@@ -1951,7 +1959,11 @@
     if (!wordRange) return null;
 
     const expectedSpanText = parsed.prefix + afterTail;
-    if (wordRange.toString() !== expectedSpanText) {
+    const rawSpanText = wordRange
+      .toString()
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/\u00A0/g, ' ');
+    if (rawSpanText !== expectedSpanText) {
       return null;
     }
 
@@ -2128,6 +2140,9 @@
     try {
       const beforeSnapshot = root.textContent;
       const stripZeroWidth = (s) => String(s || '').replace(/[\u200B-\u200D\uFEFF]/g, '');
+      const beforeNorm = stripZeroWidth(beforeSnapshot);
+      const rangeNorm = stripZeroWidth(wordRange.toString());
+      const replNorm = stripZeroWidth(replacement);
       sel.removeAllRanges();
       sel.addRange(wordRange);
 
@@ -2140,29 +2155,41 @@
         }
       }
 
-      // Если редактор (например, Slate/Draft.js/Lexical) перехватил beforeinput и уже обновил DOM, не вставляем повторно.
-      let editorHandledItself = !executed && stripZeroWidth(root.textContent) !== stripZeroWidth(beforeSnapshot);
+      const afterExecNorm = stripZeroWidth(root.textContent);
+      if (executed && afterExecNorm === beforeNorm && rangeNorm !== replNorm) {
+        executed = false;
+      }
 
-      // Адаптер для современных редакторов (Lexical/Slate/ProseMirror), слушающих beforeinput insertReplacementText.
+      // Если редактор (например, Slate/Draft.js/Lexical) перехватил beforeinput и уже обновил DOM, не вставляем повторно.
+      let editorHandledItself = !executed && afterExecNorm !== beforeNorm;
+
+      // Адаптер для современных редакторов (ProseMirror/Safari -> insertReplacementText, затем Lexical/Slate -> insertText).
       if (!executed && !editorHandledItself && typeof InputEvent === 'function') {
-        try {
-          const biEv = new InputEvent('beforeinput', {
-            bubbles: true,
-            cancelable: true,
-            inputType: 'insertReplacementText',
-            data: replacement
-          });
+        const tryDispatchBeforeInput = (inputType) => {
           try {
-            Object.defineProperty(biEv, 'getTargetRanges', {
-              value: () => [wordRange],
-              configurable: true
+            const biEv = new InputEvent('beforeinput', {
+              bubbles: true,
+              cancelable: true,
+              inputType,
+              data: replacement
             });
+            try {
+              Object.defineProperty(biEv, 'getTargetRanges', {
+                value: () => [wordRange],
+                configurable: true
+              });
+            } catch (_) {}
+            const notCanceled = root.dispatchEvent(biEv);
+            if (!notCanceled || stripZeroWidth(root.textContent) !== beforeNorm) {
+              return true;
+            }
           } catch (_) {}
-          const notCanceled = root.dispatchEvent(biEv);
-          if (!notCanceled || root.textContent !== beforeSnapshot) {
-            editorHandledItself = true;
-          }
-        } catch (_) {}
+          return false;
+        };
+
+        editorHandledItself =
+          tryDispatchBeforeInput('insertReplacementText') ||
+          tryDispatchBeforeInput('insertText');
       }
 
       // Запасной адаптер через синтетический paste (для редакторов вроде Discord/Slate без execCommand).
@@ -2181,7 +2208,7 @@
             clipboardData: dt
           });
           const notCanceled = root.dispatchEvent(pasteEv);
-          if (!notCanceled || root.textContent !== beforeSnapshot) {
+          if (!notCanceled || stripZeroWidth(root.textContent) !== beforeNorm) {
             editorHandledItself = true;
           }
         } catch (_) {}
@@ -3134,10 +3161,23 @@
   function updateSelectionClasses() {
     if (!listEl) return;
     const items = listEl.children || listEl.childNodes || [];
+    const isGhostMulti = settings.popupLayout === 'ghost' && items.length > 1;
     for (let i = 0; i < items.length; i += 1) {
       const active = i === selectedIndex;
       items[i].classList.toggle('is-active', active);
       items[i].setAttribute('aria-selected', active ? 'true' : 'false');
+      const badge =
+        typeof items[i].querySelector === 'function' ? items[i].querySelector('.t9-badge') : null;
+      if (badge && badge.dataset && typeof badge.dataset.baseText === 'string') {
+        const baseText = badge.dataset.baseText;
+        if (isGhostMulti && active && i > 0) {
+          badge.textContent = `${i + 1}/${items.length}${baseText ? ' · ' + baseText : ''}`;
+          badge.hidden = false;
+        } else {
+          badge.textContent = baseText;
+          badge.hidden = badge.dataset.baseHidden === '1';
+        }
+      }
     }
     if (settings.popupLayout === 'ghost' && isOpen && activeTarget) {
       positionPopup(activeTarget, null);
@@ -3334,6 +3374,14 @@
         badge.textContent = acceptLabel;
       }
 
+      badge.dataset.baseText = badge.textContent;
+      badge.dataset.baseHidden = badge.hidden ? '1' : '0';
+      if (settings.popupLayout === 'ghost' && suggestions.length > 1 && i === selectedIndex && i > 0) {
+        const baseText = badge.textContent;
+        badge.textContent = `${i + 1}/${suggestions.length}${baseText ? ' · ' + baseText : ''}`;
+        badge.hidden = false;
+      }
+
       rightWrap.appendChild(badge);
       if (currentMode !== 'calc' && !(isAutocorrectRow && currentAutocorrectReason === 'snippet')) {
         const ignoreBtn = document.createElement('button');
@@ -3386,7 +3434,7 @@
     }
   }
 
-  function getInputCaretRect(el, fieldRect) {
+  function getInputCaretRect(el, fieldRect, caretOffsetOverride) {
     if (!mirrorEl || typeof window.getComputedStyle !== 'function') {
       return fieldRect;
     }
@@ -3438,8 +3486,14 @@
       };
     }
 
-    const caretPos = typeof el.selectionStart === 'number' ? el.selectionStart : 0;
+    const rawPos =
+      typeof caretOffsetOverride === 'number' && Number.isFinite(caretOffsetOverride)
+        ? caretOffsetOverride
+        : typeof el.selectionStart === 'number'
+          ? el.selectionStart
+          : 0;
     const val = el.value || '';
+    const caretPos = Math.max(0, Math.min(val.length, rawPos));
 
     if (mirrorTextNode && mirrorMarkerEl && mirrorMarkerEl.parentNode === mirrorEl) {
       mirrorTextNode.nodeValue = val.slice(0, caretPos);
@@ -3478,23 +3532,52 @@
   }
 
   function getContentEditableCaretRect(root, fieldRect, wordRange) {
-    if (typeof window.getSelection === 'function') {
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0) {
-        const range = sel.getRangeAt(0).cloneRange();
+    const isNonZeroRect = (r) => Boolean(r && (r.height > 0 || r.top > 0 || r.left > 0));
+    const sel = getSelectionForNode(root);
+    if (sel && sel.rangeCount > 0) {
+      const rawRange = sel.getRangeAt(0);
+      if (typeof root.contains !== 'function' || root.contains(rawRange.startContainer)) {
+        const range = rawRange.cloneRange();
         range.collapse(true);
 
         const clientRects = range.getClientRects ? range.getClientRects() : null;
-        if (clientRects && clientRects.length > 0) {
-          const r = clientRects[0];
-          if (r.height > 0 || r.top > 0 || r.left > 0) {
-            return r;
-          }
+        if (clientRects && clientRects.length > 0 && isNonZeroRect(clientRects[0])) {
+          return clientRects[0];
         }
 
         const bounding = range.getBoundingClientRect ? range.getBoundingClientRect() : null;
-        if (bounding && (bounding.height > 0 || bounding.top > 0 || bounding.left > 0)) {
+        if (isNonZeroRect(bounding)) {
           return bounding;
+        }
+
+        if (
+          rawRange.startContainer &&
+          rawRange.startContainer.nodeType === 3 &&
+          rawRange.startOffset > 0 &&
+          typeof document.createRange === 'function'
+        ) {
+          try {
+            const probeRange = document.createRange();
+            probeRange.setStart(rawRange.startContainer, rawRange.startOffset - 1);
+            probeRange.setEnd(rawRange.startContainer, rawRange.startOffset);
+            const probeRects = probeRange.getClientRects ? probeRange.getClientRects() : null;
+            const probeRect =
+              probeRects && probeRects.length > 0
+                ? probeRects[probeRects.length - 1]
+                : probeRange.getBoundingClientRect
+                  ? probeRange.getBoundingClientRect()
+                  : null;
+            if (isNonZeroRect(probeRect)) {
+              return {
+                left: probeRect.right,
+                right: probeRect.right,
+                top: probeRect.top,
+                bottom: probeRect.bottom,
+                width: 0,
+                height: probeRect.height
+              };
+            }
+          } catch (_) {}
         }
       }
     }
@@ -3503,13 +3586,29 @@
       const wRects = wordRange.getClientRects();
       if (wRects && wRects.length > 0) {
         const last = wRects[wRects.length - 1];
+        if (isNonZeroRect(last)) {
+          return {
+            left: last.right,
+            right: last.right,
+            top: last.top,
+            bottom: last.bottom,
+            width: 0,
+            height: last.height
+          };
+        }
+      }
+    }
+
+    if (wordRange && typeof wordRange.getBoundingClientRect === 'function') {
+      const wBound = wordRange.getBoundingClientRect();
+      if (isNonZeroRect(wBound)) {
         return {
-          left: last.right,
-          right: last.right,
-          top: last.top,
-          bottom: last.bottom,
+          left: wBound.right,
+          right: wBound.right,
+          top: wBound.top,
+          bottom: wBound.bottom,
           width: 0,
-          height: last.height
+          height: wBound.height
         };
       }
     }
@@ -3525,9 +3624,28 @@
 
   function syncGhostTypography(target) {
     if (!popupEl || !target || !target.el) return;
-    let src = mirrorStyleCache && mirrorStyleCache.el === target.el ? mirrorStyleCache : null;
+    let styleEl = target.el;
+    if (target.kind === 'contenteditable') {
+      const sel = getSelectionForNode(target.el);
+      if (sel && sel.rangeCount > 0) {
+        const sc = sel.getRangeAt(0).startContainer;
+        const caretEl = sc && sc.nodeType === 3 ? sc.parentElement : sc;
+        if (
+          caretEl &&
+          caretEl.nodeType === 1 &&
+          (caretEl === target.el || (typeof target.el.contains === 'function' && target.el.contains(caretEl)))
+        ) {
+          styleEl = caretEl;
+        }
+      }
+    }
+
+    let src =
+      styleEl === target.el && mirrorStyleCache && mirrorStyleCache.el === target.el
+        ? mirrorStyleCache
+        : null;
     if (!src && typeof window.getComputedStyle === 'function') {
-      const c = window.getComputedStyle(target.el);
+      const c = window.getComputedStyle(styleEl);
       if (c) {
         src = {
           fontFamily: c.fontFamily || '',
@@ -3798,6 +3916,10 @@
       clearTimeout(popupDelayTimer);
       popupDelayTimer = null;
     }
+    if (scrollRepositionRaf && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(scrollRepositionRaf);
+    }
+    scrollRepositionRaf = 0;
     isOpen = false;
     lastRenderedKey = '';
     suggestions = [];
@@ -3849,14 +3971,28 @@
       if (start < 0 || end <= start) return null;
       const text = (el.value || '').slice(start, end);
       if (text.trim().length < 2 || text.length > 2000) return null;
-      const caretRect = getInputCaretRect(el, fieldRect);
+      const startRect = getInputCaretRect(el, fieldRect, start);
+      const endRect = getInputCaretRect(el, fieldRect, end);
+      let rect = endRect || startRect || fieldRect;
+      if (startRect && endRect && Math.abs(startRect.top - endRect.top) < 4) {
+        const left = Math.min(startRect.left, endRect.left);
+        const right = Math.max(startRect.right, endRect.right);
+        rect = {
+          left,
+          right,
+          top: Math.min(startRect.top, endRect.top),
+          bottom: Math.max(startRect.bottom, endRect.bottom),
+          width: Math.abs(endRect.left - startRect.left),
+          height: Math.max(startRect.height, endRect.height)
+        };
+      }
       return {
         target,
         text,
         start,
         end,
         range: null,
-        rect: caretRect || fieldRect
+        rect
       };
     }
 
@@ -4762,6 +4898,9 @@
             el.setSelectionRange(start, start + converted.length);
           } catch (_) {}
         }
+        if (converted !== selected && settings.showAutocorrectToast) {
+          showStatusToast('Раскладка переключена', 1200);
+        }
         return;
       }
 
@@ -4791,6 +4930,9 @@
               el.setSelectionRange(spanStart + converted.length + trailingLen, spanStart + converted.length + trailingLen);
             } catch (_) {}
           }
+          if (converted !== rawSpan && settings.showAutocorrectToast) {
+            showStatusToast('Раскладка переключена', 1200);
+          }
         }
       );
       return;
@@ -4805,11 +4947,15 @@
     if (!sel.isCollapsed) {
       const selected = range.toString();
       if (!selected) return;
-      replaceContentEditableText(target.el, range, toggleLayoutString(selected));
+      const converted = toggleLayoutString(selected);
+      replaceContentEditableText(target.el, range, converted);
+      if (converted !== selected && settings.showAutocorrectToast) {
+        showStatusToast('Раскладка переключена', 1200);
+      }
       return;
     }
 
-    const segments = collectBackwardSegments(target.el, range, 256);
+    const segments = collectBackwardSegments(target.el, range, 256, 32);
     if (segments.length === 0) return;
     const fullText = segments.map((s) => s.text).join('').replace(/\u00A0/g, ' ');
     const trailingMatch = fullText.match(/[ \t]+$/);
@@ -4828,7 +4974,11 @@
         const rawText = replaceRange.toString().replace(/\u00A0/g, ' ');
         const body = rawText.slice(0, rawText.length - trailingLen);
         const tail = rawText.slice(rawText.length - trailingLen);
-        replaceContentEditableText(target.el, replaceRange, toggleLayoutString(body) + tail);
+        const convertedBody = toggleLayoutString(body);
+        replaceContentEditableText(target.el, replaceRange, convertedBody + tail);
+        if (convertedBody !== body && settings.showAutocorrectToast) {
+          showStatusToast('Раскладка переключена', 1200);
+        }
       }
     );
   }
@@ -5795,12 +5945,31 @@
       if (!target.el.contains(caretRange.startContainer)) return false;
 
       const len = expectedSlice.length;
-      const segments = collectBackwardSegments(target.el, caretRange, len + 16);
-      const rawTail = segments.map((s) => s.text).join('');
-      const normalizedTail = rawTail.slice(-len).replace(/\u00A0/g, ' ');
-      if (normalizedTail !== expectedSlice) return false;
+      const maxChars = fromToastClick ? len + FAST_TYPING_ASYNC_MAX_AFTER + 16 : len + 16;
+      const maxSpaces = fromToastClick ? 16 : 3;
+      const segments = collectBackwardSegments(target.el, caretRange, maxChars, maxSpaces);
+      const rawBack = segments.map((s) => s.text).join('');
+      const normBack = rawBack.replace(/\u00A0/g, ' ');
 
-      const undoRange = buildRangeForSuffix(segments, caretRange, len);
+      let replaceTotalLen = len;
+      let rawTypedAfter = '';
+      if (fromToastClick) {
+        const idx = normBack.endsWith(expectedSlice)
+          ? normBack.length - len
+          : normBack.lastIndexOf(expectedSlice);
+        if (idx < 0) return false;
+        const afterLen = normBack.length - (idx + len);
+        if (afterLen < 0 || afterLen > FAST_TYPING_ASYNC_MAX_AFTER) return false;
+        if (afterLen > 0 && /[\r\n]/.test(normBack.slice(idx + len))) return false;
+        if (afterLen > 0 && idx > 0 && WORD_CHAR_RE.test(normBack[idx - 1])) return false;
+        replaceTotalLen = len + afterLen;
+        rawTypedAfter = afterLen > 0 ? rawBack.slice(rawBack.length - afterLen) : '';
+      } else {
+        const normalizedTail = normBack.slice(-len);
+        if (normalizedTail !== expectedSlice) return false;
+      }
+
+      const undoRange = buildRangeForSuffix(segments, caretRange, replaceTotalLen);
       if (!undoRange) return false;
 
       const originalWord = lastAutocorrect.originalWord;
@@ -5809,7 +5978,7 @@
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
-      replaceContentEditableText(target.el, undoRange, restored);
+      replaceContentEditableText(target.el, undoRange, restored + rawTypedAfter);
 
       const ceToken = !isComma ? getContentEditableTokenBeforeCursor(target.el) : null;
       undoneSignature = isComma && commaUndoSig ? commaUndoSig : ceToken ? getFieldSignature(target, ceToken) : null;
@@ -6387,6 +6556,20 @@
       return;
     }
 
+    if (
+      event.key === 'ArrowRight' &&
+      !event.shiftKey &&
+      settings.popupLayout === 'ghost' &&
+      popupEl &&
+      popupEl.getAttribute('data-ghost-mode') === 'inline' &&
+      !hasTextAfterCaretOnLine(activeTarget)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      applySuggestion(selectedIndex);
+      return;
+    }
+
     const maxDigits = Math.min(settings.maxSuggestions || 5, 8);
     const isDigitKey =
       !event.shiftKey &&
@@ -6496,8 +6679,31 @@
   function handleMouseUp(event) {
     if (isFromOwnHost(event)) return;
     const rawNode = getEventTarget(event);
-    const target = resolveEditableTarget(rawNode);
-    if (!target || !isExtensionActiveOnSite(target.el)) {
+    const directTarget = resolveEditableTarget(rawNode);
+    if (!directTarget) {
+      const activeFallback = resolveEditableTarget(getDeepActiveElement());
+      if (activeFallback && isExtensionActiveOnSite(activeFallback.el)) {
+        lastAutocorrect = null;
+        lastAcceptedSuggestion = null;
+        requestAnimationFrame(() => {
+          if (isTargetFocused(activeFallback) && isExtensionActiveOnSite(activeFallback.el)) {
+            if (!updateSelectionToolbar(activeFallback)) {
+              hidePopup();
+            }
+          } else {
+            hidePopup();
+            hideSelectionToolbar();
+          }
+        });
+        return;
+      }
+      hidePopup();
+      hideSelectionToolbar();
+      return;
+    }
+
+    const target = directTarget;
+    if (!isExtensionActiveOnSite(target.el)) {
       hidePopup();
       hideSelectionToolbar();
       return;
@@ -6548,10 +6754,73 @@
     hideSelectionToolbar(true);
   }
 
+  function isInternalTargetScroll(scrollTarget) {
+    if (!scrollTarget || scrollTarget === document || scrollTarget === window) return false;
+    if (scrollTarget === document.documentElement || scrollTarget === document.body) return false;
+    if (scrollTarget.nodeType !== 1) return false;
+    const matchesEl = (el) =>
+      Boolean(el && (el === scrollTarget || (typeof el.contains === 'function' && el.contains(scrollTarget))));
+    return (
+      matchesEl(activeTarget && activeTarget.el) ||
+      matchesEl(selToolbarTarget && selToolbarTarget.el) ||
+      matchesEl(pendingAutoTrigger && pendingAutoTrigger.el)
+    );
+  }
+
+  function handleScrollEvent(event) {
+    if (performance.now() < ignoreScrollUntil) return;
+    const scrollTarget = event ? getEventTarget(event) || event.target : null;
+    if (isInternalTargetScroll(scrollTarget)) {
+      if (scrollRepositionRaf && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(scrollRepositionRaf);
+        scrollRepositionRaf = 0;
+      }
+      if (typeof requestAnimationFrame === 'function') {
+        let ran = false;
+        const id = requestAnimationFrame(() => {
+          ran = true;
+          scrollRepositionRaf = 0;
+          if (isOpen && activeTarget && isTargetFocused(activeTarget)) {
+            positionPopup(activeTarget, null);
+          }
+          if (selToolbarOpen && selToolbarTarget && isTargetFocused(selToolbarTarget)) {
+            updateSelectionToolbar(selToolbarTarget);
+          }
+        });
+        if (!ran) {
+          scrollRepositionRaf = id || 0;
+        }
+      }
+      return;
+    }
+
+    latestRequestId += 1;
+    if (
+      !pendingAutoTrigger ||
+      !isTargetFocused({ kind: pendingAutoTrigger.kind, el: pendingAutoTrigger.el })
+    ) {
+      latestAutocorrectRequestId += 1;
+      pendingAutoTrigger = null;
+    }
+    hidePopup(true);
+    hideAutocorrectToast(true);
+    hideSelectionToolbar(true);
+  }
+
+  function handleCompositionEnd(event) {
+    if (isProgrammaticEdit) return;
+    if (isFromOwnHost(event)) return;
+    const rawNode = getEventTarget(event);
+    const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+    if (!target || !isExtensionActiveOnSite(target.el)) return;
+    updateForTarget(target, { ignoreDismissed: true });
+  }
+
   function activateRuntime() {
     if (runtimeActivated) return;
     runtimeActivated = true;
     document.addEventListener('input', handleInput, true);
+    document.addEventListener('compositionend', handleCompositionEnd, true);
     document.addEventListener('keydown', handleKeyDown, true);
     document.addEventListener('keyup', handleKeyUp, true);
     document.addEventListener('mouseup', handleMouseUp, true);
@@ -6571,7 +6840,7 @@
       flushTypingStats(true);
       handleImmediateDismiss();
     });
-    window.addEventListener('scroll', handleImmediateDismiss, { capture: true, passive: true });
+    window.addEventListener('scroll', handleScrollEvent, { capture: true, passive: true });
     window.addEventListener('resize', () => {
       mirrorStyleCache = null;
       handleImmediateDismiss();

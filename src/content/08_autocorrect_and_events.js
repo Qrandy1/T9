@@ -446,12 +446,31 @@
       if (!target.el.contains(caretRange.startContainer)) return false;
 
       const len = expectedSlice.length;
-      const segments = collectBackwardSegments(target.el, caretRange, len + 16);
-      const rawTail = segments.map((s) => s.text).join('');
-      const normalizedTail = rawTail.slice(-len).replace(/\u00A0/g, ' ');
-      if (normalizedTail !== expectedSlice) return false;
+      const maxChars = fromToastClick ? len + FAST_TYPING_ASYNC_MAX_AFTER + 16 : len + 16;
+      const maxSpaces = fromToastClick ? 16 : 3;
+      const segments = collectBackwardSegments(target.el, caretRange, maxChars, maxSpaces);
+      const rawBack = segments.map((s) => s.text).join('');
+      const normBack = rawBack.replace(/\u00A0/g, ' ');
 
-      const undoRange = buildRangeForSuffix(segments, caretRange, len);
+      let replaceTotalLen = len;
+      let rawTypedAfter = '';
+      if (fromToastClick) {
+        const idx = normBack.endsWith(expectedSlice)
+          ? normBack.length - len
+          : normBack.lastIndexOf(expectedSlice);
+        if (idx < 0) return false;
+        const afterLen = normBack.length - (idx + len);
+        if (afterLen < 0 || afterLen > FAST_TYPING_ASYNC_MAX_AFTER) return false;
+        if (afterLen > 0 && /[\r\n]/.test(normBack.slice(idx + len))) return false;
+        if (afterLen > 0 && idx > 0 && WORD_CHAR_RE.test(normBack[idx - 1])) return false;
+        replaceTotalLen = len + afterLen;
+        rawTypedAfter = afterLen > 0 ? rawBack.slice(rawBack.length - afterLen) : '';
+      } else {
+        const normalizedTail = normBack.slice(-len);
+        if (normalizedTail !== expectedSlice) return false;
+      }
+
+      const undoRange = buildRangeForSuffix(segments, caretRange, replaceTotalLen);
       if (!undoRange) return false;
 
       const originalWord = lastAutocorrect.originalWord;
@@ -460,7 +479,7 @@
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
-      replaceContentEditableText(target.el, undoRange, restored);
+      replaceContentEditableText(target.el, undoRange, restored + rawTypedAfter);
 
       const ceToken = !isComma ? getContentEditableTokenBeforeCursor(target.el) : null;
       undoneSignature = isComma && commaUndoSig ? commaUndoSig : ceToken ? getFieldSignature(target, ceToken) : null;
@@ -1038,6 +1057,20 @@
       return;
     }
 
+    if (
+      event.key === 'ArrowRight' &&
+      !event.shiftKey &&
+      settings.popupLayout === 'ghost' &&
+      popupEl &&
+      popupEl.getAttribute('data-ghost-mode') === 'inline' &&
+      !hasTextAfterCaretOnLine(activeTarget)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      applySuggestion(selectedIndex);
+      return;
+    }
+
     const maxDigits = Math.min(settings.maxSuggestions || 5, 8);
     const isDigitKey =
       !event.shiftKey &&
@@ -1147,8 +1180,31 @@
   function handleMouseUp(event) {
     if (isFromOwnHost(event)) return;
     const rawNode = getEventTarget(event);
-    const target = resolveEditableTarget(rawNode);
-    if (!target || !isExtensionActiveOnSite(target.el)) {
+    const directTarget = resolveEditableTarget(rawNode);
+    if (!directTarget) {
+      const activeFallback = resolveEditableTarget(getDeepActiveElement());
+      if (activeFallback && isExtensionActiveOnSite(activeFallback.el)) {
+        lastAutocorrect = null;
+        lastAcceptedSuggestion = null;
+        requestAnimationFrame(() => {
+          if (isTargetFocused(activeFallback) && isExtensionActiveOnSite(activeFallback.el)) {
+            if (!updateSelectionToolbar(activeFallback)) {
+              hidePopup();
+            }
+          } else {
+            hidePopup();
+            hideSelectionToolbar();
+          }
+        });
+        return;
+      }
+      hidePopup();
+      hideSelectionToolbar();
+      return;
+    }
+
+    const target = directTarget;
+    if (!isExtensionActiveOnSite(target.el)) {
       hidePopup();
       hideSelectionToolbar();
       return;
@@ -1199,10 +1255,73 @@
     hideSelectionToolbar(true);
   }
 
+  function isInternalTargetScroll(scrollTarget) {
+    if (!scrollTarget || scrollTarget === document || scrollTarget === window) return false;
+    if (scrollTarget === document.documentElement || scrollTarget === document.body) return false;
+    if (scrollTarget.nodeType !== 1) return false;
+    const matchesEl = (el) =>
+      Boolean(el && (el === scrollTarget || (typeof el.contains === 'function' && el.contains(scrollTarget))));
+    return (
+      matchesEl(activeTarget && activeTarget.el) ||
+      matchesEl(selToolbarTarget && selToolbarTarget.el) ||
+      matchesEl(pendingAutoTrigger && pendingAutoTrigger.el)
+    );
+  }
+
+  function handleScrollEvent(event) {
+    if (performance.now() < ignoreScrollUntil) return;
+    const scrollTarget = event ? getEventTarget(event) || event.target : null;
+    if (isInternalTargetScroll(scrollTarget)) {
+      if (scrollRepositionRaf && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(scrollRepositionRaf);
+        scrollRepositionRaf = 0;
+      }
+      if (typeof requestAnimationFrame === 'function') {
+        let ran = false;
+        const id = requestAnimationFrame(() => {
+          ran = true;
+          scrollRepositionRaf = 0;
+          if (isOpen && activeTarget && isTargetFocused(activeTarget)) {
+            positionPopup(activeTarget, null);
+          }
+          if (selToolbarOpen && selToolbarTarget && isTargetFocused(selToolbarTarget)) {
+            updateSelectionToolbar(selToolbarTarget);
+          }
+        });
+        if (!ran) {
+          scrollRepositionRaf = id || 0;
+        }
+      }
+      return;
+    }
+
+    latestRequestId += 1;
+    if (
+      !pendingAutoTrigger ||
+      !isTargetFocused({ kind: pendingAutoTrigger.kind, el: pendingAutoTrigger.el })
+    ) {
+      latestAutocorrectRequestId += 1;
+      pendingAutoTrigger = null;
+    }
+    hidePopup(true);
+    hideAutocorrectToast(true);
+    hideSelectionToolbar(true);
+  }
+
+  function handleCompositionEnd(event) {
+    if (isProgrammaticEdit) return;
+    if (isFromOwnHost(event)) return;
+    const rawNode = getEventTarget(event);
+    const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+    if (!target || !isExtensionActiveOnSite(target.el)) return;
+    updateForTarget(target, { ignoreDismissed: true });
+  }
+
   function activateRuntime() {
     if (runtimeActivated) return;
     runtimeActivated = true;
     document.addEventListener('input', handleInput, true);
+    document.addEventListener('compositionend', handleCompositionEnd, true);
     document.addEventListener('keydown', handleKeyDown, true);
     document.addEventListener('keyup', handleKeyUp, true);
     document.addEventListener('mouseup', handleMouseUp, true);
@@ -1222,7 +1341,7 @@
       flushTypingStats(true);
       handleImmediateDismiss();
     });
-    window.addEventListener('scroll', handleImmediateDismiss, { capture: true, passive: true });
+    window.addEventListener('scroll', handleScrollEvent, { capture: true, passive: true });
     window.addEventListener('resize', () => {
       mirrorStyleCache = null;
       handleImmediateDismiss();
