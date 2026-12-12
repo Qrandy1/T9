@@ -485,6 +485,272 @@ async function runTests() {
   assert.strictEqual(env.storageData.sessionVocabulary, false, '#opt-session-vocabulary must persist sessionVocabulary=false');
   console.log('✓ Session Vocabulary (RAM-only, privacy, inflection), E2E Lookback Undo & Options toggle passed');
 
+  // =========================================================================
+  // 6. Sprint A: POS filters, loc2, Verb-Object, 3-class Post-Comma, Phrase-vs-Word, PMI Glue
+  // =========================================================================
+  const send = (msg) => env.sendBgMessage(msg);
+  const ac = (word, extra = {}) => env.sendBgMessage({ type: 'T9_AUTOCORRECT', word, waitSymSpell: true, ...extra });
+  {
+    // 6a) RU POS filter & loc2 calibration
+    const qBankKa = await send({
+      type: 'T9_QUERY',
+      prefix: 'ка',
+      prev3Word: 'оплатить',
+      prev2Word: 'новой',
+      prevWord: 'банковской',
+      topicWords: ['банк', 'счет', 'деньги', 'магазин'],
+      semanticRerank: true,
+      limit: 5
+    });
+    assert(
+      qBankKa.suggestions[0] === 'картой' || qBankKa.suggestions[0] === 'карточкой',
+      `POS filter must suppress "как" after "банковской", got ${JSON.stringify(qBankKa.suggestions)}`
+    );
+
+    const qPrepHo = await send({
+      type: 'T9_QUERY',
+      prefix: 'хо',
+      prev2Word: 'работать',
+      prevWord: 'с',
+      topicWords: ['хороший', 'команда', 'проект', 'настроение'],
+      semanticRerank: true,
+      limit: 5
+    });
+    assert(
+      qPrepHo.suggestions[0] === 'хорошим' || qPrepHo.suggestions[0] === 'хорошей',
+      `POS filter must suppress adverb "хорошо" after "с", got ${JSON.stringify(qPrepHo.suggestions)}`
+    );
+
+    const qPrepGo = await send({
+      type: 'T9_QUERY',
+      prefix: 'го',
+      prev2Word: 'успеть',
+      prevWord: 'в',
+      topicWords: ['время', 'календарь', 'план', 'зима'],
+      semanticRerank: true,
+      limit: 5
+    });
+    assert.strictEqual(
+      qPrepGo.suggestions[0],
+      'год',
+      `POS filter must suppress short adj "готов" after "в", got ${JSON.stringify(qPrepGo.suggestions)}`
+    );
+
+    const qLocStol = await send({
+      type: 'T9_QUERY',
+      prefix: 'ст',
+      prev3Word: 'лежит',
+      prev2Word: 'прямо',
+      prevWord: 'на',
+      topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'],
+      semanticRerank: true,
+      limit: 5
+    });
+    assert.strictEqual(
+      qLocStol.suggestions[0],
+      'столе',
+      `Canonical locative "столе" must beat archaic "столу", got ${JSON.stringify(qLocStol.suggestions)}`
+    );
+
+    // 6b) Phrase-vs-Word calibration (no geo/dynamic steal on #1, curated idioms preserved)
+    const qLiveNo = await send({
+      type: 'T9_QUERY',
+      prefix: 'но',
+      prev2Word: 'жить',
+      prevWord: 'в',
+      topicWords: ['новый', 'дом', 'квартира', 'район'],
+      semanticRerank: true,
+      limit: 5
+    });
+    assert(
+      ['новом', 'новой', 'новых'].includes(qLiveNo.suggestions[0]),
+      `Geo phrase "новой зеландии" must not steal #1 on "жить в но", got ${JSON.stringify(qLiveNo.suggestions)}`
+    );
+
+    const qNeedSd = await send({
+      type: 'T9_QUERY',
+      prefix: 'сд',
+      prevWord: 'нужно',
+      topicWords: ['быстро', 'потом', 'всё'],
+      semanticRerank: true,
+      limit: 5
+    });
+    assert.strictEqual(qNeedSd.suggestions[0], 'сделать', `Base word "сделать" must be #1 over dynamic phrase, got ${JSON.stringify(qNeedSd.suggestions)}`);
+
+    const qHelpEn = await send({
+      type: 'T9_QUERY',
+      prefix: 'he',
+      prev2Word: 'can',
+      prevWord: 'you',
+      topicWords: ['please', 'today', 'thanks'],
+      semanticRerank: true,
+      limit: 5
+    });
+    assert.strictEqual(qHelpEn.suggestions[0], 'help', `Base word "help" must be #1 over "help me", got ${JSON.stringify(qHelpEn.suggestions)}`);
+
+    // EN irregular plural guard after "a"
+    const qSchedMe = await send({
+      type: 'T9_QUERY',
+      prefix: 'me',
+      prev2Word: 'schedule',
+      prevWord: 'a',
+      topicWords: ['office', 'project', 'team', 'calendar'],
+      semanticRerank: true,
+      limit: 5
+    });
+    assert.notStrictEqual(qSchedMe.suggestions[0], 'men', `Irregular plural "men" must not be #1 after "a", got ${JSON.stringify(qSchedMe.suggestions)}`);
+    assert(qSchedMe.suggestions.slice(0, 3).includes('meeting'), `Expected "meeting" in Top-3 for "schedule a me", got ${JSON.stringify(qSchedMe.suggestions)}`);
+
+    // 6c) 3-class Post-Comma T9_NEXT_WORD (greeting, introductory, relative clause)
+    const nwHelloComma = await send({ type: 'T9_NEXT_WORD', prevWord: '', prevPunct: ',', prevClauseWord: 'hello', limit: 5 });
+    assert.strictEqual(nwHelloComma.suggestions[0], 'how', `Greeting "hello," must predict "how" #1, got ${JSON.stringify(nwHelloComma.suggestions)}`);
+
+    const nwPrivetComma = await send({ type: 'T9_NEXT_WORD', prevWord: '', prevPunct: ',', prevClauseWord: 'привет', limit: 5 });
+    assert.strictEqual(nwPrivetComma.suggestions[0], 'как', `Greeting "привет," must predict "как" #1, got ${JSON.stringify(nwPrivetComma.suggestions)}`);
+
+    const nwIntroRu = await send({ type: 'T9_NEXT_WORD', prevWord: '', prevPunct: ',', prevClauseWord: 'сожалению', limit: 5 });
+    assert(['я', 'мы', 'не'].includes(nwIntroRu.suggestions[0]), `Introductory "к сожалению," must predict subject/negation, got ${JSON.stringify(nwIntroRu.suggestions)}`);
+
+    const nwIntroEn = await send({ type: 'T9_NEXT_WORD', prevWord: '', prevPunct: ',', prevClauseWord: 'delay', limit: 5 });
+    assert.strictEqual(nwIntroEn.suggestions[0], 'i', `Introductory "sorry for the delay," must predict "i" #1, got ${JSON.stringify(nwIntroEn.suggestions)}`);
+
+    const nwRelRu = await send({ type: 'T9_NEXT_WORD', prevWord: '', prevPunct: ',', prevClauseWord: 'машина', limit: 5 });
+    assert.strictEqual(nwRelRu.suggestions[0], 'которая', `Antecedent "машина," must predict "которая" #1, got ${JSON.stringify(nwRelRu.suggestions)}`);
+
+    // 6d) PMI glue protection in T9_NEXT_WORD
+    const nwSpasibo = await send({
+      type: 'T9_NEXT_WORD',
+      prevWord: 'спасибо',
+      topicWords: ['очень', 'рад'],
+      semanticRerank: true,
+      limit: 5
+    });
+    assert(
+      nwSpasibo.suggestions[0] === 'большое' || nwSpasibo.suggestions[0] === 'за',
+      `Neutral topic stopword "очень" must not beat "большое/за" after "спасибо", got ${JSON.stringify(nwSpasibo.suggestions)}`
+    );
+
+    console.log('✓ Sprint A ranking (POS filters, loc2, Phrase-vs-Word, 3-class Post-Comma, PMI glue) passed');
+  }
+
+  // =========================================================================
+  // 7. Spacebar-Miss Split ("какмдела", "thankbyou") & Accidental-Space Merge ("про грамма") (0 FP)
+  // =========================================================================
+  {
+    const spaceMissCases = [
+      ['какмдела', 'как дела'],
+      ['доброемутро', 'доброе утро'],
+      ['спасибомбольшое', 'спасибо большое'],
+      ['thankbyou', 'thank you'],
+      ['goodbmorning', 'good morning'],
+      ['seevyou', 'see you'],
+      ['вмдоме', 'в доме'],
+      ['вмгороде', 'в городе']
+    ];
+    for (const [inp, exp] of spaceMissCases) {
+      const r = await ac(inp);
+      assert.strictEqual(r.autocorrect, exp, `Spacebar-miss "${inp}" -> "${exp}", got "${r.autocorrect}"`);
+    }
+
+    // Disabled in soft mode
+    assert.strictEqual((await ac('какмдела', { aggressiveness: 'soft' })).autocorrect, null, 'soft mode must not spacebar-miss split "какмдела"');
+    assert.notStrictEqual((await ac('thankbyou', { aggressiveness: 'soft' })).autocorrect, 'thank you', 'soft mode must not spacebar-miss split "thankbyou"');
+    assert.strictEqual((await ac('goodbmorning', { aggressiveness: 'soft' })).autocorrect, null, 'soft mode must not spacebar-miss split "goodbmorning"');
+
+    // Anti-FP: real 1-edit single-word typos and IT/slang/capitalized words must NOT be split
+    assert.strictEqual((await ac('првиет')).autocorrect, 'привет', '1-edit typo "првиет" must fix to "привет", not split');
+    for (const safeTok of ['тайпскрипт', 'kubernetes', 'localhost', 'микросервис', 'Какмдела']) {
+      const r = await ac(safeTok, safeTok === 'Какмдела' ? { prevWord: 'сказал' } : {});
+      assert.strictEqual(r.autocorrect, null, `Spacebar-miss anti-FP failed for "${safeTok}": got "${r.autocorrect}"`);
+    }
+
+    // Accidental-space merge (Tier 1a & Tier 2)
+    const mergeCases = [
+      ['про', 'грамма', 'программа'],
+      ['ком', 'пьютер', 'компьютер'],
+      ['до', 'говор', 'договор'],
+      ['про', 'верить', 'проверить'],
+      ['com', 'puter', 'computer']
+    ];
+    for (const [p, w, exp] of mergeCases) {
+      const r = await ac(w, { prevWord: p });
+      assert.strictEqual(r.autocorrect, exp, `Broken-space merge "${p} ${w}" -> "${exp}", got "${r.autocorrect}"`);
+      assert.strictEqual(r.replacePrevWord, true, `Broken-space merge "${p} ${w}" must set replacePrevWord=true`);
+    }
+
+    // Tier 2 disabled in soft mode
+    assert.strictEqual(
+      (await ac('грамма', { prevWord: 'про', aggressiveness: 'soft' })).autocorrect,
+      null,
+      'soft mode must not Tier-2 merge "про грамма"'
+    );
+
+    // Anti-FP: valid two-word phrases must NEVER merge
+    const validPairsNoMerge = [
+      ['в', 'доме'],
+      ['без', 'дома'],
+      ['на', 'деле'],
+      ['про', 'это'],
+      ['про', 'всё'],
+      ['для', 'сайта'],
+      ['при', 'входе'],
+      ['до', 'свидания'],
+      ['for', 'get'],
+      ['in', 'time']
+    ];
+    for (const [p, w] of validPairsNoMerge) {
+      const r = await ac(w, { prevWord: p });
+      assert(
+        !r.replacePrevWord || r.autocorrectReason !== 'join',
+        `Valid pair "${p} ${w}" must NOT merge, got "${r.autocorrect}" (${r.autocorrectReason})`
+      );
+    }
+
+    console.log('✓ Spacebar-miss split & accidental-space merge (0 FP + soft guards) passed');
+  }
+
+  // =========================================================================
+  // 8. Upgraded fixSelectedText (T9_FIX_SELECTION: deep ctx, lookback, split/merge, commas, sessionWords)
+  // =========================================================================
+  {
+    const fixRes1 = await send({
+      type: 'T9_FIX_SELECTION',
+      text: 'Првиет какмдела! все равно про грамма ком пьютер к врач. я хотел прийти но опоздал потому что были пробки.',
+      allowTypos: true,
+      allowLayout: true,
+      yoMode: 'force',
+      aggressiveness: 'normal',
+      smartRussianCommas: true
+    });
+    assert.strictEqual(fixRes1.ok, true);
+    assert(fixRes1.fixedText.includes('Привет как дела!'), 'Expected typo + spacebar-miss split in fixSelectedText, got: ' + fixRes1.fixedText);
+    assert(fixRes1.fixedText.includes('всё равно'), 'Expected retroactive lookback "все равно -> всё равно", got: ' + fixRes1.fixedText);
+    assert(fixRes1.fixedText.includes('программа компьютер'), 'Expected broken-space merges "программа компьютер", got: ' + fixRes1.fixedText);
+    assert(fixRes1.fixedText.includes('к врачу.'), 'Expected RU morph case fix "к врачу.", got: ' + fixRes1.fixedText);
+    assert(
+      fixRes1.fixedText.includes('прийти, но опоздал, потому что были пробки.'),
+      'Expected smart RU commas in fixSelectedText, got: ' + fixRes1.fixedText
+    );
+
+    const fixRes2 = await send({
+      type: 'T9_FIX_SELECTION',
+      text: 'i think a Apple is good, thankbyou! ClickHouse https://example.com',
+      allowTypos: true,
+      allowLayout: true,
+      yoMode: 'force',
+      aggressiveness: 'normal',
+      sessionWords: [{ word: 'ClickHouse', count: 2, isProper: true }]
+    });
+    assert.strictEqual(fixRes2.ok, true);
+    assert(fixRes2.fixedText.includes('I think'), 'Expected EN lookback "i think -> I think", got: ' + fixRes2.fixedText);
+    assert(fixRes2.fixedText.includes('an Apple'), 'Expected EN lookback preserving 2nd word case "a Apple -> an Apple", got: ' + fixRes2.fixedText);
+    assert(fixRes2.fixedText.includes('thank you!'), 'Expected EN spacebar-miss "thankbyou! -> thank you!", got: ' + fixRes2.fixedText);
+    assert(fixRes2.fixedText.includes('ClickHouse'), 'Session word ClickHouse must stay intact: ' + fixRes2.fixedText);
+    assert(fixRes2.fixedText.includes('https://example.com'), 'URL must stay intact: ' + fixRes2.fixedText);
+
+    console.log('✓ Upgraded fixSelectedText (lookback, spacebar-miss, merge, case, commas, sessionWords) passed');
+  }
+
   console.log('\nALL MOBILE T9 SPRINT TESTS PASSED!');
 }
 

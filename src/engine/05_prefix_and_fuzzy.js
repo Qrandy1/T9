@@ -23,6 +23,15 @@
         if (tw) topicSet.add(tw);
       }
     }
+    let distinctTopicCount = 0;
+    if (topicSet && topicSet.size > 0) {
+      for (const tw of topicSet) {
+        if (tw !== prevLower) {
+          distinctTopicCount += 1;
+        }
+      }
+    }
+    const hasDistinctTopicWord = distinctTopicCount > 0;
     const activeLangSet = index && index.activeLangSet ? index.activeLangSet : null;
     const learningEnabled = settings.learningEnabled !== false;
     const strictYoEnabled = yoMode === 'force';
@@ -77,6 +86,75 @@
     const semanticEnabled =
       !opts.disableSemanticBoost &&
       (opts.semanticRerank !== undefined ? opts.semanticRerank !== false : settings.semanticRerank !== false);
+
+    // Определение управляющего вершинного слова (Verb -> Det/Adj/Prep -> Noun) для skip-биграмм и внимания
+    const isSkipModifierForGov = Boolean(
+      prevLower &&
+        (prev2Lower || prev3Lower) &&
+        ((prevIsEn &&
+          (EN_DETERMINERS.has(prevLower) ||
+            EN_ATTRIBUTIVE_ADJS.has(prevLower) ||
+            EN_NOUN_MODIFIERS.has(prevLower) ||
+            prevLower === 'to')) ||
+          (prevIsRu &&
+            ruTargetSlot &&
+            (ruTargetSlot.prevIsAdj ||
+              ruTargetSlot.source === 'prep' ||
+              ruTargetSlot.source === 'det' ||
+              ruTargetSlot.source === 'intersect')))
+    );
+    let headGovWord = '';
+    if (isSkipModifierForGov) {
+      let candGov = prev2Lower;
+      if (candGov && prev3Lower) {
+        const candGovFold = prevIsRu && candGov.indexOf('ё') !== -1 ? candGov.replace(/ё/g, 'е') : candGov;
+        if (
+          SEMANTIC_CTX_STOPWORDS.has(candGovFold) ||
+          (prevIsRu && typeof RU_SKIP_INTENSIFIERS !== 'undefined' && RU_SKIP_INTENSIFIERS.has(candGovFold)) ||
+          (prevIsEn && (EN_DETERMINERS.has(candGov) || EN_ATTRIBUTIVE_ADJS.has(candGov)))
+        ) {
+          candGov = prev3Lower;
+        }
+      }
+      if (candGov && candGov.length >= 3) {
+        const cgFold = prevIsRu && candGov.indexOf('ё') !== -1 ? candGov.replace(/ё/g, 'е') : candGov;
+        if (!SEMANTIC_CTX_STOPWORDS.has(cgFold) && !SEMANTIC_CTX_GENERIC_MODS.has(cgFold)) {
+          headGovWord = candGov;
+        }
+      }
+    }
+
+    let headGovRow = -1;
+    let skipGovWords = null;
+    if (headGovWord) {
+      const govNorm = normalizeWithFold(headGovWord, foldCfg);
+      const addSkipGov = (w) => {
+        if (!w || w.length < 3) return;
+        const wl = String(w).trim().toLowerCase();
+        if (!wl || SEMANTIC_CTX_STOPWORDS.has(wl)) return;
+        if (!skipGovWords) skipGovWords = new Set();
+        skipGovWords.add(wl);
+        const wn = normalizeWithFold(wl, foldCfg);
+        if (wn && wn !== wl) skipGovWords.add(wn);
+      };
+      const gUBi = context.bigramsByPrev && (context.bigramsByPrev.get(headGovWord) || (govNorm !== headGovWord ? context.bigramsByPrev.get(govNorm) : null));
+      if (gUBi) {
+        for (let i = 0; i < gUBi.length; i += 1) addSkipGov(gUBi[i].next);
+      }
+      const gSBi = context.starterBigramsByPrev && (context.starterBigramsByPrev.get(headGovWord) || (context.starterBigramsByNorm ? context.starterBigramsByNorm.get(govNorm) : null));
+      if (gSBi) {
+        for (let i = 0; i < gSBi.length; i += 1) addSkipGov(gSBi[i]);
+      }
+      const gCBi = context.corpusBigramsByPrev && (context.corpusBigramsByPrev.get(headGovWord) || (context.corpusBigramsByNorm ? context.corpusBigramsByNorm.get(govNorm) : null));
+      if (gCBi) {
+        for (let i = 0; i < gCBi.length; i += 1) {
+          if (!activeLangSet || !gCBi[i].lang || activeLangSet.has(gCBi[i].lang)) {
+            addSkipGov(gCBi[i].word);
+          }
+        }
+      }
+    }
+
     if (
       semanticEnabled &&
       context.semanticEmbeddings &&
@@ -89,12 +167,20 @@
       if (semanticLangId === 'ru' || semanticLangId === 'en') {
         semanticCtxVec = buildSemanticContextVector(
           topicWords,
-          prev2Lower,
+          headGovWord || prev2Lower,
           prevLower,
           context.semanticEmbeddings,
           semanticLangId,
           semanticLangId === 'ru' ? ruMorph : null
         );
+        if (headGovWord && typeof lookupSemanticVectorRow === 'function') {
+          headGovRow = lookupSemanticVectorRow(
+            context.semanticEmbeddings,
+            semanticLangId,
+            headGovWord,
+            semanticLangId === 'ru' ? ruMorph : null
+          );
+        }
       }
     }
 
@@ -170,7 +256,7 @@
         if (!ctxMatch) {
           score *= gMult;
         } else if (gMult !== 1) {
-          if ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35) {
+          if (gMult <= 0.15 || ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35)) {
             score *= gMult;
           } else {
             score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.45, gMult);
@@ -181,18 +267,44 @@
         if (bosMult > 1) score *= bosMult;
       }
 
+      let semMultCached = 1;
       if (semanticCtxVec) {
-        const semMult = computeSemanticBoost(
+        semMultCached = computeSemanticBoost(
           semanticCtxVec,
           displayWord,
           context.semanticEmbeddings,
           semanticLangId,
           semanticLangId === 'ru' ? ruMorph : null
         );
-        if (semMult > 1) {
+      }
+
+      if (skipGovWords && (skipGovWords.has(displayWord) || (candNormHint && skipGovWords.has(candNormHint)))) {
+        const isStrongTriGov =
+          ctxMatch && (ctxMatch.tier === 'user_trigram' || ctxMatch.tier === 'starter_trigram' || ctxMatch.tier === 'corpus_trigram');
+        const semAlignedOrNoSem = !semanticCtxVec || semMultCached >= 1.16;
+        if (!isStrongTriGov && semAlignedOrNoSem) {
+          score *= ctxMatch ? 1.55 : 2.35;
+        }
+      }
+
+      if (semanticCtxVec) {
+        let effSemMult = semMultCached;
+        if (headGovRow >= 0 && typeof computeWordPairCosSimByRow === 'function') {
+          const vCos = computeWordPairCosSimByRow(
+            headGovRow,
+            displayWord,
+            context.semanticEmbeddings,
+            semanticLangId,
+            semanticLangId === 'ru' ? ruMorph : null
+          );
+          if (vCos > 0.34 && (semMultCached >= 1.12 || !hasDistinctTopicWord)) {
+            effSemMult *= Math.min(1.55, 1 + (vCos - 0.34) * 1.35);
+          }
+        }
+        if (effSemMult > 1) {
           const isStrongTri =
             ctxMatch && (ctxMatch.tier === 'user_trigram' || ctxMatch.tier === 'starter_trigram');
-          score *= isStrongTri ? 1 + (semMult - 1) * 0.25 : semMult;
+          score *= isStrongTri ? 1 + (effSemMult - 1) * 0.25 : effSemMult;
         }
       }
 
@@ -590,6 +702,14 @@
       }
     }
 
+    if (skipGovWords) {
+      for (const gw of skipGovWords) {
+        if (gw[0] === normPrefix[0] || (foldEquivalence && gw[0] === 'ё' && normPrefix[0] === 'е')) {
+          injectContextWord(gw, false);
+        }
+      }
+    }
+
     if (topicSet) {
       const canInflectTopicRu =
         ruTargetSlot &&
@@ -743,16 +863,6 @@
       }
     }
 
-    let distinctTopicCount = 0;
-    if (topicSet && topicSet.size > 0) {
-      for (const tw of topicSet) {
-        if (tw !== prevLower) {
-          distinctTopicCount += 1;
-        }
-      }
-    }
-    const hasDistinctTopicWord = distinctTopicCount > 0;
-
     if (
       semanticCtxVec &&
       hasDistinctTopicWord &&
@@ -760,7 +870,7 @@
       context.semanticEmbeddings &&
       typeof findSemanticPrefixCandidates === 'function'
     ) {
-      const semCandCap = semanticLangId === 'ru' && ruTargetSlot ? 6 : 4;
+      const semCandCap = 8;
       const semCands = findSemanticPrefixCandidates(
         semanticCtxVec,
         normPrefix,
@@ -799,6 +909,27 @@
           ? getRuGrammarMult(bestWord1) *
             getEnGrammarMultiplier(prev2Lower, prevLower, bestWord1)
           : 1;
+      const a1CosSim =
+        bestWord1 && semanticCtxVec && typeof computeSemanticCosSim === 'function'
+          ? computeSemanticCosSim(
+              semanticCtxVec,
+              bestWord1,
+              context.semanticEmbeddings,
+              semanticLangId,
+              semanticLangId === 'ru' ? ruMorph : null
+            )
+          : 0;
+      const a1VerbCos =
+        bestWord1 && headGovRow >= 0 && typeof computeWordPairCosSimByRow === 'function'
+          ? computeWordPairCosSimByRow(
+              headGovRow,
+              bestWord1,
+              context.semanticEmbeddings,
+              semanticLangId,
+              semanticLangId === 'ru' ? ruMorph : null
+            )
+          : 0;
+      const a1EffCos = a1CosSim + (a1VerbCos > 0.30 ? (a1VerbCos - 0.30) * 0.45 : 0);
       const a1SemBoost =
         bestWord1 && semanticCtxVec
           ? computeSemanticBoost(
@@ -810,6 +941,27 @@
             )
           : 1;
       const protectedCap = Number.isFinite(protectedCtxScoreMin) ? Math.floor(protectedCtxScoreMin * 0.92) : Infinity;
+
+      const isOpenModifierForSemFloor = Boolean(
+        (prevIsEn &&
+          (EN_DETERMINERS.has(prevLower) ||
+            EN_ATTRIBUTIVE_ADJS.has(prevLower) ||
+            EN_NOUN_MODIFIERS.has(prevLower) ||
+            EN_TRANSITIVE_VERBS.has(prevLower) ||
+            prevLower === 'to' ||
+            prevLower === 'in' ||
+            prevLower === 'on' ||
+            prevLower === 'for' ||
+            prevLower === 'with')) ||
+          (prevIsRu &&
+            ruTargetSlot &&
+            (ruTargetSlot.prevIsAdj ||
+              ruTargetSlot.source === 'prep' ||
+              ruTargetSlot.source === 'det' ||
+              ruTargetSlot.source === 'intersect' ||
+              ruTargetSlot.source === 'num' ||
+              (ruTargetSlot.source === 'verb' && ruTargetSlot.caseMask !== 0)))
+      );
 
       function applySemanticFloorToWord(targetRawWord, candCosSim, knownIdx) {
         if (!targetRawWord || (!hyphenSupport && targetRawWord.indexOf('-') !== -1)) return;
@@ -859,38 +1011,60 @@
         const baseFreq = idx >= 0 ? index.freqs[idx] : getBaseFrequency(index, targetRawWord, foldCfg);
         const freqFactor = Math.min(1.08, 0.72 + Math.log10(Math.max(10, baseFreq)) * 0.09);
 
+        let headVerbBonus = 0;
+        if (headGovRow >= 0 && typeof computeWordPairCosSimByRow === 'function') {
+          const vCos = computeWordPairCosSimByRow(
+            headGovRow,
+            displayWord,
+            context.semanticEmbeddings,
+            semanticLangId,
+            semanticLangId === 'ru' ? ruMorph : null
+          );
+          if (vCos > 0.30) {
+            headVerbBonus = Math.min(0.18, (vCos - 0.30) * 0.45);
+          }
+        }
+        if (skipGovWords && (skipGovWords.has(displayWord) || skipGovWords.has(targetNorm))) {
+          headVerbBonus = Math.min(0.24, headVerbBonus + 0.10);
+        }
+        const effCos = candCosSim + headVerbBonus;
+
         let rawFloor = 0;
         if (len === 2) {
           let relFloor = 0;
           const a1GrammarProtected = a1GrammarMult >= 1.5 && gMult < a1GrammarMult * 0.85;
           const a1WrongGrammar = a1GrammarMult < 0.7 && gMult >= 1.5;
+          const strongSemMargin =
+            isOpenModifierForSemFloor &&
+            distinctTopicCount >= 3 &&
+            baseFreq >= 300 &&
+            effCos >= 0.56 &&
+            effCos >= a1EffCos + 0.16;
           if ((!a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) || a1WrongGrammar) {
-            if (candCosSim >= 0.62) {
-              const t = Math.min(1, (candCosSim - 0.62) / 0.16);
-              relFloor = a1 * 0.98 + (a1 * 1.22 - a1 * 0.98) * t;
-            } else if (candCosSim >= 0.50) {
-              const t = (candCosSim - 0.50) / 0.12;
+            if (effCos >= 0.58) {
+              const t = Math.min(1, (effCos - 0.58) / 0.18);
+              relFloor = a1 * 1.00 + (a1 * 1.24 - a1 * 1.00) * t;
+            } else if (effCos >= 0.48) {
+              const t = (effCos - 0.48) / 0.10;
               const midHi = Math.max(a2 * 1.15, a1 * 0.96);
               relFloor = a3 * 1.05 + (midHi - a3 * 1.05) * t;
             } else {
-              const t = Math.max(0, (candCosSim - 0.36) / 0.14);
+              const t = Math.max(0, (effCos - 0.36) / 0.12);
               relFloor = a4 * 0.85 + (a3 * 1.05 - a4 * 0.85) * t;
             }
+          } else if (!a1GrammarProtected && strongSemMargin) {
+            const t = Math.min(1, (effCos - 0.56) / 0.22);
+            relFloor = a1 * 1.02 + (a1 * 1.22 - a1 * 1.02) * t;
           } else if (a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) {
-            if (distinctTopicCount >= 3 && candCosSim >= 0.68 && baseFreq >= 300) {
-              const t = Math.min(1, (candCosSim - 0.68) / 0.14);
-              relFloor = a1 * 1.02 + (a1 * 1.16 - a1 * 1.02) * t;
-            } else {
-              const t = Math.max(0, Math.min(1, (candCosSim - 0.36) / 0.32));
-              const capHi = Math.min(a1 * 0.94, a2 * 1.18);
-              relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
-            }
+            const t = Math.max(0, Math.min(1, (effCos - 0.36) / 0.32));
+            const capHi = Math.min(a1 * 0.94, a2 * 1.18);
+            relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
           } else {
-            const t = Math.max(0, Math.min(1, (candCosSim - 0.36) / 0.32));
+            const t = Math.max(0, Math.min(1, (effCos - 0.36) / 0.32));
             const capHi = Math.min(a1 * 0.94, a2 * 1.15);
             relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
           }
-          const staticFloor = Math.round((candCosSim - 0.34) * (semanticLangId === 'en' ? 120000 : 45000));
+          const staticFloor = Math.round((effCos - 0.34) * (semanticLangId === 'en' ? 120000 : 45000));
           rawFloor = Math.round(Math.max(relFloor, staticFloor) * prioMult * gMultEff * freqFactor);
         } else {
           const t = Math.max(0, Math.min(1, (candCosSim - 0.46) / 0.28));
@@ -2906,6 +3080,98 @@
             score: bestSplit.score,
             canAutocorrect: bestSplit.canAutocorrect
           });
+        }
+
+        // D2) Spacebar-miss split: случайная клавиша нижнего ряда вместо пробела ("какмдела" -> "как дела", "thankbyou" -> "thank you").
+        if (
+          !bestSplit &&
+          aggressiveness !== 'soft' &&
+          !overrideMode &&
+          !isMidSentenceCapitalized &&
+          knownFreq === 0 &&
+          normQuery.length >= 6 &&
+          normQuery.length <= 24 &&
+          (activeMatch.id === 'ru' || activeMatch.id === 'en')
+        ) {
+          let hasOneEditWord = false;
+          for (let f = 0; f < fuzzyCandidates.length; f += 1) {
+            const fc = fuzzyCandidates[f];
+            if (
+              fc.canAutocorrect &&
+              fc.edits === 1 &&
+              fc.adjCost <= 0.90 &&
+              !Object.prototype.hasOwnProperty.call(CURATED_FUSED_SMART_SPLITS, fc.word.toLowerCase())
+            ) {
+              hasOneEditWord = true;
+              break;
+            }
+          }
+          if (!hasOneEditWord) {
+            const missSet = activeMatch.id === 'ru' ? RU_SPACEBAR_MISS_CHARS : EN_SPACEBAR_MISS_CHARS;
+            let bestSpaceMiss = null;
+            for (let k = 1; k <= normQuery.length - 3; k += 1) {
+              if (!missSet.has(normQuery[k])) continue;
+              const rawLeft = normQuery.slice(0, k);
+              if (k === 1 && !SINGLE_CHAR_SPLIT_HEADS.has(rawLeft)) continue;
+              const rawRight = normQuery.slice(k + 1);
+              if (rawRight.length < 2) continue;
+              const fusedWithoutMiss = rawLeft + rawRight;
+              const isCuratedFused = Object.prototype.hasOwnProperty.call(
+                CURATED_FUSED_SMART_SPLITS,
+                fusedWithoutMiss
+              );
+              const pair = resolveSplitPairWords(
+                index,
+                rawLeft,
+                rawRight,
+                activeMatch.id,
+                strictYoEnabled,
+                splitCtx,
+                foldCfg
+              );
+              const isMorphSpaceMiss = Boolean(
+                pair &&
+                  !pair.bgType &&
+                  pair.morphConfirmed &&
+                  activeMatch.id === 'ru' &&
+                  (k === 1 ? pair.f1 >= 50000 && pair.f2 >= 10000 : pair.f1 >= 15000 && pair.f2 >= 5000)
+              );
+              if (!pair || (!pair.bgType && !isCuratedFused && !isMorphSpaceMiss)) continue;
+              const minF = Math.min(pair.f1, pair.f2);
+              const isStrongBg = pair.bgType === 'user' || pair.bgType === 'starter' || isCuratedFused;
+              if (k === 1) {
+                if (pair.f1 < 50000 || pair.f2 < (isStrongBg || isMorphSpaceMiss ? 10000 : 30000)) continue;
+              } else {
+                if (minF < (isStrongBg ? 500 : isMorphSpaceMiss ? 5000 : 2500)) continue;
+              }
+              const headBonus = COMMON_SPLIT_HEADS.has(pair.w1) ? 0.65 : 0;
+              const prevCtxBonus =
+                prevLower && getBigramMatchType(prevLower, pair.w1, normalizeWithFold(pair.w1, foldCfg), context, foldCfg)
+                  ? 1.15
+                  : 0;
+              const curatedBonus = isCuratedFused ? 2.5 : 0;
+              const splitScore = pair.rankVal + 0.45 + headBonus + prevCtxBonus + curatedBonus - 0.55 * 2.45;
+              if (!bestSpaceMiss || splitScore > bestSpaceMiss.score) {
+                bestSpaceMiss = {
+                  word: isCuratedFused ? CURATED_FUSED_SMART_SPLITS[fusedWithoutMiss] : `${pair.w1} ${pair.w2}`,
+                  freq: minF,
+                  hasBigram: true,
+                  score: splitScore,
+                  canAutocorrect: true
+                };
+              }
+            }
+            if (bestSpaceMiss) {
+              fuzzyCandidates.push({
+                word: bestSpaceMiss.word,
+                freq: bestSpaceMiss.freq,
+                contextFreq: bestSpaceMiss.freq * 20,
+                hasBigram: true,
+                score: bestSpaceMiss.score,
+                canAutocorrect: true
+              });
+            }
+          }
         }
       }
 

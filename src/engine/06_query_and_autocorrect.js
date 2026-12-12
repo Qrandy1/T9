@@ -107,20 +107,77 @@
     }
 
     const prevNorm = normalizeWithFold(prevWord, foldCfg);
+    if (
+      isProtectedSlangWord(prevWord, prevNorm, opts, context) ||
+      isProtectedSlangWord(lowerQuery, normQuery, opts, context)
+    ) {
+      return null;
+    }
     const fPrev = getBestKnownFrequency(index, prevWord, prevNorm, yoMode);
     const fCurr = getBestKnownFrequency(index, lowerQuery, normQuery, yoMode);
     const minHalfFreq = Math.min(fPrev, fCurr);
     const inUserPrev = isInUserDict(prevWord, prevNorm, yoMode, context);
     const inUserCurr = isInUserDict(lowerQuery, normQuery, yoMode, context);
-    if (
-      !inUserPrev &&
-      !inUserCurr &&
-      minHalfFreq <= 150 &&
-      fJoined >= 15000 &&
-      fJoined >= minHalfFreq * 250 &&
-      !getContextMatchInfo(prev2Word, prevWord, lowerQuery, normQuery, context, foldCfg, index.activeLangSet)
-    ) {
+    if (inUserPrev || inUserCurr) return null;
+
+    const existingPairCtx = getContextMatchInfo(
+      prev2Word,
+      prevWord,
+      lowerQuery,
+      normQuery,
+      context,
+      foldCfg,
+      index.activeLangSet
+    );
+    if (existingPairCtx) return null;
+
+    // Уровень 1a: одна из половин вообще не является словарным словом ("ком пьютер" -> "компьютер", "com puter" -> "computer")
+    if (minHalfFreq === 0 && fJoined >= 1500) {
       return joinedWord;
+    }
+
+    // Уровень 1b: одна из половин крайне редкая, а склеенное слово очень частотное
+    if (minHalfFreq <= 150 && fJoined >= 15000 && fJoined >= minHalfFreq * 250) {
+      return joinedWord;
+    }
+
+    // Уровень 2 (RU, normal/strict): обе половины есть в словаре, но морфологически несовместимы
+    // ("про грамма" -> "программа", "про верить" -> "проверить", "до говор" -> "договор", "при вет" -> "привет")
+    if (
+      aggressiveness !== 'soft' &&
+      joinedLower.length >= 6 &&
+      prevWord.length >= 2 &&
+      lowerQuery.length >= 3 &&
+      /^[а-яё]+$/.test(prevWord) &&
+      /^[а-яё]+$/.test(lowerQuery) &&
+      context.ruMorph &&
+      typeof inferRuTargetSlot === 'function' &&
+      typeof scoreRuSlotAgreement === 'function'
+    ) {
+      const isFuncOrPronCurr =
+        Boolean(RU_MORPH_DETERMINERS[lowerQuery] || RU_MORPH_DETERMINERS[normQuery]) ||
+        RU_NON_NOMINAL_FUNC_WORDS.has(lowerQuery) ||
+        RU_NON_NOMINAL_FUNC_WORDS.has(normQuery) ||
+        RU_PERSONAL_OBLIQUE_PRONOUNS.has(lowerQuery) ||
+        RU_PERSONAL_OBLIQUE_PRONOUNS.has(normQuery);
+      if (!isFuncOrPronCurr) {
+        const prevSlot = inferRuTargetSlot(prev2Word, prevWord, context.ruMorph);
+        if (prevSlot && prevSlot.strength === 'strong' && (prevSlot.source === 'prep' || prevSlot.prevIsAdj)) {
+          const agree = scoreRuSlotAgreement(lowerQuery, prevSlot, context.ruMorph);
+          if (agree < 0.45) {
+            const isVerbBlockedByPrep =
+              prevSlot.blocksVerb &&
+              (Boolean(lookupRuVerb(normQuery, context.ruMorph)) ||
+                (normQuery.length >= 5 && RU_UNAMBIGUOUS_VERB_TAIL_RE.test(normQuery)));
+            const okMerge = isVerbBlockedByPrep
+              ? fJoined >= 2000 && fJoined >= minHalfFreq * 0.8
+              : fJoined >= 2000 && minHalfFreq <= 1500 && fJoined >= minHalfFreq * 6;
+            if (okMerge) {
+              return joinedWord;
+            }
+          }
+        }
+      }
     }
     return null;
   }
@@ -756,7 +813,9 @@
         autocorrect.reason !== 'layout' &&
         normalizeWithFold(autocorrect.word, foldCfg).startsWith(normQuery);
 
+      const deferredDynamicPhrases = [];
       if (prevWord && (!autocorrect || autocorrect.reason !== 'layout')) {
+        const phraseCuratedFlags = [];
         const phraseHits = collectPhraseCompletions(
           prev2Word,
           prevWord,
@@ -767,7 +826,9 @@
             yoMode,
             hyphenSupport,
             semanticCtxVec: prefixRes.semanticCtxVec,
-            semanticLangId: prefixRes.semanticLangId
+            semanticLangId: prefixRes.semanticLangId,
+            topicWords,
+            _outCuratedFlags: phraseCuratedFlags
           },
           context,
           foldCfg,
@@ -777,19 +838,25 @@
           merged.push(autocorrect.word);
           added.add(autocorrect.word);
         }
+        let hasCuratedPhrase = false;
         if (phraseHits.length > 0) {
-          if (isPrefixOnlyAutocorrect) {
+          for (let i = 0; i < phraseHits.length; i += 1) {
+            if (phraseCuratedFlags[i] !== false) {
+              hasCuratedPhrase = true;
+              if (merged.length < limit && !added.has(phraseHits[i]) && !isIgnored(phraseHits[i], ignoredWordsSet)) {
+                merged.push(phraseHits[i]);
+                added.add(phraseHits[i]);
+              }
+            } else {
+              deferredDynamicPhrases.push(phraseHits[i]);
+            }
+          }
+          if (hasCuratedPhrase && isPrefixOnlyAutocorrect) {
             extras = [autocorrect.word, ...extras];
             autocorrect = null;
           }
-          for (let i = 0; i < phraseHits.length && merged.length < limit; i += 1) {
-            const p = phraseHits[i];
-            if (!added.has(p) && !isIgnored(p, ignoredWordsSet)) {
-              merged.push(p);
-              added.add(p);
-            }
-          }
-        } else if (isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
+        }
+        if (!hasCuratedPhrase && isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
           extras = [autocorrect.word, ...extras];
           autocorrect = null;
         }
@@ -820,6 +887,15 @@
           if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
             merged.push(w);
             added.add(w);
+            if (i === 0 && deferredDynamicPhrases.length > 0) {
+              for (let d = 0; d < deferredDynamicPhrases.length && merged.length < limit; d += 1) {
+                const dp = deferredDynamicPhrases[d];
+                if (!added.has(dp) && !isIgnored(dp, ignoredWordsSet)) {
+                  merged.push(dp);
+                  added.add(dp);
+                }
+              }
+            }
           }
         }
       } else {
@@ -828,7 +904,23 @@
           if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
             merged.push(w);
             added.add(w);
+            if (i === 0 && deferredDynamicPhrases.length > 0) {
+              for (let d = 0; d < deferredDynamicPhrases.length && merged.length < limit; d += 1) {
+                const dp = deferredDynamicPhrases[d];
+                if (!added.has(dp) && !isIgnored(dp, ignoredWordsSet)) {
+                  merged.push(dp);
+                  added.add(dp);
+                }
+              }
+            }
           }
+        }
+      }
+      for (let d = 0; d < deferredDynamicPhrases.length && merged.length < limit; d += 1) {
+        const dp = deferredDynamicPhrases[d];
+        if (!added.has(dp) && !isIgnored(dp, ignoredWordsSet)) {
+          merged.push(dp);
+          added.add(dp);
         }
       }
 

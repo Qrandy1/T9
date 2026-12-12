@@ -113,7 +113,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           translitSuggestions: message.translitSuggestions,
           semanticRerank: message.semanticRerank,
           priorityLanguage: message.priorityLanguage,
-          layoutDirection: message.layoutDirection
+          layoutDirection: message.layoutDirection,
+          smartRussianCommas: message.smartRussianCommas,
+          sessionWords: message.sessionWords
         });
         sendResponse({
           ok: true,

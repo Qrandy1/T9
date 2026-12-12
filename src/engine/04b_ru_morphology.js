@@ -801,7 +801,25 @@
     'где', 'куда', 'откуда', 'почему', 'зачем', 'потому', 'поэтому', 'или', 'либо', 'но',
     'однако', 'да', 'нет', 'не', 'ни', 'бы', 'же', 'ли', 'вот', 'вон', 'кажется', 'вроде',
     'почти', 'совсем', 'вдруг', 'опять', 'снова', 'потом', 'затем', 'теперь', 'сейчас',
+    'пока', 'хорошо', 'плохо', 'отлично', 'аккуратно', 'быстро', 'долго', 'домой', 'срочно',
+    'обычно', 'точно', 'наверно', 'наверное', 'конечно', 'каково',
+    'почему-то', 'куда-то', 'когда-то', 'где-то',
     'как-то', 'какой-то', 'какая-то', 'какое-то', 'какие-то', 'все-таки', 'всё-таки'
+  ]);
+
+  const RU_PREP_ALLOWED_FUNC_WORDS = new Set(['что', 'потом', 'завтра', 'вчера', 'сегодня', 'сейчас']);
+
+  const RU_PERSONAL_OBLIQUE_PRONOUNS = new Set([
+    'меня', 'тебя', 'его', 'ее', 'её', 'их', 'мне', 'тебе', 'ему', 'ей', 'им',
+    'мной', 'мною', 'тобой', 'тобою', 'собой', 'собою', 'нами', 'вами', 'ними',
+    'чем', 'чём', 'кем', 'кому', 'кого', 'чего'
+  ]);
+
+  const RU_TRUE_LOC2_LEMMAS = new Set([
+    'лес', 'пол', 'год', 'берег', 'угол', 'шкаф', 'снег', 'аэропорт', 'сад', 'край',
+    'нос', 'бок', 'глаз', 'рот', 'мост', 'лед', 'бой', 'строй', 'дым', 'плен', 'борт',
+    'ход', 'вид', 'ветер', 'порт', 'ряд', 'пруд', 'круг', 'долг', 'жар', 'пот', 'тыл',
+    'рай', 'ад', 'быт', 'лоб', 'мозг', 'жир', 'мех', 'клей', 'отпуск', 'крым', 'дон', 'луг', 'час'
   ]);
 
   function buildAdjReadingsFromKind(kind, isOxAdj) {
@@ -1685,7 +1703,8 @@
       if (targetSlot.useLoc2 && caseBit === RU_CASE_PRE && numBit === RU_NUM_SG && p.loc2 !== null) {
         const lf = stem + p.loc2;
         if (!prefixNorm || lf.startsWith(prefixNorm)) {
-          candidates.push({ form: lf, priority: priority + 20 });
+          const isTrueLoc2 = RU_TRUE_LOC2_LEMMAS.has(targetLemma);
+          candidates.push({ form: lf, priority: isTrueLoc2 ? priority + 20 : priority - 15 });
         }
       }
       const ff = stem + suf;
@@ -2089,8 +2108,34 @@
     if (targetSlot.prevIsAdj && (RU_MORPH_DETERMINERS[raw] || RU_MORPH_DETERMINERS[folded])) {
       return 0.03;
     }
-    if ((targetSlot.prevIsAdj || targetSlot.source === 'num') && (RU_NON_NOMINAL_FUNC_WORDS.has(raw) || RU_NON_NOMINAL_FUNC_WORDS.has(folded))) {
-      return 0.10;
+    if (targetSlot.prevIsAdj || targetSlot.source === 'num') {
+      if (
+        RU_NON_NOMINAL_FUNC_WORDS.has(raw) ||
+        RU_NON_NOMINAL_FUNC_WORDS.has(folded) ||
+        RU_PERSONAL_OBLIQUE_PRONOUNS.has(raw) ||
+        RU_PERSONAL_OBLIQUE_PRONOUNS.has(folded) ||
+        Object.prototype.hasOwnProperty.call(RU_MORPH_PREPS, folded)
+      ) {
+        return 0.06;
+      }
+    } else if (targetSlot.source === 'prep') {
+      if (
+        ((RU_NON_NOMINAL_FUNC_WORDS.has(raw) || RU_NON_NOMINAL_FUNC_WORDS.has(folded)) &&
+          !RU_PREP_ALLOWED_FUNC_WORDS.has(folded)) ||
+        Object.prototype.hasOwnProperty.call(RU_EXACT_PREDICATE_AGREE, folded) ||
+        (Object.prototype.hasOwnProperty.call(RU_MORPH_PREPS, folded) &&
+          folded !== 'из-за' &&
+          folded !== 'из-под')
+      ) {
+        return 0.08;
+      }
+    } else if (targetSlot.source === 'verb' && targetSlot.caseMask === RU_CASE_NOM) {
+      if (RU_PERSONAL_OBLIQUE_PRONOUNS.has(raw) || RU_PERSONAL_OBLIQUE_PRONOUNS.has(folded)) {
+        return 0.15;
+      }
+      if (RU_SUBJECT_NEUTRAL_ADVERBS.has(folded) || folded === 'домой') {
+        return 0.42;
+      }
     }
 
     const analyses = analyzeRuNominalWord(raw, folded, ruMorph);
@@ -2118,9 +2163,14 @@
           (a.animMask & r.animMask)
         ) {
           if (a.isLoc2 && targetSlot.useLoc2) {
-            matchedLoc2 = true;
-            matchedPrimary = true;
-            if (a.pos === 'noun') matchedNounPrimary = true;
+            const loc2Lemma = a.lemmaIdx >= 0 ? ruMorph.nounLemmas[a.lemmaIdx] : '';
+            if (loc2Lemma && RU_TRUE_LOC2_LEMMAS.has(loc2Lemma)) {
+              matchedLoc2 = true;
+              matchedPrimary = true;
+              if (a.pos === 'noun') matchedNounPrimary = true;
+            } else {
+              matchedSecondary = true;
+            }
           } else if (targetSlot.primaryCase && (a.caseMask & targetSlot.primaryCase)) {
             matchedPrimary = true;
             if (a.pos === 'noun') matchedNounPrimary = true;

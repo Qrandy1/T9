@@ -40,6 +40,8 @@
 
   const SINGLE_CHAR_SPLIT_HEADS = new Set(['я', 'в', 'и', 'к', 'с', 'у', 'о', 'а', 'i', 'a']);
   const SINGLE_CHAR_SPLIT_TAILS = new Set(['с', 'в', 'к', 'у', 'о', 'ж']);
+  const RU_SPACEBAR_MISS_CHARS = new Set(['с', 'м', 'и', 'т', 'ь', 'б']);
+  const EN_SPACEBAR_MISS_CHARS = new Set(['c', 'v', 'b', 'n', 'm']);
   const COMMON_TRAILING_PREP_HEADS = new Set([
     'вместе', 'рядом', 'вслед', 'наравне', 'наряду', 'одновременно', 'связи',
     'согласен', 'согласна', 'похож', 'похожа', 'знаком', 'знакома',
@@ -1866,7 +1868,10 @@
     'bring', 'brought', 'send', 'sent', 'meet', 'met', 'meant', 'remember', 'forget', 'forgot',
     'forgotten', 'hear', 'heard', 'believe', 'understand', 'understood', 'happen', 'happened',
     'agree', 'decide', 'expect', 'trying', 'tried', 'wrote', 'spoke', 'spoken', 'bought', 'sold',
-    'ate', 'eaten', 'drank', 'died', 'dying', 'killed', 'won', 'lost', 'felt', 'sat', 'stood', 'ran',
+    'relax', 'enjoy', 'prefer', 'arrive', 'appear', 'exist', 'depend', 'contain', 'include',
+    'require', 'suggest', 'explain', 'describe', 'achieve', 'receive', 'provide', 'develop',
+    'improve', 'confirm', 'prepare', 'prevent', 'protect', 'succeed', 'survive',
+    'ate', 'eaten', 'drank', 'die', 'died', 'dying', 'killed', 'won', 'lost', 'felt', 'sat', 'stood', 'ran',
     'never', 'always', 'often', 'usually', 'sometimes', 'really', 'already', 'ever', 'here', 'there',
     'now', 'then', 'well', 'however', 'therefore', 'maybe', 'perhaps', 'probably', 'actually',
     'basically', 'seriously', 'definitely', 'certainly', 'obviously', 'especially', 'recently',
@@ -1959,6 +1964,10 @@
   const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|unit|unio|uniq|unif|univ|unanim|util|utop|ukule|uran|euro|euphem|euphor|eulog|euthan|ewe)/;
   const EN_CONSONANT_ONE_RE = /^(?:one(?:s|-|$)|once$)/;
   const EN_PLURAL_EXCEPT_RE = /(?:ss|us|is|ous|ics|news|series|species|lens|bus|gas|plus|basis|crisis|thesis|status|campus|bonus|virus|focus|atlas|canvas|chaos)$/;
+  const EN_IRREGULAR_PLURALS = new Set([
+    'men', 'women', 'people', 'children', 'feet', 'teeth', 'mice', 'geese', 'oxen', 'lice', 'dice', 'criteria', 'phenomena'
+  ]);
+  const EN_PREDICATE_ONLY_ADJS = new Set(['ready', 'tired', 'afraid', 'asleep', 'awake', 'alive', 'alone', 'glad', 'unable']);
 
   function startsWithEnVowelSound(w) {
     if (!w) return false;
@@ -2000,7 +2009,12 @@
           mult *= 0.22;
         }
       }
-      if ((prevLower === 'a' || prevLower === 'an') && mult >= 1 && w.length >= 5 && w.endsWith('s') && !EN_PLURAL_EXCEPT_RE.test(w)) {
+      if ((prevLower === 'a' || prevLower === 'an') && EN_IRREGULAR_PLURALS.has(w)) {
+        mult *= 0.08;
+      } else if ((prevLower === 'a' || prevLower === 'an') && mult >= 1 && w.length >= 5 && w.endsWith('s') && !EN_PLURAL_EXCEPT_RE.test(w)) {
+        mult *= 0.42;
+      }
+      if (mult >= 1 && prev2Lower && EN_TRANSITIVE_VERBS.has(prev2Lower) && EN_PREDICATE_ONLY_ADJS.has(w)) {
         mult *= 0.42;
       }
       return mult;
@@ -2249,6 +2263,94 @@
   const EN_POST_COMMA_NEXT = Object.freeze([
     'but', 'and', 'which', 'that', 'so', 'because', 'however', 'while'
   ]);
+  const RU_COMMA_GREETINGS = Object.freeze({
+    привет: ['как', 'что', 'ты', 'подскажи', 'можешь'],
+    здравствуйте: ['подскажите', 'направляю', 'хочу', 'прошу', 'у'],
+    здравствуй: ['как', 'что', 'ты', 'подскажи'],
+    утро: ['хорошего', 'как', 'сегодня', 'коллеги'],
+    день: ['направляю', 'подскажите', 'как', 'хорошего'],
+    вечер: ['как', 'хорошего', 'подскажите'],
+    суток: ['направляю', 'подскажите', 'пишу', 'хочу']
+  });
+  const RU_COMMA_INTRO = Object.freeze({
+    сожалению: ['я', 'мы', 'не', 'это', 'сегодня'],
+    счастью: ['мы', 'я', 'всё', 'это'],
+    пожалуйста: ['напиши', 'проверьте', 'подскажите', 'отправьте', 'посмотрите'],
+    кстати: ['я', 'мы', 'ты', 'а', 'как'],
+    надеюсь: ['у', 'что', 'ты', 'мы', 'всё'],
+    конечно: ['я', 'мы', 'это', 'можно', 'нужно'],
+    наверное: ['я', 'мы', 'это', 'он'],
+    наверно: ['я', 'мы', 'это', 'он'],
+    возможно: ['мы', 'я', 'это', 'нужно'],
+    впрочем: ['это', 'я', 'мы', 'не'],
+    однако: ['мы', 'это', 'я', 'не'],
+    помощь: ['очень', 'я', 'вы', 'ты'],
+    говоря: ['я', 'мы', 'это', 'не'],
+    вообще: ['я', 'мы', 'это', 'не'],
+    примеру: ['можно', 'мы', 'я', 'если']
+  });
+  const EN_COMMA_GREETINGS = Object.freeze({
+    hello: ['how', 'i', 'please', 'thanks', 'could'],
+    hi: ['how', 'i', 'please', 'thanks', 'could'],
+    hey: ['how', 'are', 'do', 'can', 'i']
+  });
+  const EN_COMMA_INTRO = Object.freeze({
+    way: ['did', 'do', 'i', 'we', 'have'],
+    delay: ['i', 'we', 'here', 'please'],
+    hand: ['this', 'it', 'we', 'i'],
+    please: ['let', 'check', 'send', 'review'],
+    thanks: ['i', 'we', 'for', 'and'],
+    sorry: ['i', 'for', 'about', 'we'],
+    however: ['we', 'i', 'this', 'it'],
+    actually: ['i', 'we', 'it', 'this'],
+    unfortunately: ['we', 'i', 'it', 'this'],
+    finally: ['we', 'i', 'this', 'it'],
+    meanwhile: ['we', 'i', 'this', 'the']
+  });
+
+  function getPostCommaNextSuggestions(prevClauseWord, langId, ruMorph, limit, ignoredWordsSet) {
+    const cap = Math.max(1, Math.min(Number(limit) || 5, 10));
+    const clause = prevClauseWord ? String(prevClauseWord).trim().toLowerCase() : '';
+    const clauseFold = langId === 'ru' && clause.indexOf('ё') !== -1 ? clause.replace(/ё/g, 'е') : clause;
+    const out = [];
+    const pushList = (list) => {
+      if (!list) return;
+      for (let i = 0; i < list.length && out.length < cap; i += 1) {
+        const w = list[i];
+        if (w && (!ignoredWordsSet || !ignoredWordsSet.has(w)) && !out.includes(w)) {
+          out.push(w);
+        }
+      }
+    };
+
+    if (langId === 'en') {
+      if (clause && Object.prototype.hasOwnProperty.call(EN_COMMA_GREETINGS, clause)) {
+        pushList(EN_COMMA_GREETINGS[clause]);
+      } else if (clause && Object.prototype.hasOwnProperty.call(EN_COMMA_INTRO, clause)) {
+        pushList(EN_COMMA_INTRO[clause]);
+      }
+      pushList(EN_POST_COMMA_NEXT);
+      return out.slice(0, cap);
+    }
+
+    if (clauseFold && Object.prototype.hasOwnProperty.call(RU_COMMA_GREETINGS, clauseFold)) {
+      pushList(RU_COMMA_GREETINGS[clauseFold]);
+    } else if (clauseFold && Object.prototype.hasOwnProperty.call(RU_COMMA_INTRO, clauseFold)) {
+      pushList(RU_COMMA_INTRO[clauseFold]);
+    } else if (clause && ruMorph && typeof inferRuTargetSlot === 'function') {
+      const relSlot = inferRuTargetSlot('', '', ruMorph, { prevPunct: ',', prevClauseWord: clause });
+      if (relSlot && relSlot.source === 'rel_clause') {
+        let relPron = '';
+        if (relSlot.relNumberMask === RU_NUM_PL) relPron = 'которые';
+        else if (relSlot.relGenderMask === RU_GENDER_F) relPron = 'которая';
+        else if (relSlot.relGenderMask === RU_GENDER_N) relPron = 'которое';
+        else if (relSlot.relGenderMask === RU_GENDER_M) relPron = 'который';
+        if (relPron && (!ignoredWordsSet || !ignoredWordsSet.has(relPron))) out.push(relPron);
+      }
+    }
+    pushList(RU_POST_COMMA_NEXT);
+    return out.slice(0, cap);
+  }
   const RU_BOS_STARTERS = new Set([
     'привет', 'добрый', 'доброе', 'доброго', 'здравствуйте', 'спасибо', 'пожалуйста', 'хорошо',
     'извините', 'извини', 'конечно', 'давайте', 'давай', 'нужно', 'можно', 'сегодня', 'завтра',
@@ -2555,6 +2657,13 @@
     return out;
   }
 
+  const RU_GEO_PROPER_PHRASE_TAILS = new Set([
+    'зеландии', 'зеландия', 'зеландию', 'голландии', 'гвинеи', 'гвинее', 'америки', 'америке',
+    'африки', 'африке', 'европы', 'европе', 'россии', 'москвы', 'москве', 'петербурга', 'петербурге',
+    'лондона', 'лондоне', 'парижа', 'париже', 'китая', 'китае', 'японии', 'японию', 'индии',
+    'канады', 'канаде', 'германии', 'франции', 'италии', 'испании', 'украины', 'украине'
+  ]);
+
   function collectPhraseCompletions(
     prev2Lower,
     prevLower,
@@ -2581,11 +2690,21 @@
     const seen = new Set();
     const semanticCtxVec = opts && opts.semanticCtxVec ? opts.semanticCtxVec : null;
     const semanticLangId = (opts && opts.semanticLangId) || '';
+    const outCuratedFlags = opts && Array.isArray(opts._outCuratedFlags) ? opts._outCuratedFlags : null;
+    const topicWordsArr = opts && Array.isArray(opts.topicWords) ? opts.topicWords : null;
+    let topicLowerSet = null;
+    if (topicWordsArr && topicWordsArr.length > 0) {
+      topicLowerSet = new Set();
+      for (let i = 0; i < topicWordsArr.length && i < 32; i += 1) {
+        const tw = String(topicWordsArr[i] || '').trim().toLowerCase();
+        if (tw) topicLowerSet.add(tw);
+      }
+    }
 
     const firstNormCh = normPrefix[0];
     const firstLowerCh = lowerPrefix[0];
 
-    function tryAddPhrase(rawPhrase, requireSpace, baseScore) {
+    function tryAddPhrase(rawPhrase, requireSpace, baseScore, isCurated) {
       if (!rawPhrase || rawPhrase.length <= lowerPrefix.length) return;
       const rc0 = rawPhrase[0];
       if (foldEquivalence) {
@@ -2611,7 +2730,7 @@
         );
         if (pMult > 1) score *= pMult;
       }
-      results.push({ phrase, score });
+      results.push({ phrase, score, isCurated: Boolean(isCurated) });
     }
 
     if (allowRuPhrases) {
@@ -2621,7 +2740,7 @@
           (foldEquivalence ? RU_PHRASES_BY_PAIR[`${prev2Norm}\t${prevNorm}`] : null);
         if (pairPhrases) {
           for (let i = 0; i < pairPhrases.length; i += 1) {
-            tryAddPhrase(pairPhrases[i], false, Math.max(100, 220 - i * 8));
+            tryAddPhrase(pairPhrases[i], false, Math.max(100, 220 - i * 8), true);
           }
         }
       }
@@ -2631,7 +2750,7 @@
         (foldEquivalence ? RU_PHRASES_BY_PREV[prevNorm] : null);
       if (prevPhrases) {
         for (let i = 0; i < prevPhrases.length; i += 1) {
-          tryAddPhrase(prevPhrases[i], true, Math.max(85, 140 - i * 2));
+          tryAddPhrase(prevPhrases[i], true, Math.max(85, 140 - i * 2), true);
         }
       }
     }
@@ -2641,14 +2760,14 @@
         const enPairPhrases = EN_PHRASES_BY_PAIR[`${prev2Lower}\t${prevLower}`];
         if (enPairPhrases) {
           for (let i = 0; i < enPairPhrases.length; i += 1) {
-            tryAddPhrase(enPairPhrases[i], false, Math.max(100, 220 - i * 8));
+            tryAddPhrase(enPairPhrases[i], false, Math.max(100, 220 - i * 8), true);
           }
         }
       }
       const enPrevPhrases = EN_PHRASES_BY_PREV[prevLower];
       if (enPrevPhrases) {
         for (let i = 0; i < enPrevPhrases.length; i += 1) {
-          tryAddPhrase(enPrevPhrases[i], true, Math.max(85, 140 - i * 2));
+          tryAddPhrase(enPrevPhrases[i], true, Math.max(85, 140 - i * 2), true);
         }
       }
     }
@@ -2667,10 +2786,12 @@
         const pairNorm = `${prevNorm}\t${w1Norm}`;
 
         let chainW2 = '';
+        let chainIsUser = false;
         if (ctx.trigramsByPair) {
           const uTri = ctx.trigramsByPair.get(pairKey) || (pairNorm !== pairKey ? ctx.trigramsByPair.get(pairNorm) : null);
           if (uTri && uTri.length > 0 && (Number(uTri[0].count) || 0) >= 2) {
             chainW2 = uTri[0].next;
+            chainIsUser = true;
           }
         }
         if (!chainW2 && i === 0 && ctx.corpusTrigramsByPair) {
@@ -2688,6 +2809,9 @@
               const f = Number(e.freq) || 0;
               totalFreq += f;
               if (f < 20) continue;
+              if (e.word && RU_GEO_PROPER_PHRASE_TAILS.has(e.word) && (!topicLowerSet || !topicLowerSet.has(e.word))) {
+                continue;
+              }
               let s = f;
               let semMult = 1;
               if (semanticCtxVec && ctx.semanticEmbeddings && e.word) {
@@ -2714,18 +2838,18 @@
           }
         }
         if (chainW2) {
-          tryAddPhrase(`${w1Lower} ${chainW2}`, true, Math.max(80, 125 - i * 10));
+          tryAddPhrase(`${w1Lower} ${chainW2}`, true, Math.max(80, 125 - i * 10), chainIsUser);
         }
       }
     }
 
-    if (results.length <= 1) {
-      return results.map((r) => r.phrase);
+    if (results.length > 1) {
+      results.sort((a, b) => (b.isCurated ? 1 : 0) - (a.isCurated ? 1 : 0) || b.score - a.score);
     }
-    results.sort((a, b) => b.score - a.score);
     const out = [];
     for (let i = 0; i < results.length && i < 2; i += 1) {
       out.push(results[i].phrase);
+      if (outCuratedFlags) outCuratedFlags.push(results[i].isCurated);
     }
     return out;
   }
@@ -3150,6 +3274,25 @@
   const SEMANTIC_MAX_BOOST = 1.9;
   const SEMANTIC_MAX_CONTEXT_WORDS = 20;
 
+  const SEMANTIC_CTX_STOPWORDS = new Set([
+    'the', 'a', 'an', 'this', 'that', 'these', 'those', 'my', 'your', 'our', 'their', 'his', 'her', 'its',
+    'to', 'of', 'in', 'on', 'at', 'for', 'with', 'from', 'by', 'and', 'or', 'but', 'if', 'as', 'so',
+    'is', 'are', 'was', 'were', 'be', 'been', 'not', 'no', 'it', 'he', 'she', 'we', 'they', 'you', 'me',
+    'в', 'во', 'на', 'с', 'со', 'к', 'ко', 'о', 'об', 'обо', 'у', 'от', 'до', 'из', 'за', 'по', 'при',
+    'без', 'для', 'над', 'под', 'про', 'через', 'не', 'ни', 'и', 'а', 'но', 'или', 'что', 'как',
+    'это', 'этот', 'эта', 'эти', 'мой', 'моя', 'моё', 'мое', 'свой', 'своя', 'свою', 'наш', 'наша',
+    'ваш', 'ваша', 'весь', 'вся', 'все', 'всё', 'очень', 'прямо', 'просто', 'нужно', 'надо', 'можно'
+  ]);
+
+  const SEMANTIC_CTX_GENERIC_MODS = new Set([
+    'new', 'good', 'great', 'best', 'big', 'small', 'old', 'other', 'more', 'some', 'another', 'last', 'next',
+    'новый', 'новая', 'новое', 'новые', 'нового', 'новую', 'новом', 'новой', 'новым', 'новых',
+    'хороший', 'хорошая', 'хорошее', 'хорошие', 'хорошего', 'хорошую', 'хорошим', 'хорошей',
+    'большой', 'большая', 'большое', 'большие', 'большого', 'большую', 'маленький', 'старый', 'другой',
+    'подробный', 'свободный', 'свободная', 'полный', 'чистый', 'чистую', 'красивый', 'красивое',
+    'сложный', 'интересный', 'интересную', 'нужный', 'нужное', 'обычный', 'рабочий', 'рабочую'
+  ]);
+
   function lookupSemanticVectorRow(embeddings, langId, rawWord, ruMorph) {
     if (!embeddings || !embeddings.vectors || !rawWord) return -1;
     const map = langId === 'ru' ? embeddings.ruIndexMap : langId === 'en' ? embeddings.enIndexMap : null;
@@ -3332,14 +3475,30 @@
       return true;
     }
 
-    if (prevWord) addContextWord(prevWord, 1.0);
-    if (prev2Word) addContextWord(prev2Word, 0.85);
+    const prevLowerClean = prevWord ? String(prevWord).trim().toLowerCase() : '';
+    const prevFoldedClean =
+      langId === 'ru' && prevLowerClean.indexOf('ё') !== -1 ? prevLowerClean.replace(/ё/g, 'е') : prevLowerClean;
+    const prevIsStop = !prevFoldedClean || SEMANTIC_CTX_STOPWORDS.has(prevFoldedClean);
+    const prevIsGenericMod = !prevIsStop && SEMANTIC_CTX_GENERIC_MODS.has(prevFoldedClean);
+    const p2Clean = prev2Word ? String(prev2Word).trim().toLowerCase() : '';
+    const p2Fold = langId === 'ru' && p2Clean.indexOf('ё') !== -1 ? p2Clean.replace(/ё/g, 'е') : p2Clean;
+    const hasContentPrev2 = Boolean(p2Fold && !SEMANTIC_CTX_STOPWORDS.has(p2Fold));
+
+    if (prevWord && !prevIsStop) {
+      addContextWord(prevWord, prevIsGenericMod && hasContentPrev2 ? 0.45 : 1.0);
+    }
+    if (hasContentPrev2) {
+      addContextWord(prev2Word, prevIsStop || prevIsGenericMod ? 0.92 : 0.85);
+    }
 
     if (Array.isArray(topicWords)) {
       let topicIdx = 0;
       for (let i = 0; i < topicWords.length && topicIdx < SEMANTIC_MAX_CONTEXT_WORDS; i += 1) {
         const w = topicWords[i];
         if (!w) continue;
+        const wClean = String(w).trim().toLowerCase();
+        const wFold = langId === 'ru' && wClean.indexOf('ё') !== -1 ? wClean.replace(/ё/g, 'е') : wClean;
+        if (SEMANTIC_CTX_STOPWORDS.has(wFold)) continue;
         const weight = 1 / (1 + topicIdx * 0.14);
         if (addContextWord(w, weight)) {
           topicIdx += 1;
@@ -3359,6 +3518,35 @@
       acc[d] *= invNorm;
     }
     return acc;
+  }
+
+  function computeWordPairCosSimByRow(headRow, candidateWord, embeddings, langId, ruMorph) {
+    if (!(headRow >= 0) || !candidateWord || !embeddings || !embeddings.vectors || !(embeddings.dim > 0)) {
+      return 0;
+    }
+    const candRow = lookupSemanticVectorRow(embeddings, langId, candidateWord, ruMorph);
+    if (candRow < 0 || candRow === headRow) return 0;
+    const dim = embeddings.dim;
+    const vecs = embeddings.vectors;
+    const offA = headRow * dim;
+    const offB = candRow * dim;
+    if (offA + dim > vecs.length || offB + dim > vecs.length) return 0;
+
+    let dot = 0;
+    if (dim === 32) {
+      for (let d = 0; d < 32; d += 4) {
+        dot +=
+          vecs[offA + d] * vecs[offB + d] +
+          vecs[offA + d + 1] * vecs[offB + d + 1] +
+          vecs[offA + d + 2] * vecs[offB + d + 2] +
+          vecs[offA + d + 3] * vecs[offB + d + 3];
+      }
+    } else {
+      for (let d = 0; d < dim; d += 1) {
+        dot += vecs[offA + d] * vecs[offB + d];
+      }
+    }
+    return dot / (127 * 127);
   }
 
   function computeSemanticCosSim(ctxVec, candidateWord, embeddings, langId, ruMorph) {
@@ -4358,7 +4546,25 @@
     'где', 'куда', 'откуда', 'почему', 'зачем', 'потому', 'поэтому', 'или', 'либо', 'но',
     'однако', 'да', 'нет', 'не', 'ни', 'бы', 'же', 'ли', 'вот', 'вон', 'кажется', 'вроде',
     'почти', 'совсем', 'вдруг', 'опять', 'снова', 'потом', 'затем', 'теперь', 'сейчас',
+    'пока', 'хорошо', 'плохо', 'отлично', 'аккуратно', 'быстро', 'долго', 'домой', 'срочно',
+    'обычно', 'точно', 'наверно', 'наверное', 'конечно', 'каково',
+    'почему-то', 'куда-то', 'когда-то', 'где-то',
     'как-то', 'какой-то', 'какая-то', 'какое-то', 'какие-то', 'все-таки', 'всё-таки'
+  ]);
+
+  const RU_PREP_ALLOWED_FUNC_WORDS = new Set(['что', 'потом', 'завтра', 'вчера', 'сегодня', 'сейчас']);
+
+  const RU_PERSONAL_OBLIQUE_PRONOUNS = new Set([
+    'меня', 'тебя', 'его', 'ее', 'её', 'их', 'мне', 'тебе', 'ему', 'ей', 'им',
+    'мной', 'мною', 'тобой', 'тобою', 'собой', 'собою', 'нами', 'вами', 'ними',
+    'чем', 'чём', 'кем', 'кому', 'кого', 'чего'
+  ]);
+
+  const RU_TRUE_LOC2_LEMMAS = new Set([
+    'лес', 'пол', 'год', 'берег', 'угол', 'шкаф', 'снег', 'аэропорт', 'сад', 'край',
+    'нос', 'бок', 'глаз', 'рот', 'мост', 'лед', 'бой', 'строй', 'дым', 'плен', 'борт',
+    'ход', 'вид', 'ветер', 'порт', 'ряд', 'пруд', 'круг', 'долг', 'жар', 'пот', 'тыл',
+    'рай', 'ад', 'быт', 'лоб', 'мозг', 'жир', 'мех', 'клей', 'отпуск', 'крым', 'дон', 'луг', 'час'
   ]);
 
   function buildAdjReadingsFromKind(kind, isOxAdj) {
@@ -5242,7 +5448,8 @@
       if (targetSlot.useLoc2 && caseBit === RU_CASE_PRE && numBit === RU_NUM_SG && p.loc2 !== null) {
         const lf = stem + p.loc2;
         if (!prefixNorm || lf.startsWith(prefixNorm)) {
-          candidates.push({ form: lf, priority: priority + 20 });
+          const isTrueLoc2 = RU_TRUE_LOC2_LEMMAS.has(targetLemma);
+          candidates.push({ form: lf, priority: isTrueLoc2 ? priority + 20 : priority - 15 });
         }
       }
       const ff = stem + suf;
@@ -5646,8 +5853,34 @@
     if (targetSlot.prevIsAdj && (RU_MORPH_DETERMINERS[raw] || RU_MORPH_DETERMINERS[folded])) {
       return 0.03;
     }
-    if ((targetSlot.prevIsAdj || targetSlot.source === 'num') && (RU_NON_NOMINAL_FUNC_WORDS.has(raw) || RU_NON_NOMINAL_FUNC_WORDS.has(folded))) {
-      return 0.10;
+    if (targetSlot.prevIsAdj || targetSlot.source === 'num') {
+      if (
+        RU_NON_NOMINAL_FUNC_WORDS.has(raw) ||
+        RU_NON_NOMINAL_FUNC_WORDS.has(folded) ||
+        RU_PERSONAL_OBLIQUE_PRONOUNS.has(raw) ||
+        RU_PERSONAL_OBLIQUE_PRONOUNS.has(folded) ||
+        Object.prototype.hasOwnProperty.call(RU_MORPH_PREPS, folded)
+      ) {
+        return 0.06;
+      }
+    } else if (targetSlot.source === 'prep') {
+      if (
+        ((RU_NON_NOMINAL_FUNC_WORDS.has(raw) || RU_NON_NOMINAL_FUNC_WORDS.has(folded)) &&
+          !RU_PREP_ALLOWED_FUNC_WORDS.has(folded)) ||
+        Object.prototype.hasOwnProperty.call(RU_EXACT_PREDICATE_AGREE, folded) ||
+        (Object.prototype.hasOwnProperty.call(RU_MORPH_PREPS, folded) &&
+          folded !== 'из-за' &&
+          folded !== 'из-под')
+      ) {
+        return 0.08;
+      }
+    } else if (targetSlot.source === 'verb' && targetSlot.caseMask === RU_CASE_NOM) {
+      if (RU_PERSONAL_OBLIQUE_PRONOUNS.has(raw) || RU_PERSONAL_OBLIQUE_PRONOUNS.has(folded)) {
+        return 0.15;
+      }
+      if (RU_SUBJECT_NEUTRAL_ADVERBS.has(folded) || folded === 'домой') {
+        return 0.42;
+      }
     }
 
     const analyses = analyzeRuNominalWord(raw, folded, ruMorph);
@@ -5675,9 +5908,14 @@
           (a.animMask & r.animMask)
         ) {
           if (a.isLoc2 && targetSlot.useLoc2) {
-            matchedLoc2 = true;
-            matchedPrimary = true;
-            if (a.pos === 'noun') matchedNounPrimary = true;
+            const loc2Lemma = a.lemmaIdx >= 0 ? ruMorph.nounLemmas[a.lemmaIdx] : '';
+            if (loc2Lemma && RU_TRUE_LOC2_LEMMAS.has(loc2Lemma)) {
+              matchedLoc2 = true;
+              matchedPrimary = true;
+              if (a.pos === 'noun') matchedNounPrimary = true;
+            } else {
+              matchedSecondary = true;
+            }
           } else if (targetSlot.primaryCase && (a.caseMask & targetSlot.primaryCase)) {
             matchedPrimary = true;
             if (a.pos === 'noun') matchedNounPrimary = true;
@@ -5911,6 +6149,15 @@
         if (tw) topicSet.add(tw);
       }
     }
+    let distinctTopicCount = 0;
+    if (topicSet && topicSet.size > 0) {
+      for (const tw of topicSet) {
+        if (tw !== prevLower) {
+          distinctTopicCount += 1;
+        }
+      }
+    }
+    const hasDistinctTopicWord = distinctTopicCount > 0;
     const activeLangSet = index && index.activeLangSet ? index.activeLangSet : null;
     const learningEnabled = settings.learningEnabled !== false;
     const strictYoEnabled = yoMode === 'force';
@@ -5965,6 +6212,75 @@
     const semanticEnabled =
       !opts.disableSemanticBoost &&
       (opts.semanticRerank !== undefined ? opts.semanticRerank !== false : settings.semanticRerank !== false);
+
+    // Определение управляющего вершинного слова (Verb -> Det/Adj/Prep -> Noun) для skip-биграмм и внимания
+    const isSkipModifierForGov = Boolean(
+      prevLower &&
+        (prev2Lower || prev3Lower) &&
+        ((prevIsEn &&
+          (EN_DETERMINERS.has(prevLower) ||
+            EN_ATTRIBUTIVE_ADJS.has(prevLower) ||
+            EN_NOUN_MODIFIERS.has(prevLower) ||
+            prevLower === 'to')) ||
+          (prevIsRu &&
+            ruTargetSlot &&
+            (ruTargetSlot.prevIsAdj ||
+              ruTargetSlot.source === 'prep' ||
+              ruTargetSlot.source === 'det' ||
+              ruTargetSlot.source === 'intersect')))
+    );
+    let headGovWord = '';
+    if (isSkipModifierForGov) {
+      let candGov = prev2Lower;
+      if (candGov && prev3Lower) {
+        const candGovFold = prevIsRu && candGov.indexOf('ё') !== -1 ? candGov.replace(/ё/g, 'е') : candGov;
+        if (
+          SEMANTIC_CTX_STOPWORDS.has(candGovFold) ||
+          (prevIsRu && typeof RU_SKIP_INTENSIFIERS !== 'undefined' && RU_SKIP_INTENSIFIERS.has(candGovFold)) ||
+          (prevIsEn && (EN_DETERMINERS.has(candGov) || EN_ATTRIBUTIVE_ADJS.has(candGov)))
+        ) {
+          candGov = prev3Lower;
+        }
+      }
+      if (candGov && candGov.length >= 3) {
+        const cgFold = prevIsRu && candGov.indexOf('ё') !== -1 ? candGov.replace(/ё/g, 'е') : candGov;
+        if (!SEMANTIC_CTX_STOPWORDS.has(cgFold) && !SEMANTIC_CTX_GENERIC_MODS.has(cgFold)) {
+          headGovWord = candGov;
+        }
+      }
+    }
+
+    let headGovRow = -1;
+    let skipGovWords = null;
+    if (headGovWord) {
+      const govNorm = normalizeWithFold(headGovWord, foldCfg);
+      const addSkipGov = (w) => {
+        if (!w || w.length < 3) return;
+        const wl = String(w).trim().toLowerCase();
+        if (!wl || SEMANTIC_CTX_STOPWORDS.has(wl)) return;
+        if (!skipGovWords) skipGovWords = new Set();
+        skipGovWords.add(wl);
+        const wn = normalizeWithFold(wl, foldCfg);
+        if (wn && wn !== wl) skipGovWords.add(wn);
+      };
+      const gUBi = context.bigramsByPrev && (context.bigramsByPrev.get(headGovWord) || (govNorm !== headGovWord ? context.bigramsByPrev.get(govNorm) : null));
+      if (gUBi) {
+        for (let i = 0; i < gUBi.length; i += 1) addSkipGov(gUBi[i].next);
+      }
+      const gSBi = context.starterBigramsByPrev && (context.starterBigramsByPrev.get(headGovWord) || (context.starterBigramsByNorm ? context.starterBigramsByNorm.get(govNorm) : null));
+      if (gSBi) {
+        for (let i = 0; i < gSBi.length; i += 1) addSkipGov(gSBi[i]);
+      }
+      const gCBi = context.corpusBigramsByPrev && (context.corpusBigramsByPrev.get(headGovWord) || (context.corpusBigramsByNorm ? context.corpusBigramsByNorm.get(govNorm) : null));
+      if (gCBi) {
+        for (let i = 0; i < gCBi.length; i += 1) {
+          if (!activeLangSet || !gCBi[i].lang || activeLangSet.has(gCBi[i].lang)) {
+            addSkipGov(gCBi[i].word);
+          }
+        }
+      }
+    }
+
     if (
       semanticEnabled &&
       context.semanticEmbeddings &&
@@ -5977,12 +6293,20 @@
       if (semanticLangId === 'ru' || semanticLangId === 'en') {
         semanticCtxVec = buildSemanticContextVector(
           topicWords,
-          prev2Lower,
+          headGovWord || prev2Lower,
           prevLower,
           context.semanticEmbeddings,
           semanticLangId,
           semanticLangId === 'ru' ? ruMorph : null
         );
+        if (headGovWord && typeof lookupSemanticVectorRow === 'function') {
+          headGovRow = lookupSemanticVectorRow(
+            context.semanticEmbeddings,
+            semanticLangId,
+            headGovWord,
+            semanticLangId === 'ru' ? ruMorph : null
+          );
+        }
       }
     }
 
@@ -6058,7 +6382,7 @@
         if (!ctxMatch) {
           score *= gMult;
         } else if (gMult !== 1) {
-          if ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35) {
+          if (gMult <= 0.15 || ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35)) {
             score *= gMult;
           } else {
             score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.45, gMult);
@@ -6069,18 +6393,44 @@
         if (bosMult > 1) score *= bosMult;
       }
 
+      let semMultCached = 1;
       if (semanticCtxVec) {
-        const semMult = computeSemanticBoost(
+        semMultCached = computeSemanticBoost(
           semanticCtxVec,
           displayWord,
           context.semanticEmbeddings,
           semanticLangId,
           semanticLangId === 'ru' ? ruMorph : null
         );
-        if (semMult > 1) {
+      }
+
+      if (skipGovWords && (skipGovWords.has(displayWord) || (candNormHint && skipGovWords.has(candNormHint)))) {
+        const isStrongTriGov =
+          ctxMatch && (ctxMatch.tier === 'user_trigram' || ctxMatch.tier === 'starter_trigram' || ctxMatch.tier === 'corpus_trigram');
+        const semAlignedOrNoSem = !semanticCtxVec || semMultCached >= 1.16;
+        if (!isStrongTriGov && semAlignedOrNoSem) {
+          score *= ctxMatch ? 1.55 : 2.35;
+        }
+      }
+
+      if (semanticCtxVec) {
+        let effSemMult = semMultCached;
+        if (headGovRow >= 0 && typeof computeWordPairCosSimByRow === 'function') {
+          const vCos = computeWordPairCosSimByRow(
+            headGovRow,
+            displayWord,
+            context.semanticEmbeddings,
+            semanticLangId,
+            semanticLangId === 'ru' ? ruMorph : null
+          );
+          if (vCos > 0.34 && (semMultCached >= 1.12 || !hasDistinctTopicWord)) {
+            effSemMult *= Math.min(1.55, 1 + (vCos - 0.34) * 1.35);
+          }
+        }
+        if (effSemMult > 1) {
           const isStrongTri =
             ctxMatch && (ctxMatch.tier === 'user_trigram' || ctxMatch.tier === 'starter_trigram');
-          score *= isStrongTri ? 1 + (semMult - 1) * 0.25 : semMult;
+          score *= isStrongTri ? 1 + (effSemMult - 1) * 0.25 : effSemMult;
         }
       }
 
@@ -6478,6 +6828,14 @@
       }
     }
 
+    if (skipGovWords) {
+      for (const gw of skipGovWords) {
+        if (gw[0] === normPrefix[0] || (foldEquivalence && gw[0] === 'ё' && normPrefix[0] === 'е')) {
+          injectContextWord(gw, false);
+        }
+      }
+    }
+
     if (topicSet) {
       const canInflectTopicRu =
         ruTargetSlot &&
@@ -6631,16 +6989,6 @@
       }
     }
 
-    let distinctTopicCount = 0;
-    if (topicSet && topicSet.size > 0) {
-      for (const tw of topicSet) {
-        if (tw !== prevLower) {
-          distinctTopicCount += 1;
-        }
-      }
-    }
-    const hasDistinctTopicWord = distinctTopicCount > 0;
-
     if (
       semanticCtxVec &&
       hasDistinctTopicWord &&
@@ -6648,7 +6996,7 @@
       context.semanticEmbeddings &&
       typeof findSemanticPrefixCandidates === 'function'
     ) {
-      const semCandCap = semanticLangId === 'ru' && ruTargetSlot ? 6 : 4;
+      const semCandCap = 8;
       const semCands = findSemanticPrefixCandidates(
         semanticCtxVec,
         normPrefix,
@@ -6687,6 +7035,27 @@
           ? getRuGrammarMult(bestWord1) *
             getEnGrammarMultiplier(prev2Lower, prevLower, bestWord1)
           : 1;
+      const a1CosSim =
+        bestWord1 && semanticCtxVec && typeof computeSemanticCosSim === 'function'
+          ? computeSemanticCosSim(
+              semanticCtxVec,
+              bestWord1,
+              context.semanticEmbeddings,
+              semanticLangId,
+              semanticLangId === 'ru' ? ruMorph : null
+            )
+          : 0;
+      const a1VerbCos =
+        bestWord1 && headGovRow >= 0 && typeof computeWordPairCosSimByRow === 'function'
+          ? computeWordPairCosSimByRow(
+              headGovRow,
+              bestWord1,
+              context.semanticEmbeddings,
+              semanticLangId,
+              semanticLangId === 'ru' ? ruMorph : null
+            )
+          : 0;
+      const a1EffCos = a1CosSim + (a1VerbCos > 0.30 ? (a1VerbCos - 0.30) * 0.45 : 0);
       const a1SemBoost =
         bestWord1 && semanticCtxVec
           ? computeSemanticBoost(
@@ -6698,6 +7067,27 @@
             )
           : 1;
       const protectedCap = Number.isFinite(protectedCtxScoreMin) ? Math.floor(protectedCtxScoreMin * 0.92) : Infinity;
+
+      const isOpenModifierForSemFloor = Boolean(
+        (prevIsEn &&
+          (EN_DETERMINERS.has(prevLower) ||
+            EN_ATTRIBUTIVE_ADJS.has(prevLower) ||
+            EN_NOUN_MODIFIERS.has(prevLower) ||
+            EN_TRANSITIVE_VERBS.has(prevLower) ||
+            prevLower === 'to' ||
+            prevLower === 'in' ||
+            prevLower === 'on' ||
+            prevLower === 'for' ||
+            prevLower === 'with')) ||
+          (prevIsRu &&
+            ruTargetSlot &&
+            (ruTargetSlot.prevIsAdj ||
+              ruTargetSlot.source === 'prep' ||
+              ruTargetSlot.source === 'det' ||
+              ruTargetSlot.source === 'intersect' ||
+              ruTargetSlot.source === 'num' ||
+              (ruTargetSlot.source === 'verb' && ruTargetSlot.caseMask !== 0)))
+      );
 
       function applySemanticFloorToWord(targetRawWord, candCosSim, knownIdx) {
         if (!targetRawWord || (!hyphenSupport && targetRawWord.indexOf('-') !== -1)) return;
@@ -6747,38 +7137,60 @@
         const baseFreq = idx >= 0 ? index.freqs[idx] : getBaseFrequency(index, targetRawWord, foldCfg);
         const freqFactor = Math.min(1.08, 0.72 + Math.log10(Math.max(10, baseFreq)) * 0.09);
 
+        let headVerbBonus = 0;
+        if (headGovRow >= 0 && typeof computeWordPairCosSimByRow === 'function') {
+          const vCos = computeWordPairCosSimByRow(
+            headGovRow,
+            displayWord,
+            context.semanticEmbeddings,
+            semanticLangId,
+            semanticLangId === 'ru' ? ruMorph : null
+          );
+          if (vCos > 0.30) {
+            headVerbBonus = Math.min(0.18, (vCos - 0.30) * 0.45);
+          }
+        }
+        if (skipGovWords && (skipGovWords.has(displayWord) || skipGovWords.has(targetNorm))) {
+          headVerbBonus = Math.min(0.24, headVerbBonus + 0.10);
+        }
+        const effCos = candCosSim + headVerbBonus;
+
         let rawFloor = 0;
         if (len === 2) {
           let relFloor = 0;
           const a1GrammarProtected = a1GrammarMult >= 1.5 && gMult < a1GrammarMult * 0.85;
           const a1WrongGrammar = a1GrammarMult < 0.7 && gMult >= 1.5;
+          const strongSemMargin =
+            isOpenModifierForSemFloor &&
+            distinctTopicCount >= 3 &&
+            baseFreq >= 300 &&
+            effCos >= 0.56 &&
+            effCos >= a1EffCos + 0.16;
           if ((!a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) || a1WrongGrammar) {
-            if (candCosSim >= 0.62) {
-              const t = Math.min(1, (candCosSim - 0.62) / 0.16);
-              relFloor = a1 * 0.98 + (a1 * 1.22 - a1 * 0.98) * t;
-            } else if (candCosSim >= 0.50) {
-              const t = (candCosSim - 0.50) / 0.12;
+            if (effCos >= 0.58) {
+              const t = Math.min(1, (effCos - 0.58) / 0.18);
+              relFloor = a1 * 1.00 + (a1 * 1.24 - a1 * 1.00) * t;
+            } else if (effCos >= 0.48) {
+              const t = (effCos - 0.48) / 0.10;
               const midHi = Math.max(a2 * 1.15, a1 * 0.96);
               relFloor = a3 * 1.05 + (midHi - a3 * 1.05) * t;
             } else {
-              const t = Math.max(0, (candCosSim - 0.36) / 0.14);
+              const t = Math.max(0, (effCos - 0.36) / 0.12);
               relFloor = a4 * 0.85 + (a3 * 1.05 - a4 * 0.85) * t;
             }
+          } else if (!a1GrammarProtected && strongSemMargin) {
+            const t = Math.min(1, (effCos - 0.56) / 0.22);
+            relFloor = a1 * 1.02 + (a1 * 1.22 - a1 * 1.02) * t;
           } else if (a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) {
-            if (distinctTopicCount >= 3 && candCosSim >= 0.68 && baseFreq >= 300) {
-              const t = Math.min(1, (candCosSim - 0.68) / 0.14);
-              relFloor = a1 * 1.02 + (a1 * 1.16 - a1 * 1.02) * t;
-            } else {
-              const t = Math.max(0, Math.min(1, (candCosSim - 0.36) / 0.32));
-              const capHi = Math.min(a1 * 0.94, a2 * 1.18);
-              relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
-            }
+            const t = Math.max(0, Math.min(1, (effCos - 0.36) / 0.32));
+            const capHi = Math.min(a1 * 0.94, a2 * 1.18);
+            relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
           } else {
-            const t = Math.max(0, Math.min(1, (candCosSim - 0.36) / 0.32));
+            const t = Math.max(0, Math.min(1, (effCos - 0.36) / 0.32));
             const capHi = Math.min(a1 * 0.94, a2 * 1.15);
             relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
           }
-          const staticFloor = Math.round((candCosSim - 0.34) * (semanticLangId === 'en' ? 120000 : 45000));
+          const staticFloor = Math.round((effCos - 0.34) * (semanticLangId === 'en' ? 120000 : 45000));
           rawFloor = Math.round(Math.max(relFloor, staticFloor) * prioMult * gMultEff * freqFactor);
         } else {
           const t = Math.max(0, Math.min(1, (candCosSim - 0.46) / 0.28));
@@ -8795,6 +9207,98 @@
             canAutocorrect: bestSplit.canAutocorrect
           });
         }
+
+        // D2) Spacebar-miss split: случайная клавиша нижнего ряда вместо пробела ("какмдела" -> "как дела", "thankbyou" -> "thank you").
+        if (
+          !bestSplit &&
+          aggressiveness !== 'soft' &&
+          !overrideMode &&
+          !isMidSentenceCapitalized &&
+          knownFreq === 0 &&
+          normQuery.length >= 6 &&
+          normQuery.length <= 24 &&
+          (activeMatch.id === 'ru' || activeMatch.id === 'en')
+        ) {
+          let hasOneEditWord = false;
+          for (let f = 0; f < fuzzyCandidates.length; f += 1) {
+            const fc = fuzzyCandidates[f];
+            if (
+              fc.canAutocorrect &&
+              fc.edits === 1 &&
+              fc.adjCost <= 0.90 &&
+              !Object.prototype.hasOwnProperty.call(CURATED_FUSED_SMART_SPLITS, fc.word.toLowerCase())
+            ) {
+              hasOneEditWord = true;
+              break;
+            }
+          }
+          if (!hasOneEditWord) {
+            const missSet = activeMatch.id === 'ru' ? RU_SPACEBAR_MISS_CHARS : EN_SPACEBAR_MISS_CHARS;
+            let bestSpaceMiss = null;
+            for (let k = 1; k <= normQuery.length - 3; k += 1) {
+              if (!missSet.has(normQuery[k])) continue;
+              const rawLeft = normQuery.slice(0, k);
+              if (k === 1 && !SINGLE_CHAR_SPLIT_HEADS.has(rawLeft)) continue;
+              const rawRight = normQuery.slice(k + 1);
+              if (rawRight.length < 2) continue;
+              const fusedWithoutMiss = rawLeft + rawRight;
+              const isCuratedFused = Object.prototype.hasOwnProperty.call(
+                CURATED_FUSED_SMART_SPLITS,
+                fusedWithoutMiss
+              );
+              const pair = resolveSplitPairWords(
+                index,
+                rawLeft,
+                rawRight,
+                activeMatch.id,
+                strictYoEnabled,
+                splitCtx,
+                foldCfg
+              );
+              const isMorphSpaceMiss = Boolean(
+                pair &&
+                  !pair.bgType &&
+                  pair.morphConfirmed &&
+                  activeMatch.id === 'ru' &&
+                  (k === 1 ? pair.f1 >= 50000 && pair.f2 >= 10000 : pair.f1 >= 15000 && pair.f2 >= 5000)
+              );
+              if (!pair || (!pair.bgType && !isCuratedFused && !isMorphSpaceMiss)) continue;
+              const minF = Math.min(pair.f1, pair.f2);
+              const isStrongBg = pair.bgType === 'user' || pair.bgType === 'starter' || isCuratedFused;
+              if (k === 1) {
+                if (pair.f1 < 50000 || pair.f2 < (isStrongBg || isMorphSpaceMiss ? 10000 : 30000)) continue;
+              } else {
+                if (minF < (isStrongBg ? 500 : isMorphSpaceMiss ? 5000 : 2500)) continue;
+              }
+              const headBonus = COMMON_SPLIT_HEADS.has(pair.w1) ? 0.65 : 0;
+              const prevCtxBonus =
+                prevLower && getBigramMatchType(prevLower, pair.w1, normalizeWithFold(pair.w1, foldCfg), context, foldCfg)
+                  ? 1.15
+                  : 0;
+              const curatedBonus = isCuratedFused ? 2.5 : 0;
+              const splitScore = pair.rankVal + 0.45 + headBonus + prevCtxBonus + curatedBonus - 0.55 * 2.45;
+              if (!bestSpaceMiss || splitScore > bestSpaceMiss.score) {
+                bestSpaceMiss = {
+                  word: isCuratedFused ? CURATED_FUSED_SMART_SPLITS[fusedWithoutMiss] : `${pair.w1} ${pair.w2}`,
+                  freq: minF,
+                  hasBigram: true,
+                  score: splitScore,
+                  canAutocorrect: true
+                };
+              }
+            }
+            if (bestSpaceMiss) {
+              fuzzyCandidates.push({
+                word: bestSpaceMiss.word,
+                freq: bestSpaceMiss.freq,
+                contextFreq: bestSpaceMiss.freq * 20,
+                hasBigram: true,
+                score: bestSpaceMiss.score,
+                canAutocorrect: true
+              });
+            }
+          }
+        }
       }
 
       // E) Опечатки в словах личного словаря пользователя и оперативного словаря вкладки (Session Vocabulary).
@@ -8989,20 +9493,77 @@
     }
 
     const prevNorm = normalizeWithFold(prevWord, foldCfg);
+    if (
+      isProtectedSlangWord(prevWord, prevNorm, opts, context) ||
+      isProtectedSlangWord(lowerQuery, normQuery, opts, context)
+    ) {
+      return null;
+    }
     const fPrev = getBestKnownFrequency(index, prevWord, prevNorm, yoMode);
     const fCurr = getBestKnownFrequency(index, lowerQuery, normQuery, yoMode);
     const minHalfFreq = Math.min(fPrev, fCurr);
     const inUserPrev = isInUserDict(prevWord, prevNorm, yoMode, context);
     const inUserCurr = isInUserDict(lowerQuery, normQuery, yoMode, context);
-    if (
-      !inUserPrev &&
-      !inUserCurr &&
-      minHalfFreq <= 150 &&
-      fJoined >= 15000 &&
-      fJoined >= minHalfFreq * 250 &&
-      !getContextMatchInfo(prev2Word, prevWord, lowerQuery, normQuery, context, foldCfg, index.activeLangSet)
-    ) {
+    if (inUserPrev || inUserCurr) return null;
+
+    const existingPairCtx = getContextMatchInfo(
+      prev2Word,
+      prevWord,
+      lowerQuery,
+      normQuery,
+      context,
+      foldCfg,
+      index.activeLangSet
+    );
+    if (existingPairCtx) return null;
+
+    // Уровень 1a: одна из половин вообще не является словарным словом ("ком пьютер" -> "компьютер", "com puter" -> "computer")
+    if (minHalfFreq === 0 && fJoined >= 1500) {
       return joinedWord;
+    }
+
+    // Уровень 1b: одна из половин крайне редкая, а склеенное слово очень частотное
+    if (minHalfFreq <= 150 && fJoined >= 15000 && fJoined >= minHalfFreq * 250) {
+      return joinedWord;
+    }
+
+    // Уровень 2 (RU, normal/strict): обе половины есть в словаре, но морфологически несовместимы
+    // ("про грамма" -> "программа", "про верить" -> "проверить", "до говор" -> "договор", "при вет" -> "привет")
+    if (
+      aggressiveness !== 'soft' &&
+      joinedLower.length >= 6 &&
+      prevWord.length >= 2 &&
+      lowerQuery.length >= 3 &&
+      /^[а-яё]+$/.test(prevWord) &&
+      /^[а-яё]+$/.test(lowerQuery) &&
+      context.ruMorph &&
+      typeof inferRuTargetSlot === 'function' &&
+      typeof scoreRuSlotAgreement === 'function'
+    ) {
+      const isFuncOrPronCurr =
+        Boolean(RU_MORPH_DETERMINERS[lowerQuery] || RU_MORPH_DETERMINERS[normQuery]) ||
+        RU_NON_NOMINAL_FUNC_WORDS.has(lowerQuery) ||
+        RU_NON_NOMINAL_FUNC_WORDS.has(normQuery) ||
+        RU_PERSONAL_OBLIQUE_PRONOUNS.has(lowerQuery) ||
+        RU_PERSONAL_OBLIQUE_PRONOUNS.has(normQuery);
+      if (!isFuncOrPronCurr) {
+        const prevSlot = inferRuTargetSlot(prev2Word, prevWord, context.ruMorph);
+        if (prevSlot && prevSlot.strength === 'strong' && (prevSlot.source === 'prep' || prevSlot.prevIsAdj)) {
+          const agree = scoreRuSlotAgreement(lowerQuery, prevSlot, context.ruMorph);
+          if (agree < 0.45) {
+            const isVerbBlockedByPrep =
+              prevSlot.blocksVerb &&
+              (Boolean(lookupRuVerb(normQuery, context.ruMorph)) ||
+                (normQuery.length >= 5 && RU_UNAMBIGUOUS_VERB_TAIL_RE.test(normQuery)));
+            const okMerge = isVerbBlockedByPrep
+              ? fJoined >= 2000 && fJoined >= minHalfFreq * 0.8
+              : fJoined >= 2000 && minHalfFreq <= 1500 && fJoined >= minHalfFreq * 6;
+            if (okMerge) {
+              return joinedWord;
+            }
+          }
+        }
+      }
     }
     return null;
   }
@@ -9638,7 +10199,9 @@
         autocorrect.reason !== 'layout' &&
         normalizeWithFold(autocorrect.word, foldCfg).startsWith(normQuery);
 
+      const deferredDynamicPhrases = [];
       if (prevWord && (!autocorrect || autocorrect.reason !== 'layout')) {
+        const phraseCuratedFlags = [];
         const phraseHits = collectPhraseCompletions(
           prev2Word,
           prevWord,
@@ -9649,7 +10212,9 @@
             yoMode,
             hyphenSupport,
             semanticCtxVec: prefixRes.semanticCtxVec,
-            semanticLangId: prefixRes.semanticLangId
+            semanticLangId: prefixRes.semanticLangId,
+            topicWords,
+            _outCuratedFlags: phraseCuratedFlags
           },
           context,
           foldCfg,
@@ -9659,19 +10224,25 @@
           merged.push(autocorrect.word);
           added.add(autocorrect.word);
         }
+        let hasCuratedPhrase = false;
         if (phraseHits.length > 0) {
-          if (isPrefixOnlyAutocorrect) {
+          for (let i = 0; i < phraseHits.length; i += 1) {
+            if (phraseCuratedFlags[i] !== false) {
+              hasCuratedPhrase = true;
+              if (merged.length < limit && !added.has(phraseHits[i]) && !isIgnored(phraseHits[i], ignoredWordsSet)) {
+                merged.push(phraseHits[i]);
+                added.add(phraseHits[i]);
+              }
+            } else {
+              deferredDynamicPhrases.push(phraseHits[i]);
+            }
+          }
+          if (hasCuratedPhrase && isPrefixOnlyAutocorrect) {
             extras = [autocorrect.word, ...extras];
             autocorrect = null;
           }
-          for (let i = 0; i < phraseHits.length && merged.length < limit; i += 1) {
-            const p = phraseHits[i];
-            if (!added.has(p) && !isIgnored(p, ignoredWordsSet)) {
-              merged.push(p);
-              added.add(p);
-            }
-          }
-        } else if (isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
+        }
+        if (!hasCuratedPhrase && isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
           extras = [autocorrect.word, ...extras];
           autocorrect = null;
         }
@@ -9702,6 +10273,15 @@
           if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
             merged.push(w);
             added.add(w);
+            if (i === 0 && deferredDynamicPhrases.length > 0) {
+              for (let d = 0; d < deferredDynamicPhrases.length && merged.length < limit; d += 1) {
+                const dp = deferredDynamicPhrases[d];
+                if (!added.has(dp) && !isIgnored(dp, ignoredWordsSet)) {
+                  merged.push(dp);
+                  added.add(dp);
+                }
+              }
+            }
           }
         }
       } else {
@@ -9710,7 +10290,23 @@
           if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
             merged.push(w);
             added.add(w);
+            if (i === 0 && deferredDynamicPhrases.length > 0) {
+              for (let d = 0; d < deferredDynamicPhrases.length && merged.length < limit; d += 1) {
+                const dp = deferredDynamicPhrases[d];
+                if (!added.has(dp) && !isIgnored(dp, ignoredWordsSet)) {
+                  merged.push(dp);
+                  added.add(dp);
+                }
+              }
+            }
           }
+        }
+      }
+      for (let d = 0; d < deferredDynamicPhrases.length && merged.length < limit; d += 1) {
+        const dp = deferredDynamicPhrases[d];
+        if (!added.has(dp) && !isIgnored(dp, ignoredWordsSet)) {
+          merged.push(dp);
+          added.add(dp);
         }
       }
 
@@ -10654,6 +11250,7 @@
     tryRetroactivePrevWordFix,
     RU_POST_COMMA_NEXT,
     EN_POST_COMMA_NEXT,
+    getPostCommaNextSuggestions,
     RU_CASE_NOM,
     RU_CASE_GEN,
     RU_CASE_DAT,
@@ -10669,6 +11266,7 @@
     RU_NUM_ALL,
     parseRuMorphBuffer,
     analyzeRuNominalWord,
+    lookupRuVerb,
     inferRuTargetSlot,
     inflectRuToSlot,
     inflectRuAdjToSlot,
@@ -10676,6 +11274,7 @@
     getRuMorphCaseAutocorrectCandidate,
     buildSemanticContextVector,
     computeSemanticCosSim,
+    computeWordPairCosSimByRow,
     computeSemanticBoost,
     computePhraseSemanticBoost,
     findSemanticPrefixCandidates,

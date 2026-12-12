@@ -234,7 +234,9 @@
           ignoreWordsWithDigits: settings.ignoreWordsWithDigits,
           protectSlang: settings.protectSlang,
           priorityLanguage: settings.priorityLanguage,
-          layoutDirection: settings.layoutDirection
+          layoutDirection: settings.layoutDirection,
+          smartRussianCommas: settings.smartRussianCommas,
+          sessionWords: getRelevantSessionWords(target, '', 'next')
         },
         (res) => {
           if (reqId !== selToolbarRequestId) return;

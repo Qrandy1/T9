@@ -54,6 +54,21 @@ function applyCaseForSelection(replacement, source) {
   return replacement;
 }
 
+const RU_FIX_SEL_NO_COMMA_PREV = new Set([
+  'и', 'или', 'но', 'а', 'да', 'ну', 'ни', 'не', 'же', 'бы', 'ли',
+  'что', 'чтобы', 'чтоб', 'если', 'хотя', 'хоть', 'когда', 'пока',
+  'ведь', 'зато', 'однако', 'либо', 'то', 'вот', 'только', 'лишь',
+  'в', 'во', 'на', 'с', 'со', 'к', 'ко', 'о', 'об', 'обо', 'у',
+  'от', 'ото', 'до', 'из', 'изо', 'за', 'по', 'при', 'без', 'для',
+  'над', 'под', 'про', 'через', 'перед', 'между', 'после'
+]);
+const RU_FIX_SEL_COMMA_BEFORE_SINGLE = new Set([
+  'но', 'однако', 'зато', 'чтобы', 'чтоб', 'хотя', 'поскольку', 'причём', 'причем'
+]);
+const RU_FIX_SEL_COMMA_BEFORE_PAIR = new Set([
+  'потому\tчто', 'так\tкак', 'несмотря\tна', 'как\tбудто'
+]);
+
 function fixSelectedText(index, rawText, opts = {}) {
   if (typeof rawText !== 'string' || !rawText || rawText.length > 4000) {
     return { fixedText: typeof rawText === 'string' ? rawText : '', changedCount: 0 };
@@ -63,19 +78,72 @@ function fixSelectedText(index, rawText, opts = {}) {
   let changedCount = 0;
   let prevWord = '';
   let prev2Word = '';
+  let prev3Word = '';
+  let prev4Word = '';
+  let prevPunct = '';
+  let prevClauseWord = '';
+  let isBOS = true;
   let prevTokenPartIdx = -1;
   let prevLead = '';
   let prevRawCore = '';
   let prevTrail = '';
+  const sentenceTopicWords = [];
 
-  const resetPrev = () => {
+  const pushTopicWord = (w) => {
+    if (!w) return;
+    const toks = String(w).trim().toLowerCase().split(/\s+/);
+    for (let t = 0; t < toks.length; t += 1) {
+      const tk = toks[t];
+      if (tk.length >= 3) {
+        sentenceTopicWords.push(tk);
+        if (sentenceTopicWords.length > 20) sentenceTopicWords.shift();
+      }
+    }
+  };
+
+  const resetPrev = (nextIsBOS) => {
     prevWord = '';
     prev2Word = '';
+    prev3Word = '';
+    prev4Word = '';
+    prevPunct = '';
+    prevClauseWord = '';
+    isBOS = nextIsBOS !== false;
     prevTokenPartIdx = -1;
     prevLead = '';
     prevRawCore = '';
     prevTrail = '';
   };
+
+  const advanceWordHistory = (wordText, partIdx, leadStr, trailStr) => {
+    const tokens = String(wordText || '').trim().split(/\s+/).filter(Boolean);
+    for (let t = 0; t < tokens.length; t += 1) {
+      prev4Word = prev3Word;
+      prev3Word = prev2Word;
+      prev2Word = prevWord;
+      prevWord = tokens[t].toLowerCase();
+      pushTopicWord(prevWord);
+    }
+    prevPunct = '';
+    prevClauseWord = '';
+    isBOS = false;
+    prevTokenPartIdx = partIdx;
+    prevLead = leadStr;
+    prevRawCore = tokens.length > 0 ? tokens[tokens.length - 1] : wordText;
+    prevTrail = trailStr;
+  };
+
+  const makeQueryOpts = () => ({
+    ...opts,
+    prevWord: prevRawCore || prevWord,
+    prev2Word,
+    prev3Word,
+    prev4Word,
+    prevPunct,
+    prevClauseWord,
+    isBOS,
+    topicWords: sentenceTopicWords.slice(-16)
+  });
 
   for (let i = 0; i < parts.length; i += 2) {
     const chunk = parts[i];
@@ -90,7 +158,7 @@ function fixSelectedText(index, rawText, opts = {}) {
       /^\/[a-zA-Zа-яА-ЯёЁ0-9_-]+$/.test(trimmedChunk) ||
       /^:[a-zA-Z0-9_+-]+:?$/.test(trimmedChunk);
     if (isIgnoredToken) {
-      resetPrev();
+      resetPrev(false);
       continue;
     }
 
@@ -98,6 +166,7 @@ function fixSelectedText(index, rawText, opts = {}) {
     let core = '';
     let trail = '';
     let res = null;
+    const qOpts = makeQueryOpts();
 
     const hasLatin = /[a-zA-Z]/.test(chunk);
     const hasCyr = /[а-яА-ЯёЁ]/.test(chunk);
@@ -110,7 +179,7 @@ function fixSelectedText(index, rawText, opts = {}) {
         core = mLayout[2];
         trail = mLayout[3];
         if (!/\d/.test(core) || opts.ignoreWordsWithDigits === false) {
-          res = queryAutocorrectOnly(index, core, { ...opts, prevWord, prev2Word });
+          res = queryAutocorrectOnly(index, core, qOpts);
         }
         if (/[.,;:!?)]$/.test(core)) {
           const mTrim = core.match(/^(.*?)([.,;:!?)]+)$/);
@@ -118,7 +187,7 @@ function fixSelectedText(index, rawText, opts = {}) {
             const altCore = mTrim[1];
             const altTrail = mTrim[2] + trail;
             if (!/\d/.test(altCore) || opts.ignoreWordsWithDigits === false) {
-              const altRes = queryAutocorrectOnly(index, altCore, { ...opts, prevWord, prev2Word });
+              const altRes = queryAutocorrectOnly(index, altCore, qOpts);
               if (
                 altRes &&
                 altRes.autocorrect &&
@@ -137,7 +206,7 @@ function fixSelectedText(index, rawText, opts = {}) {
     if (!core) {
       const mWord = chunk.match(/^([^a-zA-Zа-яА-ЯёЁ0-9]*)([a-zA-Zа-яА-ЯёЁ0-9'-]+)([^a-zA-Zа-яА-ЯёЁ0-9]*)$/);
       if (!mWord) {
-        resetPrev();
+        resetPrev(false);
         continue;
       }
       lead = mWord[1];
@@ -146,12 +215,12 @@ function fixSelectedText(index, rawText, opts = {}) {
     }
 
     if (!core || (opts.ignoreWordsWithDigits !== false && /\d/.test(core))) {
-      resetPrev();
+      resetPrev(false);
       continue;
     }
 
     if (!res) {
-      res = queryAutocorrectOnly(index, core, { ...opts, prevWord, prev2Word });
+      res = queryAutocorrectOnly(index, core, qOpts);
     }
 
     if (res && res.ok && res.autocorrect) {
@@ -163,38 +232,102 @@ function fixSelectedText(index, rawText, opts = {}) {
         i > 0 &&
         parts[i - 1] === ' '
       ) {
-        const mergedWord = applyCaseForSelection(res.autocorrect, prevRawCore);
-        parts[prevTokenPartIdx] = prevLead + mergedWord + trail;
-        parts[i - 1] = '';
-        parts[i] = '';
-        changedCount += 1;
-        if (/[.!?…\n]/.test(trail) || (i + 1 < parts.length && /\n/.test(parts[i + 1]))) {
-          resetPrev();
+        if (res.prevReplacement) {
+          const fixedPrev = applyCaseForSelection(res.prevReplacement, prevRawCore);
+          if (fixedPrev !== prevRawCore) {
+            const prevChunkNow = parts[prevTokenPartIdx];
+            if (prevChunkNow === prevLead + prevRawCore) {
+              parts[prevTokenPartIdx] = prevLead + fixedPrev;
+            } else if (prevChunkNow.endsWith(prevRawCore)) {
+              parts[prevTokenPartIdx] =
+                prevChunkNow.slice(0, prevChunkNow.length - prevRawCore.length) + fixedPrev;
+            }
+            prevWord = fixedPrev.toLowerCase();
+            prevRawCore = fixedPrev;
+            changedCount += 1;
+          }
         } else {
-          prevWord = res.autocorrect.toLowerCase();
-          prevRawCore = mergedWord;
-          prevTrail = trail;
+          const mergedWord = applyCaseForSelection(res.autocorrect, prevRawCore);
+          parts[prevTokenPartIdx] = prevLead + mergedWord + trail;
+          parts[i - 1] = '';
+          parts[i] = '';
+          changedCount += 1;
+          if (/[.!?…\n]/.test(trail) || (i + 1 < parts.length && /\n/.test(parts[i + 1]))) {
+            resetPrev(true);
+          } else if (trail.indexOf(',') !== -1) {
+            const clauseTok = mergedWord.toLowerCase();
+            resetPrev(false);
+            prevPunct = ',';
+            prevClauseWord = clauseTok;
+          } else {
+            prevWord = res.autocorrect.toLowerCase();
+            prevRawCore = mergedWord;
+            prevTrail = trail;
+            pushTopicWord(prevWord);
+          }
+          continue;
         }
-        continue;
-      }
-
-      if (res.autocorrect.toLowerCase() !== core.toLowerCase()) {
+      } else if (res.autocorrect.toLowerCase() !== core.toLowerCase()) {
         const replaced = applyCaseForSelection(res.autocorrect, core);
-        parts[i] = lead + replaced + trail;
-        changedCount += 1;
-        core = replaced;
+        if (replaced !== core) {
+          parts[i] = lead + replaced + trail;
+          changedCount += 1;
+          core = replaced;
+        }
       }
     }
 
     if (/[.!?…\n]/.test(trail) || (i + 1 < parts.length && /\n/.test(parts[i + 1]))) {
-      resetPrev();
+      resetPrev(true);
+    } else if (trail.indexOf(',') !== -1) {
+      const clauseTok = core.toLowerCase();
+      pushTopicWord(clauseTok);
+      resetPrev(false);
+      prevPunct = ',';
+      prevClauseWord = clauseTok;
     } else {
-      prev2Word = prevWord;
-      prevWord = core.toLowerCase();
-      prevTokenPartIdx = i;
-      prevLead = lead;
-      prevRawCore = core;
-      prevTrail = trail;
+      advanceWordHistory(core, i, lead, trail);
+    }
+  }
+
+  // Безопасный проход умных русских запятых для выделенного абзаца (перед союзами «но», «однако», «чтобы», «потому что», «так как» и т.д.)
+  const enableSmartCommas =
+    opts.smartRussianCommas !== undefined
+      ? Boolean(opts.smartRussianCommas)
+      : bgSettings.smartRussianCommas !== false;
+  if (enableSmartCommas && (!opts.aggressiveness || opts.aggressiveness !== 'soft')) {
+    const tokIndices = [];
+    for (let i = 0; i < parts.length; i += 2) {
+      if (parts[i]) tokIndices.push(i);
+    }
+    for (let t = 1; t < tokIndices.length; t += 1) {
+      const idxCurr = tokIndices[t];
+      const idxPrev = tokIndices[t - 1];
+      if (idxCurr - idxPrev !== 2 || parts[idxCurr - 1] !== ' ') continue;
+      const prevStr = parts[idxPrev];
+      const currStr = parts[idxCurr];
+      if (!/[а-яёА-ЯЁ]$/.test(prevStr)) continue;
+      const mPrev = prevStr.match(/([а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)*)$/);
+      const mCurr = currStr.match(/^([а-яёА-ЯЁ]+)([.,!?;:»")]*)$/);
+      if (!mPrev || !mCurr) continue;
+      const pLow = mPrev[1].toLowerCase();
+      const cLow = mCurr[1].toLowerCase();
+      if (RU_FIX_SEL_NO_COMMA_PREV.has(pLow)) continue;
+
+      let needComma = RU_FIX_SEL_COMMA_BEFORE_SINGLE.has(cLow);
+      if (!needComma && t + 1 < tokIndices.length) {
+        const idxNext = tokIndices[t + 1];
+        if (idxNext - idxCurr === 2 && parts[idxNext - 1] === ' ' && !mCurr[2]) {
+          const mNext = parts[idxNext].match(/^([а-яёА-ЯЁ]+)/);
+          if (mNext && RU_FIX_SEL_COMMA_BEFORE_PAIR.has(`${cLow}\t${mNext[1].toLowerCase()}`)) {
+            needComma = true;
+          }
+        }
+      }
+      if (needComma) {
+        parts[idxPrev] = `${prevStr},`;
+        changedCount += 1;
+      }
     }
   }
 
@@ -599,6 +732,11 @@ const RU_NEXT_VERB_BLOCK_PREV = new Set([
 ]);
 
 const RU_NEXT_VERB_END_RE = /(?:ать|ять|еть|ить|ыть|уть|оть|ться|ти|ешь|ёшь|ишь|ете|ёте|ите|ут|ют|ят|ал|ала|али|или|ели|ает|яет|ует|юет)$/;
+const RU_ARCHAIC_VERB_HOMONYM_NOUNS = new Set(['подать', 'стать', 'знать', 'печь', 'мочь', 'есть', 'быть']);
+const NEXT_TOPIC_STOPWORDS = new Set([
+  'очень', 'просто', 'прямо', 'уже', 'ещё', 'еще', 'так', 'как', 'вот', 'тут', 'там',
+  'really', 'very', 'just', 'also', 'too', 'now', 'then', 'here', 'there'
+]);
 
 const EN_NEXT_SKIP_MODIFIERS = new Set([
   'the', 'a', 'an', 'my', 'your', 'our', 'their', 'his', 'her', 'this', 'that', 'some', 'more', 'another',
@@ -623,37 +761,22 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   const prevClauseWord = extraCtx && extraCtx.prevClauseWord ? String(extraCtx.prevClauseWord).trim().toLowerCase() : '';
   const activeLangSet = searchIndex && searchIndex.activeLangSet ? searchIndex.activeLangSet : null;
 
-  // Пост-запятный режим (", ") с согласованием «который/которая/которое/которые»
+  // Пост-запятный режим (", ") с разделением на 3 класса: приветствие, вводный оборот, придаточное (который/ая/ое/ые)
   if (!prev && prevPunct === ',') {
     const clauseLang = prevClauseWord ? detectWordLangIdForUserEntry(prevClauseWord) : '';
     const isEnClause = clauseLang === 'en' && (!activeLangSet || activeLangSet.has('en'));
     const isRuClause = !isEnClause && (!activeLangSet || activeLangSet.has('ru'));
-    const out = [];
-    if (isRuClause) {
-      if (prevClauseWord && ruMorph && typeof ENGINE.inferRuTargetSlot === 'function') {
-        const relSlot = ENGINE.inferRuTargetSlot('', '', ruMorph, { prevPunct: ',', prevClauseWord });
-        if (relSlot && relSlot.source === 'rel_clause') {
-          let relPron = '';
-          if (relSlot.relNumberMask === ENGINE.RU_NUM_PL) relPron = 'которые';
-          else if (relSlot.relGenderMask === ENGINE.RU_GENDER_F) relPron = 'которая';
-          else if (relSlot.relGenderMask === ENGINE.RU_GENDER_N) relPron = 'которое';
-          else if (relSlot.relGenderMask === ENGINE.RU_GENDER_M) relPron = 'который';
-          if (relPron && !isIgnoredWord(relPron)) out.push(relPron);
-        }
-      }
-      const list = ENGINE.RU_POST_COMMA_NEXT || ['что', 'но', 'чтобы', 'если', 'а'];
-      for (let i = 0; i < list.length && out.length < limit; i += 1) {
-        const w = list[i];
-        if (w && !isIgnoredWord(w) && !out.includes(w)) out.push(w);
-      }
-    } else if (isEnClause) {
-      const list = ENGINE.EN_POST_COMMA_NEXT || ['but', 'and', 'which', 'that', 'so'];
-      for (let i = 0; i < list.length && out.length < limit; i += 1) {
-        const w = list[i];
-        if (w && !isIgnoredWord(w) && !out.includes(w)) out.push(w);
-      }
+    if (typeof ENGINE.getPostCommaNextSuggestions === 'function' && (isEnClause || isRuClause)) {
+      const out = ENGINE.getPostCommaNextSuggestions(
+        prevClauseWord,
+        isEnClause ? 'en' : 'ru',
+        ruMorph,
+        limit,
+        ignoredWordsSet
+      );
+      return { ok: true, suggestions: out, tookMs: performance.now() - startedAt };
     }
-    return { ok: true, suggestions: out.slice(0, limit), tookMs: performance.now() - startedAt };
+    return { ok: true, suggestions: [], tookMs: performance.now() - startedAt };
   }
 
   if (!prev || isIgnoredWord(prev)) {
@@ -815,6 +938,10 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   }
 
   // 5. Корпусные статистические биграммы (data/ngrams.txt.gz).
+  let corpusBiTop1Word = '';
+  let corpusBiTop1Freq = 0;
+  let corpusBiTop2Freq = 0;
+  let corpusBiTotalFreq = 0;
   if (corpusBigramsByPrev.size > 0) {
     let cBi = corpusBigramsByPrev.get(prev);
     if ((!cBi || cBi.length === 0) && bgSettings.yoMode !== 'off' && corpusBigramsByNorm.size > 0) {
@@ -823,7 +950,18 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
     if (cBi) {
       for (let i = 0; i < cBi.length; i += 1) {
         const e = cBi[i];
-        const s = 420 + Math.min(285, Math.log10((Number(e.freq) || 1) + 1) * 90);
+        const f = Number(e.freq) || 1;
+        if (canSuggestNext(e.word, e.lang)) {
+          corpusBiTotalFreq += f;
+          if (f > corpusBiTop1Freq) {
+            corpusBiTop2Freq = corpusBiTop1Freq;
+            corpusBiTop1Freq = f;
+            corpusBiTop1Word = e.word;
+          } else if (f > corpusBiTop2Freq) {
+            corpusBiTop2Freq = f;
+          }
+        }
+        const s = 420 + Math.min(285, Math.log10(f + 1) * 90);
         if (starterSet.has(e.word)) {
           const cur = candScores.get(e.word) || 0;
           if (canSuggestNext(e.word, e.lang)) {
@@ -943,6 +1081,13 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
       prevLangId === 'ru' ? ruMorph : null
     );
   };
+  const isPrev2RuVerb = Boolean(
+    prevLangId === 'ru' &&
+      effectivePrev2 &&
+      ruMorph &&
+      typeof ENGINE.lookupRuVerb === 'function' &&
+      ENGINE.lookupRuVerb(normPrev2, ruMorph)
+  );
   const hasDominantPhraseOrPersonalTri =
     personalTriSet.size > 0 || (hasValidPrev2 && nextPhrases.pairPhrases.length > 0);
   const isOpenSemanticPrev =
@@ -955,9 +1100,29 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
             ruTargetSlot.source === 'det' ||
             ruTargetSlot.source === 'intersect' ||
             ruTargetSlot.source === 'num' ||
-            (ruTargetSlot.source === 'prep' && Boolean(effectivePrev2)) ||
+            (ruTargetSlot.source === 'prep' && isPrev2RuVerb) ||
             (ruTargetSlot.caseMask !== 0 && !ruTargetSlot.isInfinitive))))) ||
       (prevLangId === 'en' && SEMANTIC_NEXT_OPEN_PREV_EN.has(prev)));
+
+  // Подкачка прямых skip-биграмм от управляющего глагола prev2, когда prev — модификатор (напр. "book new" -> "hotel"/"flight")
+  if (
+    isSkipModifierPrev &&
+    skipPrev2Set.size > 0 &&
+    semanticCtxVec &&
+    hasDistinctTopicWord &&
+    prevLangId === 'en' &&
+    isOpenSemanticPrev
+  ) {
+    for (const sw of skipPrev2Set) {
+      if (candScores.has(sw) || !canSuggestNext(sw, 'en')) continue;
+      if (enGrammarFn && enGrammarFn(effectivePrev2, prev, sw) < 0.5) continue;
+      const sm = computeNextSemMult(sw);
+      if (sm >= 1.28) {
+        addNextScore(sw, Math.round(440 + Math.min(200, (sm - 1.28) * 380)), 'en');
+        semMultCache.set(sw, sm);
+      }
+    }
+  }
 
   if (
     semanticCtxVec &&
@@ -1036,11 +1201,11 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         prevLangId === 'ru' &&
         ruTargetSlot &&
         (ruTargetSlot.source === 'intersect' ||
-          (ruTargetSlot.source === 'prep' && Boolean(effectivePrev2)))
+          (ruTargetSlot.source === 'prep' && isPrev2RuVerb))
           ? 16000
           : prevLangId === 'ru'
             ? 3000
-            : 1760;
+            : 3000;
       let semNextCands = ENGINE.findSemanticNextWordCandidates(
         semanticCtxVec,
         semanticEmbeddings,
@@ -1074,6 +1239,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
           const sc = list[i];
           const w = sc.word;
           if (!w) continue;
+          if (blockRuVerbInject && RU_ARCHAIC_VERB_HOMONYM_NOUNS.has(w)) continue;
 
           let skipByLemma = false;
           let candLemma = '';
@@ -1190,15 +1356,44 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
     return { ok: true, suggestions: [], tookMs: performance.now() - startedAt };
   }
 
+  // PMI/концентрационная защита грамматических связок (needs -> to, did -> you, до -> конца, напиши -> мне, спасибо -> за/большое)
+  const corpusTop1Share = corpusBiTotalFreq > 0 ? corpusBiTop1Freq / corpusBiTotalFreq : 0;
+  const corpusTop1Ratio = corpusBiTop1Freq / Math.max(1, corpusBiTop2Freq);
+  const hasPeakedBi = corpusBiTop1Freq >= 25 && (corpusTop1Ratio >= 2.1 || corpusTop1Share >= 0.44);
+  const isGlueTop1 =
+    Boolean(corpusBiTop1Word) &&
+    hasPeakedBi &&
+    (!isOpenSemanticPrev ||
+      prev === 'needs' ||
+      prev === 'need' ||
+      prev === 'schedule' ||
+      prev === 'до' ||
+      prev === 'по' ||
+      prev === 'напиши' ||
+      prev === 'спасибо' ||
+      corpusBiTop1Word === 'to' ||
+      corpusBiTop1Word === 'a' ||
+      corpusBiTop1Word === 'the' ||
+      corpusBiTop1Word === 'you' ||
+      corpusBiTop1Word === 'have' ||
+      corpusBiTop1Word === 'конца' ||
+      corpusBiTop1Word === 'поводу' ||
+      corpusBiTop1Word === 'мне' ||
+      corpusBiTop1Word === 'за' ||
+      corpusBiTop1Word === 'прийти');
+  const isProtectedGluePrev =
+    isGlueTop1 ||
+    (!isOpenSemanticPrev && (starterSet.size > 0 || corpusTriFreqMap.size > 0));
+
   const ranked = [];
 
   for (const [cand, rawScore] of candScores.entries()) {
     let score = rawScore;
-    if (hasTopic && topicSet.has(cand) && !injectedSet.has(cand) && !semanticCtxVec) {
+    if (hasTopic && topicSet.has(cand) && !NEXT_TOPIC_STOPWORDS.has(cand) && !injectedSet.has(cand) && !semanticCtxVec) {
       score *= 1.45;
     }
     if (skipPrev2Set.size > 0 && skipPrev2Set.has(cand)) {
-      score *= 1.24;
+      score *= 1.58;
     }
     if (cand.indexOf(' ') === -1) {
       if (prevLangId === 'ru' || ruGrammarFn) {
@@ -1228,6 +1423,8 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         if (semMult > 1) {
           if (personalTriSet.has(cand)) {
             score *= 1 + (semMult - 1) * 0.25;
+          } else if (isProtectedGluePrev && cand !== corpusBiTop1Word) {
+            score *= 1 + (semMult - 1) * 0.38;
           } else {
             const triFreq = corpusTriFreqMap.get(cand) || 0;
             if (triFreq > 0) {

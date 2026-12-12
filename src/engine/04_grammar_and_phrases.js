@@ -196,7 +196,10 @@
     'bring', 'brought', 'send', 'sent', 'meet', 'met', 'meant', 'remember', 'forget', 'forgot',
     'forgotten', 'hear', 'heard', 'believe', 'understand', 'understood', 'happen', 'happened',
     'agree', 'decide', 'expect', 'trying', 'tried', 'wrote', 'spoke', 'spoken', 'bought', 'sold',
-    'ate', 'eaten', 'drank', 'died', 'dying', 'killed', 'won', 'lost', 'felt', 'sat', 'stood', 'ran',
+    'relax', 'enjoy', 'prefer', 'arrive', 'appear', 'exist', 'depend', 'contain', 'include',
+    'require', 'suggest', 'explain', 'describe', 'achieve', 'receive', 'provide', 'develop',
+    'improve', 'confirm', 'prepare', 'prevent', 'protect', 'succeed', 'survive',
+    'ate', 'eaten', 'drank', 'die', 'died', 'dying', 'killed', 'won', 'lost', 'felt', 'sat', 'stood', 'ran',
     'never', 'always', 'often', 'usually', 'sometimes', 'really', 'already', 'ever', 'here', 'there',
     'now', 'then', 'well', 'however', 'therefore', 'maybe', 'perhaps', 'probably', 'actually',
     'basically', 'seriously', 'definitely', 'certainly', 'obviously', 'especially', 'recently',
@@ -289,6 +292,10 @@
   const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|unit|unio|uniq|unif|univ|unanim|util|utop|ukule|uran|euro|euphem|euphor|eulog|euthan|ewe)/;
   const EN_CONSONANT_ONE_RE = /^(?:one(?:s|-|$)|once$)/;
   const EN_PLURAL_EXCEPT_RE = /(?:ss|us|is|ous|ics|news|series|species|lens|bus|gas|plus|basis|crisis|thesis|status|campus|bonus|virus|focus|atlas|canvas|chaos)$/;
+  const EN_IRREGULAR_PLURALS = new Set([
+    'men', 'women', 'people', 'children', 'feet', 'teeth', 'mice', 'geese', 'oxen', 'lice', 'dice', 'criteria', 'phenomena'
+  ]);
+  const EN_PREDICATE_ONLY_ADJS = new Set(['ready', 'tired', 'afraid', 'asleep', 'awake', 'alive', 'alone', 'glad', 'unable']);
 
   function startsWithEnVowelSound(w) {
     if (!w) return false;
@@ -330,7 +337,12 @@
           mult *= 0.22;
         }
       }
-      if ((prevLower === 'a' || prevLower === 'an') && mult >= 1 && w.length >= 5 && w.endsWith('s') && !EN_PLURAL_EXCEPT_RE.test(w)) {
+      if ((prevLower === 'a' || prevLower === 'an') && EN_IRREGULAR_PLURALS.has(w)) {
+        mult *= 0.08;
+      } else if ((prevLower === 'a' || prevLower === 'an') && mult >= 1 && w.length >= 5 && w.endsWith('s') && !EN_PLURAL_EXCEPT_RE.test(w)) {
+        mult *= 0.42;
+      }
+      if (mult >= 1 && prev2Lower && EN_TRANSITIVE_VERBS.has(prev2Lower) && EN_PREDICATE_ONLY_ADJS.has(w)) {
         mult *= 0.42;
       }
       return mult;
@@ -579,6 +591,94 @@
   const EN_POST_COMMA_NEXT = Object.freeze([
     'but', 'and', 'which', 'that', 'so', 'because', 'however', 'while'
   ]);
+  const RU_COMMA_GREETINGS = Object.freeze({
+    привет: ['как', 'что', 'ты', 'подскажи', 'можешь'],
+    здравствуйте: ['подскажите', 'направляю', 'хочу', 'прошу', 'у'],
+    здравствуй: ['как', 'что', 'ты', 'подскажи'],
+    утро: ['хорошего', 'как', 'сегодня', 'коллеги'],
+    день: ['направляю', 'подскажите', 'как', 'хорошего'],
+    вечер: ['как', 'хорошего', 'подскажите'],
+    суток: ['направляю', 'подскажите', 'пишу', 'хочу']
+  });
+  const RU_COMMA_INTRO = Object.freeze({
+    сожалению: ['я', 'мы', 'не', 'это', 'сегодня'],
+    счастью: ['мы', 'я', 'всё', 'это'],
+    пожалуйста: ['напиши', 'проверьте', 'подскажите', 'отправьте', 'посмотрите'],
+    кстати: ['я', 'мы', 'ты', 'а', 'как'],
+    надеюсь: ['у', 'что', 'ты', 'мы', 'всё'],
+    конечно: ['я', 'мы', 'это', 'можно', 'нужно'],
+    наверное: ['я', 'мы', 'это', 'он'],
+    наверно: ['я', 'мы', 'это', 'он'],
+    возможно: ['мы', 'я', 'это', 'нужно'],
+    впрочем: ['это', 'я', 'мы', 'не'],
+    однако: ['мы', 'это', 'я', 'не'],
+    помощь: ['очень', 'я', 'вы', 'ты'],
+    говоря: ['я', 'мы', 'это', 'не'],
+    вообще: ['я', 'мы', 'это', 'не'],
+    примеру: ['можно', 'мы', 'я', 'если']
+  });
+  const EN_COMMA_GREETINGS = Object.freeze({
+    hello: ['how', 'i', 'please', 'thanks', 'could'],
+    hi: ['how', 'i', 'please', 'thanks', 'could'],
+    hey: ['how', 'are', 'do', 'can', 'i']
+  });
+  const EN_COMMA_INTRO = Object.freeze({
+    way: ['did', 'do', 'i', 'we', 'have'],
+    delay: ['i', 'we', 'here', 'please'],
+    hand: ['this', 'it', 'we', 'i'],
+    please: ['let', 'check', 'send', 'review'],
+    thanks: ['i', 'we', 'for', 'and'],
+    sorry: ['i', 'for', 'about', 'we'],
+    however: ['we', 'i', 'this', 'it'],
+    actually: ['i', 'we', 'it', 'this'],
+    unfortunately: ['we', 'i', 'it', 'this'],
+    finally: ['we', 'i', 'this', 'it'],
+    meanwhile: ['we', 'i', 'this', 'the']
+  });
+
+  function getPostCommaNextSuggestions(prevClauseWord, langId, ruMorph, limit, ignoredWordsSet) {
+    const cap = Math.max(1, Math.min(Number(limit) || 5, 10));
+    const clause = prevClauseWord ? String(prevClauseWord).trim().toLowerCase() : '';
+    const clauseFold = langId === 'ru' && clause.indexOf('ё') !== -1 ? clause.replace(/ё/g, 'е') : clause;
+    const out = [];
+    const pushList = (list) => {
+      if (!list) return;
+      for (let i = 0; i < list.length && out.length < cap; i += 1) {
+        const w = list[i];
+        if (w && (!ignoredWordsSet || !ignoredWordsSet.has(w)) && !out.includes(w)) {
+          out.push(w);
+        }
+      }
+    };
+
+    if (langId === 'en') {
+      if (clause && Object.prototype.hasOwnProperty.call(EN_COMMA_GREETINGS, clause)) {
+        pushList(EN_COMMA_GREETINGS[clause]);
+      } else if (clause && Object.prototype.hasOwnProperty.call(EN_COMMA_INTRO, clause)) {
+        pushList(EN_COMMA_INTRO[clause]);
+      }
+      pushList(EN_POST_COMMA_NEXT);
+      return out.slice(0, cap);
+    }
+
+    if (clauseFold && Object.prototype.hasOwnProperty.call(RU_COMMA_GREETINGS, clauseFold)) {
+      pushList(RU_COMMA_GREETINGS[clauseFold]);
+    } else if (clauseFold && Object.prototype.hasOwnProperty.call(RU_COMMA_INTRO, clauseFold)) {
+      pushList(RU_COMMA_INTRO[clauseFold]);
+    } else if (clause && ruMorph && typeof inferRuTargetSlot === 'function') {
+      const relSlot = inferRuTargetSlot('', '', ruMorph, { prevPunct: ',', prevClauseWord: clause });
+      if (relSlot && relSlot.source === 'rel_clause') {
+        let relPron = '';
+        if (relSlot.relNumberMask === RU_NUM_PL) relPron = 'которые';
+        else if (relSlot.relGenderMask === RU_GENDER_F) relPron = 'которая';
+        else if (relSlot.relGenderMask === RU_GENDER_N) relPron = 'которое';
+        else if (relSlot.relGenderMask === RU_GENDER_M) relPron = 'который';
+        if (relPron && (!ignoredWordsSet || !ignoredWordsSet.has(relPron))) out.push(relPron);
+      }
+    }
+    pushList(RU_POST_COMMA_NEXT);
+    return out.slice(0, cap);
+  }
   const RU_BOS_STARTERS = new Set([
     'привет', 'добрый', 'доброе', 'доброго', 'здравствуйте', 'спасибо', 'пожалуйста', 'хорошо',
     'извините', 'извини', 'конечно', 'давайте', 'давай', 'нужно', 'можно', 'сегодня', 'завтра',
@@ -885,6 +985,13 @@
     return out;
   }
 
+  const RU_GEO_PROPER_PHRASE_TAILS = new Set([
+    'зеландии', 'зеландия', 'зеландию', 'голландии', 'гвинеи', 'гвинее', 'америки', 'америке',
+    'африки', 'африке', 'европы', 'европе', 'россии', 'москвы', 'москве', 'петербурга', 'петербурге',
+    'лондона', 'лондоне', 'парижа', 'париже', 'китая', 'китае', 'японии', 'японию', 'индии',
+    'канады', 'канаде', 'германии', 'франции', 'италии', 'испании', 'украины', 'украине'
+  ]);
+
   function collectPhraseCompletions(
     prev2Lower,
     prevLower,
@@ -911,11 +1018,21 @@
     const seen = new Set();
     const semanticCtxVec = opts && opts.semanticCtxVec ? opts.semanticCtxVec : null;
     const semanticLangId = (opts && opts.semanticLangId) || '';
+    const outCuratedFlags = opts && Array.isArray(opts._outCuratedFlags) ? opts._outCuratedFlags : null;
+    const topicWordsArr = opts && Array.isArray(opts.topicWords) ? opts.topicWords : null;
+    let topicLowerSet = null;
+    if (topicWordsArr && topicWordsArr.length > 0) {
+      topicLowerSet = new Set();
+      for (let i = 0; i < topicWordsArr.length && i < 32; i += 1) {
+        const tw = String(topicWordsArr[i] || '').trim().toLowerCase();
+        if (tw) topicLowerSet.add(tw);
+      }
+    }
 
     const firstNormCh = normPrefix[0];
     const firstLowerCh = lowerPrefix[0];
 
-    function tryAddPhrase(rawPhrase, requireSpace, baseScore) {
+    function tryAddPhrase(rawPhrase, requireSpace, baseScore, isCurated) {
       if (!rawPhrase || rawPhrase.length <= lowerPrefix.length) return;
       const rc0 = rawPhrase[0];
       if (foldEquivalence) {
@@ -941,7 +1058,7 @@
         );
         if (pMult > 1) score *= pMult;
       }
-      results.push({ phrase, score });
+      results.push({ phrase, score, isCurated: Boolean(isCurated) });
     }
 
     if (allowRuPhrases) {
@@ -951,7 +1068,7 @@
           (foldEquivalence ? RU_PHRASES_BY_PAIR[`${prev2Norm}\t${prevNorm}`] : null);
         if (pairPhrases) {
           for (let i = 0; i < pairPhrases.length; i += 1) {
-            tryAddPhrase(pairPhrases[i], false, Math.max(100, 220 - i * 8));
+            tryAddPhrase(pairPhrases[i], false, Math.max(100, 220 - i * 8), true);
           }
         }
       }
@@ -961,7 +1078,7 @@
         (foldEquivalence ? RU_PHRASES_BY_PREV[prevNorm] : null);
       if (prevPhrases) {
         for (let i = 0; i < prevPhrases.length; i += 1) {
-          tryAddPhrase(prevPhrases[i], true, Math.max(85, 140 - i * 2));
+          tryAddPhrase(prevPhrases[i], true, Math.max(85, 140 - i * 2), true);
         }
       }
     }
@@ -971,14 +1088,14 @@
         const enPairPhrases = EN_PHRASES_BY_PAIR[`${prev2Lower}\t${prevLower}`];
         if (enPairPhrases) {
           for (let i = 0; i < enPairPhrases.length; i += 1) {
-            tryAddPhrase(enPairPhrases[i], false, Math.max(100, 220 - i * 8));
+            tryAddPhrase(enPairPhrases[i], false, Math.max(100, 220 - i * 8), true);
           }
         }
       }
       const enPrevPhrases = EN_PHRASES_BY_PREV[prevLower];
       if (enPrevPhrases) {
         for (let i = 0; i < enPrevPhrases.length; i += 1) {
-          tryAddPhrase(enPrevPhrases[i], true, Math.max(85, 140 - i * 2));
+          tryAddPhrase(enPrevPhrases[i], true, Math.max(85, 140 - i * 2), true);
         }
       }
     }
@@ -997,10 +1114,12 @@
         const pairNorm = `${prevNorm}\t${w1Norm}`;
 
         let chainW2 = '';
+        let chainIsUser = false;
         if (ctx.trigramsByPair) {
           const uTri = ctx.trigramsByPair.get(pairKey) || (pairNorm !== pairKey ? ctx.trigramsByPair.get(pairNorm) : null);
           if (uTri && uTri.length > 0 && (Number(uTri[0].count) || 0) >= 2) {
             chainW2 = uTri[0].next;
+            chainIsUser = true;
           }
         }
         if (!chainW2 && i === 0 && ctx.corpusTrigramsByPair) {
@@ -1018,6 +1137,9 @@
               const f = Number(e.freq) || 0;
               totalFreq += f;
               if (f < 20) continue;
+              if (e.word && RU_GEO_PROPER_PHRASE_TAILS.has(e.word) && (!topicLowerSet || !topicLowerSet.has(e.word))) {
+                continue;
+              }
               let s = f;
               let semMult = 1;
               if (semanticCtxVec && ctx.semanticEmbeddings && e.word) {
@@ -1044,18 +1166,18 @@
           }
         }
         if (chainW2) {
-          tryAddPhrase(`${w1Lower} ${chainW2}`, true, Math.max(80, 125 - i * 10));
+          tryAddPhrase(`${w1Lower} ${chainW2}`, true, Math.max(80, 125 - i * 10), chainIsUser);
         }
       }
     }
 
-    if (results.length <= 1) {
-      return results.map((r) => r.phrase);
+    if (results.length > 1) {
+      results.sort((a, b) => (b.isCurated ? 1 : 0) - (a.isCurated ? 1 : 0) || b.score - a.score);
     }
-    results.sort((a, b) => b.score - a.score);
     const out = [];
     for (let i = 0; i < results.length && i < 2; i += 1) {
       out.push(results[i].phrase);
+      if (outCuratedFlags) outCuratedFlags.push(results[i].isCurated);
     }
     return out;
   }
@@ -1480,6 +1602,25 @@
   const SEMANTIC_MAX_BOOST = 1.9;
   const SEMANTIC_MAX_CONTEXT_WORDS = 20;
 
+  const SEMANTIC_CTX_STOPWORDS = new Set([
+    'the', 'a', 'an', 'this', 'that', 'these', 'those', 'my', 'your', 'our', 'their', 'his', 'her', 'its',
+    'to', 'of', 'in', 'on', 'at', 'for', 'with', 'from', 'by', 'and', 'or', 'but', 'if', 'as', 'so',
+    'is', 'are', 'was', 'were', 'be', 'been', 'not', 'no', 'it', 'he', 'she', 'we', 'they', 'you', 'me',
+    'в', 'во', 'на', 'с', 'со', 'к', 'ко', 'о', 'об', 'обо', 'у', 'от', 'до', 'из', 'за', 'по', 'при',
+    'без', 'для', 'над', 'под', 'про', 'через', 'не', 'ни', 'и', 'а', 'но', 'или', 'что', 'как',
+    'это', 'этот', 'эта', 'эти', 'мой', 'моя', 'моё', 'мое', 'свой', 'своя', 'свою', 'наш', 'наша',
+    'ваш', 'ваша', 'весь', 'вся', 'все', 'всё', 'очень', 'прямо', 'просто', 'нужно', 'надо', 'можно'
+  ]);
+
+  const SEMANTIC_CTX_GENERIC_MODS = new Set([
+    'new', 'good', 'great', 'best', 'big', 'small', 'old', 'other', 'more', 'some', 'another', 'last', 'next',
+    'новый', 'новая', 'новое', 'новые', 'нового', 'новую', 'новом', 'новой', 'новым', 'новых',
+    'хороший', 'хорошая', 'хорошее', 'хорошие', 'хорошего', 'хорошую', 'хорошим', 'хорошей',
+    'большой', 'большая', 'большое', 'большие', 'большого', 'большую', 'маленький', 'старый', 'другой',
+    'подробный', 'свободный', 'свободная', 'полный', 'чистый', 'чистую', 'красивый', 'красивое',
+    'сложный', 'интересный', 'интересную', 'нужный', 'нужное', 'обычный', 'рабочий', 'рабочую'
+  ]);
+
   function lookupSemanticVectorRow(embeddings, langId, rawWord, ruMorph) {
     if (!embeddings || !embeddings.vectors || !rawWord) return -1;
     const map = langId === 'ru' ? embeddings.ruIndexMap : langId === 'en' ? embeddings.enIndexMap : null;
@@ -1662,14 +1803,30 @@
       return true;
     }
 
-    if (prevWord) addContextWord(prevWord, 1.0);
-    if (prev2Word) addContextWord(prev2Word, 0.85);
+    const prevLowerClean = prevWord ? String(prevWord).trim().toLowerCase() : '';
+    const prevFoldedClean =
+      langId === 'ru' && prevLowerClean.indexOf('ё') !== -1 ? prevLowerClean.replace(/ё/g, 'е') : prevLowerClean;
+    const prevIsStop = !prevFoldedClean || SEMANTIC_CTX_STOPWORDS.has(prevFoldedClean);
+    const prevIsGenericMod = !prevIsStop && SEMANTIC_CTX_GENERIC_MODS.has(prevFoldedClean);
+    const p2Clean = prev2Word ? String(prev2Word).trim().toLowerCase() : '';
+    const p2Fold = langId === 'ru' && p2Clean.indexOf('ё') !== -1 ? p2Clean.replace(/ё/g, 'е') : p2Clean;
+    const hasContentPrev2 = Boolean(p2Fold && !SEMANTIC_CTX_STOPWORDS.has(p2Fold));
+
+    if (prevWord && !prevIsStop) {
+      addContextWord(prevWord, prevIsGenericMod && hasContentPrev2 ? 0.45 : 1.0);
+    }
+    if (hasContentPrev2) {
+      addContextWord(prev2Word, prevIsStop || prevIsGenericMod ? 0.92 : 0.85);
+    }
 
     if (Array.isArray(topicWords)) {
       let topicIdx = 0;
       for (let i = 0; i < topicWords.length && topicIdx < SEMANTIC_MAX_CONTEXT_WORDS; i += 1) {
         const w = topicWords[i];
         if (!w) continue;
+        const wClean = String(w).trim().toLowerCase();
+        const wFold = langId === 'ru' && wClean.indexOf('ё') !== -1 ? wClean.replace(/ё/g, 'е') : wClean;
+        if (SEMANTIC_CTX_STOPWORDS.has(wFold)) continue;
         const weight = 1 / (1 + topicIdx * 0.14);
         if (addContextWord(w, weight)) {
           topicIdx += 1;
@@ -1689,6 +1846,35 @@
       acc[d] *= invNorm;
     }
     return acc;
+  }
+
+  function computeWordPairCosSimByRow(headRow, candidateWord, embeddings, langId, ruMorph) {
+    if (!(headRow >= 0) || !candidateWord || !embeddings || !embeddings.vectors || !(embeddings.dim > 0)) {
+      return 0;
+    }
+    const candRow = lookupSemanticVectorRow(embeddings, langId, candidateWord, ruMorph);
+    if (candRow < 0 || candRow === headRow) return 0;
+    const dim = embeddings.dim;
+    const vecs = embeddings.vectors;
+    const offA = headRow * dim;
+    const offB = candRow * dim;
+    if (offA + dim > vecs.length || offB + dim > vecs.length) return 0;
+
+    let dot = 0;
+    if (dim === 32) {
+      for (let d = 0; d < 32; d += 4) {
+        dot +=
+          vecs[offA + d] * vecs[offB + d] +
+          vecs[offA + d + 1] * vecs[offB + d + 1] +
+          vecs[offA + d + 2] * vecs[offB + d + 2] +
+          vecs[offA + d + 3] * vecs[offB + d + 3];
+      }
+    } else {
+      for (let d = 0; d < dim; d += 1) {
+        dot += vecs[offA + d] * vecs[offB + d];
+      }
+    }
+    return dot / (127 * 127);
   }
 
   function computeSemanticCosSim(ctxVec, candidateWord, embeddings, langId, ruMorph) {

@@ -39,6 +39,8 @@
 
   const SINGLE_CHAR_SPLIT_HEADS = new Set(['я', 'в', 'и', 'к', 'с', 'у', 'о', 'а', 'i', 'a']);
   const SINGLE_CHAR_SPLIT_TAILS = new Set(['с', 'в', 'к', 'у', 'о', 'ж']);
+  const RU_SPACEBAR_MISS_CHARS = new Set(['с', 'м', 'и', 'т', 'ь', 'б']);
+  const EN_SPACEBAR_MISS_CHARS = new Set(['c', 'v', 'b', 'n', 'm']);
   const COMMON_TRAILING_PREP_HEADS = new Set([
     'вместе', 'рядом', 'вслед', 'наравне', 'наряду', 'одновременно', 'связи',
     'согласен', 'согласна', 'похож', 'похожа', 'знаком', 'знакома',
