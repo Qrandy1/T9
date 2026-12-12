@@ -42,6 +42,9 @@ const NGRAMS_CACHE_SCHEMA = 'ngrams-v102-1';
 const SEMANTIC_EMBEDDINGS_PATH = 'data/embeddings.bin.gz';
 const SEMANTIC_EMBEDDINGS_CACHE_KEY = 'embeddings:v103-1';
 const SEMANTIC_EMBEDDINGS_CACHE_SCHEMA = 'embeddings-v103-1';
+const RU_MORPH_PATH = 'data/ru_morph.bin.gz';
+const RU_MORPH_CACHE_KEY = 'ru-morph:v104-1';
+const RU_MORPH_CACHE_SCHEMA = 'ru-morph-v104-1';
 
 const PURE_LEARNABLE_RE = COMBINED_PATTERNS.learnableWordRe;
 const ALNUM_LEARNABLE_RE = new RegExp(
@@ -156,6 +159,10 @@ let semanticEmbeddings = null;
 let semanticEmbeddingsPromise = null;
 let semanticEmbeddingsBytes = 0;
 let semanticEmbeddingsFromCache = false;
+let ruMorph = null;
+let ruMorphPromise = null;
+let ruMorphBytes = 0;
+let ruMorphFromCache = false;
 let slangWordsSet = new Set();
 let slangWordsNormSet = new Set();
 let slangDictPromise = null;
@@ -232,6 +239,7 @@ function getEngineContext() {
     personalKeyDiscounts,
     personalKeyVersion,
     semanticEmbeddings,
+    ruMorph,
     queryCache
   };
 }
@@ -2229,6 +2237,120 @@ function loadSemanticEmbeddings() {
   return semanticEmbeddingsPromise;
 }
 
+async function readRuMorphFromIDB(cacheKey) {
+  const db = await openIndexCacheDB();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readonly');
+      const store = tx.objectStore(INDEX_CACHE_STORE_NAME);
+      const req = store.get(cacheKey);
+      req.onsuccess = () => {
+        const val = req.result || null;
+        try { db.close(); } catch (_) {}
+        if (
+          val &&
+          val.schema === RU_MORPH_CACHE_SCHEMA &&
+          val.buffer &&
+          typeof val.buffer.byteLength === 'number' &&
+          val.buffer.byteLength >= 32
+        ) {
+          resolve(val);
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => {
+        try { db.close(); } catch (_) {}
+        resolve(null);
+      };
+    } catch (_) {
+      try { db.close(); } catch (_) {}
+      resolve(null);
+    }
+  });
+}
+
+async function writeRuMorphToIDB(cacheKey, buffer, compressedBytes) {
+  const db = await openIndexCacheDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+      tx.objectStore(INDEX_CACHE_STORE_NAME).put({
+        cacheKey,
+        schema: RU_MORPH_CACHE_SCHEMA,
+        buffer,
+        compressedBytes: Number(compressedBytes) || 0,
+        savedAt: Date.now()
+      });
+      tx.oncomplete = () => {
+        try { db.close(); } catch (_) {}
+        resolve(true);
+      };
+      tx.onerror = () => {
+        try { db.close(); } catch (_) {}
+        resolve(false);
+      };
+    } catch (_) {
+      try { db.close(); } catch (_) {}
+      resolve(false);
+    }
+  });
+}
+
+function loadRuMorph() {
+  if (ruMorphPromise) {
+    return ruMorphPromise;
+  }
+
+  ruMorphPromise = (async () => {
+    if (
+      typeof fetch !== 'function' ||
+      typeof chrome === 'undefined' ||
+      !chrome.runtime ||
+      !chrome.runtime.getURL ||
+      typeof ENGINE.parseRuMorphBuffer !== 'function'
+    ) {
+      return;
+    }
+    try {
+      const cached = await readRuMorphFromIDB(RU_MORPH_CACHE_KEY);
+      if (cached && cached.buffer) {
+        const parsedCached = ENGINE.parseRuMorphBuffer(cached.buffer);
+        if (parsedCached) {
+          ruMorph = parsedCached;
+          ruMorphBytes = Number(cached.compressedBytes) || 0;
+          ruMorphFromCache = true;
+          debugLog(
+            `[T9] Морфопакет RU из IDB: сущ. ${parsedCached.nounLemmaCount}, прил. ${parsedCached.adjLemmaCount}, основ гл. ${parsedCached.verbStemCount}`
+          );
+          return;
+        }
+      }
+
+      const item = await fetchBinaryGz(RU_MORPH_PATH);
+      if (!item || !item.buffer) return;
+      const parsed = ENGINE.parseRuMorphBuffer(item.buffer);
+      if (!parsed) {
+        debugError('Некорректный формат data/ru_morph.bin.gz');
+        return;
+      }
+      ruMorph = parsed;
+      ruMorphBytes = Number(item.compressedBytes) || 0;
+      ruMorphFromCache = false;
+      writeRuMorphToIDB(RU_MORPH_CACHE_KEY, item.buffer, ruMorphBytes).catch(() => {});
+      debugLog(
+        `[T9] Морфопакет RU загружен: сущ. ${parsed.nounLemmaCount}, прил. ${parsed.adjLemmaCount}, основ гл. ${parsed.verbStemCount}`
+      );
+    } catch (err) {
+      debugError('Не удалось загрузить морфопакет RU:', err);
+    }
+  })();
+
+  return ruMorphPromise;
+}
+
 function openIndexCacheDB() {
   if (typeof indexedDB === 'undefined' || !indexedDB || typeof indexedDB.open !== 'function') {
     return Promise.resolve(null);
@@ -2518,7 +2640,8 @@ async function ensureReady() {
     loadStarterBigrams(),
     loadCorpusNgrams(),
     loadSlangDict(),
-    loadSemanticEmbeddings()
+    loadSemanticEmbeddings(),
+    loadRuMorph()
   ]);
   const desiredKey = activeLanguageIds.join(',');
   if (!indexPromise || indexPromiseLangKey !== desiredKey) {
@@ -3326,6 +3449,19 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
     typeof ENGINE.getEnGrammarMultiplier === 'function' ? ENGINE.getEnGrammarMultiplier : null;
   const effectivePrev2 = hasValidPrev2 ? prev2 : '';
   const prevLangId = detectWordLangIdForUserEntry(prev);
+  const ruTargetSlot =
+    prevLangId === 'ru' && ruMorph && typeof ENGINE.inferRuTargetSlot === 'function'
+      ? ENGINE.inferRuTargetSlot(effectivePrev2, prev, ruMorph)
+      : null;
+
+  function getRuNextGrammarMult(cand) {
+    if (ruTargetSlot && ruMorph && typeof ENGINE.scoreRuSlotAgreement === 'function') {
+      const m = ENGINE.scoreRuSlotAgreement(cand, ruTargetSlot, ruMorph);
+      if (m !== 1) return m;
+    }
+    return ruGrammarFn ? ruGrammarFn(effectivePrev2, prev, cand) : 1;
+  }
+
   let distinctTopicCount = 0;
   if (topicSet.size > 0) {
     for (const tw of topicSet) {
@@ -3345,7 +3481,14 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
     (prevLangId === 'ru' || prevLangId === 'en') &&
     typeof ENGINE.buildSemanticContextVector === 'function' &&
     typeof ENGINE.computeSemanticBoost === 'function'
-      ? ENGINE.buildSemanticContextVector(rawTopicWords, effectivePrev2, prev, semanticEmbeddings, prevLangId)
+      ? ENGINE.buildSemanticContextVector(
+          rawTopicWords,
+          effectivePrev2,
+          prev,
+          semanticEmbeddings,
+          prevLangId,
+          prevLangId === 'ru' ? ruMorph : null
+        )
       : null;
 
   // 6. Семантическая подкачка тематически релевантных слов при широком контексте и открытой позиции.
@@ -3354,7 +3497,16 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   let minAttestedSemFinal = Infinity;
   let bestAttestedSemMult = 1;
   const isOpenSemanticPrev =
-    (prevLangId === 'ru' && (SEMANTIC_NEXT_OPEN_PREV_RU.has(prev) || SEMANTIC_NEXT_OPEN_PREV_RU.has(normPrev))) ||
+    (prevLangId === 'ru' &&
+      (SEMANTIC_NEXT_OPEN_PREV_RU.has(prev) ||
+        SEMANTIC_NEXT_OPEN_PREV_RU.has(normPrev) ||
+        (ruTargetSlot &&
+          (ruTargetSlot.source === 'adj' ||
+            ruTargetSlot.source === 'det' ||
+            ruTargetSlot.source === 'intersect' ||
+            ruTargetSlot.source === 'num' ||
+            (ruTargetSlot.source === 'prep' && Boolean(effectivePrev2)) ||
+            (ruTargetSlot.caseMask !== 0 && !ruTargetSlot.isInfinitive))))) ||
     (prevLangId === 'en' && SEMANTIC_NEXT_OPEN_PREV_EN.has(prev));
 
   if (
@@ -3364,11 +3516,21 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
     typeof ENGINE.findSemanticNextWordCandidates === 'function'
   ) {
     let attestedSemHits = 0;
+    const attestedHitMin = ruTargetSlot && ruTargetSlot.source === 'num' ? 1.55 : 1.28;
     for (const cand of candScores.keys()) {
       if (cand.indexOf(' ') !== -1) continue;
-      const sm = ENGINE.computeSemanticBoost(semanticCtxVec, cand, semanticEmbeddings, prevLangId);
+      if (prevLangId === 'ru' && getRuNextGrammarMult(cand) < 0.7) {
+        continue;
+      }
+      const sm = ENGINE.computeSemanticBoost(
+        semanticCtxVec,
+        cand,
+        semanticEmbeddings,
+        prevLangId,
+        prevLangId === 'ru' ? ruMorph : null
+      );
       semMultCache.set(cand, sm);
-      if (sm >= 1.28) {
+      if (sm >= attestedHitMin) {
         attestedSemHits += 1;
       }
       if (sm >= 1.36) {
@@ -3384,11 +3546,23 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
     const maxInject = attestedSemHits >= 3 ? 0 : attestedSemHits === 2 ? 1 : 3;
     if (maxInject > 0) {
       const excludeSet = new Set([prev]);
+      const excludeLemmaSet = new Set();
       const addExclude = (w) => {
         if (!w) return;
         excludeSet.add(w);
-        if (prevLangId === 'ru' && w.indexOf('ё') !== -1) {
-          excludeSet.add(w.replace(/ё/g, 'е'));
+        const folded = w.indexOf('ё') !== -1 ? w.replace(/ё/g, 'е') : w;
+        if (prevLangId === 'ru' && folded !== w) {
+          excludeSet.add(folded);
+        }
+        if (prevLangId === 'ru' && ruMorph && typeof ENGINE.analyzeRuNominalWord === 'function') {
+          const an = ENGINE.analyzeRuNominalWord(w, folded, ruMorph);
+          if (an) {
+            for (let j = 0; j < an.length; j += 1) {
+              if (an[j].pos === 'noun' && an[j].lemmaIdx >= 0) {
+                excludeLemmaSet.add(ruMorph.nounLemmas[an[j].lemmaIdx]);
+              }
+            }
+          }
         }
       };
       addExclude(normPrev);
@@ -3400,20 +3574,105 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         addExclude(tw);
       }
 
+      const semNextLimit = prevLangId === 'ru' && ruTargetSlot ? 32 : 8;
+      const semNextScan =
+        prevLangId === 'ru' &&
+        ruTargetSlot &&
+        (ruTargetSlot.source === 'intersect' ||
+          ruTargetSlot.source === 'adj' ||
+          (ruTargetSlot.source === 'prep' && Boolean(effectivePrev2)))
+          ? 16000
+          : prevLangId === 'ru' && ruTargetSlot
+            ? 3000
+            : 1760;
       const semNextCands = ENGINE.findSemanticNextWordCandidates(
         semanticCtxVec,
         semanticEmbeddings,
         prevLangId,
-        8,
+        semNextLimit,
         excludeSet,
-        1760
+        semNextScan
       );
+      const engineCtxForInflect = prevLangId === 'ru' && ruTargetSlot ? getEngineContext() : null;
+      const inflectOpts = { yoMode: bgSettings.yoMode, hyphenSupport: bgSettings.hyphenSupport, allowInflectedInput: true };
+      const lemmaSemBoost = (cosSim) => {
+        if (!(cosSim > 0.22)) return 1;
+        return 1 + 0.9 * Math.min(1, (cosSim - 0.22) / 0.58);
+      };
+
       for (let i = 0; i < semNextCands.length && injectedSet.size < maxInject; i += 1) {
         const sc = semNextCands[i];
         const w = sc.word;
-        if (!w || candScores.has(w) || !canSuggestNext(w, prevLangId)) continue;
+        if (!w) continue;
+
+        if (
+          prevLangId === 'ru' &&
+          ruTargetSlot &&
+          ruMorph &&
+          ruTargetSlot.readings &&
+          ruTargetSlot.readings.length > 0 &&
+          typeof ENGINE.inflectRuToSlot === 'function'
+        ) {
+          let skipByLemma = false;
+          let candLemma = '';
+          if (typeof ENGINE.analyzeRuNominalWord === 'function') {
+            const fw = w.indexOf('ё') !== -1 ? w.replace(/ё/g, 'е') : w;
+            const an = ENGINE.analyzeRuNominalWord(w, fw, ruMorph);
+            if (an) {
+              for (let j = 0; j < an.length; j += 1) {
+                if (an[j].pos === 'noun' && an[j].lemmaIdx >= 0) {
+                  candLemma = ruMorph.nounLemmas[an[j].lemmaIdx];
+                  if (excludeLemmaSet.has(candLemma)) {
+                    skipByLemma = true;
+                  }
+                  break;
+                }
+              }
+            }
+          }
+          if (skipByLemma) continue;
+
+          const inflected = ENGINE.inflectRuToSlot(
+            w,
+            ruTargetSlot,
+            ruMorph,
+            searchIndex,
+            FOLD_CFG,
+            inflectOpts,
+            engineCtxForInflect
+          );
+          if (inflected.length > 0) {
+            const targetForm = inflected[0];
+            if (targetForm && !candScores.has(targetForm) && canSuggestNext(targetForm, 'ru') && getRuNextGrammarMult(targetForm) >= 0.7) {
+              const isStrongSlotBypass =
+                ruTargetSlot &&
+                (ruTargetSlot.source === 'num' || ruTargetSlot.source === 'intersect' || ruTargetSlot.source === 'prep');
+              const baseScore = isStrongSlotBypass
+                ? Math.round(380 + Math.min(260, (sc.cosSim - 0.46) * 650))
+                : Math.round(350 + Math.min(150, (sc.cosSim - 0.46) * 420));
+              addNextScore(targetForm, baseScore, 'ru');
+              if (candScores.has(targetForm)) {
+                injectedSet.add(targetForm);
+                const formBoost = ENGINE.computeSemanticBoost(
+                  semanticCtxVec,
+                  targetForm,
+                  semanticEmbeddings,
+                  'ru',
+                  ruMorph
+                );
+                semMultCache.set(targetForm, Math.max(formBoost, lemmaSemBoost(sc.cosSim)));
+                if (candLemma) {
+                  excludeLemmaSet.add(candLemma);
+                }
+              }
+            }
+            continue;
+          }
+        }
+
+        if (candScores.has(w) || !canSuggestNext(w, prevLangId)) continue;
         if (prevLangId === 'ru') {
-          if (ruGrammarFn && ruGrammarFn(effectivePrev2, prev, w) < 0.5) continue;
+          if (getRuNextGrammarMult(w) < 0.7) continue;
           if (
             (RU_NEXT_VERB_BLOCK_PREV.has(prev) || RU_NEXT_VERB_BLOCK_PREV.has(normPrev)) &&
             RU_NEXT_VERB_END_RE.test(w)
@@ -3444,10 +3703,15 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
       score *= semanticCtxVec ? 1.12 : 1.45;
     }
     if (cand.indexOf(' ') === -1) {
-      if (ruGrammarFn) {
-        const gMult = ruGrammarFn(effectivePrev2, prev, cand);
+      if (prevLangId === 'ru' || ruGrammarFn) {
+        const gMult = getRuNextGrammarMult(cand);
         if (gMult !== 1) {
-          score *= gMult > 1 ? 1 + (gMult - 1) * 0.18 : Math.max(0.65, gMult);
+          if (gMult > 1) {
+            const wFactor = ruTargetSlot && ruTargetSlot.strength === 'strong' ? 0.38 : 0.22;
+            score *= 1 + (gMult - 1) * wFactor;
+          } else if (!personalTriSet.has(cand)) {
+            score *= Math.max(0.32, gMult);
+          }
         }
       }
       if (enGrammarFn) {
@@ -3461,7 +3725,13 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
       if (cand.indexOf(' ') === -1) {
         let semMult = semMultCache.get(cand);
         if (semMult === undefined) {
-          semMult = ENGINE.computeSemanticBoost(semanticCtxVec, cand, semanticEmbeddings, prevLangId);
+          semMult = ENGINE.computeSemanticBoost(
+            semanticCtxVec,
+            cand,
+            semanticEmbeddings,
+            prevLangId,
+            prevLangId === 'ru' ? ruMorph : null
+          );
         }
         if (semMult > 1) {
           if (personalTriSet.has(cand)) {
@@ -3472,7 +3742,17 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
             score *= semMult;
           }
         }
-        if (injectedSet.has(cand) && Number.isFinite(minAttestedSemFinal) && semMult < bestAttestedSemMult + 0.35) {
+        const allowStrongSlotOverride =
+          ruTargetSlot &&
+          (ruTargetSlot.source === 'num' || ruTargetSlot.source === 'intersect' || ruTargetSlot.source === 'prep') &&
+          semMult >= 1.85 &&
+          semMult > bestAttestedSemMult + 0.20;
+        if (
+          injectedSet.has(cand) &&
+          Number.isFinite(minAttestedSemFinal) &&
+          semMult < bestAttestedSemMult + 0.35 &&
+          !allowStrongSlotOverride
+        ) {
           const injectedCap = Math.floor(minAttestedSemFinal * 0.94);
           if (score > injectedCap) {
             score = injectedCap;
@@ -4390,6 +4670,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           semanticDim: semanticEmbeddings ? semanticEmbeddings.dim : 0,
           semanticBytes: semanticEmbeddingsBytes,
           semanticLoadedFromCache: semanticEmbeddingsFromCache,
+          ruMorphNounCount: ruMorph ? ruMorph.nounLemmaCount : 0,
+          ruMorphAdjCount: ruMorph ? ruMorph.adjLemmaCount : 0,
+          ruMorphVerbStemCount: ruMorph ? ruMorph.verbStemCount : 0,
+          ruMorphExactVerbCount: ruMorph ? ruMorph.exactVerbCount : 0,
+          ruMorphParadigmCount: ruMorph ? ruMorph.nounParadigmCount : 0,
+          ruMorphBytes,
+          ruMorphLoadedFromCache: ruMorphFromCache,
           del1Keys: index.delMap.size,
           decompressMs: index.decompressMs,
           loadTimeMs: index.loadTimeMs,

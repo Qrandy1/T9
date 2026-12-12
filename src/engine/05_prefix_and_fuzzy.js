@@ -31,6 +31,24 @@
       ? buildQueryContextLookup(prev2Lower, prevLower, context, foldCfg, activeLangSet)
       : null;
 
+    const ruMorph = context.ruMorph || null;
+    const ruTargetSlot =
+      prevLower && ruMorph && (!activeLangSet || activeLangSet.has('ru')) && typeof inferRuTargetSlot === 'function'
+        ? inferRuTargetSlot(prev2Lower, prevLower, ruMorph)
+        : null;
+
+    function getRuGrammarMult(word) {
+      const oldM = getRuGrammarCaseMultiplier(prev2Lower, prevLower, word);
+      if (ruTargetSlot && ruMorph && typeof scoreRuSlotAgreement === 'function') {
+        const m = scoreRuSlotAgreement(word, ruTargetSlot, ruMorph);
+        if (m !== 1) {
+          if (m > 1 && prevLower === 'по' && oldM > m) return oldM;
+          return m;
+        }
+      }
+      return oldM;
+    }
+
     let semanticCtxVec = null;
     let semanticLangId = '';
     const semanticEnabled =
@@ -51,7 +69,8 @@
           prev2Lower,
           prevLower,
           context.semanticEmbeddings,
-          semanticLangId
+          semanticLangId,
+          semanticLangId === 'ru' ? ruMorph : null
         );
       }
     }
@@ -123,7 +142,7 @@
 
       if (prevLower) {
         const gMult =
-          getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
+          getRuGrammarMult(displayWord) *
           getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
         if (!ctxMatch) {
           score *= gMult;
@@ -143,7 +162,8 @@
           semanticCtxVec,
           displayWord,
           context.semanticEmbeddings,
-          semanticLangId
+          semanticLangId,
+          semanticLangId === 'ru' ? ruMorph : null
         );
         if (semMult > 1) {
           const isStrongTri =
@@ -230,11 +250,51 @@
             if (validCount >= earlyStopCap) break;
           }
         }
-        if (scoredMap.size >= limit || hot.length < SHORT_BUCKET_CAP) {
-          handledFast = true;
+          if (scoredMap.size >= limit || hot.length < SHORT_BUCKET_CAP) {
+            handledFast = true;
+          }
+          if (
+            ruTargetSlot &&
+            ruMorph &&
+            ruTargetSlot.strength === 'strong' &&
+            ruTargetSlot.readings &&
+            ruTargetSlot.readings.length > 0 &&
+            typeof inflectRuToSlot === 'function'
+          ) {
+            for (let i = 0; i < hot.length; i += 1) {
+              const hotIdx = hot[i];
+              if (getWordLangId(index, hotIdx) !== 'ru') continue;
+              const rawW = index.words[hotIdx];
+              const foldedW = rawW.indexOf('ё') !== -1 ? rawW.replace(/ё/g, 'е') : rawW;
+              if (!ruMorph.nounMap.has(foldedW)) continue;
+              const infList = inflectRuToSlot(
+                foldedW,
+                ruTargetSlot,
+                ruMorph,
+                index,
+                foldCfg,
+                { yoMode, hyphenSupport },
+                context
+              );
+              for (let k = 0; k < infList.length; k += 1) {
+                const infW = infList[k];
+                if (infW && infW !== rawW) {
+                  const infNorm = normalizeWithFold(infW, foldCfg);
+                  if (foldEquivalence ? infNorm.startsWith(normPrefix) : infW.startsWith(lowerPrefix)) {
+                    const exactInfIdx = findExactWordIndexByNorm(index, infW, infNorm);
+                    if (exactInfIdx !== -1) {
+                      considerCandidateIdx(exactInfIdx);
+                    } else if (foldEquivalence) {
+                      const normIdxs = lookupNormIndices(index, infNorm);
+                      if (normIdxs && normIdxs.length > 0) considerCandidateIdx(normIdxs[0]);
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
-    }
 
     if (!handledFast) {
       const range = findPrefixRange(index.norms, index.sortedIndices, normPrefix);
@@ -288,7 +348,8 @@
               semanticCtxVec,
               displayWord,
               context.semanticEmbeddings,
-              semanticLangId
+              semanticLangId,
+              semanticLangId === 'ru' ? ruMorph : null
             );
             if (semMult > 1) scanScore *= semMult;
           }
@@ -492,6 +553,22 @@
     if (topicSet) {
       for (const tw of topicSet) {
         injectContextWord(tw, true);
+        if (ruTargetSlot && ruMorph && (!activeLangSet || activeLangSet.has('ru')) && typeof inflectRuToSlot === 'function') {
+          const infTopic = inflectRuToSlot(
+            tw,
+            ruTargetSlot,
+            ruMorph,
+            index,
+            foldCfg,
+            { yoMode, hyphenSupport, allowInflectedInput: true },
+            context
+          );
+          for (let t = 0; t < infTopic.length; t += 1) {
+            if (infTopic[t] !== tw) {
+              injectContextWord(infTopic[t], true);
+            }
+          }
+        }
       }
     }
 
@@ -512,12 +589,13 @@
       context.semanticEmbeddings &&
       typeof findSemanticPrefixCandidates === 'function'
     ) {
+      const semCandCap = semanticLangId === 'ru' && ruTargetSlot ? 6 : 4;
       const semCands = findSemanticPrefixCandidates(
         semanticCtxVec,
         normPrefix,
         context.semanticEmbeddings,
         semanticLangId,
-        4
+        semCandCap
       );
       const prioMult = resolveWordLangPriorityWeight(semanticLangId, priorityLang);
       let s1 = 0;
@@ -547,90 +625,127 @@
       const a1HasBigram = Boolean(bestWord1 && bigramCtxWords.has(bestWord1));
       const a1GrammarMult =
         bestWord1 && prevLower
-          ? getRuGrammarCaseMultiplier(prev2Lower, prevLower, bestWord1) *
+          ? getRuGrammarMult(bestWord1) *
             getEnGrammarMultiplier(prev2Lower, prevLower, bestWord1)
           : 1;
       const a1SemBoost =
         bestWord1 && semanticCtxVec
-          ? computeSemanticBoost(semanticCtxVec, bestWord1, context.semanticEmbeddings, semanticLangId)
+          ? computeSemanticBoost(
+              semanticCtxVec,
+              bestWord1,
+              context.semanticEmbeddings,
+              semanticLangId,
+              semanticLangId === 'ru' ? ruMorph : null
+            )
           : 1;
       const protectedCap = Number.isFinite(protectedCtxScoreMin) ? Math.floor(protectedCtxScoreMin * 0.92) : Infinity;
+
+      function applySemanticFloorToWord(targetRawWord, candCosSim) {
+        if (!targetRawWord || (!hyphenSupport && targetRawWord.indexOf('-') !== -1)) return;
+        const targetNorm = normalizeWithFold(targetRawWord, foldCfg);
+        if (foldEquivalence ? !targetNorm.startsWith(normPrefix) : !targetRawWord.startsWith(lowerPrefix)) return;
+        const displayWord = pickDisplayWord(targetRawWord);
+        if (displayWord === lowerPrefix || isIgnored(displayWord, ignoredWordsSet) || isIgnored(targetRawWord, ignoredWordsSet)) {
+          return;
+        }
+        const dRec = dismissalBucket
+          ? dismissalBucket.get(displayWord) || (targetRawWord !== displayWord ? dismissalBucket.get(targetRawWord) : null)
+          : null;
+        if (dRec) return;
+
+        injectContextWord(targetRawWord, false);
+        const curScore = scoredMap.get(displayWord) || 0;
+        if (!(curScore > 0)) return;
+
+        let gMult = 1;
+        if (prevLower) {
+          gMult =
+            getRuGrammarMult(displayWord) *
+            getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
+        }
+        if (gMult < 0.45) return;
+        const gMultEff = gMult > 1 ? 1 + (gMult - 1) * 0.35 : gMult;
+        const baseFreq = getBaseFrequency(index, targetRawWord, foldCfg);
+        const freqFactor = Math.min(1.08, 0.72 + Math.log10(Math.max(10, baseFreq)) * 0.09);
+
+        let rawFloor = 0;
+        if (len === 2) {
+          let relFloor = 0;
+          const a1GrammarProtected = a1GrammarMult >= 1.5 && gMult < a1GrammarMult * 0.85;
+          const a1WrongGrammar = a1GrammarMult < 0.7 && gMult >= 1.5;
+          if ((!a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) || a1WrongGrammar) {
+            if (candCosSim >= 0.62) {
+              const t = Math.min(1, (candCosSim - 0.62) / 0.16);
+              relFloor = a1 * 0.98 + (a1 * 1.22 - a1 * 0.98) * t;
+            } else if (candCosSim >= 0.50) {
+              const t = (candCosSim - 0.50) / 0.12;
+              const midHi = Math.max(a2 * 1.15, a1 * 0.96);
+              relFloor = a3 * 1.05 + (midHi - a3 * 1.05) * t;
+            } else {
+              const t = Math.max(0, (candCosSim - 0.36) / 0.14);
+              relFloor = a4 * 0.85 + (a3 * 1.05 - a4 * 0.85) * t;
+            }
+          } else if (a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) {
+            if (distinctTopicCount >= 3 && candCosSim >= 0.68 && baseFreq >= 300) {
+              const t = Math.min(1, (candCosSim - 0.68) / 0.14);
+              relFloor = a1 * 1.02 + (a1 * 1.16 - a1 * 1.02) * t;
+            } else {
+              const t = Math.max(0, Math.min(1, (candCosSim - 0.36) / 0.32));
+              const capHi = Math.min(a1 * 0.94, a2 * 1.18);
+              relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
+            }
+          } else {
+            const t = Math.max(0, Math.min(1, (candCosSim - 0.36) / 0.32));
+            const capHi = Math.min(a1 * 0.94, a2 * 1.15);
+            relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
+          }
+          const staticFloor = Math.round((candCosSim - 0.34) * (semanticLangId === 'en' ? 120000 : 45000));
+          rawFloor = Math.round(Math.max(relFloor, staticFloor) * prioMult * gMultEff * freqFactor);
+        } else {
+          const t = Math.max(0, Math.min(1, (candCosSim - 0.46) / 0.28));
+          const relFloor = a4 * 0.75 + (a3 * 1.05 - a4 * 0.75) * t;
+          rawFloor = Math.round(relFloor * prioMult * gMultEff * freqFactor);
+          if (a2 > 0) {
+            rawFloor = Math.min(rawFloor, Math.floor(a2 * 0.96));
+          }
+        }
+        if (rawFloor > protectedCap) {
+          rawFloor = protectedCap;
+        }
+        if (rawFloor > curScore) {
+          scoredMap.set(displayWord, rawFloor);
+        }
+      }
 
       for (let i = 0; i < semCands.length; i += 1) {
         const sc = semCands[i];
         const w = sc.word;
-        if (!w || (!hyphenSupport && w.indexOf('-') !== -1)) continue;
-        if (!foldEquivalence && !w.startsWith(lowerPrefix)) continue;
-        const displayWord = pickDisplayWord(w);
-        if (displayWord === lowerPrefix || isIgnored(displayWord, ignoredWordsSet) || isIgnored(w, ignoredWordsSet)) {
-          continue;
-        }
-        const dRec = dismissalBucket
-          ? dismissalBucket.get(displayWord) || (w !== displayWord ? dismissalBucket.get(w) : null)
-          : null;
-        if (dRec) continue;
-
-        injectContextWord(w, false);
-        const curScore = scoredMap.get(displayWord) || 0;
-        if (curScore > 0) {
-          let gMult = 1;
-          if (prevLower) {
-            gMult =
-              getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
-              getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
-          }
-          if (gMult < 0.45) continue;
-          const gMultEff = gMult > 1 ? 1 + (gMult - 1) * 0.35 : gMult;
-          const baseFreq = getBaseFrequency(index, w, foldCfg);
-          const freqFactor = Math.min(1.08, 0.72 + Math.log10(Math.max(10, baseFreq)) * 0.09);
-
-          let rawFloor = 0;
-          if (len === 2) {
-            let relFloor = 0;
-            const a1GrammarProtected = a1GrammarMult >= 1.5 && gMult < a1GrammarMult * 0.85;
-            if (!a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) {
-              if (sc.cosSim >= 0.62) {
-                const t = Math.min(1, (sc.cosSim - 0.62) / 0.16);
-                relFloor = a1 * 0.98 + (a1 * 1.22 - a1 * 0.98) * t;
-              } else if (sc.cosSim >= 0.50) {
-                const t = (sc.cosSim - 0.50) / 0.12;
-                const midHi = Math.max(a2 * 1.15, a1 * 0.96);
-                relFloor = a3 * 1.05 + (midHi - a3 * 1.05) * t;
-              } else {
-                const t = Math.max(0, (sc.cosSim - 0.36) / 0.14);
-                relFloor = a4 * 0.85 + (a3 * 1.05 - a4 * 0.85) * t;
-              }
-            } else if (a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) {
-              if (distinctTopicCount >= 3 && sc.cosSim >= 0.68 && baseFreq >= 300) {
-                const t = Math.min(1, (sc.cosSim - 0.68) / 0.14);
-                relFloor = a1 * 1.02 + (a1 * 1.16 - a1 * 1.02) * t;
-              } else {
-                const t = Math.max(0, Math.min(1, (sc.cosSim - 0.36) / 0.32));
-                const capHi = Math.min(a1 * 0.94, a2 * 1.18);
-                relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
-              }
-            } else {
-              const t = Math.max(0, Math.min(1, (sc.cosSim - 0.36) / 0.32));
-              const capHi = Math.min(a1 * 0.94, a2 * 1.15);
-              relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
+        if (!w) continue;
+        if (
+          semanticLangId === 'ru' &&
+          ruTargetSlot &&
+          ruMorph &&
+          ruTargetSlot.readings &&
+          ruTargetSlot.readings.length > 0 &&
+          typeof inflectRuToSlot === 'function'
+        ) {
+          const inflected = inflectRuToSlot(
+            w,
+            ruTargetSlot,
+            ruMorph,
+            index,
+            foldCfg,
+            { yoMode, hyphenSupport, allowInflectedInput: true },
+            context
+          );
+          if (inflected.length > 0) {
+            for (let k = 0; k < inflected.length; k += 1) {
+              applySemanticFloorToWord(inflected[k], sc.cosSim);
             }
-            const staticFloor = Math.round((sc.cosSim - 0.34) * (semanticLangId === 'en' ? 120000 : 45000));
-            rawFloor = Math.round(Math.max(relFloor, staticFloor) * prioMult * gMultEff * freqFactor);
-          } else {
-            const t = Math.max(0, Math.min(1, (sc.cosSim - 0.46) / 0.28));
-            const relFloor = a4 * 0.75 + (a3 * 1.05 - a4 * 0.75) * t;
-            rawFloor = Math.round(relFloor * prioMult * gMultEff * freqFactor);
-            if (a2 > 0) {
-              rawFloor = Math.min(rawFloor, Math.floor(a2 * 0.96));
-            }
-          }
-          if (rawFloor > protectedCap) {
-            rawFloor = protectedCap;
-          }
-          if (rawFloor > curScore) {
-            scoredMap.set(displayWord, rawFloor);
+            continue;
           }
         }
+        applySemanticFloorToWord(w, sc.cosSim);
       }
     }
 
@@ -731,6 +846,11 @@
     const userBoosts = context.userBoosts || {};
     const userBoostTimestamps = context.userBoostTimestamps || null;
     const ignoredWordsSet = context.ignoredWordsSet;
+    const ruMorphFuzzy = context.ruMorph || null;
+    const ruFuzzySlot =
+      prevLower && lang.id === 'ru' && ruMorphFuzzy && typeof inferRuTargetSlot === 'function'
+        ? inferRuTargetSlot(prev2Lower, prevLower, ruMorphFuzzy)
+        : null;
     const nowMs = Date.now();
     const ctxLookup = prevLower
       ? buildQueryContextLookup(prev2Lower, prevLower, context, foldCfg, activeLangSet)
@@ -879,8 +999,15 @@
         score = Math.max(score * 3.5, 45000);
       }
       if (prevLower) {
+        let ruG = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
+        if (ruFuzzySlot && ruMorphFuzzy && typeof scoreRuSlotAgreement === 'function') {
+          const m = scoreRuSlotAgreement(displayWord, ruFuzzySlot, ruMorphFuzzy);
+          if (m !== 1) {
+            ruG = (m > 1 && prevLower === 'по' && ruG > m) ? ruG : m;
+          }
+        }
         const gMult =
-          getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
+          ruG *
           getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
         if (!ctxMatch) {
           score *= gMult;

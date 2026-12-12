@@ -25,7 +25,8 @@ const ORDERED_TESTS = [
   'test_personal_heatmap_engine.js',
   'test_editor_ux_hardening.js',
   'test_mobile_t9_ux.js',
-  'test_semantic_embeddings.js'
+  'test_semantic_embeddings.js',
+  'test_ru_morphology.js'
 ];
 
 function runStep(label, filePath, args = []) {

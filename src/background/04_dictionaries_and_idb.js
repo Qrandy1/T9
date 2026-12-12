@@ -684,6 +684,120 @@ function loadSemanticEmbeddings() {
   return semanticEmbeddingsPromise;
 }
 
+async function readRuMorphFromIDB(cacheKey) {
+  const db = await openIndexCacheDB();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readonly');
+      const store = tx.objectStore(INDEX_CACHE_STORE_NAME);
+      const req = store.get(cacheKey);
+      req.onsuccess = () => {
+        const val = req.result || null;
+        try { db.close(); } catch (_) {}
+        if (
+          val &&
+          val.schema === RU_MORPH_CACHE_SCHEMA &&
+          val.buffer &&
+          typeof val.buffer.byteLength === 'number' &&
+          val.buffer.byteLength >= 32
+        ) {
+          resolve(val);
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => {
+        try { db.close(); } catch (_) {}
+        resolve(null);
+      };
+    } catch (_) {
+      try { db.close(); } catch (_) {}
+      resolve(null);
+    }
+  });
+}
+
+async function writeRuMorphToIDB(cacheKey, buffer, compressedBytes) {
+  const db = await openIndexCacheDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+      tx.objectStore(INDEX_CACHE_STORE_NAME).put({
+        cacheKey,
+        schema: RU_MORPH_CACHE_SCHEMA,
+        buffer,
+        compressedBytes: Number(compressedBytes) || 0,
+        savedAt: Date.now()
+      });
+      tx.oncomplete = () => {
+        try { db.close(); } catch (_) {}
+        resolve(true);
+      };
+      tx.onerror = () => {
+        try { db.close(); } catch (_) {}
+        resolve(false);
+      };
+    } catch (_) {
+      try { db.close(); } catch (_) {}
+      resolve(false);
+    }
+  });
+}
+
+function loadRuMorph() {
+  if (ruMorphPromise) {
+    return ruMorphPromise;
+  }
+
+  ruMorphPromise = (async () => {
+    if (
+      typeof fetch !== 'function' ||
+      typeof chrome === 'undefined' ||
+      !chrome.runtime ||
+      !chrome.runtime.getURL ||
+      typeof ENGINE.parseRuMorphBuffer !== 'function'
+    ) {
+      return;
+    }
+    try {
+      const cached = await readRuMorphFromIDB(RU_MORPH_CACHE_KEY);
+      if (cached && cached.buffer) {
+        const parsedCached = ENGINE.parseRuMorphBuffer(cached.buffer);
+        if (parsedCached) {
+          ruMorph = parsedCached;
+          ruMorphBytes = Number(cached.compressedBytes) || 0;
+          ruMorphFromCache = true;
+          debugLog(
+            `[T9] Морфопакет RU из IDB: сущ. ${parsedCached.nounLemmaCount}, прил. ${parsedCached.adjLemmaCount}, основ гл. ${parsedCached.verbStemCount}`
+          );
+          return;
+        }
+      }
+
+      const item = await fetchBinaryGz(RU_MORPH_PATH);
+      if (!item || !item.buffer) return;
+      const parsed = ENGINE.parseRuMorphBuffer(item.buffer);
+      if (!parsed) {
+        debugError('Некорректный формат data/ru_morph.bin.gz');
+        return;
+      }
+      ruMorph = parsed;
+      ruMorphBytes = Number(item.compressedBytes) || 0;
+      ruMorphFromCache = false;
+      writeRuMorphToIDB(RU_MORPH_CACHE_KEY, item.buffer, ruMorphBytes).catch(() => {});
+      debugLog(
+        `[T9] Морфопакет RU загружен: сущ. ${parsed.nounLemmaCount}, прил. ${parsed.adjLemmaCount}, основ гл. ${parsed.verbStemCount}`
+      );
+    } catch (err) {
+      debugError('Не удалось загрузить морфопакет RU:', err);
+    }
+  })();
+
+  return ruMorphPromise;
+}
+
 function openIndexCacheDB() {
   if (typeof indexedDB === 'undefined' || !indexedDB || typeof indexedDB.open !== 'function') {
     return Promise.resolve(null);
@@ -973,7 +1087,8 @@ async function ensureReady() {
     loadStarterBigrams(),
     loadCorpusNgrams(),
     loadSlangDict(),
-    loadSemanticEmbeddings()
+    loadSemanticEmbeddings(),
+    loadRuMorph()
   ]);
   const desiredKey = activeLanguageIds.join(',');
   if (!indexPromise || indexPromiseLangKey !== desiredKey) {

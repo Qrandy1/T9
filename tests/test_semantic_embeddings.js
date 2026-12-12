@@ -319,7 +319,7 @@ async function runTests() {
   assert.strictEqual(st1.semanticLoadedFromCache, false);
 
   await new Promise((r) => setTimeout(r, 120));
-  assert.strictEqual(fetch1.gzCount, 4, 'Cold boot must fetch 4 .gz files');
+  assert.strictEqual(fetch1.gzCount, 5, 'Cold boot must fetch 5 .gz files');
 
   // Boot #2 from IndexedDB
   const fetch2 = { count: 0, gzCount: 0 };

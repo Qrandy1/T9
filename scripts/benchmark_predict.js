@@ -164,7 +164,37 @@ const CASES = [
   { group: 'neutral_control', type: 'next', prev2Word: '', prevWord: 'good', topicWords: ['hello', 'everyone'], expected: ['morning', 'night', 'day', 'idea'] },
   { group: 'neutral_control', type: 'next', prev2Word: 'have', prevWord: 'a', topicWords: ['thanks', 'bye'], expected: ['nice', 'good', 'great'] },
   { group: 'neutral_control', type: 'next', prev2Word: 'i', prevWord: 'want', topicWords: ['really', 'now'], expected: ['to'] },
-  { group: 'neutral_control', type: 'next', prev2Word: '', prevWord: 'see', topicWords: ['later', 'bye'], expected: ['you'] }
+  { group: 'neutral_control', type: 'next', prev2Word: '', prevWord: 'see', topicWords: ['later', 'bye'], expected: ['you'] },
+
+  // === 6. RU Case Inflection: строгий контроль точной падежно-родовой формы (без подстраховки И.п.) ===
+  { group: 'ru_case_inflection', type: 'query', prefix: 'пр', prev2Word: 'написать', prevWord: 'новую', topicWords: ['сервере', 'код', 'ошибка', 'система'], expected: ['программу'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'та', prev2Word: 'поставить', prevWord: 'чистую', topicWords: ['кухня', 'обед', 'ложка', 'вилка'], expected: ['тарелку'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'ка', prev2Word: 'оплатить', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карточкой'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'вр', prev2Word: 'записаться', prevWord: 'к', topicWords: ['больница', 'лечение', 'таблетки', 'анализы'], expected: ['врачу'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'вс', prev2Word: 'назначить', prevWord: 'рабочую', topicWords: ['офис', 'проект', 'команда', 'звонок'], expected: ['встречу'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'би', prev2Word: 'купить', prevWord: 'пять', topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'], expected: ['билетов'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'ча', prev2Word: 'принести', prevWord: 'две', topicWords: ['кофе', 'завтрак', 'кухня', 'блюдце'], expected: ['чашки'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'ст', prev2Word: 'лежит', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['столе'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'ст', prev2Word: 'поставить', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['стол'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'кн', prev2Word: 'прочитать', prevWord: 'интересную', topicWords: ['автор', 'роман', 'страница', 'библиотека'], expected: ['книгу'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'ма', prev2Word: 'поставить', prevWord: 'свою', topicWords: ['дорога', 'парковка', 'водитель', 'гараж'], expected: ['машину'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'ги', prev2Word: 'играть', prevWord: 'на', topicWords: ['музыка', 'песня', 'концерт', 'аккорды'], expected: ['гитаре'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'бр', prev2Word: 'открыть', prevWord: 'в', topicWords: ['сайт', 'страница', 'интернет', 'ссылка'], expected: ['браузере'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'кл', prev2Word: 'работать', prevWord: 'на', topicWords: ['ноутбук', 'экран', 'мышка', 'кнопки'], expected: ['клавиатуре'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'ро', prev2Word: 'нужна', prevWord: 'свободная', topicWords: ['кабель', 'адаптер', 'зарядка', 'ноутбуком'], expected: ['розетка'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'ча', prev2Word: 'выпить', prevWord: 'свежую', topicWords: ['кофе', 'завтрак', 'кухня', 'блюдце'], expected: ['чашку'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'вр', prev2Word: 'позвонить', prevWord: 'знакомому', topicWords: ['больница', 'лечение', 'рецепт', 'анализы'], expected: ['врачу'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'до', prev2Word: 'подписать', prevWord: 'без', topicWords: ['компания', 'клиент', 'сделка', 'оплата'], expected: ['договора'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'пр', prev2Word: 'доволен', prevWord: 'новой', topicWords: ['сервер', 'код', 'компьютер', 'система'], expected: ['программой'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'от', prev2Word: 'работать', prevWord: 'над', topicWords: ['офис', 'проект', 'задача', 'таблица'], expected: ['отчётом', 'отчетом'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'го', prev2Word: 'успеть', prevWord: 'в', topicWords: ['время', 'календарь', 'план', 'зима'], expected: ['год'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'го', prev2Word: 'жить', prevWord: 'в', topicWords: ['дом', 'квартира', 'улица', 'страна'], expected: ['городе'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'кн', prev2Word: 'взять', prevWord: 'три', topicWords: ['автор', 'роман', 'библиотека', 'страница'], expected: ['книги'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'пр', prev2Word: 'удалить', prevWord: 'старые', topicWords: ['компьютер', 'сервер', 'система', 'файл'], expected: ['программы'] },
+  { group: 'ru_case_inflection', type: 'next', prev2Word: 'поставить', prevWord: 'чистую', topicWords: ['кухня', 'обед', 'ложка', 'вилка'], expected: ['тарелку', 'чашку', 'посуду'] },
+  { group: 'ru_case_inflection', type: 'next', prev2Word: 'оплатить', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карточкой'] },
+  { group: 'ru_case_inflection', type: 'next', prev2Word: 'записаться', prevWord: 'к', topicWords: ['больница', 'лечение', 'таблетки', 'анализы'], expected: ['врачу', 'доктору'] },
+  { group: 'ru_case_inflection', type: 'next', prev2Word: 'купить', prevWord: 'пять', topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'], expected: ['билетов'] }
 ];
 
 function createEnv() {

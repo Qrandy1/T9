@@ -41,6 +41,9 @@ const NGRAMS_CACHE_SCHEMA = 'ngrams-v102-1';
 const SEMANTIC_EMBEDDINGS_PATH = 'data/embeddings.bin.gz';
 const SEMANTIC_EMBEDDINGS_CACHE_KEY = 'embeddings:v103-1';
 const SEMANTIC_EMBEDDINGS_CACHE_SCHEMA = 'embeddings-v103-1';
+const RU_MORPH_PATH = 'data/ru_morph.bin.gz';
+const RU_MORPH_CACHE_KEY = 'ru-morph:v104-1';
+const RU_MORPH_CACHE_SCHEMA = 'ru-morph-v104-1';
 
 const PURE_LEARNABLE_RE = COMBINED_PATTERNS.learnableWordRe;
 const ALNUM_LEARNABLE_RE = new RegExp(
@@ -155,6 +158,10 @@ let semanticEmbeddings = null;
 let semanticEmbeddingsPromise = null;
 let semanticEmbeddingsBytes = 0;
 let semanticEmbeddingsFromCache = false;
+let ruMorph = null;
+let ruMorphPromise = null;
+let ruMorphBytes = 0;
+let ruMorphFromCache = false;
 let slangWordsSet = new Set();
 let slangWordsNormSet = new Set();
 let slangDictPromise = null;
@@ -231,6 +238,7 @@ function getEngineContext() {
     personalKeyDiscounts,
     personalKeyVersion,
     semanticEmbeddings,
+    ruMorph,
     queryCache
   };
 }

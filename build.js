@@ -24,6 +24,7 @@ const BUNDLES = {
     'src/engine/02_index_and_symspell.js',
     'src/engine/03_cache_and_distance.js',
     'src/engine/04_grammar_and_phrases.js',
+    'src/engine/04b_ru_morphology.js',
     'src/engine/05_prefix_and_fuzzy.js',
     'src/engine/06_query_and_autocorrect.js',
     'src/engine/07_translit_and_exports.js'
