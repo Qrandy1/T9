@@ -251,9 +251,11 @@
     }
 
     const suppletiveFormMap = new Map();
+    const suppletiveLemmasSet = new Set();
     for (let i = 0; i < nounLemmaCount; i += 1) {
       const lem = nounLemmas[i];
       if (nounStemDeltas[i] === lem.length) {
+        suppletiveLemmasSet.add(lem);
         const p = paradigms[nounParadigmIds[i]];
         if (!p) continue;
         for (let s = 0; s < 12; s += 1) {
@@ -302,7 +304,10 @@
       exactVerbNomAgreement,
       reverseSuffixMap,
       suppletiveFormMap,
-      _analysisCache: new Map()
+      suppletiveLemmasSet,
+      _analysisCache: new Map(),
+      _slotCache: new Map(),
+      _semRowCache: new Map()
     };
   }
 
@@ -921,6 +926,13 @@
       const cached = cache.get(cacheKey);
       if (cached !== undefined) return cached;
     }
+    if (RU_NON_NOMINAL_FUNC_WORDS.has(foldedLower) || Object.prototype.hasOwnProperty.call(RU_MORPH_PREPS, foldedLower)) {
+      if (cache) {
+        if (cache.size >= 4096) cache.clear();
+        cache.set(cacheKey, null);
+      }
+      return null;
+    }
     const out = [];
 
     const supList = ruMorph.suppletiveFormMap.get(foldedLower);
@@ -1009,7 +1021,7 @@
 
     const res = out.length > 0 ? out : null;
     if (cache) {
-      if (cache.size >= 2048) cache.clear();
+      if (cache.size >= 4096) cache.clear();
       cache.set(cacheKey, res);
     }
     return res;
@@ -1131,13 +1143,7 @@
     };
   }
 
-  function inferRuTargetSlot(prev2Lower, prevLower, ruMorph) {
-    if (!prevLower || !ruMorph) return null;
-    const rawPrev = String(prevLower).trim().toLowerCase();
-    const rawPrev2 = prev2Lower ? String(prev2Lower).trim().toLowerCase() : '';
-    const prev = foldRuYo(rawPrev);
-    const prev2 = rawPrev2 ? foldRuYo(rawPrev2) : '';
-
+  function inferRuTargetSlotUncached(rawPrev2, rawPrev, prev2, prev, ruMorph) {
     // 1. Предлог в prev
     const prepInfo = RU_MORPH_PREPS[prev];
     if (prepInfo) {
@@ -1272,10 +1278,100 @@
       });
     }
 
+    // 5. Подлежащее в И.п. (существительное не под предлогом/числительным/переходным глаголом в prev2)
+    if (prev.length >= 2 && /^[а-я]+$/.test(prev) && !RU_NON_NOMINAL_FUNC_WORDS.has(prev)) {
+      if (prev2) {
+        if (RU_MORPH_PREPS[prev2] || resolveRuNumeralEntry(prev2)) {
+          return null;
+        }
+      }
+      const analyses = analyzeRuNominalWord(rawPrev, prev, ruMorph);
+      if (analyses) {
+        let nomReadings = [];
+        for (let i = 0; i < analyses.length; i += 1) {
+          const a = analyses[i];
+          if (a.pos === 'noun' && (a.caseMask & RU_CASE_NOM) !== 0) {
+            nomReadings.push(a);
+          }
+        }
+        if (nomReadings.length > 0) {
+          if (prev2) {
+            const prev2Verb = lookupRuVerb(prev2, ruMorph);
+            if (prev2Verb && !prev2Verb.nomAgreement) {
+              const obliqueGov = prev2Verb.govMask & ~RU_CASE_NOM;
+              if (obliqueGov) {
+                for (let i = 0; i < analyses.length; i += 1) {
+                  if (analyses[i].pos === 'noun' && (analyses[i].caseMask & obliqueGov) !== 0) {
+                    return null;
+                  }
+                }
+              }
+            }
+            const prev2Mod = lookupRuModifierReadings(rawPrev2, prev2, ruMorph);
+            if (prev2Mod && !prev2Mod.weakStandalone) {
+              nomReadings = intersectReadingLists(nomReadings, prev2Mod.readings);
+              if (nomReadings.length === 0) return null;
+            }
+          }
+          let subjectGenderMask = 0;
+          let subjectNumberMask = 0;
+          for (let i = 0; i < nomReadings.length; i += 1) {
+            subjectGenderMask |= nomReadings[i].genderMask;
+            subjectNumberMask |= nomReadings[i].numberMask;
+          }
+          if (
+            subjectGenderMask &&
+            subjectNumberMask &&
+            !(subjectGenderMask === RU_GENDER_ALL && subjectNumberMask === RU_NUM_ALL)
+          ) {
+            return {
+              caseMask: 0,
+              primaryCase: 0,
+              genderMask: subjectGenderMask,
+              numberMask: subjectNumberMask,
+              subjectGenderMask,
+              subjectNumberMask,
+              animacyHint: 0,
+              readings: [],
+              isInfinitive: false,
+              blocksVerb: false,
+              preferPl: subjectNumberMask === RU_NUM_PL,
+              useLoc2: false,
+              prevIsAdj: false,
+              expectsNominal: false,
+              strength: 'weak',
+              source: 'subject'
+            };
+          }
+        }
+      }
+    }
+
     return null;
   }
 
-  function validateRuWordInIndex(candFolded, index, foldCfg, opts, ctx) {
+  function inferRuTargetSlot(prev2Lower, prevLower, ruMorph) {
+    if (!prevLower || !ruMorph) return null;
+    const rawPrev = String(prevLower).trim().toLowerCase();
+    if (!rawPrev) return null;
+    const rawPrev2 = prev2Lower ? String(prev2Lower).trim().toLowerCase() : '';
+    const slotCache = ruMorph._slotCache;
+    const cacheKey = rawPrev2 ? `${rawPrev2}\t${rawPrev}` : rawPrev;
+    if (slotCache) {
+      const hit = slotCache.get(cacheKey);
+      if (hit !== undefined) return hit;
+    }
+    const prev = foldRuYo(rawPrev);
+    const prev2 = rawPrev2 ? foldRuYo(rawPrev2) : '';
+    const result = inferRuTargetSlotUncached(rawPrev2, rawPrev, prev2, prev, ruMorph);
+    if (slotCache) {
+      if (slotCache.size >= 512) slotCache.clear();
+      slotCache.set(cacheKey, result);
+    }
+    return result;
+  }
+
+  function validateRuWordEntryInIndex(candFolded, index, foldCfg, opts, ctx) {
     if (!candFolded) return null;
     const yoMode = (opts && opts.yoMode) || 'force';
     const hyphenSupport = !opts || opts.hyphenSupport !== false;
@@ -1284,31 +1380,55 @@
     const userDict = (ctx && ctx.userDict) || {};
 
     if (opts && opts.skipIndexCheck) {
-      return isIgnored(candFolded, ignoredWordsSet) ? null : candFolded;
+      return isIgnored(candFolded, ignoredWordsSet) ? null : { word: candFolded, idx: -1, freq: 1000 };
     }
     if (!index) return null;
 
     let display = null;
+    let foundIdx = -1;
+    let foundFreq = 0;
     if (yoMode === 'off') {
       const idx = findExactWordIndexByNorm(index, candFolded, candFolded);
       if (idx !== -1 && getWordLangId(index, idx) === 'ru') {
         display = index.words[idx];
+        foundIdx = idx;
+        foundFreq = index.freqs[idx];
       }
     } else {
-      const idxs = lookupNormIndices(index, candFolded);
-      if (idxs && idxs.length > 0) {
-        for (let i = 0; i < idxs.length; i += 1) {
-          const idx = idxs[i];
-          if (getWordLangId(index, idx) === 'ru') {
-            display = index.words[idx];
-            break;
+      let ruIdxCache = index._ruNormIdxCache;
+      if (!ruIdxCache) {
+        ruIdxCache = new Map();
+        index._ruNormIdxCache = ruIdxCache;
+      }
+      const cachedIdx = ruIdxCache.get(candFolded);
+      if (cachedIdx !== undefined) {
+        if (cachedIdx >= 0) {
+          display = index.words[cachedIdx];
+          foundIdx = cachedIdx;
+          foundFreq = index.freqs[cachedIdx];
+        }
+      } else {
+        const idxs = lookupNormIndices(index, candFolded);
+        let resolvedIdx = -1;
+        if (idxs && idxs.length > 0) {
+          for (let i = 0; i < idxs.length; i += 1) {
+            const idx = idxs[i];
+            if (getWordLangId(index, idx) === 'ru') {
+              display = index.words[idx];
+              foundIdx = idx;
+              foundFreq = index.freqs[idx];
+              resolvedIdx = idx;
+              break;
+            }
           }
         }
+        if (ruIdxCache.size >= 4096) ruIdxCache.clear();
+        ruIdxCache.set(candFolded, resolvedIdx);
       }
       if (
         display &&
         yoMode === 'force' &&
-        normalizeWithFold(display, foldCfg) === display &&
+        index.norms[foundIdx] === display &&
         !Object.prototype.hasOwnProperty.call(userDict, display) &&
         index.strictYoMap
       ) {
@@ -1320,7 +1440,12 @@
     }
 
     if (!display || isIgnored(display, ignoredWordsSet)) return null;
-    return display;
+    return { word: display, idx: foundIdx, freq: foundFreq };
+  }
+
+  function validateRuWordInIndex(candFolded, index, foldCfg, opts, ctx) {
+    const ent = validateRuWordEntryInIndex(candFolded, index, foldCfg, opts, ctx);
+    return ent ? ent.word : null;
   }
 
   function inflectRuToSlot(rawLemma, targetSlot, ruMorph, index, foldCfg, opts, ctx) {
@@ -1356,10 +1481,12 @@
     if (!p) return [];
 
     const stem = targetLemma.slice(0, targetLemma.length - ruMorph.nounStemDeltas[nIdx]);
+    const prefixNorm = opts && opts.prefixNorm ? opts.prefixNorm : '';
+    const maxForms = (opts && opts.maxForms) || 2;
     const candidates = [];
 
     if (isFixd) {
-      // Неизменяемые слова (кофе, метро, такси) проверяем только на совпадение рода/числа (если Sg разрешён)
+      if (prefixNorm && !targetLemma.startsWith(prefixNorm)) return [];
       let compat = false;
       for (let i = 0; i < targetSlot.readings.length; i += 1) {
         const r = targetSlot.readings[i];
@@ -1369,8 +1496,12 @@
         }
       }
       if (!compat) return [];
-      const valid = validateRuWordInIndex(targetLemma, index, foldCfg, opts, ctx);
-      return valid ? [valid] : [];
+      const ent = validateRuWordEntryInIndex(targetLemma, index, foldCfg, opts, ctx);
+      if (ent) {
+        if (opts && opts._outIndices) opts._outIndices.push(ent.idx);
+        return [ent.word];
+      }
+      return [];
     }
 
     for (let s = 0; s < 12; s += 1) {
@@ -1407,26 +1538,373 @@
       }
 
       if (targetSlot.useLoc2 && caseBit === RU_CASE_PRE && numBit === RU_NUM_SG && p.loc2 !== null) {
-        candidates.push({ form: stem + p.loc2, priority: priority + 20 });
+        const lf = stem + p.loc2;
+        if (!prefixNorm || lf.startsWith(prefixNorm)) {
+          candidates.push({ form: lf, priority: priority + 20 });
+        }
       }
-      candidates.push({ form: stem + suf, priority });
+      const ff = stem + suf;
+      if (!prefixNorm || ff.startsWith(prefixNorm)) {
+        candidates.push({ form: ff, priority });
+      }
     }
 
     if (candidates.length === 0) return [];
     candidates.sort((a, b) => b.priority - a.priority);
 
     const out = [];
+    const outIndices = opts && opts._outIndices ? opts._outIndices : null;
+    const skipExistingSet = opts && opts._skipExistingSet ? opts._skipExistingSet : null;
+    const yoModeOpt = (opts && opts.yoMode) || 'force';
+    const strictYoMap = yoModeOpt === 'force' && index && index.strictYoMap ? index.strictYoMap : null;
     const seen = new Set();
-    for (let i = 0; i < candidates.length && out.length < 2; i += 1) {
+    let existingSkipped = 0;
+    for (let i = 0; i < candidates.length && out.length + existingSkipped < maxForms; i += 1) {
       const f = candidates[i].form;
       if (!f || seen.has(f)) continue;
       seen.add(f);
-      const valid = validateRuWordInIndex(f, index, foldCfg, opts, ctx);
-      if (valid && !out.includes(valid)) {
-        out.push(valid);
+      if (skipExistingSet && skipExistingSet.has(f) && !(strictYoMap && strictYoMap.has(f))) {
+        existingSkipped += 1;
+        continue;
+      }
+      const ent = validateRuWordEntryInIndex(f, index, foldCfg, opts, ctx);
+      if (ent && !out.includes(ent.word)) {
+        out.push(ent.word);
+        if (outIndices) outIndices.push(ent.idx);
       }
     }
     return out;
+  }
+
+  const RU_ADJ_INFLECT_SLOTS = [
+    { idx: 0, caseMask: RU_CASE_NOM | RU_CASE_ACC, genderMask: RU_GENDER_M, numberMask: RU_NUM_SG, animMask: RU_ANIM_INAN },
+    { idx: 1, caseMask: RU_CASE_NOM, genderMask: RU_GENDER_F, numberMask: RU_NUM_SG, animMask: RU_ANIM_ALL },
+    { idx: 2, caseMask: RU_CASE_NOM | RU_CASE_ACC, genderMask: RU_GENDER_N, numberMask: RU_NUM_SG, animMask: RU_ANIM_ALL },
+    { idx: 3, caseMask: RU_CASE_NOM | RU_CASE_ACC, genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL, animMask: RU_ANIM_INAN },
+    { idx: 4, caseMask: RU_CASE_GEN, genderMask: RU_GENDER_M | RU_GENDER_N, numberMask: RU_NUM_SG, animMask: RU_ANIM_ALL },
+    { idx: 4, caseMask: RU_CASE_ACC, genderMask: RU_GENDER_M, numberMask: RU_NUM_SG, animMask: RU_ANIM_ANIM },
+    { idx: 5, caseMask: RU_CASE_DAT, genderMask: RU_GENDER_M | RU_GENDER_N, numberMask: RU_NUM_SG, animMask: RU_ANIM_ALL },
+    { idx: 6, caseMask: RU_CASE_INS, genderMask: RU_GENDER_M | RU_GENDER_N, numberMask: RU_NUM_SG, animMask: RU_ANIM_ALL },
+    { idx: 7, caseMask: RU_CASE_PRE, genderMask: RU_GENDER_M | RU_GENDER_N, numberMask: RU_NUM_SG, animMask: RU_ANIM_ALL },
+    { idx: 8, caseMask: RU_CASE_ACC, genderMask: RU_GENDER_F, numberMask: RU_NUM_SG, animMask: RU_ANIM_ALL },
+    { idx: 9, caseMask: RU_CASE_GEN | RU_CASE_DAT | RU_CASE_INS | RU_CASE_PRE, genderMask: RU_GENDER_F, numberMask: RU_NUM_SG, animMask: RU_ANIM_ALL },
+    { idx: 10, caseMask: RU_CASE_GEN | RU_CASE_PRE, genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL, animMask: RU_ANIM_ALL },
+    { idx: 10, caseMask: RU_CASE_ACC, genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL, animMask: RU_ANIM_ANIM },
+    { idx: 6, caseMask: RU_CASE_DAT, genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL, animMask: RU_ANIM_ALL },
+    { idx: 11, caseMask: RU_CASE_INS, genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL, animMask: RU_ANIM_ALL }
+  ];
+
+  const RU_ADJ_TABLES = {
+    hard: ['ый', 'ая', 'ое', 'ые', 'ого', 'ому', 'ым', 'ом', 'ую', 'ой', 'ых', 'ыми'],
+    hardOx: ['ой', 'ая', 'ое', 'ые', 'ого', 'ому', 'ым', 'ом', 'ую', 'ой', 'ых', 'ыми'],
+    velar: ['ий', 'ая', 'ое', 'ие', 'ого', 'ому', 'им', 'ом', 'ую', 'ой', 'их', 'ими'],
+    velarOx: ['ой', 'ая', 'ое', 'ие', 'ого', 'ому', 'им', 'ом', 'ую', 'ой', 'их', 'ими'],
+    sibilant: ['ий', 'ая', 'ее', 'ие', 'его', 'ему', 'им', 'ем', 'ую', 'ей', 'их', 'ими'],
+    soft: ['ий', 'яя', 'ее', 'ие', 'его', 'ему', 'им', 'ем', 'юю', 'ей', 'их', 'ими'],
+    poss: ['ий', 'ья', 'ье', 'ьи', 'ьего', 'ьему', 'ьим', 'ьем', 'ью', 'ьей', 'ьих', 'ьими']
+  };
+
+  function resolveRuAdjLemma(folded, ruMorph, allowInflectedInput) {
+    let aIdx = ruMorph.adjMap.get(folded);
+    if (aIdx !== undefined) return { lemma: folded, aIdx };
+    if (!allowInflectedInput || folded.length < 4) return null;
+    const rules = RU_ADJ_RULES_BY_TAIL2[folded.slice(-2)];
+    if (!rules) return null;
+    for (let i = 0; i < rules.length; i += 1) {
+      const suf = rules[i][0];
+      const kind = rules[i][1];
+      if (folded.length <= suf.length + 1 || !folded.endsWith(suf)) continue;
+      const stem = folded.slice(0, -suf.length);
+      const isSoft = kind.startsWith('soft_');
+      const cands = isSoft
+        ? [stem + 'ий', stem + 'ый', stem + 'ой']
+        : [stem + 'ый', stem + 'ой', stem + 'ий'];
+      for (let c = 0; c < cands.length; c += 1) {
+        aIdx = ruMorph.adjMap.get(cands[c]);
+        if (aIdx !== undefined) return { lemma: cands[c], aIdx };
+      }
+    }
+    return null;
+  }
+
+  function inflectRuAdjToSlot(rawAdjLemma, targetSlot, ruMorph, index, foldCfg, opts, ctx) {
+    if (!rawAdjLemma || !targetSlot || !ruMorph || !targetSlot.readings || targetSlot.readings.length === 0) {
+      return [];
+    }
+    const folded = foldRuYo(String(rawAdjLemma).trim().toLowerCase());
+    if (!folded || folded.length < 3) return [];
+
+    const resolved = resolveRuAdjLemma(folded, ruMorph, Boolean(opts && opts.allowInflectedInput));
+    if (!resolved) return [];
+    const lemma = resolved.lemma;
+    const flags = ruMorph.adjFlags[resolved.aIdx];
+    const endsStandard = lemma.endsWith('ый') || lemma.endsWith('ий') || lemma.endsWith('ой');
+    if (!endsStandard || lemma.length < 4) return [];
+
+    const stem = lemma.slice(0, -2);
+    const lastCh = stem[stem.length - 1];
+    const isOx = (flags & 1) !== 0 || lemma.endsWith('ой');
+    const isSoft = (flags & 2) !== 0 || lemma.endsWith('ний') || lemma === 'синий' || lemma === 'карий';
+    const isVelar = lastCh === 'г' || lastCh === 'к' || lastCh === 'х';
+    const isSibilant = lastCh === 'ж' || lastCh === 'ш' || lastCh === 'ч' || lastCh === 'щ';
+    const isPossIj =
+      (flags & 8) !== 0 &&
+      lemma.endsWith('ий') &&
+      !isSoft &&
+      !lemma.endsWith('ский') &&
+      !lemma.endsWith('цкий');
+
+    let table;
+    if (isPossIj) {
+      table = RU_ADJ_TABLES.poss;
+    } else if (isSoft) {
+      table = RU_ADJ_TABLES.soft;
+    } else if (isSibilant) {
+      table = isOx ? RU_ADJ_TABLES.velarOx : RU_ADJ_TABLES.sibilant;
+    } else if (isVelar) {
+      table = isOx ? RU_ADJ_TABLES.velarOx : RU_ADJ_TABLES.velar;
+    } else {
+      table = isOx ? RU_ADJ_TABLES.hardOx : RU_ADJ_TABLES.hard;
+    }
+
+    const prefixNorm = opts && opts.prefixNorm ? opts.prefixNorm : '';
+    const hasMultiCase = Boolean(targetSlot.caseMask && (targetSlot.caseMask & (targetSlot.caseMask - 1)) !== 0);
+    const maxForms = (opts && opts.maxForms) || (hasMultiCase ? 4 : 3);
+    const candMap = new Map();
+
+    for (let s = 0; s < RU_ADJ_INFLECT_SLOTS.length; s += 1) {
+      const sl = RU_ADJ_INFLECT_SLOTS[s];
+      let matched = false;
+      let matchedPrimary = false;
+      for (let i = 0; i < targetSlot.readings.length; i += 1) {
+        const r = targetSlot.readings[i];
+        const cHit = sl.caseMask & r.caseMask;
+        if (cHit && (sl.numberMask & r.numberMask) && (sl.genderMask & r.genderMask) && (sl.animMask & r.animMask)) {
+          matched = true;
+          if (targetSlot.primaryCase && (cHit & targetSlot.primaryCase)) {
+            matchedPrimary = true;
+          }
+        }
+      }
+      if (!matched) continue;
+
+      const form = stem + table[sl.idx];
+      if (prefixNorm && !form.startsWith(prefixNorm)) continue;
+
+      let priority = matchedPrimary ? 100 : 60;
+      if (sl.animMask === RU_ANIM_ANIM && targetSlot.animacyHint === RU_ANIM_ALL) {
+        priority -= 25;
+      }
+      if (targetSlot.preferPl) {
+        if (sl.numberMask === RU_NUM_PL) priority += 25;
+      } else if (sl.numberMask === RU_NUM_SG) {
+        priority += 12;
+      }
+
+      const prev = candMap.get(form);
+      if (!prev || priority > prev.priority) {
+        candMap.set(form, { form, priority, isPrimary: matchedPrimary });
+      }
+    }
+
+    if (candMap.size === 0) return [];
+    const skipExistingSet = opts && opts._skipExistingSet ? opts._skipExistingSet : null;
+    const yoModeOpt = (opts && opts.yoMode) || 'force';
+    const strictYoMap = yoModeOpt === 'force' && index && index.strictYoMap ? index.strictYoMap : null;
+    const validated = [];
+    for (const item of candMap.values()) {
+      if (skipExistingSet && skipExistingSet.has(item.form) && !(strictYoMap && strictYoMap.has(item.form))) {
+        continue;
+      }
+      const ent = validateRuWordEntryInIndex(item.form, index, foldCfg, opts, ctx);
+      if (ent) {
+        validated.push({
+          word: ent.word,
+          idx: ent.idx,
+          priority: item.priority + Math.log10((ent.freq || 1) + 1) * 8,
+          isPrimary: item.isPrimary
+        });
+      }
+    }
+    if (validated.length === 0) return [];
+    validated.sort((a, b) => b.priority - a.priority);
+
+    const out = [];
+    const outIndices = opts && opts._outIndices ? opts._outIndices : null;
+    if (hasMultiCase && maxForms >= 3) {
+      let addedPrimary = 0;
+      let addedSecondary = 0;
+      const primCap = maxForms >= 4 ? maxForms - 2 : maxForms - 1;
+      for (let i = 0; i < validated.length && out.length < maxForms; i += 1) {
+        const v = validated[i];
+        if (v.isPrimary && addedPrimary < primCap) {
+          if (!out.includes(v.word)) {
+            out.push(v.word);
+            if (outIndices) outIndices.push(v.idx);
+            addedPrimary += 1;
+          }
+        } else if (!v.isPrimary && addedSecondary < 2) {
+          if (!out.includes(v.word)) {
+            out.push(v.word);
+            if (outIndices) outIndices.push(v.idx);
+            addedSecondary += 1;
+          }
+        }
+      }
+      for (let i = 0; i < validated.length && out.length < maxForms; i += 1) {
+        if (!out.includes(validated[i].word)) {
+          out.push(validated[i].word);
+          if (outIndices) outIndices.push(validated[i].idx);
+        }
+      }
+    } else {
+      for (let i = 0; i < validated.length && out.length < maxForms; i += 1) {
+        if (!out.includes(validated[i].word)) {
+          out.push(validated[i].word);
+          if (outIndices) outIndices.push(validated[i].idx);
+        }
+      }
+    }
+    return out;
+  }
+
+  const RU_SUBJECT_NEUTRAL_ADVERBS = new Set([
+    'быстро', 'хорошо', 'плохо', 'просто', 'можно', 'нужно', 'надо', 'долго', 'много', 'мало',
+    'трудно', 'сложно', 'легко', 'важно', 'интересно', 'приятно', 'точно', 'обычно', 'срочно',
+    'давно', 'поздно', 'рано', 'тихо', 'громко', 'сильно', 'слабо', 'равно', 'верно', 'явно',
+    'странно', 'страшно', 'больно', 'холодно', 'тепло', 'жарко', 'темно', 'светло', 'видно',
+    'слышно', 'понятно', 'известно', 'возможно', 'невозможно', 'обязательно', 'желательно',
+    'особенно', 'примерно', 'наверно', 'наверное', 'конечно', 'действительно', 'случайно',
+    'спокойно', 'аккуратно', 'нормально', 'отлично', 'прекрасно', 'ужасно', 'удобно', 'полезно',
+    'опасно', 'безопасно', 'бесплатно', 'дорого', 'дешево', 'круто', 'классно', 'смешно',
+    'грустно', 'скучно', 'обидно', 'стыдно', 'жалко', 'весело', 'тяжело', 'высоко', 'низко',
+    'далеко', 'близко', 'глубоко', 'широко', 'резко', 'четко', 'мягко', 'жестко', 'редко', 'часто'
+  ]);
+
+  const RU_EXACT_PREDICATE_AGREE = Object.freeze({
+    был: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    была: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    было: { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG },
+    были: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    стал: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    стала: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    стало: { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG },
+    стали: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    мог: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    могла: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    могло: { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG },
+    могли: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    смог: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    смогла: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    смогло: { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG },
+    смогли: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    пошел: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    пошла: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    пошло: { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG },
+    пошли: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    пришел: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    пришла: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    пришло: { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG },
+    пришли: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    ушел: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    ушла: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    ушло: { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG },
+    ушли: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    вышел: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    вышла: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    вышло: { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG },
+    вышли: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    прошел: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    прошла: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    прошло: { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG },
+    прошли: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    должен: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    должна: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    должно: { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG },
+    должны: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    готов: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    готова: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    готово: { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG },
+    готовы: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    нужен: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    нужна: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    нужны: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL },
+    рад: { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG },
+    рада: { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG },
+    рады: { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL }
+  });
+
+  const RU_PAST_VOWEL_L_RE = /[аяиеуыо]л(?:а|о|и)?$/;
+
+  function classifyRuPredicateAgreement(raw, folded, ruMorph) {
+    if (!folded || folded.length < 3) return null;
+    if (Object.prototype.hasOwnProperty.call(RU_EXACT_PREDICATE_AGREE, folded)) {
+      return RU_EXACT_PREDICATE_AGREE[folded];
+    }
+    if (RU_SUBJECT_NEUTRAL_ADVERBS.has(folded)) return null;
+
+    // 1. Возвратные глаголы прошедшего времени (-лся/-лась/-лось/-лись)
+    if (folded.length >= 5) {
+      if (folded.endsWith('лся')) return { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG };
+      if (folded.endsWith('лась')) return { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG };
+      if (folded.endsWith('лось')) return { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG };
+      if (folded.endsWith('лись')) return { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL };
+    }
+
+    // Не трогаем слова, которые являются существительными или полными прилагательными
+    if (analyzeRuNominalWord(raw, folded, ruMorph)) {
+      return null;
+    }
+
+    // 2. Невозвратные глаголы прошедшего времени (-ал/-ил/-ел/-ул/-ыл/-ол + а/о/и)
+    if (folded.length >= 4 && RU_PAST_VOWEL_L_RE.test(folded)) {
+      const last = folded[folded.length - 1];
+      if (last === 'л') return { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG };
+      if (last === 'а') return { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG };
+      if (last === 'о') return { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG };
+      if (last === 'и') return { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL };
+    }
+
+    // 3. Краткие страдательные причастия и краткие прилагательные (-ен/-ан/-ян/-т/-ов/-н + а/о/ы)
+    if (folded.length >= 4) {
+      const last = folded[folded.length - 1];
+      let base = folded;
+      let agree = { genderMask: RU_GENDER_M, numberMask: RU_NUM_SG };
+      if (last === 'а') {
+        base = folded.slice(0, -1);
+        agree = { genderMask: RU_GENDER_F, numberMask: RU_NUM_SG };
+      } else if (last === 'о') {
+        base = folded.slice(0, -1);
+        agree = { genderMask: RU_GENDER_N, numberMask: RU_NUM_SG };
+      } else if (last === 'ы') {
+        base = folded.slice(0, -1);
+        agree = { genderMask: RU_GENDER_ALL, numberMask: RU_NUM_PL };
+      }
+
+      if (base.length >= 3) {
+        if (base.endsWith('ен') || base.endsWith('ан') || base.endsWith('ян')) {
+          if (
+            ruMorph.adjMap.has(base + 'ный') ||
+            (base.length >= 5 && base.endsWith('ен') && ruMorph.adjMap.has(base.slice(0, -2) + 'ный')) ||
+            (base.length >= 5 && /(?:лен|шен|чен|жен|щен|нен|тен|ден|вен|мен|рен|сен|зен)$/.test(base))
+          ) {
+            return agree;
+          }
+        }
+        if (base.endsWith('т') || base.endsWith('ов')) {
+          if (ruMorph.adjMap.has(base + 'ый')) {
+            return agree;
+          }
+        }
+        if (last !== 'н' && base.endsWith('н') && base.length >= 4) {
+          if (ruMorph.adjMap.has(base + 'ый')) {
+            return agree;
+          }
+        }
+      }
+    }
+
+    return null;
   }
 
   function scoreRuSlotAgreement(candidateWord, targetSlot, ruMorph) {
@@ -1434,6 +1912,14 @@
     const raw = String(candidateWord).trim().toLowerCase();
     const folded = foldRuYo(raw);
     if (!folded || folded.length < 2 || !/[а-я]/.test(folded)) return 1;
+
+    if (targetSlot.source === 'subject') {
+      const pred = classifyRuPredicateAgreement(raw, folded, ruMorph);
+      if (!pred) return 1;
+      const numMatch = (pred.numberMask & targetSlot.subjectNumberMask) !== 0;
+      const genMatch = pred.numberMask === RU_NUM_PL || (pred.genderMask & targetSlot.subjectGenderMask) !== 0;
+      return numMatch && genMatch ? 3.2 : 0.22;
+    }
 
     if (targetSlot.isInfinitive && RU_UNAMBIGUOUS_VERB_TAIL_RE.test(folded) && /(?:ть|ти|чь|ться|тись|чься)$/.test(folded)) {
       if (!ruMorph.nounMap.has(folded)) {
@@ -1510,4 +1996,177 @@
     if (targetSlot.strength === 'strong') return 0.22;
     if (targetSlot.strength === 'medium') return 0.42;
     return 0.78;
+  }
+
+  const RU_MORPH_AC_STRICT_PREPS = new Set([
+    'без', 'для', 'до', 'из', 'изо', 'от', 'ото', 'после',
+    'к', 'ко', 'при', 'об', 'обо', 'над', 'надо', 'перед', 'передо', 'между',
+    'благодаря', 'вопреки', 'согласно', 'навстречу',
+    'около', 'кроме', 'вместо', 'ради', 'среди', 'вокруг', 'мимо', 'против'
+  ]);
+
+  const RU_MORPH_AC_DOUBLE_PREPS = new Set(['в', 'во', 'на', 'за', 'под', 'подо']);
+
+  const RU_MORPH_AC_EXCLUDE_WORDS = new Set([
+    'завтра', 'сегодня', 'вчера', 'пора', 'правда', 'класс', 'ладно', 'супер',
+    'тема', 'база', 'жиза', 'имба', 'чилл', 'хайп', 'вайб', 'кринж', 'рофл'
+  ]);
+
+  function resolveStrictMorphAutocorrectSlot(prev2Lower, prevLower, ruMorph) {
+    if (!prevLower || !ruMorph) return null;
+    const prevFolded = foldRuYo(prevLower);
+    const prev2Folded = prev2Lower ? foldRuYo(prev2Lower) : '';
+
+    const slot = inferRuTargetSlot(prev2Lower, prevLower, ruMorph);
+    if (!slot || !slot.readings || slot.readings.length === 0 || !slot.caseMask) return null;
+    // Требуется строго однозначный целевой падеж (ровно 1 установленный бит в caseMask)
+    if ((slot.caseMask & (slot.caseMask - 1)) !== 0) return null;
+
+    if (slot.source === 'prep') {
+      if (RU_MORPH_AC_STRICT_PREPS.has(prevFolded)) {
+        return slot;
+      }
+      if (prevFolded === 'о' && prev2Folded && typeof RU_O_PREP_PREV2 !== 'undefined' && RU_O_PREP_PREV2.has(prev2Lower)) {
+        return slot;
+      }
+      if (RU_MORPH_AC_DOUBLE_PREPS.has(prevFolded) && prev2Folded) {
+        return slot;
+      }
+      return null;
+    }
+
+    if (slot.prevIsAdj && slot.strength === 'strong' && slot.readings.length === 1) {
+      return slot;
+    }
+
+    return null;
+  }
+
+  function canTriggerRuMorphCaseAutocorrectFast(prev2Lower, prevLower, normQuery, ruMorph) {
+    if (!ruMorph || !prevLower || !normQuery || normQuery.length < 4) return false;
+    const c0 = normQuery.charCodeAt(0);
+    if (c0 < 1072 || c0 > 1105) return false;
+    if (!ruMorph.nounMap.has(normQuery)) return false;
+    return Boolean(resolveStrictMorphAutocorrectSlot(prev2Lower, prevLower, ruMorph));
+  }
+
+  function getRuMorphCaseAutocorrectCandidate(index, prev2Lower, prevLower, lowerQuery, normQuery, opts, ctx, foldCfg) {
+    const context = ctx || {};
+    const ruMorph = context.ruMorph;
+    if (!index || !ruMorph || !prevLower || !lowerQuery || !normQuery || normQuery.length < 4) {
+      return null;
+    }
+    const settings = context.settings || {};
+    const aggressiveness = (opts && opts.aggressiveness) || settings.autocorrectAggressiveness || 'normal';
+    if (aggressiveness === 'soft') return null;
+
+    if (!/^[а-яё]+$/.test(lowerQuery)) return null;
+    const folded = foldRuYo(lowerQuery);
+    if (RU_MORPH_AC_EXCLUDE_WORDS.has(folded) || RU_MORPH_AC_EXCLUDE_WORDS.has(lowerQuery)) return null;
+
+    const yoMode = (opts && opts.yoMode) || settings.yoMode || 'force';
+    const hyphenSupport = opts && opts.hyphenSupport !== undefined ? opts.hyphenSupport !== false : settings.hyphenSupport !== false;
+    if (isInUserDict(lowerQuery, normQuery, yoMode, context)) return null;
+    if (isIgnored(lowerQuery, context.ignoredWordsSet)) return null;
+    if (typeof isProtectedSlangWord === 'function' && isProtectedSlangWord(lowerQuery, normQuery, opts, context)) return null;
+    if (typeof isAutocorrectSuppressed === 'function' && isAutocorrectSuppressed(lowerQuery, null, context)) return null;
+
+    // Не исправляем служебные слова, предлоги, детерминативы, числительные, глаголы и прилагательные
+    if (
+      Object.prototype.hasOwnProperty.call(RU_MORPH_PREPS, folded) ||
+      RU_MORPH_DETERMINERS[lowerQuery] ||
+      RU_MORPH_DETERMINERS[folded] ||
+      resolveRuNumeralEntry(folded) ||
+      RU_NON_NOMINAL_FUNC_WORDS.has(lowerQuery) ||
+      RU_NON_NOMINAL_FUNC_WORDS.has(folded) ||
+      ruMorph.adjMap.has(folded) ||
+      lookupRuVerb(folded, ruMorph)
+    ) {
+      return null;
+    }
+
+    const nIdx = ruMorph.nounMap.get(folded);
+    if (nIdx === undefined) return null;
+    const meta = ruMorph.nounMeta[nIdx];
+    const isFixd = (meta & 32) !== 0;
+    if (isFixd) return null;
+
+    const slot = resolveStrictMorphAutocorrectSlot(prev2Lower, prevLower, ruMorph);
+    if (!slot) return null;
+
+    // Не трогаем, если слово уже частично совместимо со слотом или имеет чтение прилагательного
+    const analyses = analyzeRuNominalWord(lowerQuery, folded, ruMorph);
+    if (!analyses) return null;
+    for (let i = 0; i < analyses.length; i += 1) {
+      if (analyses[i].pos === 'adj') return null;
+    }
+    if (scoreRuSlotAgreement(lowerQuery, slot, ruMorph) >= 0.5) return null;
+
+    // Не исправляем, если исходная пара (prev, word) уже встречается в корпусных/пользовательских биграммах или триграммах
+    const existingCtx = getContextMatchInfo(
+      prev2Lower,
+      prevLower,
+      lowerQuery,
+      normQuery,
+      context,
+      foldCfg,
+      index.activeLangSet
+    );
+    if (existingCtx) return null;
+
+    const isPltm = (meta & 16) !== 0;
+    const inputNumBit = isPltm ? RU_NUM_PL : RU_NUM_SG;
+    const narrowReadings = [];
+    for (let i = 0; i < slot.readings.length; i += 1) {
+      const r = slot.readings[i];
+      if ((r.numberMask & inputNumBit) !== 0) {
+        narrowReadings.push({
+          caseMask: r.caseMask,
+          genderMask: r.genderMask,
+          numberMask: inputNumBit,
+          animMask: r.animMask
+        });
+      }
+    }
+    if (narrowReadings.length === 0) return null;
+
+    const narrowSlot = {
+      ...slot,
+      numberMask: inputNumBit,
+      preferPl: isPltm,
+      readings: narrowReadings
+    };
+
+    const inflected = inflectRuToSlot(
+      folded,
+      narrowSlot,
+      ruMorph,
+      index,
+      foldCfg,
+      { yoMode, hyphenSupport, maxForms: 2 },
+      context
+    );
+    if (inflected.length !== 1) return null;
+
+    const targetWord = inflected[0];
+    if (!targetWord || targetWord === lowerQuery) return null;
+    const targetFolded = foldRuYo(targetWord.toLowerCase());
+    if (!targetFolded || targetFolded === folded) return null;
+
+    // Проверяем, что отличается только падежное окончание (общий стем >= 3 букв, diff суффикса <= 2/3)
+    const minLen = Math.min(folded.length, targetFolded.length);
+    let lcp = 0;
+    while (lcp < minLen && folded[lcp] === targetFolded[lcp]) {
+      lcp += 1;
+    }
+    if (lcp < 3) return null;
+    if (folded.length - lcp > 2 || targetFolded.length - lcp > 3) return null;
+
+    const ent = validateRuWordEntryInIndex(targetFolded, index, foldCfg, { yoMode, hyphenSupport }, context);
+    if (!ent || ent.freq < 100 || ent.word === lowerQuery) return null;
+    if (typeof isAutocorrectSuppressed === 'function' && isAutocorrectSuppressed(lowerQuery, ent.word, context)) {
+      return null;
+    }
+
+    return { word: ent.word, freq: ent.freq, reason: 'context' };
   }

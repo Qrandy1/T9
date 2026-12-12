@@ -182,26 +182,80 @@
     'belong', 'belongs', 'refer', 'similar', 'married', 'addicted', 'used'
   ]);
   const EN_NON_NOUN_AFTER_DET = new Set([
-    'but', 'and', 'or', 'if', 'because', 'although', 'when', 'where', 'why', 'how', 'who', 'whom',
-    'which', 'what', 'into', 'onto', 'from', 'with', 'without', 'for', 'of', 'at', 'by', 'to', 'in',
-    'on', 'down', 'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'do', 'does', 'did',
-    'doing', 'have', 'has', 'had', 'having', 'could', 'would', 'shall', 'should', 'might', 'must',
+    'but', 'and', 'or', 'if', 'because', 'although', 'though', 'unless', 'whereas', 'whether', 'while',
+    'when', 'where', 'why', 'how', 'who', 'whom', 'which', 'what', 'yet', 'nor', 'so',
+    'into', 'onto', 'from', 'with', 'without', 'for', 'of', 'at', 'by', 'to', 'in', 'on', 'down',
+    'about', 'after', 'before', 'between', 'during', 'through', 'under', 'over', 'above', 'below',
+    'against', 'among', 'around', 'behind', 'beside', 'beyond', 'despite', 'except', 'off', 'since',
+    'than', 'till', 'toward', 'towards', 'until', 'upon', 'via', 'within',
+    'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'do', 'does', 'did', 'doing',
+    'have', 'has', 'had', 'having', 'can', 'will', 'could', 'would', 'shall', 'should', 'might', 'must',
     'come', 'came', 'coming', 'went', 'gone', 'see', 'saw', 'seen', 'get', 'got', 'gotten', 'say',
     'said', 'tell', 'told', 'know', 'knew', 'known', 'want', 'wanted', 'take', 'took', 'taken',
     'give', 'gave', 'given', 'make', 'made', 'keep', 'kept', 'seem', 'seemed', 'become', 'became',
     'bring', 'brought', 'send', 'sent', 'meet', 'met', 'meant', 'remember', 'forget', 'forgot',
     'forgotten', 'hear', 'heard', 'believe', 'understand', 'understood', 'happen', 'happened',
     'agree', 'decide', 'expect', 'trying', 'tried', 'wrote', 'spoke', 'spoken', 'bought', 'sold',
-    'ate', 'eaten', 'drank', 'died', 'dying', 'killed', 'never', 'always', 'often', 'usually',
-    'sometimes', 'really', 'already', 'ever', 'here', 'there', 'now', 'then', 'well', 'however',
-    'therefore', 'maybe', 'perhaps', 'probably', 'actually', 'basically', 'seriously', 'definitely',
-    'certainly', 'obviously', 'especially', 'recently', 'finally', 'suddenly', 'quickly', 'slowly',
-    'again', 'away', 'together', 'almost', 'enough', 'quite', 'rather', 'also', 'too', 'yes', 'no',
-    'not', 'sorry', 'please', 'hello', 'hi', 'hey', 'thanks', 'bye', 'okay', 'ok', 'some',
-    'someone', 'somebody', 'something', 'anyone', 'anybody', 'anything', 'everyone', 'everybody',
-    'everything', 'nobody', 'nothing', 'you', 'we', 'they', 'he', 'she', 'it', 'me', 'him', 'us',
-    'them', 'myself', 'yourself', 'himself', 'herself', 'itself', 'ourselves', 'themselves',
+    'ate', 'eaten', 'drank', 'died', 'dying', 'killed', 'won', 'lost', 'felt', 'sat', 'stood', 'ran',
+    'never', 'always', 'often', 'usually', 'sometimes', 'really', 'already', 'ever', 'here', 'there',
+    'now', 'then', 'well', 'however', 'therefore', 'maybe', 'perhaps', 'probably', 'actually',
+    'basically', 'seriously', 'definitely', 'certainly', 'obviously', 'especially', 'recently',
+    'finally', 'suddenly', 'quickly', 'slowly', 'again', 'away', 'together', 'almost', 'enough',
+    'quite', 'rather', 'also', 'too', 'yes', 'no', 'not', 'sorry', 'please', 'hello', 'hi', 'hey',
+    'thanks', 'bye', 'okay', 'ok', 'some', 'someone', 'somebody', 'something', 'anyone', 'anybody',
+    'anything', 'everyone', 'everybody', 'everything', 'nobody', 'nothing',
+    'i', 'you', 'we', 'they', 'he', 'she', 'it', 'me', 'him', 'us', 'them',
+    'myself', 'yourself', 'himself', 'herself', 'itself', 'ourselves', 'themselves',
     'mean', 'soon', 'inside'
+  ]);
+  const EN_ATTRIBUTIVE_ADJS = new Set([
+    'new', 'good', 'great', 'best', 'hot', 'cold', 'warm', 'fresh', 'clean', 'big', 'small', 'large',
+    'old', 'fast', 'slow', 'free', 'full', 'empty', 'weekly', 'daily', 'monthly', 'local', 'main',
+    'public', 'private', 'mechanical', 'broken', 'cracked', 'nice', 'bad', 'high', 'low', 'long',
+    'short', 'important', 'different', 'special', 'simple', 'quick', 'heavy', 'light', 'dark', 'red',
+    'blue', 'green', 'white', 'black', 'smart', 'strong', 'weak', 'early', 'late', 'real', 'true',
+    'safe', 'ready', 'extra', 'additional', 'final', 'current', 'recent', 'previous', 'next', 'last',
+    'first', 'other', 'favorite', 'favourite', 'personal', 'digital', 'wireless', 'portable'
+  ]);
+  const EN_PURE_ATTRIBUTIVE_ADJS = new Set([
+    'new', 'good', 'great', 'best', 'hot', 'cold', 'fresh', 'big', 'small', 'large', 'old', 'fast',
+    'slow', 'weekly', 'daily', 'monthly', 'local', 'main', 'public', 'private', 'mechanical', 'broken',
+    'cracked', 'nice', 'bad', 'high', 'low', 'long', 'short', 'important', 'different', 'special',
+    'simple', 'quick', 'heavy', 'dark', 'smart', 'strong', 'weak', 'recent', 'previous', 'favorite',
+    'favourite', 'personal', 'digital', 'wireless', 'portable'
+  ]);
+  const EN_NOUN_MODIFIERS = new Set([
+    'team', 'laptop', 'server', 'project', 'company', 'morning', 'evening', 'office', 'mobile',
+    'client', 'user', 'system', 'network', 'software', 'database', 'kitchen', 'airport', 'hotel',
+    'flight', 'bank', 'car', 'email', 'phone', 'account', 'meeting', 'calendar', 'security', 'backup',
+    'cloud', 'web', 'code', 'product', 'service', 'customer', 'business', 'data', 'file', 'page',
+    'browser', 'home', 'work', 'school', 'family', 'travel', 'credit', 'debit', 'coffee', 'dinner',
+    'lunch', 'breakfast'
+  ]);
+  const EN_TRANSITIVE_VERBS = new Set([
+    'fix', 'check', 'deploy', 'book', 'need', 'needs', 'open', 'close', 'buy', 'get', 'find', 'send',
+    'write', 'read', 'install', 'update', 'restart', 'clean', 'cook', 'drink', 'eat', 'pack', 'bring',
+    'schedule', 'finish', 'sign', 'pay', 'visit', 'review', 'follow', 'create', 'build', 'run',
+    'start', 'use', 'make', 'take', 'have', 'want', 'forgot', 'missed', 'cracked', 'bought', 'sent',
+    'wrote', 'found', 'opened', 'closed', 'fixed', 'booked', 'packed', 'scheduled', 'finished',
+    'signed', 'paid', 'visited', 'checked', 'order', 'cancel', 'confirm', 'edit', 'save', 'delete',
+    'remove', 'add', 'share', 'print', 'download', 'upload', 'search', 'test', 'debug', 'commit',
+    'push', 'merge', 'replace', 'repair', 'restore', 'reset', 'submit', 'plan', 'prepare', 'manage',
+    'solve', 'discuss', 'watch', 'play', 'see', 'hear', 'love', 'like', 'enjoy', 'keep', 'hold',
+    'carry', 'cut', 'break', 'choose', 'select', 'change', 'improve', 'protect', 'support', 'join'
+  ]);
+  const EN_NON_NOUN_AFTER_MOD = new Set([
+    'the', 'a', 'an', 'my', 'your', 'our', 'their', 'his', 'her', 'its', 'this', 'that', 'these',
+    'those', 'up', 'out', 'off', 'down', 'in', 'on', 'at', 'to', 'of', 'for', 'with', 'from', 'by',
+    'about', 'into', 'onto', 'and', 'or', 'but', 'if', 'because', 'as', 'than', 'is', 'are', 'was',
+    'were', 'be', 'been', 'being', 'am', 'has', 'have', 'had', 'do', 'does', 'did', 'will', 'would',
+    'can', 'could', 'should', 'must', 'may', 'might', 'won', 'lost', 'went', 'came', 'it', 'i', 'you',
+    'he', 'she', 'we', 'they', 'me', 'him', 'us', 'them', 'here', 'there', 'now', 'then', 'today',
+    'yesterday', 'tomorrow'
+  ]);
+  const EN_FINITE_AUX_ONLY = new Set([
+    'is', 'are', 'was', 'were', 'am', 'has', 'have', 'had', 'does', 'did', 'will', 'would', 'can',
+    'could', 'should', 'must', 'may', 'might'
   ]);
   const EN_COMMON_BASE_VERBS = new Set([
     'be', 'have', 'do', 'go', 'get', 'make', 'take', 'see', 'come', 'know', 'think', 'say', 'tell',
@@ -250,6 +304,9 @@
 
   function getEnGrammarMultiplier(prev2Lower, prevLower, candidateWord) {
     if (!prevLower || !candidateWord) return 1;
+    const pc0 = prevLower.charCodeAt(0);
+    const cc0 = candidateWord.charCodeAt(0);
+    if (pc0 > 122 || cc0 > 122) return 1;
     if (!/^[a-z']/.test(prevLower) || !/^[a-zA-Z']/.test(candidateWord)) return 1;
     const w = candidateWord.toLowerCase();
 
@@ -277,6 +334,26 @@
         mult *= 0.42;
       }
       return mult;
+    }
+
+    if (prev2Lower && EN_TRANSITIVE_VERBS.has(prev2Lower)) {
+      if (EN_ATTRIBUTIVE_ADJS.has(prevLower) || EN_NOUN_MODIFIERS.has(prevLower)) {
+        if (
+          EN_NON_NOUN_AFTER_MOD.has(w) ||
+          EN_CONTRACTION_TAIL_RE.test(w) ||
+          EN_CONTRACTION_S_RE.test(w)
+        ) {
+          return 0.08;
+        }
+      }
+    } else if (EN_PURE_ATTRIBUTIVE_ADJS.has(prevLower)) {
+      if (
+        EN_FINITE_AUX_ONLY.has(w) ||
+        EN_CONTRACTION_TAIL_RE.test(w) ||
+        EN_CONTRACTION_S_RE.test(w)
+      ) {
+        return 0.12;
+      }
     }
 
     if (prevLower === 'to') {
@@ -608,7 +685,18 @@
     const semanticCtxVec = opts && opts.semanticCtxVec ? opts.semanticCtxVec : null;
     const semanticLangId = (opts && opts.semanticLangId) || '';
 
+    const firstNormCh = normPrefix[0];
+    const firstLowerCh = lowerPrefix[0];
+
     function tryAddPhrase(rawPhrase, requireSpace, baseScore) {
+      if (!rawPhrase || rawPhrase.length <= lowerPrefix.length) return;
+      const rc0 = rawPhrase[0];
+      if (foldEquivalence) {
+        if (rc0 !== firstNormCh && !(firstNormCh === 'е' && rc0 === 'ё')) return;
+      } else if (rc0 !== firstLowerCh) {
+        return;
+      }
+      if (requireSpace && rawPhrase.indexOf(' ') === -1) return;
       const phrase = formatPhraseForSettings(rawPhrase, yoMode, hyphenSupport, ignoredWordsSet);
       if (!phrase || (requireSpace && phrase.indexOf(' ') === -1) || seen.has(phrase)) return;
       const matchesPrefix = foldEquivalence
@@ -702,6 +790,7 @@
               if (activeLangSet && e.lang && !activeLangSet.has(e.lang)) continue;
               const f = Number(e.freq) || 0;
               totalFreq += f;
+              if (f < 20) continue;
               let s = f;
               let semMult = 1;
               if (semanticCtxVec && ctx.semanticEmbeddings && e.word) {
@@ -1174,6 +1263,32 @@
     let row = map.get(key);
     if (row !== undefined) return row;
 
+    let rowCache = null;
+    let rowCacheKey = key;
+    if (langId === 'ru' && ruMorph && ruMorph._semRowCache) {
+      if (ruMorph._semRowCacheEmb !== embeddings) {
+        ruMorph._semRowCache.clear();
+        ruMorph._semRowCacheEmb = embeddings;
+      }
+      rowCache = ruMorph._semRowCache;
+      const cached = rowCache.get(key);
+      if (cached !== undefined) return cached;
+    } else {
+      if (!embeddings._rowCache) embeddings._rowCache = new Map();
+      rowCache = embeddings._rowCache;
+      rowCacheKey = langId === 'ru' ? key : `\x01${key}`;
+      const cached = rowCache.get(rowCacheKey);
+      if (cached !== undefined) return cached;
+    }
+
+    function storeAndReturn(val) {
+      if (rowCache) {
+        if (rowCache.size >= 4096) rowCache.clear();
+        rowCache.set(rowCacheKey, val);
+      }
+      return val;
+    }
+
     function trySuffixList(base, suffixes) {
       if (!base || base.length < 4) return -1;
       for (let i = 0; i < suffixes.length; i += 1) {
@@ -1190,7 +1305,7 @@
           const stem3 = key.slice(0, -3);
           if (tail3 === 'ами' || tail3 === 'ями') {
             row = trySuffixList(stem3, ['', 'а', 'я', 'ь']);
-            if (row !== -1) return row;
+            if (row !== -1) return storeAndReturn(row);
           } else if (
             tail3 === 'ого' ||
             tail3 === 'его' ||
@@ -1200,7 +1315,7 @@
             tail3 === 'ими'
           ) {
             row = trySuffixList(stem3, ['ый', 'ий', 'ой']);
-            if (row !== -1) return row;
+            if (row !== -1) return storeAndReturn(row);
           }
         }
         if (key.length >= 6) {
@@ -1208,10 +1323,10 @@
           const stem2 = key.slice(0, -2);
           if (tail2 === 'ом' || tail2 === 'ем') {
             row = trySuffixList(stem2, ['', 'о', 'е', 'ь']);
-            if (row !== -1) return row;
+            if (row !== -1) return storeAndReturn(row);
           } else if (tail2 === 'ой' || tail2 === 'ей' || tail2 === 'ою' || tail2 === 'ею') {
             row = trySuffixList(stem2, ['а', 'я', 'ый', 'ий', 'ь']);
-            if (row !== -1) return row;
+            if (row !== -1) return storeAndReturn(row);
           } else if (
             tail2 === 'ах' ||
             tail2 === 'ях' ||
@@ -1221,57 +1336,57 @@
             tail2 === 'ев'
           ) {
             row = trySuffixList(stem2, ['', 'а', 'я', 'ь']);
-            if (row !== -1) return row;
+            if (row !== -1) return storeAndReturn(row);
           } else if (tail2 === 'ую' || tail2 === 'юю') {
             row = trySuffixList(stem2, ['ый', 'ий', 'ой', 'а', 'я']);
-            if (row !== -1) return row;
+            if (row !== -1) return storeAndReturn(row);
           } else if (tail2 === 'ых' || tail2 === 'их') {
             row = trySuffixList(stem2, ['ый', 'ий', 'ой']);
-            if (row !== -1) return row;
+            if (row !== -1) return storeAndReturn(row);
           } else if (tail2 === 'ии' || tail2 === 'ию' || tail2 === 'ия' || tail2 === 'ие') {
             row = trySuffixList(stem2, ['ие', 'ия']);
-            if (row !== -1) return row;
+            if (row !== -1) return storeAndReturn(row);
           }
         }
         const tail1 = key.slice(-1);
         const stem1 = key.slice(0, -1);
         if (tail1 === 'а' || tail1 === 'у' || tail1 === 'е' || tail1 === 'ы' || tail1 === 'и') {
           row = trySuffixList(stem1, ['', 'а', 'я', 'о', 'ь']);
-          if (row !== -1) return row;
+          if (row !== -1) return storeAndReturn(row);
         }
         if (tail1 === 'ю' || tail1 === 'я') {
           row = trySuffixList(stem1, ['я', 'а', '', 'ь']);
-          if (row !== -1) return row;
+          if (row !== -1) return storeAndReturn(row);
         }
       }
 
       if (langId === 'en') {
         if (key.length >= 6 && key.endsWith('ies')) {
-          return trySuffixList(key.slice(0, -3), ['y']);
+          return storeAndReturn(trySuffixList(key.slice(0, -3), ['y']));
         }
         if (key.length >= 6 && key.endsWith('ing')) {
           const stem = key.slice(0, -3);
           row = trySuffixList(stem, ['', 'e']);
-          if (row !== -1) return row;
+          if (row !== -1) return storeAndReturn(row);
           if (stem.length >= 5 && stem[stem.length - 1] === stem[stem.length - 2]) {
-            return trySuffixList(stem.slice(0, -1), ['']);
+            return storeAndReturn(trySuffixList(stem.slice(0, -1), ['']));
           }
-          return -1;
+          return storeAndReturn(-1);
         }
         if (key.endsWith('ed')) {
           const stem = key.slice(0, -2);
           row = trySuffixList(stem, ['', 'e']);
-          if (row !== -1) return row;
+          if (row !== -1) return storeAndReturn(row);
           if (stem.length >= 5 && stem[stem.length - 1] === stem[stem.length - 2]) {
-            return trySuffixList(stem.slice(0, -1), ['']);
+            return storeAndReturn(trySuffixList(stem.slice(0, -1), ['']));
           }
-          return -1;
+          return storeAndReturn(-1);
         }
         if (key.endsWith('es')) {
-          return trySuffixList(key.slice(0, -2), ['', 'e']);
+          return storeAndReturn(trySuffixList(key.slice(0, -2), ['', 'e']));
         }
         if (key.endsWith('s') && !key.endsWith('ss')) {
-          return trySuffixList(key.slice(0, -1), ['']);
+          return storeAndReturn(trySuffixList(key.slice(0, -1), ['']));
         }
       }
     }
@@ -1283,13 +1398,13 @@
           if (analyses[i].pos === 'noun' && analyses[i].lemmaIdx >= 0) {
             const lem = ruMorph.nounLemmas[analyses[i].lemmaIdx];
             const lemRow = map.get(lem);
-            if (lemRow !== undefined) return lemRow;
+            if (lemRow !== undefined) return storeAndReturn(lemRow);
           }
         }
       }
     }
 
-    return -1;
+    return storeAndReturn(-1);
   }
 
   function buildSemanticContextVector(topicWords, prev2Word, prevWord, embeddings, langId, ruMorph) {
@@ -1349,16 +1464,16 @@
     return acc;
   }
 
-  function computeSemanticBoost(ctxVec, candidateWord, embeddings, langId, ruMorph) {
+  function computeSemanticCosSim(ctxVec, candidateWord, embeddings, langId, ruMorph) {
     if (!ctxVec || !candidateWord || !embeddings || !embeddings.vectors || !(embeddings.dim > 0)) {
-      return 1;
+      return 0;
     }
     const row = lookupSemanticVectorRow(embeddings, langId, candidateWord, ruMorph);
-    if (row < 0) return 1;
+    if (row < 0) return 0;
     const dim = embeddings.dim;
     const vecs = embeddings.vectors;
     const offset = row * dim;
-    if (offset + dim > vecs.length || ctxVec.length !== dim) return 1;
+    if (offset + dim > vecs.length || ctxVec.length !== dim) return 0;
 
     let dot = 0;
     if (dim === 32) {
@@ -1374,7 +1489,11 @@
         dot += ctxVec[d] * vecs[offset + d];
       }
     }
-    const cosSim = dot / 127;
+    return dot / 127;
+  }
+
+  function computeSemanticBoost(ctxVec, candidateWord, embeddings, langId, ruMorph) {
+    const cosSim = computeSemanticCosSim(ctxVec, candidateWord, embeddings, langId, ruMorph);
     if (!(cosSim > SEMANTIC_COS_THRESHOLD)) {
       return 1;
     }
@@ -1522,10 +1641,10 @@
       if (!(cosSim >= minCos)) continue;
 
       if (top.length < cap) {
-        top.push({ word, cosSim });
+        top.push({ word, cosSim, rowIdx: rowIdx - start });
         if (top.length === cap) top.sort((a, b) => b.cosSim - a.cosSim);
       } else if (cosSim > top[cap - 1].cosSim) {
-        top[cap - 1] = { word, cosSim };
+        top[cap - 1] = { word, cosSim, rowIdx: rowIdx - start };
         for (let k = cap - 1; k > 0 && top[k].cosSim > top[k - 1].cosSim; k -= 1) {
           const tmp = top[k - 1];
           top[k - 1] = top[k];

@@ -3255,6 +3255,20 @@ const RU_NEXT_VERB_BLOCK_PREV = new Set([
 
 const RU_NEXT_VERB_END_RE = /(?:ать|ять|еть|ить|ыть|уть|оть|ться|ти|ешь|ёшь|ишь|ете|ёте|ите|ут|ют|ят|ал|ала|али|или|ели|ает|яет|ует|юет)$/;
 
+const EN_NEXT_SKIP_MODIFIERS = new Set([
+  'the', 'a', 'an', 'my', 'your', 'our', 'their', 'his', 'her', 'this', 'that', 'some', 'more', 'another',
+  'new', 'good', 'great', 'best', 'hot', 'cold', 'warm', 'fresh', 'clean', 'fast', 'slow', 'big', 'small',
+  'old', 'next', 'last', 'free', 'full', 'empty', 'weekly', 'daily', 'morning', 'team', 'company',
+  'laptop', 'server', 'mobile', 'main', 'local', 'public', 'private'
+]);
+
+const EN_SKIP_IGNORE_TARGETS = new Set([
+  'the', 'a', 'an', 'to', 'of', 'in', 'on', 'at', 'for', 'with', 'from', 'by', 'about', 'into',
+  'and', 'or', 'but', 'if', 'that', 'this', 'it', 'you', 'me', 'my', 'your', 'his', 'her', 'our',
+  'their', 'is', 'are', 'was', 'were', 'be', 'been', 'will', 'would', 'can', 'could', 'has', 'have',
+  'had', 'up', 'out', 'down', 'off', 'now', 'more', 'some', 'any'
+]);
+
 function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, rawTopicWords, rawSemanticRerank) {
   const startedAt = performance.now();
   const limit = Math.min(Math.max(Number(requestedLimit) || DEFAULT_LIMIT, 1), MAX_LIMIT);
@@ -3365,7 +3379,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   }
 
   // 2. Корпусные триграммы (Tatoeba RU/EN) по окну из 2 слов.
-  const corpusTriStrongSet = new Set();
+  const corpusTriFreqMap = new Map();
   if (hasValidPrev2 && corpusTrigramsByPair.size > 0) {
     const pairKey = `${prev2}\t${prev}`;
     let cTri = corpusTrigramsByPair.get(pairKey);
@@ -3377,10 +3391,11 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
       for (let i = 0; i < cTri.length; i += 1) {
         const e = cTri[i];
         const freq = Number(e.freq) || 1;
-        const s = 680 + Math.min(380, Math.log10(freq + 1) * 145);
+        const s = 460 + Math.min(600, Math.log10(freq + 1) * 285);
         addNextScore(e.word, s, e.lang);
-        if (freq >= 30 && canSuggestNext(e.word, e.lang)) {
-          corpusTriStrongSet.add(e.word);
+        if (canSuggestNext(e.word, e.lang)) {
+          const prevF = corpusTriFreqMap.get(e.word) || 0;
+          if (freq > prevF) corpusTriFreqMap.set(e.word, freq);
         }
       }
     }
@@ -3429,11 +3444,11 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
     if (cBi) {
       for (let i = 0; i < cBi.length; i += 1) {
         const e = cBi[i];
-        const s = 420 + Math.min(240, Math.log10((Number(e.freq) || 1) + 1) * 90);
+        const s = 420 + Math.min(285, Math.log10((Number(e.freq) || 1) + 1) * 90);
         if (starterSet.has(e.word)) {
           const cur = candScores.get(e.word) || 0;
-          if (s > cur && canSuggestNext(e.word, e.lang)) {
-            candScores.set(e.word, s);
+          if (canSuggestNext(e.word, e.lang)) {
+            candScores.set(e.word, Math.max(cur, s) + Math.min(cur, s) * 0.12);
           }
         } else {
           addNextScore(e.word, s, e.lang);
@@ -3491,13 +3506,69 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         )
       : null;
 
+  // 5b. Skip-bigram подтверждение (prev2 -> cand), когда prev — модификатор (verb + adj/det/noun_modifier -> noun).
+  const skipPrev2Set = new Set();
+  const isSkipModifierPrev =
+    hasValidPrev2 &&
+    ((prevLangId === 'en' && EN_NEXT_SKIP_MODIFIERS.has(prev)) ||
+      (prevLangId === 'ru' &&
+        ruTargetSlot &&
+        (ruTargetSlot.prevIsAdj || ruTargetSlot.source === 'det' || ruTargetSlot.source === 'intersect')));
+  if (isSkipModifierPrev) {
+    const addSkipWord = (w) => {
+      if (!w || w.length < 3 || EN_SKIP_IGNORE_TARGETS.has(w)) return;
+      skipPrev2Set.add(w);
+    };
+    const p2UserBi = bigramsByPrev.get(prev2);
+    if (p2UserBi) {
+      for (let i = 0; i < p2UserBi.length; i += 1) addSkipWord(p2UserBi[i].next);
+    }
+    const p2StarterBi =
+      starterBigramsByPrev.get(prev2) ||
+      (bgSettings.yoMode !== 'off' ? starterBigramsByNorm.get(normPrev2) : null);
+    if (p2StarterBi) {
+      for (let i = 0; i < p2StarterBi.length; i += 1) addSkipWord(p2StarterBi[i]);
+    }
+    const p2CorpusBi =
+      corpusBigramsByPrev.get(prev2) ||
+      (bgSettings.yoMode !== 'off' ? corpusBigramsByNorm.get(normPrev2) : null);
+    if (p2CorpusBi) {
+      for (let i = 0; i < p2CorpusBi.length; i += 1) addSkipWord(p2CorpusBi[i].word);
+    }
+  }
+
   // 6. Семантическая подкачка тематически релевантных слов при широком контексте и открытой позиции.
   const injectedSet = new Set();
   const semMultCache = new Map();
   let minAttestedSemFinal = Infinity;
   let bestAttestedSemMult = 1;
+  const computeNextSemMult = (word) => {
+    let cosSim = 0;
+    if (typeof ENGINE.computeSemanticCosSim === 'function') {
+      cosSim = ENGINE.computeSemanticCosSim(
+        semanticCtxVec,
+        word,
+        semanticEmbeddings,
+        prevLangId,
+        prevLangId === 'ru' ? ruMorph : null
+      );
+      if (!(cosSim > 0.22)) return 1;
+      if (cosSim <= 0.80) return 1 + 0.9 * ((cosSim - 0.22) / 0.58);
+      return 1.9 + (cosSim - 0.80) * 1.4;
+    }
+    return ENGINE.computeSemanticBoost(
+      semanticCtxVec,
+      word,
+      semanticEmbeddings,
+      prevLangId,
+      prevLangId === 'ru' ? ruMorph : null
+    );
+  };
+  const hasDominantPhraseOrPersonalTri =
+    personalTriSet.size > 0 || (hasValidPrev2 && nextPhrases.pairPhrases.length > 0);
   const isOpenSemanticPrev =
-    (prevLangId === 'ru' &&
+    !hasDominantPhraseOrPersonalTri &&
+    ((prevLangId === 'ru' &&
       (SEMANTIC_NEXT_OPEN_PREV_RU.has(prev) ||
         SEMANTIC_NEXT_OPEN_PREV_RU.has(normPrev) ||
         (ruTargetSlot &&
@@ -3507,7 +3578,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
             ruTargetSlot.source === 'num' ||
             (ruTargetSlot.source === 'prep' && Boolean(effectivePrev2)) ||
             (ruTargetSlot.caseMask !== 0 && !ruTargetSlot.isInfinitive))))) ||
-    (prevLangId === 'en' && SEMANTIC_NEXT_OPEN_PREV_EN.has(prev));
+      (prevLangId === 'en' && SEMANTIC_NEXT_OPEN_PREV_EN.has(prev)));
 
   if (
     semanticCtxVec &&
@@ -3516,19 +3587,21 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
     typeof ENGINE.findSemanticNextWordCandidates === 'function'
   ) {
     let attestedSemHits = 0;
-    const attestedHitMin = ruTargetSlot && ruTargetSlot.source === 'num' ? 1.55 : 1.28;
+    const attestedHitMin =
+      ruTargetSlot && ruTargetSlot.source === 'num'
+        ? 1.55
+        : effectivePrev2
+          ? 1.48
+          : 1.28;
     for (const cand of candScores.keys()) {
       if (cand.indexOf(' ') !== -1) continue;
       if (prevLangId === 'ru' && getRuNextGrammarMult(cand) < 0.7) {
         continue;
       }
-      const sm = ENGINE.computeSemanticBoost(
-        semanticCtxVec,
-        cand,
-        semanticEmbeddings,
-        prevLangId,
-        prevLangId === 'ru' ? ruMorph : null
-      );
+      if (prevLangId === 'en' && enGrammarFn && enGrammarFn(effectivePrev2, prev, cand) < 0.5) {
+        continue;
+      }
+      const sm = computeNextSemMult(cand);
       semMultCache.set(cand, sm);
       if (sm >= attestedHitMin) {
         attestedSemHits += 1;
@@ -3543,7 +3616,12 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         }
       }
     }
-    const maxInject = attestedSemHits >= 3 ? 0 : attestedSemHits === 2 ? 1 : 3;
+    const maxInject =
+      attestedSemHits >= 3
+        ? (effectivePrev2 ? 1 : 0)
+        : attestedSemHits === 2
+          ? (effectivePrev2 ? 2 : 1)
+          : 3;
     if (maxInject > 0) {
       const excludeSet = new Set([prev]);
       const excludeLemmaSet = new Set();
@@ -3574,18 +3652,17 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         addExclude(tw);
       }
 
-      const semNextLimit = prevLangId === 'ru' && ruTargetSlot ? 32 : 8;
+      const semNextLimit = prevLangId === 'ru' && ruTargetSlot ? 32 : 20;
       const semNextScan =
         prevLangId === 'ru' &&
         ruTargetSlot &&
         (ruTargetSlot.source === 'intersect' ||
-          ruTargetSlot.source === 'adj' ||
           (ruTargetSlot.source === 'prep' && Boolean(effectivePrev2)))
           ? 16000
-          : prevLangId === 'ru' && ruTargetSlot
+          : prevLangId === 'ru'
             ? 3000
             : 1760;
-      const semNextCands = ENGINE.findSemanticNextWordCandidates(
+      let semNextCands = ENGINE.findSemanticNextWordCandidates(
         semanticCtxVec,
         semanticEmbeddings,
         prevLangId,
@@ -3593,29 +3670,35 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         excludeSet,
         semNextScan
       );
+      if (prevLangId === 'en' && semNextCands.length > 1) {
+        semNextCands.sort((a, b) => {
+          const scoreA = a.cosSim + (a.rowIdx !== undefined ? (1 - a.rowIdx / semNextScan) * 0.045 : 0);
+          const scoreB = b.cosSim + (b.rowIdx !== undefined ? (1 - b.rowIdx / semNextScan) * 0.045 : 0);
+          return scoreB - scoreA;
+        });
+      }
       const engineCtxForInflect = prevLangId === 'ru' && ruTargetSlot ? getEngineContext() : null;
       const inflectOpts = { yoMode: bgSettings.yoMode, hyphenSupport: bgSettings.hyphenSupport, allowInflectedInput: true };
       const lemmaSemBoost = (cosSim) => {
         if (!(cosSim > 0.22)) return 1;
-        return 1 + 0.9 * Math.min(1, (cosSim - 0.22) / 0.58);
+        if (cosSim <= 0.80) return 1 + 0.9 * ((cosSim - 0.22) / 0.58);
+        return 1.9 + (cosSim - 0.80) * 1.4;
       };
+      const blockRuVerbInject =
+        prevLangId === 'ru' &&
+        (RU_NEXT_VERB_BLOCK_PREV.has(prev) ||
+          RU_NEXT_VERB_BLOCK_PREV.has(normPrev) ||
+          (ruTargetSlot && ruTargetSlot.caseMask !== 0 && !ruTargetSlot.isInfinitive));
 
-      for (let i = 0; i < semNextCands.length && injectedSet.size < maxInject; i += 1) {
-        const sc = semNextCands[i];
-        const w = sc.word;
-        if (!w) continue;
+      const tryInjectFromList = (list) => {
+        for (let i = 0; i < list.length && injectedSet.size < maxInject; i += 1) {
+          const sc = list[i];
+          const w = sc.word;
+          if (!w) continue;
 
-        if (
-          prevLangId === 'ru' &&
-          ruTargetSlot &&
-          ruMorph &&
-          ruTargetSlot.readings &&
-          ruTargetSlot.readings.length > 0 &&
-          typeof ENGINE.inflectRuToSlot === 'function'
-        ) {
           let skipByLemma = false;
           let candLemma = '';
-          if (typeof ENGINE.analyzeRuNominalWord === 'function') {
+          if (prevLangId === 'ru' && ruMorph && typeof ENGINE.analyzeRuNominalWord === 'function') {
             const fw = w.indexOf('ё') !== -1 ? w.replace(/ё/g, 'е') : w;
             const an = ENGINE.analyzeRuNominalWord(w, fw, ruMorph);
             if (an) {
@@ -3632,61 +3715,94 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
           }
           if (skipByLemma) continue;
 
-          const inflected = ENGINE.inflectRuToSlot(
-            w,
-            ruTargetSlot,
-            ruMorph,
-            searchIndex,
-            FOLD_CFG,
-            inflectOpts,
-            engineCtxForInflect
-          );
-          if (inflected.length > 0) {
-            const targetForm = inflected[0];
-            if (targetForm && !candScores.has(targetForm) && canSuggestNext(targetForm, 'ru') && getRuNextGrammarMult(targetForm) >= 0.7) {
-              const isStrongSlotBypass =
-                ruTargetSlot &&
-                (ruTargetSlot.source === 'num' || ruTargetSlot.source === 'intersect' || ruTargetSlot.source === 'prep');
-              const baseScore = isStrongSlotBypass
-                ? Math.round(380 + Math.min(260, (sc.cosSim - 0.46) * 650))
-                : Math.round(350 + Math.min(150, (sc.cosSim - 0.46) * 420));
-              addNextScore(targetForm, baseScore, 'ru');
-              if (candScores.has(targetForm)) {
-                injectedSet.add(targetForm);
-                const formBoost = ENGINE.computeSemanticBoost(
-                  semanticCtxVec,
-                  targetForm,
-                  semanticEmbeddings,
-                  'ru',
-                  ruMorph
-                );
-                semMultCache.set(targetForm, Math.max(formBoost, lemmaSemBoost(sc.cosSim)));
-                if (candLemma) {
-                  excludeLemmaSet.add(candLemma);
+          if (
+            prevLangId === 'ru' &&
+            ruTargetSlot &&
+            ruMorph &&
+            ruTargetSlot.readings &&
+            ruTargetSlot.readings.length > 0 &&
+            typeof ENGINE.inflectRuToSlot === 'function'
+          ) {
+            const inflected = ENGINE.inflectRuToSlot(
+              w,
+              ruTargetSlot,
+              ruMorph,
+              searchIndex,
+              FOLD_CFG,
+              inflectOpts,
+              engineCtxForInflect
+            );
+            if (inflected.length > 0) {
+              const targetForm = inflected[0];
+              if (
+                targetForm &&
+                !candScores.has(targetForm) &&
+                canSuggestNext(targetForm, 'ru') &&
+                getRuNextGrammarMult(targetForm) >= 0.7
+              ) {
+                const isStrongSlotBypass =
+                  ruTargetSlot &&
+                  (ruTargetSlot.source === 'num' ||
+                    ruTargetSlot.source === 'intersect' ||
+                    ruTargetSlot.source === 'prep' ||
+                    ruTargetSlot.source === 'verb');
+                const baseScore = isStrongSlotBypass
+                  ? Math.round(410 + Math.min(265, (sc.cosSim - 0.46) * 740))
+                  : Math.round(350 + Math.min(150, (sc.cosSim - 0.46) * 420));
+                addNextScore(targetForm, baseScore, 'ru');
+                if (candScores.has(targetForm)) {
+                  injectedSet.add(targetForm);
+                  const formBoost = computeNextSemMult(targetForm);
+                  semMultCache.set(targetForm, Math.max(formBoost, lemmaSemBoost(sc.cosSim)));
+                  if (candLemma) {
+                    excludeLemmaSet.add(candLemma);
+                  }
                 }
               }
+              continue;
             }
-            continue;
           }
-        }
 
-        if (candScores.has(w) || !canSuggestNext(w, prevLangId)) continue;
-        if (prevLangId === 'ru') {
-          if (getRuNextGrammarMult(w) < 0.7) continue;
-          if (
-            (RU_NEXT_VERB_BLOCK_PREV.has(prev) || RU_NEXT_VERB_BLOCK_PREV.has(normPrev)) &&
-            RU_NEXT_VERB_END_RE.test(w)
-          ) {
-            continue;
+          if (candScores.has(w) || !canSuggestNext(w, prevLangId)) continue;
+          if (prevLangId === 'ru') {
+            if (getRuNextGrammarMult(w) < 0.7) continue;
+            if (blockRuVerbInject && RU_NEXT_VERB_END_RE.test(w)) {
+              continue;
+            }
+          } else if (prevLangId === 'en') {
+            if (enGrammarFn && enGrammarFn(effectivePrev2, prev, w) < 0.5) continue;
           }
-        } else if (prevLangId === 'en') {
-          if (enGrammarFn && enGrammarFn(effectivePrev2, prev, w) < 0.5) continue;
+          const isOpenRuLoc = prevLangId === 'ru' && !ruTargetSlot && sc.cosSim >= 0.72;
+          const baseScore = isOpenRuLoc
+            ? Math.round(420 + Math.min(250, (sc.cosSim - 0.46) * 720))
+            : Math.round(370 + Math.min(210, (sc.cosSim - 0.46) * 580));
+          addNextScore(w, baseScore, prevLangId);
+          if (candScores.has(w)) {
+            injectedSet.add(w);
+            semMultCache.set(w, lemmaSemBoost(sc.cosSim));
+            if (candLemma) {
+              excludeLemmaSet.add(candLemma);
+            }
+          }
         }
-        const baseScore = Math.round(350 + Math.min(150, (sc.cosSim - 0.46) * 420));
-        addNextScore(w, baseScore, prevLangId);
-        if (candScores.has(w)) {
-          injectedSet.add(w);
-        }
+      };
+
+      tryInjectFromList(semNextCands);
+      if (
+        injectedSet.size === 0 &&
+        prevLangId === 'ru' &&
+        ruTargetSlot &&
+        (ruTargetSlot.source === 'intersect' || ruTargetSlot.source === 'adj' || ruTargetSlot.source === 'prep')
+      ) {
+        semNextCands = ENGINE.findSemanticNextWordCandidates(
+          semanticCtxVec,
+          semanticEmbeddings,
+          prevLangId,
+          semNextLimit,
+          excludeSet,
+          8000
+        );
+        tryInjectFromList(semNextCands);
       }
     }
   }
@@ -3699,8 +3815,11 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
 
   for (const [cand, rawScore] of candScores.entries()) {
     let score = rawScore;
-    if (hasTopic && topicSet.has(cand) && !injectedSet.has(cand)) {
-      score *= semanticCtxVec ? 1.12 : 1.45;
+    if (hasTopic && topicSet.has(cand) && !injectedSet.has(cand) && !semanticCtxVec) {
+      score *= 1.45;
+    }
+    if (skipPrev2Set.size > 0 && skipPrev2Set.has(cand)) {
+      score *= 1.24;
     }
     if (cand.indexOf(' ') === -1) {
       if (prevLangId === 'ru' || ruGrammarFn) {
@@ -3717,7 +3836,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
       if (enGrammarFn) {
         const enG = enGrammarFn(effectivePrev2, prev, cand);
         if (enG !== 1) {
-          score *= enG > 1 ? 1 + (enG - 1) * 0.45 : Math.max(0.30, enG);
+          score *= enG > 1 ? 1 + (enG - 1) * 0.45 : Math.max(0.18, enG);
         }
       }
     }
@@ -3725,32 +3844,35 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
       if (cand.indexOf(' ') === -1) {
         let semMult = semMultCache.get(cand);
         if (semMult === undefined) {
-          semMult = ENGINE.computeSemanticBoost(
-            semanticCtxVec,
-            cand,
-            semanticEmbeddings,
-            prevLangId,
-            prevLangId === 'ru' ? ruMorph : null
-          );
+          semMult = computeNextSemMult(cand);
         }
         if (semMult > 1) {
           if (personalTriSet.has(cand)) {
             score *= 1 + (semMult - 1) * 0.25;
-          } else if (corpusTriStrongSet.has(cand)) {
-            score *= 1 + (semMult - 1) * 0.65;
           } else {
-            score *= semMult;
+            const triFreq = corpusTriFreqMap.get(cand) || 0;
+            if (triFreq > 0) {
+              const triSemW = Math.max(0.55, 0.78 - Math.log10(triFreq + 1) * 0.07);
+              score *= 1 + (semMult - 1) * triSemW;
+            } else {
+              score *= semMult;
+            }
           }
         }
+        const semMultCapCmp = Math.min(1.9, semMult);
+        const bestAttCapCmp = Math.min(1.9, bestAttestedSemMult);
         const allowStrongSlotOverride =
-          ruTargetSlot &&
-          (ruTargetSlot.source === 'num' || ruTargetSlot.source === 'intersect' || ruTargetSlot.source === 'prep') &&
-          semMult >= 1.85 &&
-          semMult > bestAttestedSemMult + 0.20;
+          (ruTargetSlot &&
+            (ruTargetSlot.source === 'num' || ruTargetSlot.source === 'intersect' || ruTargetSlot.source === 'prep') &&
+            semMultCapCmp >= 1.85 &&
+            semMultCapCmp > bestAttCapCmp + 0.20) ||
+          ((!ruTargetSlot || ruTargetSlot.source === 'verb') &&
+            semMultCapCmp >= 1.75 &&
+            semMultCapCmp > bestAttCapCmp + 0.25);
         if (
           injectedSet.has(cand) &&
           Number.isFinite(minAttestedSemFinal) &&
-          semMult < bestAttestedSemMult + 0.35 &&
+          semMultCapCmp < bestAttCapCmp + 0.35 &&
           !allowStrongSlotOverride
         ) {
           const injectedCap = Math.floor(minAttestedSemFinal * 0.94);

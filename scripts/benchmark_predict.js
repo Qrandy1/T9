@@ -194,7 +194,20 @@ const CASES = [
   { group: 'ru_case_inflection', type: 'next', prev2Word: 'поставить', prevWord: 'чистую', topicWords: ['кухня', 'обед', 'ложка', 'вилка'], expected: ['тарелку', 'чашку', 'посуду'] },
   { group: 'ru_case_inflection', type: 'next', prev2Word: 'оплатить', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карточкой'] },
   { group: 'ru_case_inflection', type: 'next', prev2Word: 'записаться', prevWord: 'к', topicWords: ['больница', 'лечение', 'таблетки', 'анализы'], expected: ['врачу', 'доктору'] },
-  { group: 'ru_case_inflection', type: 'next', prev2Word: 'купить', prevWord: 'пять', topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'], expected: ['билетов'] }
+  { group: 'ru_case_inflection', type: 'next', prev2Word: 'купить', prevWord: 'пять', topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'], expected: ['билетов'] },
+  // Склонение прилагательных после предлогов (inflectRuAdjToSlot)
+  { group: 'ru_case_inflection', type: 'query', prefix: 'но', prev2Word: 'жить', prevWord: 'в', topicWords: ['новый', 'дом', 'квартира', 'район'], expected: ['новом', 'новой', 'новых'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'бо', prev2Word: 'жить', prevWord: 'в', topicWords: ['большой', 'город', 'дом', 'улица'], expected: ['большом', 'большой', 'большом городе'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'ли', prev2Word: 'работать', prevWord: 'без', topicWords: ['лишний', 'вопрос', 'проблема', 'шум'], expected: ['лишних', 'лишних вопросов'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'хо', prev2Word: 'работать', prevWord: 'с', topicWords: ['хороший', 'команда', 'проект', 'настроение'], expected: ['хорошим', 'хорошей'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'но', prev2Word: 'перейти', prevWord: 'к', topicWords: ['новый', 'проект', 'этап', 'задача'], expected: ['новому', 'новым', 'новой'] },
+  // Согласование подлежащего со сказуемым (прошедшее время / краткое причастие / краткое прилагательное)
+  { group: 'ru_case_inflection', type: 'query', prefix: 'поех', prev2Word: '', prevWord: 'машина', topicWords: ['дорога', 'город', 'быстро', 'водитель'], expected: ['поехала'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'откр', prev2Word: '', prevWord: 'окно', topicWords: ['комната', 'улица', 'воздух', 'дом'], expected: ['открыто'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'вып', prev2Word: '', prevWord: 'задача', topicWords: ['проект', 'срок', 'работа', 'команда'], expected: ['выполнена'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'приш', prev2Word: '', prevWord: 'письмо', topicWords: ['почта', 'адрес', 'ответ', 'клиент'], expected: ['пришло'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'гот', prev2Word: '', prevWord: 'документы', topicWords: ['подпись', 'офис', 'договор', 'папка'], expected: ['готовы'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'уп', prev2Word: '', prevWord: 'сервер', topicWords: ['ошибка', 'база', 'сеть', 'перезагрузка'], expected: ['упал'] }
 ];
 
 function createEnv() {

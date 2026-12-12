@@ -37,16 +37,22 @@
         ? inferRuTargetSlot(prev2Lower, prevLower, ruMorph)
         : null;
 
+    const prevIsRu = Boolean(prevLower && prevLower.charCodeAt(0) >= 1040);
+    const prevIsEn = Boolean(prevLower && prevLower.charCodeAt(0) <= 122);
+
     function getRuGrammarMult(word) {
-      const oldM = getRuGrammarCaseMultiplier(prev2Lower, prevLower, word);
+      if (!prevIsRu) return 1;
       if (ruTargetSlot && ruMorph && typeof scoreRuSlotAgreement === 'function') {
         const m = scoreRuSlotAgreement(word, ruTargetSlot, ruMorph);
         if (m !== 1) {
-          if (m > 1 && prevLower === 'по' && oldM > m) return oldM;
+          if (m > 1 && prevLower === 'по') {
+            const oldM = getRuGrammarCaseMultiplier(prev2Lower, prevLower, word);
+            if (oldM > m) return oldM;
+          }
           return m;
         }
       }
-      return oldM;
+      return getRuGrammarCaseMultiplier(prev2Lower, prevLower, word);
     }
 
     let semanticCtxVec = null;
@@ -84,8 +90,8 @@
     let protectedCtxScoreMin = Infinity;
     const bigramCtxWords = new Set();
 
-    function pickDisplayWord(word) {
-      if (strictYoEnabled && normalizeWithFold(word, foldCfg) === word) {
+    function pickDisplayWord(word, normHint) {
+      if (strictYoEnabled && (normHint !== undefined ? normHint === word : normalizeWithFold(word, foldCfg) === word)) {
         const yoForm = index.strictYoMap.get(word);
         if (yoForm && !Object.prototype.hasOwnProperty.call(userDict, word) && !isIgnored(yoForm, ignoredWordsSet)) {
           return yoForm;
@@ -140,19 +146,17 @@
         score = Math.max(score * 3.5, 45000);
       }
 
-      if (prevLower) {
+      if (prevLower && (!ctxMatch || ctxMatch.tier === 'corpus_bigram' || ctxMatch.tier === 'starter_bigram')) {
         const gMult =
-          getRuGrammarMult(displayWord) *
-          getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
+          (prevIsRu ? getRuGrammarMult(displayWord) : 1) *
+          (prevIsEn ? getEnGrammarMultiplier(prev2Lower, prevLower, displayWord) : 1);
         if (!ctxMatch) {
           score *= gMult;
-        } else if (ctxMatch.tier === 'corpus_bigram' || ctxMatch.tier === 'starter_bigram') {
-          if (gMult !== 1) {
-            if ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35) {
-              score *= gMult;
-            } else {
-              score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.45, gMult);
-            }
+        } else if (gMult !== 1) {
+          if ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35) {
+            score *= gMult;
+          } else {
+            score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.45, gMult);
           }
         }
       }
@@ -203,7 +207,7 @@
       if (!hyphenSupport && rawWord.indexOf('-') !== -1) return false;
       if (!foldEquivalence && !rawWord.startsWith(lowerPrefix)) return false;
 
-      const displayWord = pickDisplayWord(rawWord);
+      const displayWord = pickDisplayWord(rawWord, index.norms[idx]);
       if (displayWord === lowerPrefix || isIgnored(displayWord, ignoredWordsSet) || isIgnored(rawWord, ignoredWordsSet)) {
         return false;
       }
@@ -256,37 +260,53 @@
           if (
             ruTargetSlot &&
             ruMorph &&
-            ruTargetSlot.strength === 'strong' &&
             ruTargetSlot.readings &&
             ruTargetSlot.readings.length > 0 &&
+            (ruTargetSlot.strength === 'strong' ||
+              (!ruTargetSlot.prevIsAdj && ruTargetSlot.source === 'verb' && ruTargetSlot.caseMask !== 0 && !ruTargetSlot.isInfinitive)) &&
             typeof inflectRuToSlot === 'function'
           ) {
+            const canInflectNounHot = ruTargetSlot.strength === 'strong';
+            const canInflectAdjHot = !ruTargetSlot.prevIsAdj && typeof inflectRuAdjToSlot === 'function';
+            const outIdxs = [];
+            const infOptsHot = {
+              yoMode,
+              hyphenSupport,
+              prefixNorm: foldEquivalence ? normPrefix : '',
+              _outIndices: outIdxs,
+              _skipExistingSet: scoredMap
+            };
             for (let i = 0; i < hot.length; i += 1) {
               const hotIdx = hot[i];
               if (getWordLangId(index, hotIdx) !== 'ru') continue;
               const rawW = index.words[hotIdx];
-              const foldedW = rawW.indexOf('ё') !== -1 ? rawW.replace(/ё/g, 'е') : rawW;
-              if (!ruMorph.nounMap.has(foldedW)) continue;
-              const infList = inflectRuToSlot(
-                foldedW,
-                ruTargetSlot,
-                ruMorph,
-                index,
-                foldCfg,
-                { yoMode, hyphenSupport },
-                context
-              );
+              const foldedW = index.norms[hotIdx];
+              outIdxs.length = 0;
+              let infList = null;
+              if (canInflectNounHot && ruMorph.nounMap.has(foldedW)) {
+                infList = inflectRuToSlot(foldedW, ruTargetSlot, ruMorph, index, foldCfg, infOptsHot, context);
+              } else if (canInflectAdjHot && ruMorph.adjMap.has(foldedW)) {
+                infList = inflectRuAdjToSlot(foldedW, ruTargetSlot, ruMorph, index, foldCfg, infOptsHot, context);
+              }
+              if (!infList || infList.length === 0) continue;
               for (let k = 0; k < infList.length; k += 1) {
                 const infW = infList[k];
-                if (infW && infW !== rawW) {
-                  const infNorm = normalizeWithFold(infW, foldCfg);
-                  if (foldEquivalence ? infNorm.startsWith(normPrefix) : infW.startsWith(lowerPrefix)) {
-                    const exactInfIdx = findExactWordIndexByNorm(index, infW, infNorm);
-                    if (exactInfIdx !== -1) {
-                      considerCandidateIdx(exactInfIdx);
-                    } else if (foldEquivalence) {
-                      const normIdxs = lookupNormIndices(index, infNorm);
-                      if (normIdxs && normIdxs.length > 0) considerCandidateIdx(normIdxs[0]);
+                if (infW && infW !== rawW && !scoredMap.has(infW)) {
+                  const foundIdx = outIdxs[k];
+                  if (foundIdx !== undefined && foundIdx >= 0) {
+                    if (foldEquivalence || index.words[foundIdx].startsWith(lowerPrefix)) {
+                      considerCandidateIdx(foundIdx);
+                    }
+                  } else {
+                    const infNorm = normalizeWithFold(infW, foldCfg);
+                    if (foldEquivalence ? infNorm.startsWith(normPrefix) : infW.startsWith(lowerPrefix)) {
+                      const exactInfIdx = findExactWordIndexByNorm(index, infW, infNorm);
+                      if (exactInfIdx !== -1) {
+                        considerCandidateIdx(exactInfIdx);
+                      } else if (foldEquivalence) {
+                        const normIdxs = lookupNormIndices(index, infNorm);
+                        if (normIdxs && normIdxs.length > 0) considerCandidateIdx(normIdxs[0]);
+                      }
                     }
                   }
                 }
@@ -327,7 +347,7 @@
           if (!hyphenSupport && rawWord.indexOf('-') !== -1) continue;
           if (!foldEquivalence && !rawWord.startsWith(lowerPrefix)) continue;
 
-          const displayWord = pickDisplayWord(rawWord);
+          const displayWord = pickDisplayWord(rawWord, index.norms[idx]);
           if (displayWord === lowerPrefix || isIgnored(displayWord, ignoredWordsSet) || isIgnored(rawWord, ignoredWordsSet)) {
             continue;
           }
@@ -338,8 +358,8 @@
               scanScore *= 5.5;
             } else {
               const gMult =
-                getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
-                getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
+                (prevIsRu ? getRuGrammarMult(displayWord) : 1) *
+                (prevIsEn ? getEnGrammarMultiplier(prev2Lower, prevLower, displayWord) : 1);
               if (gMult !== 1) scanScore *= gMult;
             }
           }
@@ -551,21 +571,38 @@
     }
 
     if (topicSet) {
+      const canInflectTopicRu =
+        ruTargetSlot &&
+        ruMorph &&
+        ruTargetSlot.readings &&
+        ruTargetSlot.readings.length > 0 &&
+        (!activeLangSet || activeLangSet.has('ru')) &&
+        typeof inflectRuToSlot === 'function';
+      const topicInfOpts = canInflectTopicRu
+        ? { yoMode, hyphenSupport, allowInflectedInput: true, prefixNorm: foldEquivalence ? normPrefix : '' }
+        : null;
       for (const tw of topicSet) {
         injectContextWord(tw, true);
-        if (ruTargetSlot && ruMorph && (!activeLangSet || activeLangSet.has('ru')) && typeof inflectRuToSlot === 'function') {
-          const infTopic = inflectRuToSlot(
-            tw,
-            ruTargetSlot,
-            ruMorph,
-            index,
-            foldCfg,
-            { yoMode, hyphenSupport, allowInflectedInput: true },
-            context
-          );
-          for (let t = 0; t < infTopic.length; t += 1) {
-            if (infTopic[t] !== tw) {
-              injectContextWord(infTopic[t], true);
+        if (canInflectTopicRu) {
+          const twFolded = tw.indexOf('ё') !== -1 ? tw.replace(/ё/g, 'е') : tw;
+          const matchesFirstChar = twFolded[0] === normPrefix[0];
+          const isSupp =
+            !matchesFirstChar &&
+            ((ruMorph.suppletiveLemmasSet && ruMorph.suppletiveLemmasSet.has(twFolded)) ||
+              (ruMorph.suppletiveFormMap && ruMorph.suppletiveFormMap.has(twFolded)));
+          if (matchesFirstChar || isSupp) {
+            let infTopic = inflectRuToSlot(twFolded, ruTargetSlot, ruMorph, index, foldCfg, topicInfOpts, context);
+            if (
+              infTopic.length === 0 &&
+              !ruTargetSlot.prevIsAdj &&
+              typeof inflectRuAdjToSlot === 'function'
+            ) {
+              infTopic = inflectRuAdjToSlot(twFolded, ruTargetSlot, ruMorph, index, foldCfg, topicInfOpts, context);
+            }
+            for (let t = 0; t < infTopic.length; t += 1) {
+              if (infTopic[t] !== tw) {
+                injectContextWord(infTopic[t], true);
+              }
             }
           }
         }
@@ -640,32 +677,52 @@
           : 1;
       const protectedCap = Number.isFinite(protectedCtxScoreMin) ? Math.floor(protectedCtxScoreMin * 0.92) : Infinity;
 
-      function applySemanticFloorToWord(targetRawWord, candCosSim) {
+      function applySemanticFloorToWord(targetRawWord, candCosSim, knownIdx) {
         if (!targetRawWord || (!hyphenSupport && targetRawWord.indexOf('-') !== -1)) return;
-        const targetNorm = normalizeWithFold(targetRawWord, foldCfg);
-        if (foldEquivalence ? !targetNorm.startsWith(normPrefix) : !targetRawWord.startsWith(lowerPrefix)) return;
-        const displayWord = pickDisplayWord(targetRawWord);
-        if (displayWord === lowerPrefix || isIgnored(displayWord, ignoredWordsSet) || isIgnored(targetRawWord, ignoredWordsSet)) {
+        let idx = knownIdx !== undefined ? knownIdx : -1;
+        let targetNorm = '';
+        if (idx >= 0) {
+          targetNorm = index.norms[idx];
+          if (foldEquivalence ? !targetNorm.startsWith(normPrefix) : !index.words[idx].startsWith(lowerPrefix)) return;
+        } else {
+          targetNorm = normalizeWithFold(targetRawWord, foldCfg);
+          if (foldEquivalence ? !targetNorm.startsWith(normPrefix) : !targetRawWord.startsWith(lowerPrefix)) return;
+          idx = findExactWordIndexByNorm(index, targetRawWord, targetNorm);
+          if (idx === -1 && foldEquivalence) {
+            const normIndices = lookupNormIndices(index, targetNorm);
+            if (normIndices && normIndices.length > 0) idx = normIndices[0];
+          }
+        }
+        const rawForDisplay = idx >= 0 ? index.words[idx] : targetRawWord;
+        const displayWord = idx >= 0 ? pickDisplayWord(rawForDisplay, targetNorm) : pickDisplayWord(targetRawWord, targetNorm);
+        if (displayWord === lowerPrefix || isIgnored(displayWord, ignoredWordsSet) || isIgnored(rawForDisplay, ignoredWordsSet)) {
           return;
         }
         const dRec = dismissalBucket
-          ? dismissalBucket.get(displayWord) || (targetRawWord !== displayWord ? dismissalBucket.get(targetRawWord) : null)
+          ? dismissalBucket.get(displayWord) || (rawForDisplay !== displayWord ? dismissalBucket.get(rawForDisplay) : null)
           : null;
         if (dRec) return;
 
-        injectContextWord(targetRawWord, false);
-        const curScore = scoredMap.get(displayWord) || 0;
-        if (!(curScore > 0)) return;
+        let curScore = scoredMap.get(displayWord) || 0;
+        if (!(curScore > 0)) {
+          if (idx >= 0) {
+            considerCandidateIdx(idx);
+          } else {
+            injectContextWord(targetRawWord, false);
+          }
+          curScore = scoredMap.get(displayWord) || 0;
+          if (!(curScore > 0)) return;
+        }
 
         let gMult = 1;
         if (prevLower) {
           gMult =
-            getRuGrammarMult(displayWord) *
-            getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
+            (prevIsRu ? getRuGrammarMult(displayWord) : 1) *
+            (prevIsEn ? getEnGrammarMultiplier(prev2Lower, prevLower, displayWord) : 1);
         }
         if (gMult < 0.45) return;
         const gMultEff = gMult > 1 ? 1 + (gMult - 1) * 0.35 : gMult;
-        const baseFreq = getBaseFrequency(index, targetRawWord, foldCfg);
+        const baseFreq = idx >= 0 ? index.freqs[idx] : getBaseFrequency(index, targetRawWord, foldCfg);
         const freqFactor = Math.min(1.08, 0.72 + Math.log10(Math.max(10, baseFreq)) * 0.09);
 
         let rawFloor = 0;
@@ -717,35 +774,53 @@
         }
       }
 
+      const semOutIdxs = [];
+      const seenSemFloor = new Set();
+      const semInfOpts =
+        semanticLangId === 'ru' &&
+        ruTargetSlot &&
+        ruMorph &&
+        ruTargetSlot.readings &&
+        ruTargetSlot.readings.length > 0 &&
+        typeof inflectRuToSlot === 'function'
+          ? {
+              yoMode,
+              hyphenSupport,
+              allowInflectedInput: true,
+              prefixNorm: foldEquivalence ? normPrefix : '',
+              _outIndices: semOutIdxs
+            }
+          : null;
       for (let i = 0; i < semCands.length; i += 1) {
         const sc = semCands[i];
         const w = sc.word;
         if (!w) continue;
-        if (
-          semanticLangId === 'ru' &&
-          ruTargetSlot &&
-          ruMorph &&
-          ruTargetSlot.readings &&
-          ruTargetSlot.readings.length > 0 &&
-          typeof inflectRuToSlot === 'function'
-        ) {
-          const inflected = inflectRuToSlot(
-            w,
-            ruTargetSlot,
-            ruMorph,
-            index,
-            foldCfg,
-            { yoMode, hyphenSupport, allowInflectedInput: true },
-            context
-          );
+        if (semInfOpts) {
+          semOutIdxs.length = 0;
+          let inflected = inflectRuToSlot(w, ruTargetSlot, ruMorph, index, foldCfg, semInfOpts, context);
+          if (
+            inflected.length === 0 &&
+            !ruTargetSlot.prevIsAdj &&
+            typeof inflectRuAdjToSlot === 'function'
+          ) {
+            semOutIdxs.length = 0;
+            inflected = inflectRuAdjToSlot(w, ruTargetSlot, ruMorph, index, foldCfg, semInfOpts, context);
+          }
           if (inflected.length > 0) {
             for (let k = 0; k < inflected.length; k += 1) {
-              applySemanticFloorToWord(inflected[k], sc.cosSim);
+              const iw = inflected[k];
+              if (!seenSemFloor.has(iw)) {
+                seenSemFloor.add(iw);
+                applySemanticFloorToWord(iw, sc.cosSim, semOutIdxs[k]);
+              }
             }
             continue;
           }
         }
-        applySemanticFloorToWord(w, sc.cosSim);
+        if (!seenSemFloor.has(w)) {
+          seenSemFloor.add(w);
+          applySemanticFloorToWord(w, sc.cosSim, -1);
+        }
       }
     }
 
@@ -930,8 +1005,8 @@
 
     const scoredMap = new Map();
 
-    function pickDisplayWord(word) {
-      if (strictYoEnabled && normalizeWithFold(word, foldCfg) === word) {
+    function pickDisplayWord(word, normHint) {
+      if (strictYoEnabled && (normHint !== undefined ? normHint === word : normalizeWithFold(word, foldCfg) === word)) {
         const yoForm = index.strictYoMap.get(word);
         if (yoForm && !Object.prototype.hasOwnProperty.call(userDict, word) && !isIgnored(yoForm, ignoredWordsSet)) {
           return yoForm;
@@ -948,7 +1023,7 @@
       if (!hyphenSupport && rawWord.indexOf('-') !== -1) return;
       if (!foldEquivalence && rawWord.indexOf('ё') !== -1 && lowerPrefix.indexOf('ё') === -1) return;
 
-      const displayWord = pickDisplayWord(rawWord);
+      const displayWord = pickDisplayWord(rawWord, index.norms[idx]);
       if (displayWord === lowerPrefix || isIgnored(displayWord, ignoredWordsSet) || isIgnored(rawWord, ignoredWordsSet)) {
         return;
       }
@@ -1785,6 +1860,28 @@
             return {
               autocorrect: { word: prepHit.word, reason: 'context', freq: prepHit.freq },
               extras: [prepHit.word]
+            };
+          }
+        }
+        if (
+          !existingCtxMatch &&
+          !isMidSentenceCapitalized &&
+          typeof getRuMorphCaseAutocorrectCandidate === 'function'
+        ) {
+          const morphFix = getRuMorphCaseAutocorrectCandidate(
+            index,
+            prev2Lower,
+            prevLower,
+            lowerQuery,
+            normQuery,
+            opts,
+            context,
+            foldCfg
+          );
+          if (morphFix && morphFix.word && morphFix.word !== lowerQuery) {
+            return {
+              autocorrect: { word: morphFix.word, reason: 'context', freq: morphFix.freq },
+              extras: [morphFix.word]
             };
           }
         }

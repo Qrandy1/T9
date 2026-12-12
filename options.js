@@ -209,6 +209,7 @@
   const diagLoadTimeEl = document.getElementById('diag-load-time');
   const diagDbSizeEl = document.getElementById('diag-db-size');
   const diagSemanticEl = document.getElementById('diag-semantic');
+  const diagRuMorphEl = document.getElementById('diag-ru-morph');
   const diagSymSpellEl = document.getElementById('diag-symspell');
   const diagAvgPingEl = document.getElementById('diag-avg-ping');
   const diagCacheStatsEl = document.getElementById('diag-cache-stats');
@@ -1185,6 +1186,25 @@
     diagSemanticEl.textContent = `${sizeNote}${vecs.toLocaleString('ru-RU')} вект. (RU ${ruV.toLocaleString('ru-RU')} / EN ${enV.toLocaleString('ru-RU')}) · ${srcNote}`;
   }
 
+  function renderRuMorphDiagStatus(res) {
+    if (!diagRuMorphEl) return;
+    if (!res) {
+      diagRuMorphEl.textContent = '—';
+      return;
+    }
+    const nouns = Number(res.ruMorphNounCount) || 0;
+    const adjs = Number(res.ruMorphAdjCount) || 0;
+    const verbStems = Number(res.ruMorphVerbStemCount) || 0;
+    if (nouns <= 0 && adjs <= 0 && verbStems <= 0) {
+      diagRuMorphEl.textContent = 'не загружен';
+      return;
+    }
+    const morphBytes = Number(res.ruMorphBytes) || 0;
+    const sizeNote = morphBytes > 0 ? `${formatDiagBytes(morphBytes)} · ` : '';
+    const srcNote = res.ruMorphLoadedFromCache ? 'IDB' : 'файл';
+    diagRuMorphEl.textContent = `${sizeNote}${nouns.toLocaleString('ru-RU')} сущ. / ${adjs.toLocaleString('ru-RU')} прил. / ${verbStems.toLocaleString('ru-RU')} осн. гл. · ${srcNote}`;
+  }
+
   function renderDiagnostics(res) {
     if (!res || !res.ok) return;
     lastDiagStats = res;
@@ -1198,13 +1218,15 @@
       const totalBytes =
         (Number(res.dictBytes) || 0) +
         (Number(res.ngramsBytes) || 0) +
-        (Number(res.semanticBytes) || 0);
+        (Number(res.semanticBytes) || 0) +
+        (Number(res.ruMorphBytes) || 0);
       const sizeStr = totalBytes > 0 ? `${formatDiagBytes(totalBytes)} · ` : '';
       const ngramKeys = (Number(res.corpusBigramKeys) || 0) + (Number(res.corpusTrigramKeys) || 0);
       const ngramNote = ngramKeys > 0 ? ` · N-грамм: ${ngramKeys.toLocaleString('ru-RU')}` : '';
       diagDbSizeEl.textContent = `${sizeStr}${(res.totalWords || 0).toLocaleString('ru-RU')} слов${ngramNote}`;
     }
     renderSemanticDiagStatus(res);
+    renderRuMorphDiagStatus(res);
     if (diagSymSpellEl) {
       if (res.symSpellReady) {
         const cpuMs = Math.round(Number(res.symSpellCpuMs || res.symSpellTimeMs) || 0);

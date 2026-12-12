@@ -208,6 +208,7 @@
   const diagLoadTimeEl = document.getElementById('diag-load-time');
   const diagDbSizeEl = document.getElementById('diag-db-size');
   const diagSemanticEl = document.getElementById('diag-semantic');
+  const diagRuMorphEl = document.getElementById('diag-ru-morph');
   const diagSymSpellEl = document.getElementById('diag-symspell');
   const diagAvgPingEl = document.getElementById('diag-avg-ping');
   const diagCacheStatsEl = document.getElementById('diag-cache-stats');

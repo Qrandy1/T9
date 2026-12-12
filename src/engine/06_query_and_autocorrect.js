@@ -281,9 +281,12 @@
           allowTypos && Boolean(prevWord) && (lowerQuery.endsWith('ться') || lowerQuery.endsWith('тся'));
         const needsContextualPrepFast =
           allowTypos &&
+          aggressiveness !== 'soft' &&
           Boolean(prevWord) &&
           !inUserFast &&
-          Boolean(getRuPrepositionalCaseCandidate(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery));
+          (Boolean(getRuPrepositionalCaseCandidate(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery)) ||
+            (typeof canTriggerRuMorphCaseAutocorrectFast === 'function' &&
+              canTriggerRuMorphCaseAutocorrectFast(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery, context.ruMorph)));
         if ((inUserFast || knownFreqFast > 30000) && !needsStrictYoFast && !needsDoubleCapsFast && !needsContextualTsyaFast && !needsContextualPrepFast) {
           skipFuzzyFast = true;
         }
@@ -738,11 +741,15 @@
     const needsDoubleCapsFast = allowTypos && isAccidentalDoubleCaps(trimmedRaw);
     const needsContextualTsyaFast =
       allowTypos && Boolean(prevWord) && (lowerQuery.endsWith('ться') || lowerQuery.endsWith('тся'));
+    const aggressivenessFast = opts.aggressiveness || settings.autocorrectAggressiveness || 'normal';
     const needsContextualPrepFast =
       allowTypos &&
+      aggressivenessFast !== 'soft' &&
       Boolean(prevWord) &&
       !inUserFast &&
-      Boolean(getRuPrepositionalCaseCandidate(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery));
+      (Boolean(getRuPrepositionalCaseCandidate(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery)) ||
+        (typeof canTriggerRuMorphCaseAutocorrectFast === 'function' &&
+          canTriggerRuMorphCaseAutocorrectFast(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery, context.ruMorph)));
 
     if ((inUserFast || knownFreqFast > 30000) && !needsStrictYoFast && !needsDoubleCapsFast && !needsContextualTsyaFast && !needsContextualPrepFast) {
       if (canCache) {

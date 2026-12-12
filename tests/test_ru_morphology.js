@@ -330,11 +330,28 @@ async function runTests() {
   assert.strictEqual(interDvaNov.numberMask, ENG.RU_NUM_SG);
   assert.strictEqual(interDvaNov.genderMask, ENG.RU_GENDER_M | ENG.RU_GENDER_N);
 
-  // Plain nouns must return null
+  // Oblique/governed nouns must return null; bare nominative nouns return a subject-predicate slot
   assert.strictEqual(ENG.inferRuTargetSlot('на', 'столе', ruMorph), null);
   assert.strictEqual(ENG.inferRuTargetSlot('у', 'ноутбука', ruMorph), null);
-  assert.strictEqual(ENG.inferRuTargetSlot('', 'дом', ruMorph), null);
-  console.log('✓ inferRuTargetSlot unit tests passed');
+  assert.strictEqual(ENG.inferRuTargetSlot('открыть', 'окно', ruMorph), null);
+  assert.strictEqual(ENG.inferRuTargetSlot('без', 'ошибок', ruMorph), null);
+  const subjDom = ENG.inferRuTargetSlot('', 'дом', ruMorph);
+  assert(subjDom && subjDom.source === 'subject', `Expected subject slot for "дом", got ${JSON.stringify(subjDom)}`);
+  assert.strictEqual(subjDom.caseMask, 0);
+  assert.strictEqual(subjDom.subjectGenderMask, ENG.RU_GENDER_M);
+  assert.strictEqual(subjDom.subjectNumberMask, ENG.RU_NUM_SG);
+  const subjMashina = ENG.inferRuTargetSlot('', 'машина', ruMorph);
+  assert(subjMashina && subjMashina.source === 'subject');
+  assert.strictEqual(subjMashina.subjectGenderMask, ENG.RU_GENDER_F);
+  assert.strictEqual(subjMashina.subjectNumberMask, ENG.RU_NUM_SG);
+  const subjOkno = ENG.inferRuTargetSlot('', 'окно', ruMorph);
+  assert(subjOkno && subjOkno.source === 'subject');
+  assert.strictEqual(subjOkno.subjectGenderMask, ENG.RU_GENDER_N);
+  assert.strictEqual(subjOkno.subjectNumberMask, ENG.RU_NUM_SG);
+  const subjDocs = ENG.inferRuTargetSlot('', 'документы', ruMorph);
+  assert(subjDocs && subjDocs.source === 'subject');
+  assert.strictEqual(subjDocs.subjectNumberMask, ENG.RU_NUM_PL);
+  console.log('✓ inferRuTargetSlot unit tests passed (incl. subject slots)');
 
   // 4. Unit tests for inflectRuToSlot
   const slotOf = (cMask, gMask, nMask, extra = {}) => ({
@@ -395,6 +412,57 @@ async function runTests() {
   assert.strictEqual(yoInflected[0], 'ребёнка', `Expected yo restoration for ребенок -> ребёнка, got ${JSON.stringify(yoInflected)}`);
   console.log('✓ inflectRuToSlot unit tests passed');
 
+  // 4b. Unit tests for adjective declension (inflectRuAdjToSlot)
+  const inflectAdjArr = (...args) => Array.from(ENG.inflectRuAdjToSlot(...args));
+  const adjVNov = inflectAdjArr('новый', ENG.inferRuTargetSlot('жить', 'в', ruMorph), ruMorph, searchIndex, foldCfg, {}, engineCtx);
+  assert(adjVNov.includes('новом') && adjVNov.includes('новой'), `Expected новом/новой for "жить в + новый", got ${JSON.stringify(adjVNov)}`);
+  const adjOplatBank = inflectAdjArr('банковский', ENG.inferRuTargetSlot('', 'оплатить', ruMorph), ruMorph, searchIndex, foldCfg, {}, engineCtx);
+  assert(adjOplatBank.includes('банковской'), `Expected банковской for "оплатить + банковский", got ${JSON.stringify(adjOplatBank)}`);
+  const adjBezLish = inflectAdjArr('лишний', ENG.inferRuTargetSlot('', 'без', ruMorph), ruMorph, searchIndex, foldCfg, {}, engineCtx);
+  assert(adjBezLish.includes('лишних') || adjBezLish.includes('лишнего'), `Expected лишних/лишнего for "без + лишний", got ${JSON.stringify(adjBezLish)}`);
+  const adjSHor = inflectAdjArr('хороший', ENG.inferRuTargetSlot('', 'с', ruMorph), ruMorph, searchIndex, foldCfg, {}, engineCtx);
+  assert(adjSHor.includes('хорошим') && adjSHor.includes('хорошей'), `Expected хорошим/хорошей for "с + хороший", got ${JSON.stringify(adjSHor)}`);
+  const adjKNov = inflectAdjArr('новый', ENG.inferRuTargetSlot('', 'к', ruMorph), ruMorph, searchIndex, foldCfg, {}, engineCtx);
+  assert(adjKNov.includes('новому') && adjKNov.includes('новым'), `Expected новому/новым for "к + новый", got ${JSON.stringify(adjKNov)}`);
+  const adjVBol = inflectAdjArr('большой', ENG.inferRuTargetSlot('жить', 'в', ruMorph), ruMorph, searchIndex, foldCfg, {}, engineCtx);
+  assert(adjVBol.includes('большом') && adjVBol.includes('большой'), `Expected большом/большой for "жить в + большой", got ${JSON.stringify(adjVBol)}`);
+  const adjSSin = inflectAdjArr('синий', ENG.inferRuTargetSlot('', 'с', ruMorph), ruMorph, searchIndex, foldCfg, {}, engineCtx);
+  assert(adjSSin.includes('синим') && adjSSin.includes('синей'), `Expected синим/синей for "с + синий", got ${JSON.stringify(adjSSin)}`);
+  const adjKDor = inflectAdjArr('дорогой', ENG.inferRuTargetSlot('', 'к', ruMorph), ruMorph, searchIndex, foldCfg, {}, engineCtx);
+  assert(adjKDor.includes('дорогому') && adjKDor.includes('дорогой'), `Expected дорогому/дорогой for "к + дорогой", got ${JSON.stringify(adjKDor)}`);
+  assert.deepStrictEqual(
+    inflectAdjArr('новый', slotOf(ENG.RU_CASE_DAT, ENG.RU_GENDER_M, ENG.RU_NUM_SG), ruMorph, searchIndex, foldCfg, {}, { ...engineCtx, ignoredWordsSet: new Set(['новому']) }),
+    []
+  );
+  console.log('✓ inflectRuAdjToSlot unit tests passed');
+
+  // 4c. Unit tests for subject-predicate agreement (scoreRuSlotAgreement with source: 'subject')
+  const subjPairs = [
+    { subj: 'машина', good: ['поехала', 'была', 'готова'], bad: ['поехал', 'поехали', 'был', 'готов'], neutral: ['едет', 'быстро', 'дорога'] },
+    { subj: 'окно', good: ['открыто', 'было', 'закрыто'], bad: ['открыт', 'открыта', 'открыты', 'был'], neutral: ['открывает', 'большое', 'стекло'] },
+    { subj: 'задача', good: ['выполнена', 'решена', 'готова'], bad: ['выполнен', 'выполнено', 'выполнены'], neutral: ['требует', 'сложно', 'проект'] },
+    { subj: 'письмо', good: ['отправлено', 'пришло', 'получено'], bad: ['отправлен', 'отправлена', 'пришёл', 'пришла'], neutral: ['содержит', 'быстро', 'почта'] },
+    { subj: 'документы', good: ['готовы', 'отправлены', 'пришли'], bad: ['готов', 'готова', 'пришёл', 'отправлено'], neutral: ['лежат', 'срочно', 'офис'] },
+    { subj: 'сервер', good: ['упал', 'запущен', 'готов'], bad: ['упала', 'упало', 'упали', 'готова'], neutral: ['работает', 'быстро', 'база'] }
+  ];
+  for (const sp of subjPairs) {
+    const sl = ENG.inferRuTargetSlot('', sp.subj, ruMorph);
+    assert(sl && sl.source === 'subject', `Expected subject slot for "${sp.subj}"`);
+    for (const gw of sp.good) {
+      const sc = ENG.scoreRuSlotAgreement(gw, sl, ruMorph);
+      assert(sc >= 2.0, `Expected subject-predicate boost >= 2.0 for "${sp.subj} ${gw}", got ${sc}`);
+    }
+    for (const bw of sp.bad) {
+      const sc = ENG.scoreRuSlotAgreement(bw, sl, ruMorph);
+      assert(sc <= 0.5, `Expected subject-predicate penalty <= 0.5 for "${sp.subj} ${bw}", got ${sc}`);
+    }
+    for (const nw of sp.neutral) {
+      const sc = ENG.scoreRuSlotAgreement(nw, sl, ruMorph);
+      assert.strictEqual(sc, 1, `Expected neutral score 1 for "${sp.subj} ${nw}", got ${sc}`);
+    }
+  }
+  console.log('✓ Subject-predicate agreement unit tests passed');
+
   // 5. Micro-benchmark (< 0.05 ms per operation)
   const warmupSlot = ENG.inferRuTargetSlot('оплатить', 'банковской', ruMorph);
   for (let i = 0; i < 300; i += 1) {
@@ -423,7 +491,21 @@ async function runTests() {
     { prefix: 'ча', prev2Word: 'принести', prevWord: 'две', topicWords: ['кофе', 'завтрак', 'кухня', 'блюдце'], expected: ['чашки'] },
     { prefix: 'ст', prev2Word: 'лежит', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['столе'], topK: 1 },
     { prefix: 'ст', prev2Word: 'поставить', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['стол'], topK: 3 },
-    { prefix: 'ро', prev2Word: 'нужна', prevWord: 'свободная', topicWords: ['кабель', 'адаптер', 'зарядка', 'ноутбуком'], expected: ['розетка'], topK: 1 }
+    { prefix: 'ро', prev2Word: 'нужна', prevWord: 'свободная', topicWords: ['кабель', 'адаптер', 'зарядка', 'ноутбуком'], expected: ['розетка'], topK: 1 },
+    // Adjective declension E2E
+    { prefix: 'но', prev2Word: 'жить', prevWord: 'в', topicWords: ['новый', 'дом', 'квартира', 'район'], expected: ['новом', 'новой', 'новых'], topK: 4 },
+    { prefix: 'бо', prev2Word: 'жить', prevWord: 'в', topicWords: ['большой', 'город', 'дом', 'улица'], expected: ['большом', 'большой'], topK: 3 },
+    { prefix: 'ли', prev2Word: 'работать', prevWord: 'без', topicWords: ['лишний', 'вопрос', 'проблема', 'шум'], expected: ['лишних', 'лишних вопросов'], topK: 2 },
+    { prefix: 'хо', prev2Word: 'работать', prevWord: 'с', topicWords: ['хороший', 'команда', 'проект', 'настроение'], expected: ['хорошим', 'хорошей'], topK: 3 },
+    { prefix: 'но', prev2Word: 'перейти', prevWord: 'к', topicWords: ['новый', 'проект', 'этап', 'задача'], expected: ['новому', 'новым', 'новой'], topK: 3 },
+    { prefix: 'банков', prev2Word: '', prevWord: 'оплатить', topicWords: ['карта', 'банк', 'счет', 'деньги'], expected: ['банковской'], topK: 5 },
+    // Subject-predicate agreement E2E
+    { prefix: 'поех', prev2Word: '', prevWord: 'машина', topicWords: ['дорога', 'город', 'быстро', 'водитель'], expected: ['поехала'], topK: 1 },
+    { prefix: 'откр', prev2Word: '', prevWord: 'окно', topicWords: ['комната', 'улица', 'воздух', 'дом'], expected: ['открыто'], topK: 1 },
+    { prefix: 'вып', prev2Word: '', prevWord: 'задача', topicWords: ['проект', 'срок', 'работа', 'команда'], expected: ['выполнена'], topK: 1 },
+    { prefix: 'приш', prev2Word: '', prevWord: 'письмо', topicWords: ['почта', 'адрес', 'ответ', 'клиент'], expected: ['пришло'], topK: 1 },
+    { prefix: 'гот', prev2Word: '', prevWord: 'документы', topicWords: ['подпись', 'офис', 'договор', 'папка'], expected: ['готовы'], topK: 1 },
+    { prefix: 'уп', prev2Word: '', prevWord: 'сервер', topicWords: ['ошибка', 'база', 'сеть', 'перезагрузка'], expected: ['упал'], topK: 1 }
   ];
   for (const q of e2eQueries) {
     const res = await bg2.clientChrome.runtime.sendMessage({
@@ -479,6 +561,89 @@ async function runTests() {
   assert.deepStrictEqual(nwPrivet.suggestions.slice(0, 3), ['как', 'что', 'ты']);
   console.log('✓ E2E T9_NEXT_WORD inflection tests passed');
 
+  // 7b. Contextual RU morph case autocorrection (positive + strict anti-FP negative checks)
+  const acPositive = [
+    { prev2Word: '', prevWord: 'без', word: 'проблема', expected: 'проблемы' },
+    { prev2Word: '', prevWord: 'к', word: 'врач', expected: 'врачу' },
+    { prev2Word: '', prevWord: 'от', word: 'ошибка', expected: 'ошибки' },
+    { prev2Word: '', prevWord: 'при', word: 'встреча', expected: 'встрече' },
+    { prev2Word: 'открыть', prevWord: 'в', word: 'браузер', expected: 'браузере' },
+    { prev2Word: 'играть', prevWord: 'на', word: 'гитара', expected: 'гитаре' },
+    { prev2Word: 'поставить', prevWord: 'чистую', word: 'тарелка', expected: 'тарелку' },
+    { prev2Word: 'оплатить', prevWord: 'банковской', word: 'карта', expected: 'картой' },
+    { prev2Word: 'написать', prevWord: 'новую', word: 'программа', expected: 'программу' }
+  ];
+  for (const tc of acPositive) {
+    const res = await bg2.clientChrome.runtime.sendMessage({
+      type: 'T9_AUTOCORRECT',
+      prev2Word: tc.prev2Word,
+      prevWord: tc.prevWord,
+      word: tc.word,
+      waitSymSpell: true
+    });
+    assert.strictEqual(res.ok, true);
+    assert.strictEqual(
+      res.autocorrect,
+      tc.expected,
+      `Expected morph case autocorrect "${tc.prev2Word} ${tc.prevWord} [${tc.word}]" -> "${tc.expected}", got ${JSON.stringify(res)}`
+    );
+    assert.strictEqual(res.autocorrectReason, 'context');
+  }
+
+  // Negative anti-FP checks
+  const acNegative = [
+    { prev2Word: '', prevWord: 'без', word: 'проблема', aggressiveness: 'soft' },
+    { prev2Word: '', prevWord: 'к', word: 'врач', aggressiveness: 'soft' },
+    { prev2Word: 'поставить', prevWord: 'чистую', word: 'тарелка', aggressiveness: 'soft' },
+    { prev2Word: '', prevWord: 'без', word: 'проблемы' },
+    { prev2Word: '', prevWord: 'к', word: 'врачу' },
+    { prev2Word: '', prevWord: 'от', word: 'ошибки' },
+    { prev2Word: 'поставить', prevWord: 'чистую', word: 'тарелку' },
+    { prev2Word: 'оплатить', prevWord: 'банковской', word: 'картой' },
+    { prev2Word: '', prevWord: 'о', word: 'тема' },
+    { prev2Word: '', prevWord: 'в', word: 'дом' },
+    { prev2Word: '', prevWord: 'на', word: 'стол' },
+    { prev2Word: '', prevWord: 'без', word: 'ПРОБЛЕМА' },
+    { prev2Word: '', prevWord: 'без', word: 'очень' },
+    { prev2Word: '', prevWord: 'для', word: 'тебя' },
+    { prev2Word: '', prevWord: 'к', word: 'нему' },
+    { prev2Word: '', prevWord: 'после', word: 'этого' }
+  ];
+  for (const tc of acNegative) {
+    const res = await bg2.clientChrome.runtime.sendMessage({
+      type: 'T9_AUTOCORRECT',
+      prev2Word: tc.prev2Word,
+      prevWord: tc.prevWord,
+      word: tc.word,
+      aggressiveness: tc.aggressiveness,
+      waitSymSpell: true
+    });
+    assert.strictEqual(res.ok, true);
+    assert.strictEqual(
+      res.autocorrect,
+      null,
+      `Anti-FP violated for "${tc.prev2Word} ${tc.prevWord} [${tc.word}]" (aggr=${tc.aggressiveness || 'normal'}): got ${JSON.stringify(res)}`
+    );
+  }
+
+  // Unit guardrails for userDict, ignoredWordsSet, suppressedAutocorrectWords, and attested bigram
+  assert.strictEqual(
+    ENG.getRuMorphCaseAutocorrectCandidate(searchIndex, '', 'без', 'проблема', 'проблема', foldCfg, { aggressiveness: 'normal', yoMode: 'force' }, { ...engineCtx, userDict: { проблема: 1 } }),
+    null,
+    'userDict word must never be case-autocorrected'
+  );
+  assert.strictEqual(
+    ENG.getRuMorphCaseAutocorrectCandidate(searchIndex, '', 'без', 'проблема', 'проблема', foldCfg, { aggressiveness: 'normal', yoMode: 'force' }, { ...engineCtx, ignoredWordsSet: new Set(['проблема']) }),
+    null,
+    'ignored word must never be case-autocorrected'
+  );
+  assert.strictEqual(
+    ENG.getRuMorphCaseAutocorrectCandidate(searchIndex, '', 'без', 'проблема', 'проблема', foldCfg, { aggressiveness: 'normal', yoMode: 'force' }, { ...engineCtx, suppressedAutocorrectWords: new Set(['проблема']) }),
+    null,
+    'suppressed word must never be case-autocorrected'
+  );
+  console.log(`✓ Contextual RU morph case autocorrect passed (${acPositive.length} positive, ${acNegative.length + 3} negative anti-FP)`);
+
   // 8. Graceful degradation on missing and corrupted ru_morph.bin.gz
   const missingBg = createBgEnv(
     sharedStorage,
@@ -511,6 +676,87 @@ async function runTests() {
   assert.strictEqual(stCorrupt.ok, true);
   assert.strictEqual(stCorrupt.ruMorphNounCount, 0);
   console.log('✓ Graceful degradation verified on missing and corrupted ru_morph.bin.gz');
+
+  // 9. Options UI diagnostics tile (#diag-ru-morph)
+  const optionsHtml = fs.readFileSync(path.join(ROOT, 'options.html'), 'utf8');
+  const optionsSrc = fs.readFileSync(path.join(ROOT, 'options.js'), 'utf8');
+  const { MockDocument } = require(path.join(__dirname, 'helpers', 'mock_env'));
+  assert(optionsHtml.includes('id="diag-ru-morph"'), 'options.html must define #diag-ru-morph tile');
+
+  async function mountOptionsAndReadRuMorphDiag(clientChrome) {
+    const optDoc = new MockDocument();
+    const htmlIds = [...optionsHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+    for (const id of htmlIds) {
+      let tag = 'div';
+      const attrs = {};
+      if (id.startsWith('opt-')) {
+        if (['opt-aggressiveness', 'opt-yo-mode', 'opt-accept-key', 'opt-digit-mode', 'opt-priority-language', 'opt-layout-direction', 'opt-popup-layout', 'opt-popup-placement', 'opt-popup-density', 'opt-snippet-trigger', 'opt-site-mode'].includes(id)) {
+          tag = 'select';
+        } else if (['opt-min-prefix', 'opt-min-autocorrect', 'opt-max-suggestions', 'opt-popup-delay', 'opt-popup-font-size', 'opt-popup-radius', 'opt-popup-opacity', 'opt-toast-duration', 'opt-learn-threshold'].includes(id)) {
+          tag = 'input'; attrs.type = 'range';
+        } else if (id === 'opt-accent-color') {
+          tag = 'input'; attrs.type = 'color';
+        } else {
+          tag = 'input'; attrs.type = 'checkbox';
+        }
+      } else if (id.startsWith('exp-')) {
+        tag = 'input'; attrs.type = 'checkbox'; attrs.checked = true;
+      } else if (id.startsWith('btn-')) {
+        tag = 'button';
+      } else if (id === 'input-bulk-words' || id === 'input-snippet-expansion') {
+        tag = 'textarea';
+      } else if (id === 'input-snippet-case-sensitive' || id === 'filter-undone-only') {
+        tag = 'input'; attrs.type = 'checkbox';
+      } else if (id === 'input-import-json') {
+        tag = 'input'; attrs.type = 'file';
+      } else if (id.startsWith('input-')) {
+        tag = 'input'; attrs.type = 'text';
+      } else if (id.endsWith('-form')) {
+        tag = 'form';
+      } else if (id === 'snippets-table-body' || id === 'autocorrect-log-body') {
+        tag = 'tbody';
+      } else if (id.endsWith('-list')) {
+        tag = 'ul';
+      }
+      const el = optDoc.createElement(tag);
+      el.setAttribute('id', id);
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === 'checked') el.checked = Boolean(v);
+        else el.setAttribute(k, v);
+      }
+      optDoc.body.appendChild(el);
+    }
+    const optCtx = vm.createContext({
+      console, Date, Math, Array, Object, JSON, Promise, Set, Map, RegExp, Number, String, Boolean, parseFloat, parseInt, isNaN,
+      URL, performance: globalThis.performance, setTimeout, clearTimeout, requestAnimationFrame: (f) => f(),
+      navigator: { userAgent: 'Chrome/130' },
+      window: { location: { href: 'chrome-extension://id/options.html', protocol: 'chrome-extension:', hostname: 'id' }, innerWidth: 1200, innerHeight: 800, scrollX: 0, scrollY: 0, getSelection: () => optDoc.getSelection(), getComputedStyle: () => ({}), addEventListener() {}, matchMedia: () => ({ matches: false }) },
+      document: optDoc,
+      chrome: clientChrome
+    });
+    optCtx.globalThis = optCtx;
+    vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + optionsSrc, optCtx);
+    await new Promise((r) => setTimeout(r, 120));
+    return optDoc.getElementById('diag-ru-morph').textContent;
+  }
+
+  const diagMorphFile = await mountOptionsAndReadRuMorphDiag(bg1.clientChrome);
+  assert(
+    diagMorphFile.includes('КБ') && diagMorphFile.includes('сущ.') && diagMorphFile.includes('прил.') && diagMorphFile.includes('осн. гл.') && diagMorphFile.includes('файл'),
+    `Expected #diag-ru-morph (cold file load) to show size, lemma counts & "файл", got "${diagMorphFile}"`
+  );
+  const diagMorphIdb = await mountOptionsAndReadRuMorphDiag(bg2.clientChrome);
+  assert(
+    diagMorphIdb.includes('КБ') && diagMorphIdb.includes('сущ.') && diagMorphIdb.includes('прил.') && diagMorphIdb.includes('осн. гл.') && diagMorphIdb.includes('IDB'),
+    `Expected #diag-ru-morph (warm IDB load) to show size, lemma counts & "IDB", got "${diagMorphIdb}"`
+  );
+  const diagMorphMissing = await mountOptionsAndReadRuMorphDiag(missingBg.clientChrome);
+  assert.strictEqual(
+    diagMorphMissing,
+    'не загружен',
+    `Expected #diag-ru-morph (missing file) to show "не загружен", got "${diagMorphMissing}"`
+  );
+  console.log(`✓ Options UI #diag-ru-morph verified (file: "${diagMorphFile}" | idb: "${diagMorphIdb}" | missing: "${diagMorphMissing}")`);
 
   console.log('\nALL RU MORPHOLOGY TESTS PASSED!');
 }
