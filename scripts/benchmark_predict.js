@@ -123,7 +123,48 @@ const CASES = [
   { group: 'phrase_completion', type: 'query', prefix: 'ст', prev2Word: '', prevWord: 'в', topicWords: ['редактор', 'отчет', 'документ', 'работа'], expected: ['стадии', 'строке', 'статье'] },
   { group: 'phrase_completion', type: 'query', prefix: 'бл', prev2Word: '', prevWord: 'заранее', topicWords: ['ответ', 'письмо', 'помощь', 'вопрос'], expected: ['благодарю за ответ', 'благодарен за помощь'] },
   { group: 'phrase_completion', type: 'query', prefix: 'sp', prev2Word: '', prevWord: 'to', topicWords: ['office', 'manager', 'meeting', 'team'], expected: ['speak'] },
-  { group: 'phrase_completion', type: 'query', prefix: 'co', prev2Word: '', prevWord: 'looking', topicWords: ['meeting', 'project', 'team', 'tomorrow'], expected: ['continue', 'collaborate', 'company'] }
+  { group: 'phrase_completion', type: 'query', prefix: 'co', prev2Word: '', prevWord: 'looking', topicWords: ['meeting', 'project', 'team', 'tomorrow'], expected: ['continue', 'collaborate', 'company'] },
+
+  // === 5. Neutral Control: обычная повседневная речь RU/EN без узкой темы ===
+  // RU short-prefix (12)
+  { group: 'neutral_control', type: 'query', prefix: 'д', prev2Word: 'привет', prevWord: 'как', topicWords: ['сегодня', 'утром', 'нормально'], expected: ['дела'] },
+  { group: 'neutral_control', type: 'query', prefix: 'ск', prev2Word: 'я', prevWord: 'хочу', topicWords: ['сейчас', 'тебе', 'очень'], expected: ['сказать'] },
+  { group: 'neutral_control', type: 'query', prefix: 'го', prev2Word: 'в', prevWord: 'этом', topicWords: ['время', 'жизни', 'много'], expected: ['году'] },
+  { group: 'neutral_control', type: 'query', prefix: 'де', prev2Word: 'на', prevWord: 'самом', topicWords: ['кстати', 'думаю', 'хорошо'], expected: ['деле'] },
+  { group: 'neutral_control', type: 'query', prefix: 'по', prev2Word: 'спасибо', prevWord: 'за', topicWords: ['очень', 'всегда', 'приятно'], expected: ['помощь', 'поздравления', 'понимание', 'поддержку'] },
+  { group: 'neutral_control', type: 'query', prefix: 'на', prev2Word: 'не', prevWord: 'могу', topicWords: ['сейчас', 'почему', 'бывает'], expected: ['найти'] },
+  { group: 'neutral_control', type: 'query', prefix: 'бу', prev2Word: '', prevWord: 'сегодня', topicWords: ['день', 'время', 'потом'], expected: ['будет'] },
+  { group: 'neutral_control', type: 'query', prefix: 'сд', prev2Word: '', prevWord: 'нужно', topicWords: ['быстро', 'потом', 'всё'], expected: ['сделать'] },
+  { group: 'neutral_control', type: 'query', prefix: 'хо', prev2Word: '', prevWord: 'очень', topicWords: ['день', 'сегодня', 'думаю'], expected: ['хорошо', 'хочется'] },
+  { group: 'neutral_control', type: 'query', prefix: 'ра', prev2Word: 'мы', prevWord: 'будем', topicWords: ['завтра', 'вместе', 'время'], expected: ['работать', 'рады'] },
+  { group: 'neutral_control', type: 'query', prefix: 'по', prev2Word: 'до', prevWord: 'сих', topicWords: ['пока', 'еще', 'время'], expected: ['пор'] },
+  { group: 'neutral_control', type: 'query', prefix: 'ес', prev2Word: 'у', prevWord: 'меня', topicWords: ['вопрос', 'время', 'мысль'], expected: ['есть'] },
+  // EN short-prefix (12)
+  { group: 'neutral_control', type: 'query', prefix: 'g', prev2Word: 'want', prevWord: 'to', topicWords: ['today', 'later', 'maybe'], expected: ['go', 'get'] },
+  { group: 'neutral_control', type: 'query', prefix: 'm', prev2Word: 'you', prevWord: 'so', topicWords: ['thank', 'really', 'always'], expected: ['much'] },
+  { group: 'neutral_control', type: 'query', prefix: 'to', prev2Word: 'see', prevWord: 'you', topicWords: ['later', 'soon', 'maybe'], expected: ['tomorrow', 'tonight', 'today'] },
+  { group: 'neutral_control', type: 'query', prefix: 'gr', prev2Word: 'was', prevWord: 'a', topicWords: ['really', 'good', 'time'], expected: ['great'] },
+  { group: 'neutral_control', type: 'query', prefix: 'ab', prev2Word: 'told', prevWord: 'me', topicWords: ['yesterday', 'something', 'really'], expected: ['about'] },
+  { group: 'neutral_control', type: 'query', prefix: 'ta', prev2Word: 'need', prevWord: 'to', topicWords: ['today', 'later', 'soon'], expected: ['talk', 'take'] },
+  { group: 'neutral_control', type: 'query', prefix: 'kn', prev2Word: 'did', prevWord: 'not', topicWords: ['really', 'actually', 'why'], expected: ['know'] },
+  { group: 'neutral_control', type: 'query', prefix: 'im', prev2Word: 'is', prevWord: 'very', topicWords: ['really', 'thing', 'think'], expected: ['important'] },
+  { group: 'neutral_control', type: 'query', prefix: 'kn', prev2Word: 'let', prevWord: 'me', topicWords: ['please', 'soon', 'later'], expected: ['know'] },
+  { group: 'neutral_control', type: 'query', prefix: 'qu', prev2Word: 'have', prevWord: 'a', topicWords: ['quick', 'please', 'ask'], expected: ['question'] },
+  { group: 'neutral_control', type: 'query', prefix: 'he', prev2Word: 'can', prevWord: 'you', topicWords: ['please', 'today', 'thanks'], expected: ['help'] },
+  { group: 'neutral_control', type: 'query', prefix: 'mo', prev2Word: '', prevWord: 'good', topicWords: ['hello', 'today', 'everyone'], expected: ['morning'] },
+  // RU/EN next-word (12)
+  { group: 'neutral_control', type: 'next', prev2Word: '', prevWord: 'привет', topicWords: [], expected: ['как', 'что', 'ты'] },
+  { group: 'neutral_control', type: 'next', prev2Word: '', prevWord: 'доброе', topicWords: ['сегодня', 'всем'], expected: ['утро'] },
+  { group: 'neutral_control', type: 'next', prev2Word: 'на', prevWord: 'самом', topicWords: ['конечно', 'думаю'], expected: ['деле'] },
+  { group: 'neutral_control', type: 'next', prev2Word: '', prevWord: 'как', topicWords: ['привет', 'давно'], expected: ['дела', 'ты', 'вы'] },
+  { group: 'neutral_control', type: 'next', prev2Word: '', prevWord: 'спасибо', topicWords: ['очень', 'рад'], expected: ['за', 'большое'] },
+  { group: 'neutral_control', type: 'next', prev2Word: '', prevWord: 'доброго', topicWords: ['всем', 'здравствуйте'], expected: ['времени суток'] },
+  { group: 'neutral_control', type: 'next', prev2Word: '', prevWord: 'thank', topicWords: ['hello', 'much'], expected: ['you'] },
+  { group: 'neutral_control', type: 'next', prev2Word: 'looking', prevWord: 'forward', topicWords: ['soon', 'again'], expected: ['to'] },
+  { group: 'neutral_control', type: 'next', prev2Word: '', prevWord: 'good', topicWords: ['hello', 'everyone'], expected: ['morning', 'night', 'day', 'idea'] },
+  { group: 'neutral_control', type: 'next', prev2Word: 'have', prevWord: 'a', topicWords: ['thanks', 'bye'], expected: ['nice', 'good', 'great'] },
+  { group: 'neutral_control', type: 'next', prev2Word: 'i', prevWord: 'want', topicWords: ['really', 'now'], expected: ['to'] },
+  { group: 'neutral_control', type: 'next', prev2Word: '', prevWord: 'see', topicWords: ['later', 'bye'], expected: ['you'] }
 ];
 
 function createEnv() {
@@ -282,15 +323,19 @@ async function main() {
   );
 
   // Прогрев JIT перед замером latency
-  for (let i = 0; i < 6; i += 1) {
-    const wc = CASES[i];
+  const warmupList = [
+    ...CASES.slice(0, 10),
+    ...CASES.filter((c) => c.type === 'next').slice(0, 2)
+  ];
+  for (let i = 0; i < warmupList.length; i += 1) {
+    const wc = warmupList[i];
     await send({
-      type: 'T9_QUERY',
+      type: wc.type === 'next' ? 'T9_NEXT_WORD' : 'T9_QUERY',
       prefix: wc.prefix || 'п',
       prevWord: wc.prevWord || '',
       prev2Word: wc.prev2Word || '',
       topicWords: wc.topicWords || [],
-      semanticRerank: i % 2 === 1,
+      semanticRerank: wc.type === 'next' ? true : i % 2 === 1,
       limit: 5
     });
   }
@@ -340,7 +385,18 @@ async function main() {
       `avg=${avgMs.toFixed(3)} мс`
   );
 
-  if (sMrr < bMrr || avgMs >= 1.5) {
+  const neutralBase = base.byGroup.neutral_control;
+  const neutralSem = sem.byGroup.neutral_control;
+  const neutralBaseMrr = neutralBase ? neutralBase.mrrSum / neutralBase.count : 0;
+  const neutralSemMrr = neutralSem ? neutralSem.mrrSum / neutralSem.count : 0;
+  if (neutralBase && neutralSem) {
+    const nDelta = neutralSemMrr - neutralBaseMrr;
+    console.log(
+      `Анти-регрессия neutral_control: MRR ${neutralBaseMrr.toFixed(3)} -> ${neutralSemMrr.toFixed(3)} (${nDelta >= 0 ? '+' : ''}${nDelta.toFixed(3)})`
+    );
+  }
+
+  if (sMrr < bMrr || avgMs >= 1.5 || (neutralBase && neutralSem && neutralSemMrr < neutralBaseMrr - 0.01)) {
     process.exitCode = 1;
   }
 }

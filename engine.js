@@ -1761,6 +1761,119 @@
     return mult;
   }
 
+  const EN_DETERMINERS = new Set([
+    'the', 'a', 'an', 'my', 'your', 'our', 'their', 'his', 'her', 'its', 'this', 'that', 'these', 'those'
+  ]);
+  const EN_INFINITIVE_MODALS = new Set([
+    'can', 'will', 'should', 'would', 'must', 'could', 'may', 'might', 'shall',
+    "don't", "doesn't", "didn't", "won't", "can't", "couldn't", "wouldn't", "shouldn't", "let's"
+  ]);
+  const EN_TO_PREP_PREV2 = new Set([
+    'go', 'went', 'going', 'gone', 'come', 'came', 'coming', 'taken', 'take', 'sent', 'send',
+    'walked', 'walk', 'drove', 'drive', 'flew', 'fly', 'moved', 'move', 'returned', 'return',
+    'back', 'close', 'next', 'welcome', 'due', 'according', 'thanks', 'listen', 'listening',
+    'belong', 'belongs', 'refer', 'similar', 'married', 'addicted', 'used'
+  ]);
+  const EN_NON_NOUN_AFTER_DET = new Set([
+    'but', 'and', 'or', 'if', 'because', 'although', 'when', 'where', 'why', 'how', 'who', 'whom',
+    'which', 'what', 'into', 'onto', 'from', 'with', 'without', 'for', 'of', 'at', 'by', 'to', 'in',
+    'on', 'down', 'am', 'is', 'are', 'was', 'were', 'be', 'been', 'being', 'do', 'does', 'did',
+    'doing', 'have', 'has', 'had', 'having', 'could', 'would', 'shall', 'should', 'might', 'must',
+    'come', 'came', 'coming', 'went', 'gone', 'see', 'saw', 'seen', 'get', 'got', 'gotten', 'say',
+    'said', 'tell', 'told', 'know', 'knew', 'known', 'want', 'wanted', 'take', 'took', 'taken',
+    'give', 'gave', 'given', 'make', 'made', 'keep', 'kept', 'seem', 'seemed', 'become', 'became',
+    'bring', 'brought', 'send', 'sent', 'meet', 'met', 'meant', 'remember', 'forget', 'forgot',
+    'forgotten', 'hear', 'heard', 'believe', 'understand', 'understood', 'happen', 'happened',
+    'agree', 'decide', 'expect', 'trying', 'tried', 'wrote', 'spoke', 'spoken', 'bought', 'sold',
+    'ate', 'eaten', 'drank', 'died', 'dying', 'killed', 'never', 'always', 'often', 'usually',
+    'sometimes', 'really', 'already', 'ever', 'here', 'there', 'now', 'then', 'well', 'however',
+    'therefore', 'maybe', 'perhaps', 'probably', 'actually', 'basically', 'seriously', 'definitely',
+    'certainly', 'obviously', 'especially', 'recently', 'finally', 'suddenly', 'quickly', 'slowly',
+    'again', 'away', 'together', 'almost', 'enough', 'quite', 'rather', 'also', 'too', 'yes', 'no',
+    'not', 'sorry', 'please', 'hello', 'hi', 'hey', 'thanks', 'bye', 'okay', 'ok', 'some',
+    'someone', 'somebody', 'something', 'anyone', 'anybody', 'anything', 'everyone', 'everybody',
+    'everything', 'nobody', 'nothing', 'you', 'we', 'they', 'he', 'she', 'it', 'me', 'him', 'us',
+    'them', 'myself', 'yourself', 'himself', 'herself', 'itself', 'ourselves', 'themselves'
+  ]);
+  const EN_COMMON_BASE_VERBS = new Set([
+    'be', 'have', 'do', 'go', 'get', 'make', 'take', 'see', 'come', 'know', 'think', 'say', 'tell',
+    'give', 'find', 'use', 'work', 'call', 'try', 'ask', 'need', 'feel', 'become', 'leave', 'put',
+    'mean', 'keep', 'let', 'begin', 'seem', 'help', 'talk', 'turn', 'start', 'show', 'hear', 'play',
+    'run', 'move', 'live', 'believe', 'hold', 'bring', 'happen', 'write', 'provide', 'sit', 'stand',
+    'lose', 'pay', 'meet', 'include', 'continue', 'set', 'learn', 'change', 'lead', 'understand',
+    'watch', 'follow', 'stop', 'create', 'speak', 'read', 'allow', 'add', 'spend', 'grow', 'open',
+    'walk', 'win', 'offer', 'remember', 'love', 'consider', 'buy', 'wait', 'serve', 'send',
+    'expect', 'build', 'stay', 'fall', 'cut', 'reach', 'remain', 'suggest', 'raise', 'pass', 'sell',
+    'require', 'report', 'decide', 'return', 'explain', 'hope', 'develop', 'carry', 'break',
+    'receive', 'agree', 'support', 'produce', 'eat', 'cover', 'catch', 'draw', 'choose', 'check',
+    'fix', 'deploy', 'install', 'update', 'delete', 'remove', 'save', 'load', 'close', 'restart',
+    'connect', 'download', 'upload', 'search', 'review', 'edit', 'share', 'print', 'clean', 'cook',
+    'drink', 'book', 'pack', 'schedule', 'finish', 'sign', 'visit', 'drive', 'fly', 'sleep',
+    'confirm', 'verify', 'test', 'debug', 'commit', 'push', 'merge', 'sync', 'configure', 'enable',
+    'disable', 'join', 'reply', 'discuss', 'solve', 'manage', 'prepare', 'plan', 'improve',
+    'protect', 'replace', 'repair', 'restore', 'reset', 'submit', 'register', 'contact',
+    'collaborate', 'answer', 'study', 'forget', 'accept', 'reject', 'approve', 'cancel', 'order'
+  ]);
+  const EN_MODAL_INCOMPAT_WORDS = new Set([
+    'the', 'a', 'an', 'to', 'of', 'in', 'on', 'for', 'with', 'was', 'were', 'is', 'are', 'am',
+    'did', 'does', 'has', 'had', 'went', 'came', 'saw', 'said', 'got', 'made', 'took', 'gave',
+    'found', 'knew', 'told', 'bought', 'wrote', 'spoke', 'kept', 'sent', 'met', 'built', 'paid',
+    'held', 'heard', 'felt', 'left', 'lost', 'ran', 'sat', 'stood', 'done', 'gone', 'seen', 'been'
+  ]);
+  const EN_CONTRACTION_TAIL_RE = /(?:n't|'re|'ve|'ll|'m|'d)$/;
+  const EN_CONTRACTION_S_RE = /^(?:it|he|she|that|there|what|who|let|here)'s$/;
+  const EN_VERB_SUFFIX_RE = /(?:ize|ise|ify)$/;
+  const EN_VOWEL_H_RE = /^(?:hour|honest|honor|honour|heir)/;
+  const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|unit|unio|uniq|unif|univ|unanim|util|utop|ukule|uran|euro|euphem|euphor|eulog|euthan|ewe)/;
+  const EN_CONSONANT_ONE_RE = /^(?:one(?:s|-|$)|once$)/;
+
+  function startsWithEnVowelSound(w) {
+    if (!w) return false;
+    if (EN_VOWEL_H_RE.test(w)) return true;
+    if (EN_CONSONANT_U_RE.test(w) || EN_CONSONANT_ONE_RE.test(w)) return false;
+    return /^[aeiou]/.test(w);
+  }
+
+  function isEnBaseVerb(w) {
+    if (EN_COMMON_BASE_VERBS.has(w)) return true;
+    return w.length >= 5 && EN_VERB_SUFFIX_RE.test(w);
+  }
+
+  function getEnGrammarMultiplier(prev2Lower, prevLower, candidateWord) {
+    if (!prevLower || !candidateWord) return 1;
+    if (!/^[a-z']/.test(prevLower) || !/^[a-zA-Z']/.test(candidateWord)) return 1;
+    const w = candidateWord.toLowerCase();
+
+    if (EN_DETERMINERS.has(prevLower)) {
+      let mult = 1;
+      if (EN_CONTRACTION_TAIL_RE.test(w) || EN_CONTRACTION_S_RE.test(w)) {
+        mult = 0.12;
+      } else if (EN_NON_NOUN_AFTER_DET.has(w)) {
+        mult = 0.18;
+      }
+      if (prevLower === 'a') {
+        mult *= startsWithEnVowelSound(w) ? 0.25 : 1.12;
+      } else if (prevLower === 'an') {
+        mult *= startsWithEnVowelSound(w) ? 1.45 : 0.22;
+      }
+      return mult;
+    }
+
+    if (prevLower === 'to') {
+      if (!EN_TO_PREP_PREV2.has(prev2Lower) && isEnBaseVerb(w)) {
+        return 1.35;
+      }
+      return 1;
+    }
+
+    if (EN_INFINITIVE_MODALS.has(prevLower)) {
+      if (isEnBaseVerb(w)) return 1.45;
+      if (EN_MODAL_INCOMPAT_WORDS.has(w)) return 0.25;
+    }
+
+    return 1;
+  }
+
   const RU_STRICT_GEN_PREPS = new Set([
     'без', 'для', 'до', 'из', 'изо', 'от', 'ото', 'после', 'около', 'кроме',
     'вместо', 'ради', 'среди', 'вокруг', 'мимо', 'против', 'ввиду', 'вследствие',
@@ -2169,8 +2282,8 @@
               }
             }
             const bestFreq = bestEntry ? Number(bestEntry.freq) || 0 : 0;
-            const minFreq = bestSemMult >= 1.25 ? 20 : 35;
-            const minRatio = bestSemMult >= 1.25 ? 0.38 : 0.55;
+            const minFreq = bestSemMult >= 1.42 ? 20 : 35;
+            const minRatio = bestSemMult >= 1.42 ? 0.38 : 0.55;
             if (bestEntry && totalFreq > 0 && bestFreq >= minFreq && bestFreq / totalFreq >= minRatio) {
               chainW2 = bestEntry.word;
             }
@@ -2737,8 +2850,18 @@
     if (offset + dim > vecs.length || ctxVec.length !== dim) return 1;
 
     let dot = 0;
-    for (let d = 0; d < dim; d += 1) {
-      dot += ctxVec[d] * vecs[offset + d];
+    if (dim === 32) {
+      for (let d = 0; d < 32; d += 4) {
+        dot +=
+          ctxVec[d] * vecs[offset + d] +
+          ctxVec[d + 1] * vecs[offset + d + 1] +
+          ctxVec[d + 2] * vecs[offset + d + 2] +
+          ctxVec[d + 3] * vecs[offset + d + 3];
+      }
+    } else {
+      for (let d = 0; d < dim; d += 1) {
+        dot += ctxVec[d] * vecs[offset + d];
+      }
     }
     const cosSim = dot / 127;
     if (!(cosSim > SEMANTIC_COS_THRESHOLD)) {
@@ -2800,8 +2923,89 @@
       const offset = rowIdx * dim;
       if (offset + dim > vecs.length) continue;
       let dot = 0;
-      for (let d = 0; d < dim; d += 1) {
-        dot += ctxVec[d] * vecs[offset + d];
+      if (dim === 32) {
+        for (let d = 0; d < 32; d += 8) {
+          dot +=
+            ctxVec[d] * vecs[offset + d] +
+            ctxVec[d + 1] * vecs[offset + d + 1] +
+            ctxVec[d + 2] * vecs[offset + d + 2] +
+            ctxVec[d + 3] * vecs[offset + d + 3] +
+            ctxVec[d + 4] * vecs[offset + d + 4] +
+            ctxVec[d + 5] * vecs[offset + d + 5] +
+            ctxVec[d + 6] * vecs[offset + d + 6] +
+            ctxVec[d + 7] * vecs[offset + d + 7];
+        }
+      } else {
+        for (let d = 0; d < dim; d += 1) {
+          dot += ctxVec[d] * vecs[offset + d];
+        }
+      }
+      const cosSim = dot / 127;
+      if (!(cosSim >= minCos)) continue;
+
+      if (top.length < cap) {
+        top.push({ word, cosSim });
+        if (top.length === cap) top.sort((a, b) => b.cosSim - a.cosSim);
+      } else if (cosSim > top[cap - 1].cosSim) {
+        top[cap - 1] = { word, cosSim };
+        for (let k = cap - 1; k > 0 && top[k].cosSim > top[k - 1].cosSim; k -= 1) {
+          const tmp = top[k - 1];
+          top[k - 1] = top[k];
+          top[k] = tmp;
+        }
+      }
+    }
+
+    if (top.length > 1 && top.length < cap) {
+      top.sort((a, b) => b.cosSim - a.cosSim);
+    }
+    return top;
+  }
+
+  function findSemanticNextWordCandidates(ctxVec, embeddings, langId, maxResults, excludeSet, maxScan) {
+    if (!ctxVec || !embeddings || !embeddings.vectors || !embeddings.words) return [];
+    if (langId !== 'ru' && langId !== 'en') return [];
+
+    const dim = embeddings.dim;
+    const vecs = embeddings.vectors;
+    const words = embeddings.words;
+    if (!(dim > 0) || ctxVec.length !== dim) return [];
+
+    const start = langId === 'ru' ? 0 : embeddings.ruCount;
+    const langTotal = langId === 'ru' ? embeddings.ruCount : embeddings.enCount;
+    if (!(langTotal > 0) || start < 0 || start >= embeddings.totalCount) return [];
+
+    const scanCount = Math.min(langTotal, Math.max(200, Math.min(Number(maxScan) || 2500, langTotal)));
+    const end = start + scanCount;
+    const minCos = 0.46;
+    const cap = Math.max(1, Math.min(Number(maxResults) || 6, 12));
+    const top = [];
+
+    for (let rowIdx = start; rowIdx < end; rowIdx += 1) {
+      const word = words[rowIdx];
+      if (!word || word.length < 3) continue;
+      if (excludeSet && excludeSet.has(word)) continue;
+
+      const offset = rowIdx * dim;
+      if (offset + dim > vecs.length) continue;
+
+      let dot = 0;
+      if (dim === 32) {
+        for (let d = 0; d < 32; d += 8) {
+          dot +=
+            ctxVec[d] * vecs[offset + d] +
+            ctxVec[d + 1] * vecs[offset + d + 1] +
+            ctxVec[d + 2] * vecs[offset + d + 2] +
+            ctxVec[d + 3] * vecs[offset + d + 3] +
+            ctxVec[d + 4] * vecs[offset + d + 4] +
+            ctxVec[d + 5] * vecs[offset + d + 5] +
+            ctxVec[d + 6] * vecs[offset + d + 6] +
+            ctxVec[d + 7] * vecs[offset + d + 7];
+        }
+      } else {
+        for (let d = 0; d < dim; d += 1) {
+          dot += ctxVec[d] * vecs[offset + d];
+        }
       }
       const cosSim = dot / 127;
       if (!(cosSim >= minCos)) continue;
@@ -2888,6 +3092,7 @@
         ? context.dismissalsByPrefix.get(normPrefix) || null
         : null;
     const scoredMap = new Map();
+    let protectedCtxScoreMin = Infinity;
 
     function pickDisplayWord(word) {
       if (strictYoEnabled && normalizeWithFold(word, foldCfg) === word) {
@@ -2946,12 +3151,18 @@
       }
 
       if (prevLower) {
+        const gMult =
+          getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
+          getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
         if (!ctxMatch) {
-          score *= getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
+          score *= gMult;
         } else if (ctxMatch.tier === 'corpus_bigram' || ctxMatch.tier === 'starter_bigram') {
-          const gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
           if (gMult !== 1) {
-            score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.55, gMult);
+            if ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35) {
+              score *= gMult;
+            } else {
+              score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.45, gMult);
+            }
           }
         }
       }
@@ -2976,6 +3187,19 @@
 
       if (dRec) {
         score *= computeDismissalMultiplier(dRec, nowMs);
+      }
+
+      if (
+        !dRec &&
+        ctxMatch &&
+        (ctxMatch.tier === 'user_trigram' ||
+          ctxMatch.tier === 'starter_trigram' ||
+          ctxMatch.tier === 'corpus_trigram' ||
+          ctxMatch.tier === 'user_bigram') &&
+        score > 0 &&
+        score < protectedCtxScoreMin
+      ) {
+        protectedCtxScoreMin = score;
       }
 
       return score;
@@ -3080,7 +3304,9 @@
             if (ctxLookup && ctxLookup.has(index.norms[idx])) {
               scanScore *= 5.5;
             } else {
-              const gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
+              const gMult =
+                getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
+                getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
               if (gMult !== 1) scanScore *= gMult;
             }
           }
@@ -3321,6 +3547,30 @@
         4
       );
       const prioMult = resolveWordLangPriorityWeight(semanticLangId, priorityLang);
+      let s1 = 0;
+      let s2 = 0;
+      let s3 = 0;
+      let s4 = 0;
+      let s5 = 0;
+      for (const val of scoredMap.values()) {
+        if (val > s1) {
+          s5 = s4; s4 = s3; s3 = s2; s2 = s1; s1 = val;
+        } else if (val > s2) {
+          s5 = s4; s4 = s3; s3 = s2; s2 = val;
+        } else if (val > s3) {
+          s5 = s4; s4 = s3; s3 = val;
+        } else if (val > s4) {
+          s5 = s4; s4 = val;
+        } else if (val > s5) {
+          s5 = val;
+        }
+      }
+      const a1 = s1;
+      const a2 = s2 || a1;
+      const a3 = s3 || a2;
+      const a4 = s4 || a3;
+      const protectedCap = Number.isFinite(protectedCtxScoreMin) ? Math.floor(protectedCtxScoreMin * 0.92) : Infinity;
+
       for (let i = 0; i < semCands.length; i += 1) {
         const sc = semCands[i];
         const w = sc.word;
@@ -3340,18 +3590,42 @@
         if (curScore > 0) {
           let gMult = 1;
           if (prevLower) {
-            gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
-            if (gMult > 1) gMult = 1 + (gMult - 1) * 0.35;
-            else if (gMult < 1) gMult = Math.max(0.45, gMult);
+            gMult =
+              getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
+              getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
           }
-          const scale2 = semanticLangId === 'en' ? 520000 : 95000;
-          const cap2 = semanticLangId === 'en' ? 220000 : 48000;
-          const scale1 = semanticLangId === 'en' ? 180000 : 38000;
-          const cap1 = semanticLangId === 'en' ? 90000 : 22000;
-          const rawFloor =
-            len === 2
-              ? Math.min(cap2, Math.round((sc.cosSim - 0.34) * scale2 * prioMult * gMult))
-              : Math.min(cap1, Math.round((sc.cosSim - 0.42) * scale1 * prioMult * gMult));
+          if (gMult < 0.45) continue;
+          const gMultEff = gMult > 1 ? 1 + (gMult - 1) * 0.35 : gMult;
+          const baseFreq = getBaseFrequency(index, w, foldCfg);
+          const freqFactor = Math.min(1.08, 0.72 + Math.log10(Math.max(10, baseFreq)) * 0.09);
+
+          let rawFloor = 0;
+          if (len === 2) {
+            let relFloor = 0;
+            if (sc.cosSim >= 0.70) {
+              const t = Math.min(1, (sc.cosSim - 0.70) / 0.16);
+              const hi = Math.min(a1 * 1.12, a2 * 1.55);
+              relFloor = a2 * 1.15 + (hi - a2 * 1.15) * t;
+            } else if (sc.cosSim >= 0.54) {
+              const t = (sc.cosSim - 0.54) / 0.16;
+              relFloor = a3 * 1.05 + (a2 * 1.15 - a3 * 1.05) * t;
+            } else {
+              const t = Math.max(0, (sc.cosSim - 0.36) / 0.18);
+              relFloor = a4 * 0.85 + (a3 * 1.05 - a4 * 0.85) * t;
+            }
+            const staticFloor = Math.round((sc.cosSim - 0.34) * (semanticLangId === 'en' ? 120000 : 45000));
+            rawFloor = Math.round(Math.max(relFloor, staticFloor) * prioMult * gMultEff * freqFactor);
+          } else {
+            const t = Math.max(0, Math.min(1, (sc.cosSim - 0.46) / 0.28));
+            const relFloor = a4 * 0.75 + (a3 * 1.05 - a4 * 0.75) * t;
+            rawFloor = Math.round(relFloor * prioMult * gMultEff * freqFactor);
+            if (a2 > 0) {
+              rawFloor = Math.min(rawFloor, Math.floor(a2 * 0.96));
+            }
+          }
+          if (rawFloor > protectedCap) {
+            rawFloor = protectedCap;
+          }
           if (rawFloor > curScore) {
             scoredMap.set(displayWord, rawFloor);
           }
@@ -3604,12 +3878,18 @@
         score = Math.max(score * 3.5, 45000);
       }
       if (prevLower) {
+        const gMult =
+          getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
+          getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
         if (!ctxMatch) {
-          score *= getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
+          score *= gMult;
         } else if (ctxMatch.tier === 'corpus_bigram' || ctxMatch.tier === 'starter_bigram') {
-          const gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
           if (gMult !== 1) {
-            score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.55, gMult);
+            if ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35) {
+              score *= gMult;
+            } else {
+              score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.45, gMult);
+            }
           }
         }
       }
@@ -6584,10 +6864,12 @@
     transliterateWordToRu,
     transliterateTextToRu,
     getRuGrammarCaseMultiplier,
+    getEnGrammarMultiplier,
     buildSemanticContextVector,
     computeSemanticBoost,
     computePhraseSemanticBoost,
     findSemanticPrefixCandidates,
+    findSemanticNextWordCandidates,
     computeRecencyDecay,
     computeDismissalMultiplier
   };

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Оффлайн-генератор компактных int8-эмбеддингов (data/embeddings.bin.gz) для RU и EN.
-Использует предобученные векторы Navec (RU, 300d) и GloVe 6B (EN, 50d),
+Использует предобученные векторы Navec (RU, 300d) и FastText wiki-news-300d-1M (EN, 300d, фоллбэк GloVe 6B 300d),
 пересекает с топ-словами словарей (data/ru_dict.txt.gz, data/en_dict.txt.gz, data/modern_dict.json),
 выполняет раздельное PCA-сжатие до dim=32, L2-нормировку и квантование в int8.
 
@@ -11,6 +11,7 @@
 
 import argparse
 import gzip
+import io
 import json
 import os
 import re
@@ -40,8 +41,8 @@ MAX_RAW_BYTES = int(1.5 * 1024 * 1024)
 NAVEC_URL = 'https://storage.yandexcloud.net/natasha-navec/packs/navec_hudlit_v1_12B_500K_300d_100q.tar'
 NAVEC_FILE = os.path.join(TEMP_DIR, 'navec_hudlit_v1_12B_500K_300d_100q.tar')
 
-GLOVE_TXT_URL = 'https://huggingface.co/JeremiahZ/glove/resolve/main/glove.6B.50d.txt'
-GLOVE_TXT_FILE = os.path.join(TEMP_DIR, 'glove.6B.50d.txt')
+FASTTEXT_ZIP_URL = 'https://dl.fbaipublicfiles.com/fasttext/vectors-english/wiki-news-300d-1M.vec.zip'
+FASTTEXT_ZIP_FILE = os.path.join(TEMP_DIR, 'wiki-news-300d-1M.vec.zip')
 GLOVE_ZIP_URL = 'https://downloads.cs.stanford.edu/nlp/data/glove.6B.zip'
 GLOVE_ZIP_FILE = os.path.join(TEMP_DIR, 'glove.6B.zip')
 
@@ -55,8 +56,11 @@ DOMAIN_BOOST_WORDS = {
         'клавиатура', 'мышка', 'принтер', 'роутер', 'кабель', 'адаптер', 'наушники',
         'ноутбук', 'смартфон', 'телефон', 'компьютер', 'сервер', 'браузер', 'программа',
         'ошибка', 'база', 'тарелка', 'чашка', 'кастрюля', 'сковорода', 'завтрак', 'обед',
-        'ужин', 'кофе', 'билет', 'аэропорт', 'чемодан', 'паспорт', 'отель', 'поезд',
-        'самолет', 'маршрут', 'такси', 'метро', 'вокзал',
+        'ужин', 'кофе', 'билет', 'билеты', 'аэропорт', 'чемодан', 'паспорт', 'отель', 'поезд',
+        'самолет', 'маршрут', 'такси', 'метро', 'вокзал', 'хлеб', 'продукты', 'чай',
+        'ресторан', 'фильм', 'сайт', 'проект', 'пароль', 'договор', 'отчет', 'встреча',
+        'врач', 'лекарство', 'температура', 'машина', 'бензин', 'книга', 'экзамен', 'дождь',
+        'гитара', 'рейс',
     },
     'en': {
         'laptop', 'battery', 'charger', 'adapter', 'keyboard', 'mouse', 'screen',
@@ -64,7 +68,15 @@ DOMAIN_BOOST_WORDS = {
         'database', 'software', 'network', 'cloud', 'code', 'backup', 'browser',
         'coffee', 'breakfast', 'kitchen', 'recipe', 'dinner', 'plate', 'cup',
         'airport', 'flight', 'ticket', 'luggage', 'passport', 'hotel', 'train',
-        'station', 'subway',
+        'station', 'subway', 'bug', 'invoice', 'doctor', 'hospital', 'medicine',
+        'engine', 'weather', 'meeting', 'report', 'contract', 'project', 'version',
+        'feature', 'tea', 'bread', 'power', 'window', 'page', 'door', 'problem',
+        'issue', 'email', 'bag', 'charge', 'charging', 'display', 'connection',
+        'update', 'error', 'function', 'milk', 'toast', 'sugar', 'cooking', 'salad',
+        'restaurant', 'vacation', 'office', 'team', 'calendar', 'manager', 'deadline',
+        'client', 'company', 'agreement', 'bank', 'payment', 'account', 'fever',
+        'nurse', 'emergency', 'ambulance', 'pharmacy', 'car', 'driving', 'road',
+        'fuel', 'rain', 'forecast',
     },
 }
 
@@ -132,14 +144,14 @@ def download_file(url, dest, min_bytes=100_000):
     if os.path.exists(tmp_dest):
         os.remove(tmp_dest)
     res = subprocess.run(
-        ['curl.exe', '--noproxy', '*', '-sSL', '--fail', '--retry', '3', '--max-time', '300', '-o', tmp_dest, url],
+        ['curl.exe', '--noproxy', '*', '-sSL', '--fail', '--retry', '3', '--max-time', '600', '-o', tmp_dest, url],
         check=False,
     )
     if res.returncode != 0 or not os.path.exists(tmp_dest) or os.path.getsize(tmp_dest) < min_bytes:
         if os.path.exists(tmp_dest):
             os.remove(tmp_dest)
         res = subprocess.run(
-            ['curl.exe', '-sSL', '--fail', '--retry', '2', '--max-time', '300', '-o', tmp_dest, url],
+            ['curl.exe', '-sSL', '--fail', '--retry', '2', '--max-time', '600', '-o', tmp_dest, url],
             check=False,
         )
     if res.returncode != 0 or not os.path.exists(tmp_dest) or os.path.getsize(tmp_dest) < min_bytes:
@@ -151,20 +163,13 @@ def download_file(url, dest, min_bytes=100_000):
     return True
 
 
-def ensure_glove_50d():
-    if os.path.exists(GLOVE_TXT_FILE) and os.path.getsize(GLOVE_TXT_FILE) > 100_000_000:
-        print(f'  -> Using cached {os.path.basename(GLOVE_TXT_FILE)} ({os.path.getsize(GLOVE_TXT_FILE):,} bytes)')
-        return GLOVE_TXT_FILE
-    if download_file(GLOVE_TXT_URL, GLOVE_TXT_FILE, min_bytes=100_000_000):
-        return GLOVE_TXT_FILE
-    print('  -> Direct glove.6B.50d.txt download failed, falling back to glove.6B.zip...')
+def open_en_vector_source():
+    if download_file(FASTTEXT_ZIP_URL, FASTTEXT_ZIP_FILE, min_bytes=500_000_000):
+        return 'FastText 300d', FASTTEXT_ZIP_FILE, 'wiki-news-300d-1M.vec', True
+    print('  -> FastText 300d download failed, falling back to glove.6B.zip (300d)...')
     if not download_file(GLOVE_ZIP_URL, GLOVE_ZIP_FILE, min_bytes=700_000_000):
-        raise RuntimeError('Failed to download GloVe 6B vectors from both HuggingFace and Stanford')
-    with zipfile.ZipFile(GLOVE_ZIP_FILE, 'r') as zf:
-        with zf.open('glove.6B.50d.txt') as src, open(GLOVE_TXT_FILE, 'wb') as dst:
-            shutil.copyfileobj(src, dst)
-    print(f'  -> Extracted {os.path.basename(GLOVE_TXT_FILE)} ({os.path.getsize(GLOVE_TXT_FILE):,} bytes)')
-    return GLOVE_TXT_FILE
+        raise RuntimeError('Failed to download EN 300d vectors from both FastText and GloVe 6B')
+    return 'GloVe 6B 300d', GLOVE_ZIP_FILE, 'glove.6B.300d.txt', False
 
 
 def load_ngram_priority_words(lang_id, ngrams_gz_path, bigrams_json_path):
@@ -242,10 +247,11 @@ def load_ranked_vocab(lang_id, dict_gz_path, modern_json_path, ngrams_gz_path, b
         if key in freq_map and freq_map[key] < 1500:
             freq_map[key] = 1500
 
+    domain_floor = 7000 if lang_id == 'ru' else 25000
     for raw_w in DOMAIN_BOOST_WORDS.get(lang_id, ()):
         key = raw_w.replace('ё', 'е') if lang_id == 'ru' else raw_w
-        if key in freq_map and freq_map[key] < 4000:
-            freq_map[key] = 4000
+        if key in freq_map and freq_map[key] < domain_floor:
+            freq_map[key] = domain_floor
 
     ranked = sorted(freq_map.items(), key=lambda kv: (-kv[1], kv[0]))
     return [w for w, _ in ranked]
@@ -296,31 +302,41 @@ def build_ru_vectors(ranked_words, limit):
 
 
 def build_en_vectors(ranked_words, limit):
-    glove_path = ensure_glove_50d()
+    src_name, zip_path, member_name, has_header = open_en_vector_source()
     t0 = time.perf_counter()
     needed = set(ranked_words[: max(limit * 2, 25000)])
-    glove_map = {}
-    with open(glove_path, 'r', encoding='utf-8', errors='ignore') as f:
-        for line in f:
-            sp = line.find(' ')
-            if sp <= 0:
-                continue
-            w = line[:sp]
-            if w in needed:
-                parts = line[sp + 1:].split()
-                if len(parts) == 50:
-                    glove_map[w] = np.asarray(parts, dtype=np.float32)
+    vec_map = {}
+    with zipfile.ZipFile(zip_path, 'r') as zf:
+        with zf.open(member_name, 'r') as raw_stream:
+            text_stream = io.TextIOWrapper(raw_stream, encoding='utf-8', errors='ignore')
+            if has_header:
+                text_stream.readline()
+            for line in text_stream:
+                sp = line.find(' ')
+                if sp <= 0:
+                    continue
+                w = line[:sp]
+                if w in needed:
+                    parts = line[sp + 1:].split()
+                    if len(parts) == 300:
+                        vec_map[w] = np.asarray(parts, dtype=np.float32)
+                else:
+                    w_low = w.lower()
+                    if w_low in needed and w_low not in vec_map:
+                        parts = line[sp + 1:].split()
+                        if len(parts) == 300:
+                            vec_map[w_low] = np.asarray(parts, dtype=np.float32)
     selected_words = []
     vecs = []
     for w in ranked_words:
-        v = glove_map.get(w)
+        v = vec_map.get(w)
         if v is not None:
             selected_words.append(w)
             vecs.append(v)
             if len(selected_words) >= limit:
                 break
     mat = np.vstack(vecs).astype(np.float32)
-    print(f'[en] Matched {len(selected_words):,} words in GloVe 50d in {time.perf_counter() - t0:.1f}s')
+    print(f'[en] Matched {len(selected_words):,} words in {src_name} ({mat.shape[1]}d) in {time.perf_counter() - t0:.1f}s')
     return selected_words, mat
 
 
@@ -399,6 +415,7 @@ def run_sanity_checks(gz_path):
         ('RU', ru_map, ['сервер', 'код'], ['база', 'ошибка', 'программа', 'яблоко', 'диван']),
         ('EN', en_map, ['server', 'deploy'], ['docker', 'software', 'network', 'database', 'banana']),
         ('EN', en_map, ['laptop', 'battery'], ['power', 'screen', 'charger', 'banana', 'forest']),
+        ('EN', en_map, ['coffee', 'morning'], ['breakfast', 'cup', 'tea', 'milk', 'server']),
     ]
     for lang, wmap, ctx_words, cands in cases:
         used, sims = cosine_sim_query(wmap, vecs, ctx_words, cands)

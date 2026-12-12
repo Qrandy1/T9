@@ -269,6 +269,32 @@ async function runTests() {
   );
   console.log('✓ Unit tests for buildSemanticContextVector & computeSemanticBoost passed');
 
+  // 2b. Unit tests for getEnGrammarMultiplier (a/an, exceptions, infinitive/modals, determiners)
+  assert(ENGINE.getEnGrammarMultiplier('', 'a', 'book') > 1, 'a + consonant must be > 1');
+  assert(ENGINE.getEnGrammarMultiplier('', 'a', 'apple') < 0.5, 'a + vowel must be penalized');
+  assert(ENGINE.getEnGrammarMultiplier('', 'an', 'apple') > 1, 'an + vowel must be boosted');
+  assert(ENGINE.getEnGrammarMultiplier('', 'an', 'book') < 0.5, 'an + consonant must be penalized');
+  assert(ENGINE.getEnGrammarMultiplier('', 'an', 'hour') > 1, 'an + silent-h hour must be boosted');
+  assert(ENGINE.getEnGrammarMultiplier('', 'an', 'honest') > 1, 'an + silent-h honest must be boosted');
+  assert(ENGINE.getEnGrammarMultiplier('', 'a', 'hour') < 0.5, 'a + silent-h hour must be penalized');
+  assert(ENGINE.getEnGrammarMultiplier('', 'a', 'user') > 1, 'a + /ju/ user must be > 1');
+  assert(ENGINE.getEnGrammarMultiplier('', 'a', 'university') > 1, 'a + /ju/ university must be > 1');
+  assert(ENGINE.getEnGrammarMultiplier('', 'a', 'unit') > 1, 'a + /ju/ unit must be > 1');
+  assert(ENGINE.getEnGrammarMultiplier('', 'a', 'one') > 1, 'a + /w/ one must be > 1');
+  assert(ENGINE.getEnGrammarMultiplier('', 'an', 'user') < 0.5, 'an + /ju/ user must be penalized');
+  assert(ENGINE.getEnGrammarMultiplier('', 'an', 'university') < 0.5, 'an + /ju/ university must be penalized');
+  assert(ENGINE.getEnGrammarMultiplier('want', 'to', 'deploy') > 1.2, 'to + base verb must be boosted');
+  assert(ENGINE.getEnGrammarMultiplier('we', 'should', 'fix') > 1.2, 'should + base verb must be boosted');
+  assert(ENGINE.getEnGrammarMultiplier('we', 'can', 'check') > 1.2, 'can + base verb must be boosted');
+  assert(ENGINE.getEnGrammarMultiplier('it', 'will', 'work') > 1.2, 'will + base verb must be boosted');
+  assert(ENGINE.getEnGrammarMultiplier('', 'should', 'was') < 0.5, 'should + finite past must be penalized');
+  assert(ENGINE.getEnGrammarMultiplier('', 'the', "don't") < 0.3, 'the + contraction must be penalized');
+  assert(ENGINE.getEnGrammarMultiplier('', 'the', 'were') < 0.3, 'the + finite verb must be penalized');
+  assert(ENGINE.getEnGrammarMultiplier('', 'my', 'did') < 0.3, 'my + did must be penalized');
+  assert.strictEqual(ENGINE.getEnGrammarMultiplier('', 'the', 'server'), 1, 'the + noun stays neutral 1');
+  assert.strictEqual(ENGINE.getEnGrammarMultiplier('', 'my', 'laptop'), 1, 'my + noun stays neutral 1');
+  console.log('✓ Unit tests for getEnGrammarMultiplier passed');
+
   // 3. IndexedDB cold-start caching + real runtime boot
   const sharedStorage = {
     learningEnabled: true,
@@ -555,6 +581,85 @@ async function runTests() {
   assert(
     qEnBatYes.suggestions.indexOf('charge') < qEnBatNo.suggestions.indexOf('charge'),
     `Laptop context should promote "charge": ${JSON.stringify(qEnBatYes.suggestions)} vs ${JSON.stringify(qEnBatNo.suggestions)}`
+  );
+
+  // 5f-bis. Zero-shot semantic T9_NEXT_WORD injection (before seeding user bigrams for "садится")
+  const nwColdLaptop = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'быстро',
+    prevWord: 'садится',
+    topicWords: ['ноутбук', 'экран', 'гаснет', 'новый', 'купил'],
+    limit: 5
+  });
+  const laptopHits = nwColdLaptop.suggestions.filter((w) => w === 'аккумулятор' || w === 'зарядка' || w === 'батарея');
+  assert(
+    laptopHits.length >= 1,
+    `Cold semantic T9_NEXT_WORD after "быстро садится" must surface battery/charger words, got ${JSON.stringify(nwColdLaptop.suggestions)}`
+  );
+  const sunIdx = nwColdLaptop.suggestions.indexOf('солнце');
+  const firstHitIdx = nwColdLaptop.suggestions.indexOf(laptopHits[0]);
+  assert(
+    sunIdx === -1 || firstHitIdx < sunIdx,
+    `Battery/charger word "${laptopHits[0]}" must outrank "солнце" in laptop context, got ${JSON.stringify(nwColdLaptop.suggestions)}`
+  );
+
+  const nwDeployNew = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'deploy',
+    prevWord: 'new',
+    topicWords: ['server', 'cloud', 'database', 'software'],
+    limit: 5
+  });
+  assert(
+    nwDeployNew.suggestions.slice(0, 3).some((w) => w === 'project' || w === 'version' || w === 'feature'),
+    `EN "deploy new ..." must surface project/version/feature in Top-3, got ${JSON.stringify(nwDeployNew.suggestions)}`
+  );
+
+  const nwFixThe = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'fix',
+    prevWord: 'the',
+    topicWords: ['server', 'code', 'software', 'error'],
+    limit: 5
+  });
+  assert(
+    nwFixThe.suggestions.slice(0, 3).some((w) => w === 'problem' || w === 'bug' || w === 'issue'),
+    `EN "fix the ..." must surface problem/bug/issue in Top-3, got ${JSON.stringify(nwFixThe.suggestions)}`
+  );
+
+  const nwWriteClean = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'write',
+    prevWord: 'clean',
+    topicWords: ['server', 'software', 'database', 'deploy'],
+    limit: 5
+  });
+  assert(
+    nwWriteClean.suggestions.includes('code'),
+    `EN "write clean ..." must surface "code" in Top-5, got ${JSON.stringify(nwWriteClean.suggestions)}`
+  );
+
+  const nwDrinkHot = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'drink',
+    prevWord: 'hot',
+    topicWords: ['morning', 'breakfast', 'kitchen', 'cup'],
+    limit: 5
+  });
+  assert(
+    nwDrinkHot.suggestions.includes('coffee') || nwDrinkHot.suggestions.includes('tea'),
+    `EN "drink hot ..." must surface coffee/tea in Top-5, got ${JSON.stringify(nwDrinkHot.suggestions)}`
+  );
+
+  const nwGuardHi = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prevWord: 'привет',
+    limit: 5
+  });
+  assert.deepStrictEqual(
+    nwGuardHi.suggestions.slice(0, 3),
+    ['как', 'что', 'ты'],
+    `Standalone "привет" must stay untouched, got ${JSON.stringify(nwGuardHi.suggestions)}`
   );
 
   // 5g. RU laptop/battery vs sunset flip on T9_NEXT_WORD ("быстро садится ...")

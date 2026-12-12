@@ -27,6 +27,8 @@ SOURCES = {
         'clause_re': re.compile(r'[.!?;:,\n\r—–()«»"\[\]{}…/\\]+'),
         'word_re': re.compile(r"[а-яё]+(?:-[а-яё]+)*"),
         'max_bigram_keys': 9000,
+        'top_bigram_keys': 2500,
+        'max_bigram_next_top': 8,
         'max_bigram_next': 8,
         'min_bigram_freq': 5,
         'max_trigram_keys': 12000,
@@ -51,6 +53,8 @@ SOURCES = {
         'clause_re': re.compile(r'[.!?;:,\n\r—–()«»"\[\]{}…/\\]+'),
         'word_re': re.compile(r"[a-z]+(?:['-][a-z]+)*"),
         'max_bigram_keys': 7000,
+        'top_bigram_keys': 2000,
+        'max_bigram_next_top': 14,
         'max_bigram_next': 8,
         'min_bigram_freq': 6,
         'max_trigram_keys': 10000,
@@ -73,12 +77,25 @@ def download_if_needed(url, dest):
         print(f'  -> Using cached {os.path.basename(dest)} ({os.path.getsize(dest):,} bytes)')
         return
     print(f'  -> Downloading {os.path.basename(dest)}...')
+    tmp_dest = dest + '.part'
+    if os.path.exists(tmp_dest):
+        os.remove(tmp_dest)
     res = subprocess.run(
-        ['curl.exe', '-sSL', '--fail', '--retry', '3', '--max-time', '240', '-o', dest, url],
+        ['curl.exe', '--noproxy', '*', '-sSL', '--fail', '--retry', '3', '--max-time', '240', '-o', tmp_dest, url],
         check=False,
     )
-    if res.returncode != 0:
+    if res.returncode != 0 or not os.path.exists(tmp_dest) or os.path.getsize(tmp_dest) <= 100_000:
+        if os.path.exists(tmp_dest):
+            os.remove(tmp_dest)
+        res = subprocess.run(
+            ['curl.exe', '-sSL', '--fail', '--retry', '2', '--max-time', '240', '-o', tmp_dest, url],
+            check=False,
+        )
+    if res.returncode != 0 or not os.path.exists(tmp_dest) or os.path.getsize(tmp_dest) <= 100_000:
+        if os.path.exists(tmp_dest):
+            os.remove(tmp_dest)
         raise RuntimeError(f'curl failed for {url} (exit {res.returncode})')
+    os.replace(tmp_dest, dest)
 
 
 def load_dict(gz_path):
@@ -139,14 +156,19 @@ def process_language(lang_id, cfg):
 
     bi_scored = []
     min_bi = cfg['min_bigram_freq']
+    max_bi_next_top = cfg.get('max_bigram_next_top', cfg['max_bigram_next'])
     max_bi_next = cfg['max_bigram_next']
+    top_bi_keys = cfg.get('top_bigram_keys', cfg['max_bigram_keys'])
     for w1, counter in bi_counts.items():
-        top = [(w2, c) for w2, c in counter.most_common(max_bi_next) if c >= min_bi]
+        top = [(w2, c) for w2, c in counter.most_common(max_bi_next_top) if c >= min_bi]
         if top:
             total_c = sum(c for _, c in top)
             bi_scored.append((total_c, w1, top))
     bi_scored.sort(key=lambda x: x[0], reverse=True)
-    bi_selected = bi_scored[: cfg['max_bigram_keys']]
+    bi_selected = [
+        (total_c, w1, top if idx < top_bi_keys else top[:max_bi_next])
+        for idx, (total_c, w1, top) in enumerate(bi_scored[: cfg['max_bigram_keys']])
+    ]
 
     tri_scored = []
     min_tri = cfg['min_trigram_freq']

@@ -62,6 +62,7 @@
         ? context.dismissalsByPrefix.get(normPrefix) || null
         : null;
     const scoredMap = new Map();
+    let protectedCtxScoreMin = Infinity;
 
     function pickDisplayWord(word) {
       if (strictYoEnabled && normalizeWithFold(word, foldCfg) === word) {
@@ -120,12 +121,18 @@
       }
 
       if (prevLower) {
+        const gMult =
+          getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
+          getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
         if (!ctxMatch) {
-          score *= getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
+          score *= gMult;
         } else if (ctxMatch.tier === 'corpus_bigram' || ctxMatch.tier === 'starter_bigram') {
-          const gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
           if (gMult !== 1) {
-            score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.55, gMult);
+            if ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35) {
+              score *= gMult;
+            } else {
+              score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.45, gMult);
+            }
           }
         }
       }
@@ -150,6 +157,19 @@
 
       if (dRec) {
         score *= computeDismissalMultiplier(dRec, nowMs);
+      }
+
+      if (
+        !dRec &&
+        ctxMatch &&
+        (ctxMatch.tier === 'user_trigram' ||
+          ctxMatch.tier === 'starter_trigram' ||
+          ctxMatch.tier === 'corpus_trigram' ||
+          ctxMatch.tier === 'user_bigram') &&
+        score > 0 &&
+        score < protectedCtxScoreMin
+      ) {
+        protectedCtxScoreMin = score;
       }
 
       return score;
@@ -254,7 +274,9 @@
             if (ctxLookup && ctxLookup.has(index.norms[idx])) {
               scanScore *= 5.5;
             } else {
-              const gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
+              const gMult =
+                getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
+                getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
               if (gMult !== 1) scanScore *= gMult;
             }
           }
@@ -495,6 +517,30 @@
         4
       );
       const prioMult = resolveWordLangPriorityWeight(semanticLangId, priorityLang);
+      let s1 = 0;
+      let s2 = 0;
+      let s3 = 0;
+      let s4 = 0;
+      let s5 = 0;
+      for (const val of scoredMap.values()) {
+        if (val > s1) {
+          s5 = s4; s4 = s3; s3 = s2; s2 = s1; s1 = val;
+        } else if (val > s2) {
+          s5 = s4; s4 = s3; s3 = s2; s2 = val;
+        } else if (val > s3) {
+          s5 = s4; s4 = s3; s3 = val;
+        } else if (val > s4) {
+          s5 = s4; s4 = val;
+        } else if (val > s5) {
+          s5 = val;
+        }
+      }
+      const a1 = s1;
+      const a2 = s2 || a1;
+      const a3 = s3 || a2;
+      const a4 = s4 || a3;
+      const protectedCap = Number.isFinite(protectedCtxScoreMin) ? Math.floor(protectedCtxScoreMin * 0.92) : Infinity;
+
       for (let i = 0; i < semCands.length; i += 1) {
         const sc = semCands[i];
         const w = sc.word;
@@ -514,18 +560,42 @@
         if (curScore > 0) {
           let gMult = 1;
           if (prevLower) {
-            gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
-            if (gMult > 1) gMult = 1 + (gMult - 1) * 0.35;
-            else if (gMult < 1) gMult = Math.max(0.45, gMult);
+            gMult =
+              getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
+              getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
           }
-          const scale2 = semanticLangId === 'en' ? 520000 : 95000;
-          const cap2 = semanticLangId === 'en' ? 220000 : 48000;
-          const scale1 = semanticLangId === 'en' ? 180000 : 38000;
-          const cap1 = semanticLangId === 'en' ? 90000 : 22000;
-          const rawFloor =
-            len === 2
-              ? Math.min(cap2, Math.round((sc.cosSim - 0.34) * scale2 * prioMult * gMult))
-              : Math.min(cap1, Math.round((sc.cosSim - 0.42) * scale1 * prioMult * gMult));
+          if (gMult < 0.45) continue;
+          const gMultEff = gMult > 1 ? 1 + (gMult - 1) * 0.35 : gMult;
+          const baseFreq = getBaseFrequency(index, w, foldCfg);
+          const freqFactor = Math.min(1.08, 0.72 + Math.log10(Math.max(10, baseFreq)) * 0.09);
+
+          let rawFloor = 0;
+          if (len === 2) {
+            let relFloor = 0;
+            if (sc.cosSim >= 0.70) {
+              const t = Math.min(1, (sc.cosSim - 0.70) / 0.16);
+              const hi = Math.min(a1 * 1.12, a2 * 1.55);
+              relFloor = a2 * 1.15 + (hi - a2 * 1.15) * t;
+            } else if (sc.cosSim >= 0.54) {
+              const t = (sc.cosSim - 0.54) / 0.16;
+              relFloor = a3 * 1.05 + (a2 * 1.15 - a3 * 1.05) * t;
+            } else {
+              const t = Math.max(0, (sc.cosSim - 0.36) / 0.18);
+              relFloor = a4 * 0.85 + (a3 * 1.05 - a4 * 0.85) * t;
+            }
+            const staticFloor = Math.round((sc.cosSim - 0.34) * (semanticLangId === 'en' ? 120000 : 45000));
+            rawFloor = Math.round(Math.max(relFloor, staticFloor) * prioMult * gMultEff * freqFactor);
+          } else {
+            const t = Math.max(0, Math.min(1, (sc.cosSim - 0.46) / 0.28));
+            const relFloor = a4 * 0.75 + (a3 * 1.05 - a4 * 0.75) * t;
+            rawFloor = Math.round(relFloor * prioMult * gMultEff * freqFactor);
+            if (a2 > 0) {
+              rawFloor = Math.min(rawFloor, Math.floor(a2 * 0.96));
+            }
+          }
+          if (rawFloor > protectedCap) {
+            rawFloor = protectedCap;
+          }
           if (rawFloor > curScore) {
             scoredMap.set(displayWord, rawFloor);
           }
@@ -778,12 +848,18 @@
         score = Math.max(score * 3.5, 45000);
       }
       if (prevLower) {
+        const gMult =
+          getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord) *
+          getEnGrammarMultiplier(prev2Lower, prevLower, displayWord);
         if (!ctxMatch) {
-          score *= getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
+          score *= gMult;
         } else if (ctxMatch.tier === 'corpus_bigram' || ctxMatch.tier === 'starter_bigram') {
-          const gMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
           if (gMult !== 1) {
-            score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.55, gMult);
+            if ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35) {
+              score *= gMult;
+            } else {
+              score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.45, gMult);
+            }
           }
         }
       }

@@ -470,10 +470,12 @@
     transliterateWordToRu,
     transliterateTextToRu,
     getRuGrammarCaseMultiplier,
+    getEnGrammarMultiplier,
     buildSemanticContextVector,
     computeSemanticBoost,
     computePhraseSemanticBoost,
     findSemanticPrefixCandidates,
+    findSemanticNextWordCandidates,
     computeRecencyDecay,
     computeDismissalMultiplier
   };
