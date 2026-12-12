@@ -359,35 +359,74 @@
     return expansion;
   }
 
-  function extractPrevTwoWords(beforeCurrent) {
-    if (!beforeCurrent) return { prevWord: null, prev2Word: null };
-    const prevMatch = beforeCurrent.match(PREV_WORD_RE);
-    if (!prevMatch) return { prevWord: null, prev2Word: null };
-
-    const prevEnd = prevMatch.index + prevMatch[1].length;
-    const rawPrevChunk = beforeCurrent.slice(0, prevEnd).match(/([^\s]+)$/);
-    const parsedPrev = rawPrevChunk ? parseChunkToToken(rawPrevChunk[1], prevEnd) : null;
-    if (!parsedPrev || !parsedPrev.prefix) {
-      return { prevWord: null, prev2Word: null };
+  function extractPrevContext(beforeCurrent) {
+    const empty = {
+      prevWord: null,
+      prev2Word: null,
+      prev3Word: null,
+      prev4Word: null,
+      prevPunct: '',
+      prevClauseWord: null,
+      isBOS: false
+    };
+    if (!beforeCurrent) {
+      return { ...empty, isBOS: true };
+    }
+    const trimmedRight = beforeCurrent.replace(/[ \t]+$/, '');
+    if (!trimmedRight || /[\r\n]$/.test(trimmedRight) || /[.!?…]$/.test(trimmedRight)) {
+      return { ...empty, isBOS: true };
     }
 
-    const prevWord = parsedPrev.prefix;
-    let prev2Word = null;
-    const beforePrev = beforeCurrent.slice(0, Math.max(0, parsedPrev.start));
-    const prev2Match = beforePrev.match(PREV_WORD_RE);
-    if (prev2Match) {
-      const prev2End = prev2Match.index + prev2Match[1].length;
-      const gap = beforePrev.slice(prev2End);
-      if (!/[.!?;:,\n\r]/.test(gap)) {
-        const rawPrev2Chunk = beforePrev.slice(0, prev2End).match(/([^\s]+)$/);
-        const parsedPrev2 = rawPrev2Chunk ? parseChunkToToken(rawPrev2Chunk[1], prev2End) : null;
-        if (parsedPrev2 && parsedPrev2.prefix) {
-          prev2Word = parsedPrev2.prefix;
+    const punctMatch = trimmedRight.match(/([,;:]+)$/);
+    if (punctMatch) {
+      const prevPunct = punctMatch[1].slice(-1);
+      const beforePunct = trimmedRight.slice(0, trimmedRight.length - punctMatch[1].length);
+      let prevClauseWord = null;
+      const clauseChunk = beforePunct.match(/([^\s]+)$/);
+      if (clauseChunk) {
+        const parsedClause = parseChunkToToken(clauseChunk[1], beforePunct.length);
+        if (parsedClause && parsedClause.prefix) {
+          prevClauseWord = parsedClause.prefix;
         }
       }
+      return {
+        ...empty,
+        prevPunct,
+        prevClauseWord,
+        isBOS: false
+      };
     }
 
-    return { prevWord, prev2Word };
+    const words = [];
+    let cursorText = beforeCurrent;
+    for (let step = 0; step < 4; step += 1) {
+      const m = cursorText.match(PREV_WORD_RE);
+      if (!m) break;
+      const wEnd = m.index + m[1].length;
+      if (step > 0) {
+        const gap = cursorText.slice(wEnd);
+        if (/[.!?;:,\n\r]/.test(gap)) break;
+      }
+      const rawChunk = cursorText.slice(0, wEnd).match(/([^\s]+)$/);
+      const parsed = rawChunk ? parseChunkToToken(rawChunk[1], wEnd) : null;
+      if (!parsed || !parsed.prefix) break;
+      words.push(parsed.prefix);
+      cursorText = cursorText.slice(0, Math.max(0, parsed.start));
+    }
+
+    return {
+      prevWord: words[0] || null,
+      prev2Word: words[1] || null,
+      prev3Word: words[2] || null,
+      prev4Word: words[3] || null,
+      prevPunct: '',
+      prevClauseWord: null,
+      isBOS: words.length === 0
+    };
+  }
+
+  function extractPrevTwoWords(beforeCurrent) {
+    return extractPrevContext(beforeCurrent);
   }
 
   function recordSessionTopicWord(rawWord) {
@@ -501,6 +540,196 @@
         out.push(baseList[i]);
       }
     }
+    return out;
+  }
+
+  function isSessionVocabSkippedElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el === hostEl || el.id === HOST_ID) return true;
+    const tag = (el.tagName || '').toUpperCase();
+    if (SESSION_VOCAB_SKIP_TAGS.has(tag)) return true;
+    if (el.hidden) return true;
+    if (typeof el.getAttribute === 'function') {
+      if (el.getAttribute('aria-hidden') === 'true') return true;
+      if (el.getAttribute('data-t9-ignore') === 'true') return true;
+      const ce = el.getAttribute('contenteditable');
+      if (ce !== null && ce.toLowerCase() !== 'false') return true;
+    }
+    if (isSensitiveField(el)) return true;
+    return false;
+  }
+
+  function addRawTextToSessionVocab(rawText, tempCounts, nowMs, skipCaretWordRange) {
+    if (!rawText) return;
+    const tokenRe = /[a-zA-Zа-яА-ЯёЁ0-9@._:/-]+/g;
+    let m;
+    while ((m = tokenRe.exec(rawText)) !== null) {
+      const chunk = m[0];
+      if (skipCaretWordRange && m.index <= skipCaretWordRange.caret && m.index + chunk.length >= skipCaretWordRange.caret) {
+        continue;
+      }
+      if (chunk.length < 3 || chunk.length > 28) continue;
+      if (/@|:\/\/|\.[a-z]{2,4}$/i.test(chunk)) continue;
+      if (/\d/.test(chunk)) continue;
+      const clean = chunk.replace(/^[^a-zA-Zа-яА-ЯёЁ]+|[^a-zA-Zа-яА-ЯёЁ]+$/g, '');
+      if (clean.length < 3 || clean.length > 28) continue;
+      if (!PURE_WORD_RE.test(clean)) continue;
+      const lower = clean.toLowerCase();
+      if (ignoredWordsSet.has(lower) || TOPIC_STOP_WORDS.has(lower)) continue;
+      // Пропускаем все-заглавные короткие аббревиатуры кроме известных смешанных терминов (PostgreSQL, GitHub)
+      const isAllUpper = clean.length >= 2 && clean === clean.toUpperCase() && clean !== lower;
+      if (isAllUpper) continue;
+
+      const norm = lower.indexOf('ё') !== -1 ? lower.replace(/ё/g, 'е') : lower;
+      const hasInnerUpper = /[a-zа-яё][A-ZА-ЯЁ]/.test(clean);
+      const isTitleCase = /^[A-ZА-ЯЁ][a-zа-яё]{2,}$/.test(clean);
+      const prevChar = m.index > 0 ? rawText.slice(Math.max(0, m.index - 3), m.index) : '';
+      const isAfterSentenceEnd = m.index === 0 || /[.!?…\r\n]\s*$/.test(prevChar);
+      const isMidSentenceProper = hasInnerUpper || (isTitleCase && !isAfterSentenceEnd);
+
+      const prev = tempCounts.get(norm);
+      if (prev) {
+        prev.count += 1;
+        prev.lastSeenAt = nowMs;
+        if (hasInnerUpper || (isMidSentenceProper && !prev.isProper)) {
+          prev.word = clean;
+          prev.isProper = true;
+        }
+      } else {
+        tempCounts.set(norm, {
+          word: isMidSentenceProper ? clean : lower,
+          norm,
+          count: 1,
+          isProper: isMidSentenceProper,
+          isCamel: hasInnerUpper,
+          lastSeenAt: nowMs
+        });
+      }
+    }
+  }
+
+  function scanPageSessionVocabulary(target) {
+    if (settings.sessionVocabulary === false) {
+      if (sessionVocabMap.size > 0) sessionVocabMap.clear();
+      return;
+    }
+    if (!target || !target.el || isSensitiveField(target.el)) return;
+
+    const now = performance.now();
+    const fieldText = target.kind === 'input' ? (target.el.value || '') : (target.el.textContent || '');
+    const fieldLen = fieldText.length;
+    if (
+      sessionVocabScanState.el === target.el &&
+      Math.abs(sessionVocabScanState.fieldLen - fieldLen) < 24 &&
+      now - sessionVocabScanState.at < 4000
+    ) {
+      return;
+    }
+
+    const tempCounts = new Map();
+    const nowMs = Date.now();
+
+    // 1. Видимый текст страницы (ограниченный бюджет <= 12 000 символов и <= 400 узлов)
+    if (typeof document !== 'undefined' && document.body) {
+      const stack = [document.body];
+      let scannedChars = 0;
+      let visitedNodes = 0;
+      while (stack.length > 0 && scannedChars < 12000 && visitedNodes < 400) {
+        const node = stack.pop();
+        if (!node) continue;
+        visitedNodes += 1;
+        if (node.nodeType === 3) {
+          const txt = node.data || '';
+          if (txt && txt.trim()) {
+            const slice = txt.length > 1500 ? txt.slice(0, 1500) : txt;
+            scannedChars += slice.length;
+            addRawTextToSessionVocab(slice, tempCounts, nowMs, null);
+          }
+          continue;
+        }
+        if (node.nodeType === 1) {
+          if (isSessionVocabSkippedElement(node)) continue;
+          const children = node.childNodes;
+          if (children && children.length > 0) {
+            for (let i = children.length - 1; i >= 0; i -= 1) {
+              stack.push(children[i]);
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Текст текущего (нечувствительного) поля до/вокруг курсора
+    if (fieldText) {
+      const caret =
+        target.kind === 'input' && typeof target.el.selectionStart === 'number'
+          ? target.el.selectionStart
+          : fieldText.length;
+      const winStart = Math.max(0, caret - 2000);
+      const winEnd = Math.min(fieldText.length, caret + 1000);
+      const slice = fieldText.slice(winStart, winEnd);
+      addRawTextToSessionVocab(slice, tempCounts, nowMs, { caret: caret - winStart });
+    }
+
+    // 3. Отбираем только значимые термины: имена собственные / CamelCase / повторяющиеся (>= 2) или длинные (>= 5)
+    const ranked = [];
+    for (const rec of tempCounts.values()) {
+      if (!rec.isProper && !rec.isCamel && rec.count < 2) continue;
+      if (rec.norm.length < 4 && !rec.isProper && !rec.isCamel) continue;
+      const weight = rec.count * 2 + (rec.isCamel ? 8 : 0) + (rec.isProper ? 5 : 0);
+      ranked.push({ rec, weight });
+    }
+    ranked.sort((a, b) => b.weight - a.weight);
+
+    const nextMap = new Map();
+    for (let i = 0; i < ranked.length && nextMap.size < 160; i += 1) {
+      const r = ranked[i].rec;
+      nextMap.set(r.norm, r);
+    }
+    sessionVocabMap = nextMap;
+    sessionVocabScanState = { at: now, el: target.el, fieldLen };
+  }
+
+  function getRelevantSessionWords(target, queryToken, mode) {
+    if (settings.sessionVocabulary === false) return [];
+    if (!target || !target.el || isSensitiveField(target.el)) return [];
+    scanPageSessionVocabulary(target);
+    if (sessionVocabMap.size === 0) return [];
+
+    const out = [];
+    const qLower = queryToken ? String(queryToken).trim().toLowerCase() : '';
+    const qNorm = qLower.indexOf('ё') !== -1 ? qLower.replace(/ё/g, 'е') : qLower;
+
+    if (mode === 'prefix' && qNorm) {
+      const ch0 = qNorm[0];
+      for (const rec of sessionVocabMap.values()) {
+        if (rec.norm[0] === ch0 && rec.norm.startsWith(qNorm)) {
+          out.push({ word: rec.word, count: rec.count, isProper: rec.isProper });
+          if (out.length >= 16) break;
+        }
+      }
+      return out;
+    }
+
+    if (mode === 'autocorrect' && qNorm) {
+      const qLen = qNorm.length;
+      for (const rec of sessionVocabMap.values()) {
+        if (Math.abs(rec.norm.length - qLen) <= 1 && (rec.norm === qNorm || rec.norm[0] === qNorm[0])) {
+          out.push({ word: rec.word, count: rec.count, isProper: rec.isProper });
+          if (out.length >= 16) break;
+        }
+      }
+      return out;
+    }
+
+    if (mode === 'next') {
+      for (const rec of sessionVocabMap.values()) {
+        out.push({ word: rec.word, count: rec.count, isProper: rec.isProper });
+        if (out.length >= 8) break;
+      }
+      return out;
+    }
+
     return out;
   }
 

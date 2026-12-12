@@ -368,6 +368,233 @@
       if (EN_MODAL_INCOMPAT_WORDS.has(w)) return 0.25;
     }
 
+    if (EN_SINGULAR_3P_SUBJECTS.has(prevLower)) {
+      if (EN_COMMON_3SG_VERBS.has(w)) return 1.35;
+      if (w === "don't" || w === 'are' || w === 'were' || w === 'have') return 0.3;
+    } else if (EN_PLURAL_SUBJECTS.has(prevLower)) {
+      if (w === "doesn't" || w === 'is' || w === 'has') return 0.3;
+      if (prevLower !== 'i' && w === 'was') return 0.35;
+      if (w === 'are' || w === 'have' || w === "don't" || isEnBaseVerb(w)) return 1.18;
+    }
+
+    if (EN_PERFECT_AUX.has(prevLower)) {
+      if (EN_PARTICIPLE_V3.has(w)) return 1.45;
+      if (EN_PAST_ONLY_AFTER_HAVE.has(w)) return 0.22;
+    }
+
+    if (EN_PLURAL_DETS.has(prevLower)) {
+      if (w.length >= 4 && w.endsWith('s') && !EN_PLURAL_EXCEPT_RE.test(w)) return 1.25;
+    }
+
+    return 1;
+  }
+
+  const EN_SINGULAR_3P_SUBJECTS = new Set(['he', 'she', 'it']);
+  const EN_PLURAL_SUBJECTS = new Set(['we', 'they', 'you', 'i']);
+  const EN_PLURAL_DETS = new Set(['these', 'those', 'many', 'several', 'both', 'few']);
+  const EN_PERFECT_AUX = new Set(['have', 'has', 'had', "i've", "we've", "they've", "you've"]);
+  const EN_COMMON_3SG_VERBS = new Set([
+    'is', 'was', 'has', 'does', "doesn't", "isn't", "wasn't", "hasn't",
+    'works', 'needs', 'wants', 'knows', 'goes', 'makes', 'takes', 'gets', 'comes', 'looks',
+    'seems', 'feels', 'thinks', 'says', 'tells', 'gives', 'keeps', 'means', 'helps', 'uses',
+    'runs', 'shows', 'starts', 'stops', 'plays', 'lives', 'loves', 'likes', 'tries', 'calls'
+  ]);
+  const EN_PARTICIPLE_V3 = new Set([
+    'been', 'done', 'gone', 'seen', 'made', 'taken', 'written', 'spoken', 'sent', 'found',
+    'known', 'given', 'got', 'gotten', 'had', 'heard', 'left', 'lost', 'met', 'paid', 'put',
+    'read', 'run', 'said', 'told', 'tried', 'worked', 'updated', 'fixed', 'checked', 'finished',
+    'started', 'received', 'broken', 'chosen', 'driven', 'eaten', 'fallen', 'forgotten', 'come',
+    'bought', 'brought', 'built', 'changed', 'created', 'decided', 'expected', 'happened', 'moved',
+    'opened', 'passed', 'planned', 'prepared', 'saved', 'shared', 'shown', 'signed', 'stopped', 'used'
+  ]);
+  const EN_PAST_ONLY_AFTER_HAVE = new Set([
+    'went', 'wrote', 'saw', 'did', 'took', 'spoke', 'broke', 'chose', 'drove', 'ate', 'fell',
+    'forgot', 'gave', 'knew', 'ran', 'came', 'was', 'were'
+  ]);
+
+  const EN_REALWORD_CONTRACTIONS_UNCONDITIONAL = Object.freeze({
+    dont: "don't",
+    didnt: "didn't",
+    isnt: "isn't",
+    arent: "aren't",
+    wasnt: "wasn't",
+    werent: "weren't",
+    hasnt: "hasn't",
+    havent: "haven't",
+    wouldnt: "wouldn't",
+    couldnt: "couldn't",
+    shouldnt: "shouldn't",
+    youre: "you're",
+    theyre: "they're",
+    thats: "that's",
+    whats: "what's",
+    whos: "who's",
+    heres: "here's",
+    theres: "there's"
+  });
+
+  const EN_CANT_WONT_PREV = new Set([
+    'i', 'you', 'we', 'they', 'he', 'she', 'it', 'who', 'that', 'this',
+    'still', 'just', 'really', 'probably', 'definitely', 'simply', 'actually', 'honestly'
+  ]);
+  const EN_IM_IVE_PREV_OK = new Set([
+    '', 'and', 'but', 'so', 'because', 'if', 'that', 'when', 'while', 'since', 'though',
+    'although', 'sorry', 'yes', 'no', 'well', 'hi', 'hello', 'hey', 'actually', 'honestly',
+    'okay', 'ok', 'sure', 'now', 'today', 'then', 'still'
+  ]);
+  const EN_LETS_PREV_OK = new Set(['', 'so', 'now', 'and', 'but', 'ok', 'okay', 'sure', 'well', 'hey', 'hi', 'then']);
+  const EN_HAVE_V2_TO_V3 = Object.freeze({
+    went: 'gone',
+    wrote: 'written',
+    saw: 'seen',
+    did: 'done',
+    took: 'taken',
+    spoke: 'spoken',
+    broke: 'broken',
+    chose: 'chosen',
+    drove: 'driven',
+    ate: 'eaten',
+    fell: 'fallen',
+    forgot: 'forgotten',
+    gave: 'given',
+    knew: 'known',
+    ran: 'run',
+    came: 'come'
+  });
+  const EN_DO_AUX_TO_BASE = Object.freeze({
+    went: 'go',
+    came: 'come',
+    saw: 'see',
+    wrote: 'write',
+    took: 'take',
+    gave: 'give',
+    knew: 'know',
+    made: 'make',
+    got: 'get',
+    found: 'find',
+    sent: 'send',
+    bought: 'buy',
+    thought: 'think',
+    works: 'work',
+    goes: 'go',
+    has: 'have',
+    needs: 'need',
+    wants: 'want',
+    knows: 'know',
+    makes: 'make',
+    takes: 'take'
+  });
+  const EN_DO_AUX_SET = new Set(['did', "didn't", 'does', "doesn't"]);
+
+  function canTriggerEnContextualAutocorrectFast(prev2Lower, prevLower, normQuery) {
+    if (!normQuery || normQuery.length < 2) return false;
+    const c0 = normQuery.charCodeAt(0);
+    if (c0 < 97 || c0 > 122) return false;
+    if (Object.prototype.hasOwnProperty.call(EN_REALWORD_CONTRACTIONS_UNCONDITIONAL, normQuery)) {
+      return true;
+    }
+    if (
+      normQuery === 'cant' ||
+      normQuery === 'wont' ||
+      normQuery === 'im' ||
+      normQuery === 'ive' ||
+      normQuery === 'hes' ||
+      normQuery === 'shes' ||
+      normQuery === 'lets'
+    ) {
+      return true;
+    }
+    if (prevLower) {
+      if (normQuery === "don't" && EN_SINGULAR_3P_SUBJECTS.has(prevLower)) return true;
+      if (normQuery === "doesn't" && EN_PLURAL_SUBJECTS.has(prevLower)) return true;
+      if (EN_PERFECT_AUX.has(prevLower) && Object.prototype.hasOwnProperty.call(EN_HAVE_V2_TO_V3, normQuery)) {
+        return true;
+      }
+      if (EN_DO_AUX_SET.has(prevLower) && Object.prototype.hasOwnProperty.call(EN_DO_AUX_TO_BASE, normQuery)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function getEnContextualAutocorrectCandidate(index, prev2Lower, prevLower, lowerQuery, normQuery, opts, ctx, foldCfg) {
+    if (!normQuery || !opts) return null;
+    const aggressiveness = opts.aggressiveness || (ctx && ctx.settings && ctx.settings.autocorrectAggressiveness) || 'normal';
+    if (aggressiveness === 'soft') return null;
+    if (!/^[a-z']+$/.test(normQuery)) return null;
+    if (index && index.activeLangSet && !index.activeLangSet.has('en')) return null;
+
+    const rawToken = opts.rawWord ? String(opts.rawWord).trim() : '';
+    if (rawToken && isProtectedUppercaseToken(rawToken)) return null;
+    const ignoredWordsSet = ctx && ctx.ignoredWordsSet;
+    if (isIgnored(lowerQuery, ignoredWordsSet)) return null;
+    if (isInUserDict(lowerQuery, normQuery, opts.yoMode || 'force', ctx)) return null;
+
+    let target = null;
+    if (Object.prototype.hasOwnProperty.call(EN_REALWORD_CONTRACTIONS_UNCONDITIONAL, normQuery)) {
+      target = EN_REALWORD_CONTRACTIONS_UNCONDITIONAL[normQuery];
+    } else if (normQuery === 'cant' || normQuery === 'wont') {
+      if (!prevLower || EN_CANT_WONT_PREV.has(prevLower) || (opts.prevPunct && opts.prevPunct === ',')) {
+        target = normQuery === 'cant' ? "can't" : "won't";
+      }
+    } else if (normQuery === 'im' || normQuery === 'ive') {
+      if (
+        (normQuery === 'ive' || Boolean(opts.isCommittedWord)) &&
+        (EN_IM_IVE_PREV_OK.has(prevLower) || Boolean(opts.isBOS) || opts.prevPunct === ',') &&
+        prevLower !== 'the' &&
+        prevLower !== 'a' &&
+        prevLower !== 'an'
+      ) {
+        target = normQuery === 'im' ? "I'm" : "I've";
+      }
+    } else if (normQuery === 'hes' || normQuery === 'shes') {
+      if (!EN_DETERMINERS.has(prevLower)) {
+        target = normQuery === 'hes' ? "he's" : "she's";
+      }
+    } else if (normQuery === 'lets') {
+      if ((EN_LETS_PREV_OK.has(prevLower) || Boolean(opts.isBOS) || opts.prevPunct === ',') && !EN_SINGULAR_3P_SUBJECTS.has(prevLower)) {
+        target = "let's";
+      }
+    } else if (prevLower) {
+      if (normQuery === "don't" && EN_SINGULAR_3P_SUBJECTS.has(prevLower)) {
+        target = "doesn't";
+      } else if (normQuery === "doesn't" && EN_PLURAL_SUBJECTS.has(prevLower)) {
+        target = "don't";
+      } else if (EN_PERFECT_AUX.has(prevLower) && Object.prototype.hasOwnProperty.call(EN_HAVE_V2_TO_V3, normQuery)) {
+        target = EN_HAVE_V2_TO_V3[normQuery];
+      } else if (EN_DO_AUX_SET.has(prevLower) && Object.prototype.hasOwnProperty.call(EN_DO_AUX_TO_BASE, normQuery)) {
+        target = EN_DO_AUX_TO_BASE[normQuery];
+      }
+    }
+
+    if (!target || target.toLowerCase() === lowerQuery) return null;
+    if (isIgnored(target.toLowerCase(), ignoredWordsSet)) return null;
+    if (isAutocorrectSuppressed(lowerQuery, target, ctx)) return null;
+    return { word: target, reason: 'context', freq: 500000 };
+  }
+
+  const RU_POST_COMMA_NEXT = Object.freeze([
+    'что', 'но', 'чтобы', 'если', 'а', 'потому что', 'хотя', 'когда', 'где', 'так как'
+  ]);
+  const EN_POST_COMMA_NEXT = Object.freeze([
+    'but', 'and', 'which', 'that', 'so', 'because', 'however', 'while'
+  ]);
+  const RU_BOS_STARTERS = new Set([
+    'привет', 'добрый', 'доброе', 'доброго', 'здравствуйте', 'спасибо', 'пожалуйста', 'хорошо',
+    'извините', 'извини', 'конечно', 'давайте', 'давай', 'нужно', 'можно', 'сегодня', 'завтра',
+    'сейчас', 'кстати', 'ладно', 'понял', 'поняла', 'подскажите', 'посмотрите', 'проверьте',
+    'отправил', 'отправила', 'напиши', 'напишите', 'позвони', 'скажи', 'скажите'
+  ]);
+  const EN_BOS_STARTERS = new Set([
+    'hello', 'hi', 'hey', 'thanks', 'thank', 'please', 'sorry', 'sure', 'great', 'good',
+    'sounds', 'let\'s', 'actually', 'however', 'maybe', 'probably', 'unfortunately', 'just',
+    'could', 'would', 'should', 'can', 'will', 'hope', 'looking', 'happy', 'welcome'
+  ]);
+
+  function getBosStarterMultiplier(word) {
+    if (!word) return 1;
+    const w = word.toLowerCase();
+    if (RU_BOS_STARTERS.has(w) || EN_BOS_STARTERS.has(w)) return 1.28;
     return 1;
   }
 

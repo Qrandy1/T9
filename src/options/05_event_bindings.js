@@ -127,6 +127,11 @@
       savePatch({ semanticRerank: optSemanticRerankEl.checked })
     );
   }
+  if (optSessionVocabularyEl) {
+    optSessionVocabularyEl.addEventListener('change', () =>
+      savePatch({ sessionVocabulary: optSessionVocabularyEl.checked })
+    );
+  }
   optEmojiEl.addEventListener('change', () =>
     savePatch({ emojiSuggestions: optEmojiEl.checked })
   );

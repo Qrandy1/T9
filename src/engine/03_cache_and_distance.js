@@ -78,12 +78,17 @@
       ((opts.protectSlang !== undefined ? opts.protectSlang !== false : settings.protectSlang !== false) ? 64 : 0) |
       ((opts.translitSuggestions !== undefined ? opts.translitSuggestions !== false : settings.translitSuggestions !== false) ? 128 : 0) |
       (adaptiveEnabled ? 256 : 0) |
-      ((opts.semanticRerank !== undefined ? opts.semanticRerank !== false : settings.semanticRerank !== false) ? 512 : 0);
+      ((opts.semanticRerank !== undefined ? opts.semanticRerank !== false : settings.semanticRerank !== false) ? 512 : 0) |
+      (opts.isBOS ? 1024 : 0);
     const minLen = Math.min(Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2), 5);
     const prio = opts.priorityLanguage || settings.priorityLanguage || 'auto';
     const dir = opts.layoutDirection || settings.layoutDirection || 'both';
     const pkVer = adaptiveEnabled ? (Number(personalKeyVersion) || 0) : 0;
     const prev2Lower = opts.prev2Word ? String(opts.prev2Word).trim().toLowerCase() : '';
+    const prev3Lower = opts.prev3Word ? String(opts.prev3Word).trim().toLowerCase() : '';
+    const prev4Lower = opts.prev4Word ? String(opts.prev4Word).trim().toLowerCase() : '';
+    const prevPunct = opts.prevPunct ? String(opts.prevPunct).trim() : '';
+    const prevClauseLower = opts.prevClauseWord ? String(opts.prevClauseWord).trim().toLowerCase() : '';
     let topicHash = 0;
     const topicWords = opts.topicWords;
     if (Array.isArray(topicWords) && topicWords.length > 0) {
@@ -97,7 +102,26 @@
         topicHash = Math.imul(topicHash ^ 9, 16777619);
       }
     }
-    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}`;
+    let sessionHash = 0;
+    const sessionWords = opts.sessionWords;
+    if (Array.isArray(sessionWords) && sessionWords.length > 0) {
+      sessionHash = 2166136261 | 0;
+      const capS = Math.min(sessionWords.length, 24);
+      for (let i = 0; i < capS; i += 1) {
+        const item = sessionWords[i];
+        const w = typeof item === 'string' ? item : (item && item.word ? String(item.word) : '');
+        for (let c = 0; c < w.length; c += 1) {
+          sessionHash = Math.imul(sessionHash ^ w.charCodeAt(c), 16777619);
+        }
+        sessionHash = Math.imul(sessionHash ^ 11, 16777619);
+      }
+    }
+    const extraCtxTag =
+      prev3Lower || prev4Lower || prevPunct || prevClauseLower
+        ? `|x${prev4Lower}\t${prev3Lower}\t${prevPunct}\t${prevClauseLower}`
+        : '';
+    const sessTag = sessionHash !== 0 ? `|s${sessionHash >>> 0}` : '';
+    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${sessTag}`;
   }
 
   function isRussianSilentInsert(target, pos) {

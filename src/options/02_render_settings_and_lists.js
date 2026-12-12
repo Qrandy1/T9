@@ -661,6 +661,9 @@
     if (optSemanticRerankEl) {
       optSemanticRerankEl.checked = currentSettings.semanticRerank !== false;
     }
+    if (optSessionVocabularyEl) {
+      optSessionVocabularyEl.checked = currentSettings.sessionVocabulary !== false;
+    }
     optEmojiEl.checked = currentSettings.emojiSuggestions;
     if (optSelectionToolbarEl) {
       optSelectionToolbarEl.checked = currentSettings.selectionToolbarEnabled !== false;

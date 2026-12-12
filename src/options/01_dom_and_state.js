@@ -87,6 +87,7 @@
   const valPopupDelayEl = document.getElementById('val-popup-delay');
   const optBigramSuggestionsEl = document.getElementById('opt-bigram-suggestions');
   const optSemanticRerankEl = document.getElementById('opt-semantic-rerank');
+  const optSessionVocabularyEl = document.getElementById('opt-session-vocabulary');
   const optEmojiEl = document.getElementById('opt-emoji');
   const optSelectionToolbarEl = document.getElementById('opt-selection-toolbar');
   const optInlineCalculatorEl = document.getElementById('opt-inline-calculator');

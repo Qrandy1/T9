@@ -207,7 +207,14 @@ const CASES = [
   { group: 'ru_case_inflection', type: 'query', prefix: 'вып', prev2Word: '', prevWord: 'задача', topicWords: ['проект', 'срок', 'работа', 'команда'], expected: ['выполнена'] },
   { group: 'ru_case_inflection', type: 'query', prefix: 'приш', prev2Word: '', prevWord: 'письмо', topicWords: ['почта', 'адрес', 'ответ', 'клиент'], expected: ['пришло'] },
   { group: 'ru_case_inflection', type: 'query', prefix: 'гот', prev2Word: '', prevWord: 'документы', topicWords: ['подпись', 'офис', 'договор', 'папка'], expected: ['готовы'] },
-  { group: 'ru_case_inflection', type: 'query', prefix: 'уп', prev2Word: '', prevWord: 'сервер', topicWords: ['ошибка', 'база', 'сеть', 'перезагрузка'], expected: ['упал'] }
+  { group: 'ru_case_inflection', type: 'query', prefix: 'уп', prev2Word: '', prevWord: 'сервер', topicWords: ['ошибка', 'база', 'сеть', 'перезагрузка'], expected: ['упал'] },
+  // Глубокий skip-3/4 контекст и согласование через запятую (который/которая/которое/которые)
+  { group: 'ru_case_inflection', type: 'query', prefix: 'ст', prev3Word: 'лежит', prev2Word: 'прямо', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['столе'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'пр', prev3Word: 'написать', prev2Word: 'очень', prevWord: 'длинную', topicWords: ['сервере', 'код', 'ошибка', 'система'], expected: ['программу'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'ка', prev3Word: 'оплатить', prev2Word: 'новой', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карточкой'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'машина', topicWords: ['дорога', 'город'], expected: ['которая'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'письмо', topicWords: ['почта', 'ответ'], expected: ['которое'] },
+  { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'документы', topicWords: ['офис', 'договор'], expected: ['которые'] }
 ];
 
 function createEnv() {
@@ -325,6 +332,11 @@ async function runMode(send, ctx, semanticRerank) {
             type: 'T9_NEXT_WORD',
             prevWord: tc.prevWord,
             prev2Word: tc.prev2Word || '',
+            prev3Word: tc.prev3Word || '',
+            prev4Word: tc.prev4Word || '',
+            prevPunct: tc.prevPunct || '',
+            prevClauseWord: tc.prevClauseWord || '',
+            isBOS: Boolean(tc.isBOS),
             topicWords: tc.topicWords || [],
             semanticRerank,
             limit: 5
@@ -334,6 +346,11 @@ async function runMode(send, ctx, semanticRerank) {
             prefix: tc.prefix,
             prevWord: tc.prevWord || '',
             prev2Word: tc.prev2Word || '',
+            prev3Word: tc.prev3Word || '',
+            prev4Word: tc.prev4Word || '',
+            prevPunct: tc.prevPunct || '',
+            prevClauseWord: tc.prevClauseWord || '',
+            isBOS: Boolean(tc.isBOS),
             topicWords: tc.topicWords || [],
             semanticRerank,
             limit: 5

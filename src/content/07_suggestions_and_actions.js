@@ -200,9 +200,9 @@
       return;
     }
 
-    // Режим подсказки следующего слова по биграммам сразу после пробела.
+    // Режим подсказки следующего слова по биграммам сразу после пробела или запятой+пробела.
     if (wordInfo.mode === 'next') {
-      if (!wantSuggestions || !settings.bigramSuggestions || !wordInfo.prevWord) {
+      if (!wantSuggestions || !settings.bigramSuggestions || (!wordInfo.prevWord && wordInfo.prevPunct !== ',')) {
         hidePopup();
         return;
       }
@@ -222,14 +222,21 @@
         const topicWords = collectTopicWords(
           target,
           null,
-          `${wordInfo.prev2Word || ''}\t${wordInfo.prevWord || ''}`
+          `${wordInfo.prev2Word || ''}\t${wordInfo.prevWord || ''}\t${wordInfo.prevPunct || ''}`
         );
+        const sessionWords = getRelevantSessionWords(target, '', 'next');
 
         sendBackgroundMessage(
           {
             type: 'T9_NEXT_WORD',
-            prevWord: wordInfo.prevWord,
+            prevWord: wordInfo.prevWord || '',
             prev2Word: wordInfo.prev2Word || '',
+            prev3Word: wordInfo.prev3Word || '',
+            prev4Word: wordInfo.prev4Word || '',
+            prevPunct: wordInfo.prevPunct || '',
+            prevClauseWord: wordInfo.prevClauseWord || '',
+            isBOS: Boolean(wordInfo.isBOS),
+            sessionWords,
             topicWords,
             semanticRerank: settings.semanticRerank,
             limit
@@ -359,7 +366,12 @@
       const topicWords = collectTopicWords(
         target,
         wordInfo.prefix.toLowerCase(),
-        `${wordInfo.prev2Word || ''}\t${wordInfo.prevWord || ''}`
+        `${wordInfo.prev2Word || ''}\t${wordInfo.prevWord || ''}\t${wordInfo.prevPunct || ''}`
+      );
+      const sessionWords = getRelevantSessionWords(
+        target,
+        wordInfo.prefix,
+        wantSuggestions ? 'prefix' : 'autocorrect'
       );
 
       const messagePayload = wantSuggestions
@@ -369,6 +381,12 @@
             fullWord: wordInfo.isMidWord ? wordInfo.fullWord : '',
             prevWord: wordInfo.prevWord || '',
             prev2Word: wordInfo.prev2Word || '',
+            prev3Word: wordInfo.prev3Word || '',
+            prev4Word: wordInfo.prev4Word || '',
+            prevPunct: wordInfo.prevPunct || '',
+            prevClauseWord: wordInfo.prevClauseWord || '',
+            isBOS: Boolean(wordInfo.isBOS),
+            sessionWords,
             topicWords,
             limit,
             allowAutocorrect,
@@ -392,6 +410,12 @@
             word: wordInfo.prefix,
             prevWord: wordInfo.prevWord || '',
             prev2Word: wordInfo.prev2Word || '',
+            prev3Word: wordInfo.prev3Word || '',
+            prev4Word: wordInfo.prev4Word || '',
+            prevPunct: wordInfo.prevPunct || '',
+            prevClauseWord: wordInfo.prevClauseWord || '',
+            isBOS: Boolean(wordInfo.isBOS),
+            sessionWords,
             topicWords,
             allowTypos: wantTypos,
             allowLayout: wantLayout,

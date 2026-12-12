@@ -52,6 +52,7 @@
         popupDelayMs: 0,
         bigramSuggestions: true,
         semanticRerank: true,
+        sessionVocabulary: true,
         emojiSuggestions: true,
         selectionToolbarEnabled: true,
         inlineCalculatorEnabled: true,
@@ -92,6 +93,7 @@
   let WORD_TAIL_RE =
     /^(?:[a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*|[-'][a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*)/;
   let AFTER_SPACE_WORD_RE = /([a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*)[ \t]$/;
+  let AFTER_COMMA_SPACE_RE = /([a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*),[ \t]$/;
   let PREV_WORD_RE = /([a-zA-Zа-яА-ЯёЁ]+(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*)[ \t]+$/;
   let TOPIC_WORD_EXTRACT_RE = /[a-zA-Zа-яА-ЯёЁ]{4,}(?:[-'][a-zA-Zа-яА-ЯёЁ]+)*/g;
   let HAS_APOSTROPHE = true;
@@ -119,12 +121,14 @@
       PURE_WORD_RE = new RegExp(`^[${cls}]+(?:${joinCls}[${cls}]+)*$`);
       WORD_TAIL_RE = new RegExp(`^(?:[${cls}]+(?:${joinCls}[${cls}]+)*|${joinCls}[${cls}]+(?:${joinCls}[${cls}]+)*)`);
       AFTER_SPACE_WORD_RE = new RegExp(`([${cls}]+(?:${joinCls}[${cls}]+)*)[ \\t]$`);
+      AFTER_COMMA_SPACE_RE = new RegExp(`([${cls}]+(?:${joinCls}[${cls}]+)*),[ \\t]$`);
       PREV_WORD_RE = new RegExp(`([${cls}]+(?:${joinCls}[${cls}]+)*)[ \\t]+$`);
       TOPIC_WORD_EXTRACT_RE = new RegExp(`[${baseCls}]+(?:${joinCls}[${baseCls}]+)*`, 'g');
     } else {
       PURE_WORD_RE = new RegExp(`^[${cls}]+$`);
       WORD_TAIL_RE = new RegExp(`^[${cls}]+`);
       AFTER_SPACE_WORD_RE = new RegExp(`([${cls}]+)[ \\t]$`);
+      AFTER_COMMA_SPACE_RE = new RegExp(`([${cls}]+),[ \\t]$`);
       PREV_WORD_RE = new RegExp(`([${cls}]+)[ \\t]+$`);
       TOPIC_WORD_EXTRACT_RE = new RegExp(`[${baseCls}]+`, 'g');
     }
@@ -225,6 +229,12 @@
   let lastCommittedTokenSig = null;
   let sessionTopicWords = []; // Только в RAM: недавние слова текущей переписки (>= 4 букв)
   let topicCacheState = { el: null, len: -1, contextKey: '', at: 0, words: [] };
+  let sessionVocabMap = new Map(); // Только в RAM вкладки (cap <= 160): norm -> { word, norm, count, isProper, lastSeenAt }
+  let sessionVocabScanState = { at: 0, el: null, fieldLen: -1 };
+  const SESSION_VOCAB_SKIP_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'MATH', 'CANVAS', 'IFRAME',
+    'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'BUTTON', 'HEAD', 'META', 'LINK'
+  ]);
   const TOPIC_STOP_WORDS = new Set([
     // RU служебные/местоимения/частые общеупотребительные слова >= 4 букв
     'было', 'была', 'были', 'будет', 'будут', 'буду', 'будешь', 'быть', 'есть',

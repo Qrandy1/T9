@@ -80,6 +80,59 @@
     изза: 'из-за'
   });
 
+  const CURATED_FUSED_SMART_SPLITS = Object.freeze({
+    idont: "I don't",
+    icant: "I can't",
+    iwont: "I won't",
+    ididnt: "I didn't",
+    youcant: "you can't",
+    youdont: "you don't",
+    wedont: "we don't",
+    theydont: "they don't",
+    hedoesnt: "he doesn't",
+    shedoesnt: "she doesn't",
+    itdoesnt: "it doesn't",
+    thankyou: 'thank you',
+    goodmorning: 'good morning',
+    goodnight: 'good night',
+    howareyou: 'how are you',
+    seeyou: 'see you',
+    letmeknow: 'let me know',
+    какдела: 'как дела',
+    доброеутро: 'доброе утро',
+    добрыйдень: 'добрый день',
+    добрыйвечер: 'добрый вечер',
+    спокойнойночи: 'спокойной ночи',
+    незнаю: 'не знаю',
+    янезнаю: 'я не знаю',
+    всехорошо: 'всё хорошо',
+    небуду: 'не буду',
+    нехочу: 'не хочу',
+    ненадо: 'не надо',
+    потомучто: 'потому что',
+    есличто: 'если что',
+    можетбыть: 'может быть',
+    насамомделе: 'на самом деле',
+    досвидания: 'до свидания'
+  });
+
+  const EN_SPLIT_RIGHT_APOSTROPHE = Object.freeze({
+    dont: "don't",
+    cant: "can't",
+    wont: "won't",
+    didnt: "didn't",
+    doesnt: "doesn't",
+    wouldnt: "wouldn't",
+    couldnt: "couldn't",
+    shouldnt: "shouldn't",
+    youre: "you're",
+    theyre: "they're",
+    isnt: "isn't",
+    arent: "aren't",
+    wasnt: "wasn't",
+    werent: "weren't"
+  });
+
   const INTENTIONAL_REPEAT_WORDS = new Set([
     'да', 'нет', 'ну', 'ха', 'хи', 'хе', 'ой', 'ай', 'ах', 'ох', 'ух', 'эй',
     'очень', 'чуть', 'еле', 'вот', 'так', 'там', 'тут', 'уже', 'ещё', 'еще',

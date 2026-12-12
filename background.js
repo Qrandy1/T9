@@ -3269,17 +3269,51 @@ const EN_SKIP_IGNORE_TARGETS = new Set([
   'had', 'up', 'out', 'down', 'off', 'now', 'more', 'some', 'any'
 ]);
 
-function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, rawTopicWords, rawSemanticRerank) {
+function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, rawTopicWords, rawSemanticRerank, extraCtx) {
   const startedAt = performance.now();
   const limit = Math.min(Math.max(Number(requestedLimit) || DEFAULT_LIMIT, 1), MAX_LIMIT);
   const prev = String(rawPrevWord || '').trim().toLowerCase();
   const prev2 = String(rawPrev2Word || '').trim().toLowerCase();
+  const prevPunct = extraCtx && extraCtx.prevPunct ? String(extraCtx.prevPunct).trim() : '';
+  const prevClauseWord = extraCtx && extraCtx.prevClauseWord ? String(extraCtx.prevClauseWord).trim().toLowerCase() : '';
+  const activeLangSet = searchIndex && searchIndex.activeLangSet ? searchIndex.activeLangSet : null;
+
+  // Пост-запятный режим (", ") с согласованием «который/которая/которое/которые»
+  if (!prev && prevPunct === ',') {
+    const clauseLang = prevClauseWord ? detectWordLangIdForUserEntry(prevClauseWord) : '';
+    const isEnClause = clauseLang === 'en' && (!activeLangSet || activeLangSet.has('en'));
+    const isRuClause = !isEnClause && (!activeLangSet || activeLangSet.has('ru'));
+    const out = [];
+    if (isRuClause) {
+      if (prevClauseWord && ruMorph && typeof ENGINE.inferRuTargetSlot === 'function') {
+        const relSlot = ENGINE.inferRuTargetSlot('', '', ruMorph, { prevPunct: ',', prevClauseWord });
+        if (relSlot && relSlot.source === 'rel_clause') {
+          let relPron = '';
+          if (relSlot.relNumberMask === ENGINE.RU_NUM_PL) relPron = 'которые';
+          else if (relSlot.relGenderMask === ENGINE.RU_GENDER_F) relPron = 'которая';
+          else if (relSlot.relGenderMask === ENGINE.RU_GENDER_N) relPron = 'которое';
+          else if (relSlot.relGenderMask === ENGINE.RU_GENDER_M) relPron = 'который';
+          if (relPron && !isIgnoredWord(relPron)) out.push(relPron);
+        }
+      }
+      const list = ENGINE.RU_POST_COMMA_NEXT || ['что', 'но', 'чтобы', 'если', 'а'];
+      for (let i = 0; i < list.length && out.length < limit; i += 1) {
+        const w = list[i];
+        if (w && !isIgnoredWord(w) && !out.includes(w)) out.push(w);
+      }
+    } else if (isEnClause) {
+      const list = ENGINE.EN_POST_COMMA_NEXT || ['but', 'and', 'which', 'that', 'so'];
+      for (let i = 0; i < list.length && out.length < limit; i += 1) {
+        const w = list[i];
+        if (w && !isIgnoredWord(w) && !out.includes(w)) out.push(w);
+      }
+    }
+    return { ok: true, suggestions: out.slice(0, limit), tookMs: performance.now() - startedAt };
+  }
 
   if (!prev || isIgnoredWord(prev)) {
     return { ok: true, suggestions: [], tookMs: performance.now() - startedAt };
   }
-
-  const activeLangSet = searchIndex && searchIndex.activeLangSet ? searchIndex.activeLangSet : null;
   const topicSet = new Set();
   if (Array.isArray(rawTopicWords)) {
     for (let i = 0; i < rawTopicWords.length; i += 1) {
@@ -3466,7 +3500,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   const prevLangId = detectWordLangIdForUserEntry(prev);
   const ruTargetSlot =
     prevLangId === 'ru' && ruMorph && typeof ENGINE.inferRuTargetSlot === 'function'
-      ? ENGINE.inferRuTargetSlot(effectivePrev2, prev, ruMorph)
+      ? ENGINE.inferRuTargetSlot(effectivePrev2, prev, ruMorph, extraCtx || null)
       : null;
 
   function getRuNextGrammarMult(cand) {
@@ -4035,6 +4069,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const res = querySuggestions(index, message.prefix, message.limit, {
           prevWord: message.prevWord,
           prev2Word: message.prev2Word,
+          prev3Word: message.prev3Word,
+          prev4Word: message.prev4Word,
+          prevPunct: message.prevPunct,
+          prevClauseWord: message.prevClauseWord,
+          isBOS: message.isBOS,
+          sessionWords: message.sessionWords,
           fullWord: message.fullWord,
           topicWords: message.topicWords,
           allowAutocorrect: message.allowAutocorrect,
@@ -4074,6 +4114,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const res = queryAutocorrectOnly(index, message.word, {
           prevWord: message.prevWord,
           prev2Word: message.prev2Word,
+          prev3Word: message.prev3Word,
+          prev4Word: message.prev4Word,
+          prevPunct: message.prevPunct,
+          prevClauseWord: message.prevClauseWord,
+          isBOS: message.isBOS,
+          sessionWords: message.sessionWords,
           topicWords: message.topicWords,
           allowTypos: message.allowTypos,
           allowLayout: message.allowLayout,
@@ -4199,7 +4245,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             message.limit,
             message.prev2Word,
             message.topicWords,
-            message.semanticRerank
+            message.semanticRerank,
+            {
+              prev3Word: message.prev3Word,
+              prev4Word: message.prev4Word,
+              prevPunct: message.prevPunct,
+              prevClauseWord: message.prevClauseWord,
+              isBOS: message.isBOS,
+              sessionWords: message.sessionWords
+            }
           )
         );
       })

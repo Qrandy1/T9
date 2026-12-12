@@ -33,11 +33,11 @@
       }
     }
 
-    // Режим подсказки следующего слова сразу после пробела (только если не внутри слова).
+    // Режим подсказки следующего слова сразу после пробела или запятой+пробела (только если не внутри слова).
     if (!isMidWord) {
       const afterSpaceMatch = before.match(AFTER_SPACE_WORD_RE);
       if (afterSpaceMatch) {
-        const ctxPrev = extractPrevTwoWords(before);
+        const ctxPrev = extractPrevContext(before);
         if (ctxPrev.prevWord) {
           return {
             mode: 'next',
@@ -46,6 +46,34 @@
             isMidWord: false,
             prevWord: ctxPrev.prevWord,
             prev2Word: ctxPrev.prev2Word,
+            prev3Word: ctxPrev.prev3Word,
+            prev4Word: ctxPrev.prev4Word,
+            prevPunct: '',
+            prevClauseWord: null,
+            isBOS: false,
+            start: caret,
+            end: caret,
+            canAutocorrect: false,
+            snippet: null
+          };
+        }
+      }
+      const afterCommaMatch = before.match(AFTER_COMMA_SPACE_RE);
+      if (afterCommaMatch) {
+        const ctxComma = extractPrevContext(before);
+        if (ctxComma.prevPunct === ',') {
+          return {
+            mode: 'next',
+            prefix: '',
+            fullWord: '',
+            isMidWord: false,
+            prevWord: '',
+            prev2Word: null,
+            prev3Word: null,
+            prev4Word: null,
+            prevPunct: ',',
+            prevClauseWord: ctxComma.prevClauseWord,
+            isBOS: false,
             start: caret,
             end: caret,
             canAutocorrect: false,
@@ -80,7 +108,7 @@
 
     const prefixStart = parsed.start;
     const beforeCurrent = before.slice(0, prefixStart);
-    const { prevWord, prev2Word } = extractPrevTwoWords(beforeCurrent);
+    const prevCtx = extractPrevContext(beforeCurrent);
 
     const wordEnd = isMidWord ? caret + afterTail.length : parsed.end;
     const fullWord = isMidWord ? parsed.prefix + afterTail : parsed.prefix;
@@ -90,8 +118,13 @@
       prefix: parsed.prefix,
       fullWord,
       isMidWord,
-      prevWord,
-      prev2Word,
+      prevWord: prevCtx.prevWord,
+      prev2Word: prevCtx.prev2Word,
+      prev3Word: prevCtx.prev3Word,
+      prev4Word: prevCtx.prev4Word,
+      prevPunct: prevCtx.prevPunct,
+      prevClauseWord: prevCtx.prevClauseWord,
+      isBOS: prevCtx.isBOS,
       start: parsed.start,
       end: wordEnd,
       canAutocorrect: !isMidWord && parsed.canAutocorrect,
@@ -385,7 +418,7 @@
     const afterTail = extractWordTailAfter(forwardText);
     const isMidWord = afterTail.length > 0;
 
-    const segments = collectBackwardSegments(root, caretRange, 128, settings.inlineCalculatorEnabled ? 12 : 3);
+    const segments = collectBackwardSegments(root, caretRange, 192, settings.inlineCalculatorEnabled ? 12 : 6);
     if (segments.length === 0) return null;
 
     const fullText = segments.map((s) => s.text).join('');
@@ -415,11 +448,11 @@
       }
     }
 
-    // Режим подсказки следующего слова сразу после пробела в contenteditable.
+    // Режим подсказки следующего слова сразу после пробела или запятой+пробела в contenteditable.
     if (!isMidWord) {
       const afterSpaceMatch = cleanText.match(AFTER_SPACE_WORD_RE);
       if (afterSpaceMatch) {
-        const ctxPrev = extractPrevTwoWords(cleanText);
+        const ctxPrev = extractPrevContext(cleanText);
         if (ctxPrev.prevWord) {
           const emptyRange = caretRange.cloneRange();
           emptyRange.collapse(true);
@@ -430,6 +463,38 @@
             isMidWord: false,
             prevWord: ctxPrev.prevWord,
             prev2Word: ctxPrev.prev2Word,
+            prev3Word: ctxPrev.prev3Word,
+            prev4Word: ctxPrev.prev4Word,
+            prevPunct: '',
+            prevClauseWord: null,
+            isBOS: false,
+            start: fullText.length,
+            end: fullText.length,
+            canAutocorrect: false,
+            snippet: null,
+            wordRange: emptyRange,
+            blockSignatureText: cleanText.slice(-32)
+          };
+        }
+      }
+      const afterCommaMatch = cleanText.match(AFTER_COMMA_SPACE_RE);
+      if (afterCommaMatch) {
+        const ctxComma = extractPrevContext(cleanText);
+        if (ctxComma.prevPunct === ',') {
+          const emptyRange = caretRange.cloneRange();
+          emptyRange.collapse(true);
+          return {
+            mode: 'next',
+            prefix: '',
+            fullWord: '',
+            isMidWord: false,
+            prevWord: '',
+            prev2Word: null,
+            prev3Word: null,
+            prev4Word: null,
+            prevPunct: ',',
+            prevClauseWord: ctxComma.prevClauseWord,
+            isBOS: false,
             start: fullText.length,
             end: fullText.length,
             canAutocorrect: false,
@@ -495,15 +560,20 @@
     }
 
     const beforeCurrent = cleanText.slice(0, cleanText.length - parsed.prefix.length);
-    const { prevWord, prev2Word } = extractPrevTwoWords(beforeCurrent);
+    const prevCtx = extractPrevContext(beforeCurrent);
 
     return {
       mode: 'prefix',
       prefix: parsed.prefix,
       fullWord: expectedSpanText,
       isMidWord,
-      prevWord,
-      prev2Word,
+      prevWord: prevCtx.prevWord,
+      prev2Word: prevCtx.prev2Word,
+      prev3Word: prevCtx.prev3Word,
+      prev4Word: prevCtx.prev4Word,
+      prevPunct: prevCtx.prevPunct,
+      prevClauseWord: prevCtx.prevClauseWord,
+      isBOS: prevCtx.isBOS,
       start: parsed.start,
       end: parsed.end + afterTail.length,
       canAutocorrect: !isMidWord && parsed.canAutocorrect,
@@ -574,7 +644,7 @@
   function getFieldSignature(target, wordInfo) {
     const tag =
       wordInfo.mode === 'next'
-        ? `next:${wordInfo.prevWord || ''}`
+        ? `next:${wordInfo.prevWord || ''}:${wordInfo.prevPunct || ''}:${wordInfo.prevClauseWord || ''}`
         : `${wordInfo.prefix}|${wordInfo.fullWord || ''}`;
     if (target.kind === 'input') {
       return `in:${wordInfo.start}:${wordInfo.end}:${tag}`;

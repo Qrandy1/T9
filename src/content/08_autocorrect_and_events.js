@@ -135,6 +135,12 @@
         word: wordInfo.prefix,
         prevWord: wordInfo.prevWord || '',
         prev2Word: wordInfo.prev2Word || '',
+        prev3Word: wordInfo.prev3Word || '',
+        prev4Word: wordInfo.prev4Word || '',
+        prevPunct: wordInfo.prevPunct || '',
+        prevClauseWord: wordInfo.prevClauseWord || '',
+        isBOS: Boolean(wordInfo.isBOS),
+        sessionWords: getRelevantSessionWords(target, wordInfo.prefix, 'autocorrect'),
         topicWords: collectTopicWords(target, wordInfo.prefix.toLowerCase()),
         allowTypos: settings.autocorrectTypos,
         allowLayout: settings.autocorrectLayout,
@@ -221,8 +227,16 @@
             const rawPrevWord = rawPrevWithSpace.slice(0, -1);
             replaceStart = wordInfo.start - prevNeedLen;
             originalSpan = `${rawPrevWord} ${wordInfo.prefix}`;
-            finalReplacement = applyCase(response.autocorrect, rawPrevWord);
-            if (ignoredWordsSet.has(finalReplacement.toLowerCase())) return;
+            if (response.prevReplacement) {
+              const fixedPrev = applyCase(response.prevReplacement, rawPrevWord);
+              finalReplacement = `${fixedPrev} ${wordInfo.prefix}`;
+            } else {
+              finalReplacement = applyCase(response.autocorrect, rawPrevWord);
+            }
+            if (finalReplacement === originalSpan || ignoredWordsSet.has(finalReplacement.toLowerCase())) {
+              commitFinalWord(wordInfo.prefix, false);
+              return;
+            }
           }
 
           const typedAfterLen = caretNow - expectedEnd;
@@ -291,8 +305,16 @@
           const rawPrevWord = rawPrevWithSpace.slice(0, -1);
           spanStartIdx = baseIdx - prevExtraLen;
           originalSpan = `${rawPrevWord} ${wordInfo.prefix}`;
-          finalReplacement = applyCase(response.autocorrect, rawPrevWord);
-          if (ignoredWordsSet.has(finalReplacement.toLowerCase())) return;
+          if (response.prevReplacement) {
+            const fixedPrev = applyCase(response.prevReplacement, rawPrevWord);
+            finalReplacement = `${fixedPrev} ${wordInfo.prefix}`;
+          } else {
+            finalReplacement = applyCase(response.autocorrect, rawPrevWord);
+          }
+          if (finalReplacement === originalSpan || ignoredWordsSet.has(finalReplacement.toLowerCase())) {
+            commitFinalWord(wordInfo.prefix, false);
+            return;
+          }
         }
         if (afterLen > 0 && spanStartIdx > 0 && WORD_CHAR_RE.test(normBack[spanStartIdx - 1])) return;
 
@@ -1053,10 +1075,35 @@
               wordInfo.prevWord.length >= 2 &&
               wordInfo.prevWord.length + wordInfo.prefix.length >= 5
           );
+        const prevLowTrigger = wordInfo.prevWord ? wordInfo.prevWord.toLowerCase() : '';
+        const currLowTrigger = wordInfo.prefix.toLowerCase();
+        const isPotentialLookbackOrShortEn =
+          settings.autocorrectTypos &&
+          settings.autocorrectAggressiveness !== 'soft' &&
+          !isIgnored &&
+          !(settings.ignoreUppercase && isAllUppercaseToken(wordInfo.prefix)) &&
+          (currLowTrigger === 'im' ||
+            Boolean(
+              prevLowTrigger &&
+                (prevLowTrigger === 'a' ||
+                  prevLowTrigger === 'an' ||
+                  prevLowTrigger === 'i' ||
+                  prevLowTrigger === 'im' ||
+                  prevLowTrigger === 'ive' ||
+                  prevLowTrigger === 'ill' ||
+                  prevLowTrigger === 'its' ||
+                  prevLowTrigger === 'were' ||
+                  prevLowTrigger === 'well' ||
+                  prevLowTrigger === 'все' ||
+                  prevLowTrigger === 'всё' ||
+                  prevLowTrigger === 'ни' ||
+                  currLowTrigger === 'то' ||
+                  currLowTrigger === 'таки')
+            ));
         const willRunAsyncAuto =
           event.key !== 'Enter' &&
           undoneSignature !== signature &&
-          (canAuto || isDuplicateWordTrigger || isPotentialBrokenJoin);
+          (canAuto || isDuplicateWordTrigger || isPotentialBrokenJoin || isPotentialLookbackOrShortEn);
         const commitSig = `${wordInfo.start}:${wordInfo.end}:${wordInfo.prefix}`;
         const shouldCommit =
           !isIgnored &&

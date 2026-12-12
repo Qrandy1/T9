@@ -88,6 +88,7 @@
   const valPopupDelayEl = document.getElementById('val-popup-delay');
   const optBigramSuggestionsEl = document.getElementById('opt-bigram-suggestions');
   const optSemanticRerankEl = document.getElementById('opt-semantic-rerank');
+  const optSessionVocabularyEl = document.getElementById('opt-session-vocabulary');
   const optEmojiEl = document.getElementById('opt-emoji');
   const optSelectionToolbarEl = document.getElementById('opt-selection-toolbar');
   const optInlineCalculatorEl = document.getElementById('opt-inline-calculator');
@@ -920,6 +921,9 @@
     optBigramSuggestionsEl.checked = currentSettings.bigramSuggestions;
     if (optSemanticRerankEl) {
       optSemanticRerankEl.checked = currentSettings.semanticRerank !== false;
+    }
+    if (optSessionVocabularyEl) {
+      optSessionVocabularyEl.checked = currentSettings.sessionVocabulary !== false;
     }
     optEmojiEl.checked = currentSettings.emojiSuggestions;
     if (optSelectionToolbarEl) {
@@ -2063,6 +2067,11 @@
   if (optSemanticRerankEl) {
     optSemanticRerankEl.addEventListener('change', () =>
       savePatch({ semanticRerank: optSemanticRerankEl.checked })
+    );
+  }
+  if (optSessionVocabularyEl) {
+    optSessionVocabularyEl.addEventListener('change', () =>
+      savePatch({ sessionVocabulary: optSessionVocabularyEl.checked })
     );
   }
   optEmojiEl.addEventListener('change', () =>

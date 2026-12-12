@@ -12,6 +12,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const res = querySuggestions(index, message.prefix, message.limit, {
           prevWord: message.prevWord,
           prev2Word: message.prev2Word,
+          prev3Word: message.prev3Word,
+          prev4Word: message.prev4Word,
+          prevPunct: message.prevPunct,
+          prevClauseWord: message.prevClauseWord,
+          isBOS: message.isBOS,
+          sessionWords: message.sessionWords,
           fullWord: message.fullWord,
           topicWords: message.topicWords,
           allowAutocorrect: message.allowAutocorrect,
@@ -51,6 +57,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         const res = queryAutocorrectOnly(index, message.word, {
           prevWord: message.prevWord,
           prev2Word: message.prev2Word,
+          prev3Word: message.prev3Word,
+          prev4Word: message.prev4Word,
+          prevPunct: message.prevPunct,
+          prevClauseWord: message.prevClauseWord,
+          isBOS: message.isBOS,
+          sessionWords: message.sessionWords,
           topicWords: message.topicWords,
           allowTypos: message.allowTypos,
           allowLayout: message.allowLayout,
@@ -176,7 +188,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             message.limit,
             message.prev2Word,
             message.topicWords,
-            message.semanticRerank
+            message.semanticRerank,
+            {
+              prev3Word: message.prev3Word,
+              prev4Word: message.prev4Word,
+              prevPunct: message.prevPunct,
+              prevClauseWord: message.prevClauseWord,
+              isBOS: message.isBOS,
+              sessionWords: message.sessionWords
+            }
           )
         );
       })
