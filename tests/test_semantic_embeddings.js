@@ -293,6 +293,8 @@ async function runTests() {
   assert(ENGINE.getEnGrammarMultiplier('', 'my', 'did') < 0.3, 'my + did must be penalized');
   assert.strictEqual(ENGINE.getEnGrammarMultiplier('', 'the', 'server'), 1, 'the + noun stays neutral 1');
   assert.strictEqual(ENGINE.getEnGrammarMultiplier('', 'my', 'laptop'), 1, 'my + noun stays neutral 1');
+  assert(ENGINE.getEnGrammarMultiplier('', 'a', 'meetings') < 0.6, 'a + plural noun must be penalized');
+  assert(ENGINE.getEnGrammarMultiplier('', 'a', 'meeting') > 1, 'a + singular noun stays boosted');
   console.log('✓ Unit tests for getEnGrammarMultiplier passed');
 
   // 3. IndexedDB cold-start caching + real runtime boot
@@ -479,6 +481,57 @@ async function runTests() {
   });
   assert.strictEqual(phraseDeadline.suggestions[0], 'конце недели', `Schedule context must rank "конце недели" #1, got ${JSON.stringify(phraseDeadline.suggestions)}`);
   assert.strictEqual(phraseArgument.suggestions[0], 'конце концов', `Argument context must keep "конце концов" #1, got ${JSON.stringify(phraseArgument.suggestions)}`);
+
+  // Curated EN phrase completions & no phrase-steal on single-word Top-1 queries
+  const enPhraseAs = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'so',
+    prevWord: 'as',
+    topicWords: ['today', 'please'],
+    limit: 5
+  });
+  assert(enPhraseAs.suggestions.includes('soon as possible'), `Expected "soon as possible" for "as + so", got ${JSON.stringify(enPhraseAs.suggestions)}`);
+
+  const enPhraseByThe = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'w',
+    prev2Word: 'by',
+    prevWord: 'the',
+    topicWords: ['hello', 'question'],
+    limit: 5
+  });
+  assert(enPhraseByThe.suggestions.includes('way'), `Expected "way" for "by the + w", got ${JSON.stringify(enPhraseByThe.suggestions)}`);
+
+  const enPhraseLooking = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'fo',
+    prevWord: 'looking',
+    topicWords: ['meeting', 'tomorrow'],
+    limit: 5
+  });
+  assert(enPhraseLooking.suggestions.includes('forward to'), `Expected "forward to" for "looking + fo", got ${JSON.stringify(enPhraseLooking.suggestions)}`);
+
+  const qReviewCo = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'co',
+    prev2Word: 'review',
+    prevWord: 'the',
+    topicWords: ['software', 'server', 'function', 'bug'],
+    semanticRerank: true,
+    limit: 5
+  });
+  assert.strictEqual(qReviewCo.suggestions[0], 'code', `Expected "code" #1 without phrase-steal on "review the co", got ${JSON.stringify(qReviewCo.suggestions)}`);
+
+  const qCleanKi = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'ki',
+    prev2Word: 'clean',
+    prevWord: 'the',
+    topicWords: ['coffee', 'breakfast', 'cooking', 'dinner'],
+    semanticRerank: true,
+    limit: 5
+  });
+  assert.strictEqual(qCleanKi.suggestions[0], 'kitchen', `Expected "kitchen" #1 without phrase-steal on "clean the ki", got ${JSON.stringify(qCleanKi.suggestions)}`);
   console.log('✓ Short-prefix semantic injection & topic-aware phrase completions verified');
 
   // 5. E2E Semantic Reranking via T9_QUERY and T9_NEXT_WORD

@@ -40,8 +40,8 @@ const NGRAMS_PATH = 'data/ngrams.txt.gz';
 const NGRAMS_CACHE_KEY = 'ngrams:v102-1';
 const NGRAMS_CACHE_SCHEMA = 'ngrams-v102-1';
 const SEMANTIC_EMBEDDINGS_PATH = 'data/embeddings.bin.gz';
-const SEMANTIC_EMBEDDINGS_CACHE_KEY = 'embeddings:v102-1';
-const SEMANTIC_EMBEDDINGS_CACHE_SCHEMA = 'embeddings-v102-1';
+const SEMANTIC_EMBEDDINGS_CACHE_KEY = 'embeddings:v103-1';
+const SEMANTIC_EMBEDDINGS_CACHE_SCHEMA = 'embeddings-v103-1';
 
 const PURE_LEARNABLE_RE = COMBINED_PATTERNS.learnableWordRe;
 const ALNUM_LEARNABLE_RE = new RegExp(
@@ -3222,7 +3222,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   // 1b. Устойчивые фразовые триграммы по 2 предыдущим словам (напр. "в связи " -> "с тем").
   if (hasValidPrev2 && nextPhrases.pairPhrases.length > 0) {
     for (let i = 0; i < nextPhrases.pairPhrases.length; i += 1) {
-      addNextScore(nextPhrases.pairPhrases[i], Math.max(900, 1420 - i * 35), 'ru');
+      addNextScore(nextPhrases.pairPhrases[i], Math.max(900, 1420 - i * 35));
     }
   }
 
@@ -3242,6 +3242,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   }
 
   // 2. Корпусные триграммы (Tatoeba RU/EN) по окну из 2 слов.
+  const corpusTriStrongSet = new Set();
   if (hasValidPrev2 && corpusTrigramsByPair.size > 0) {
     const pairKey = `${prev2}\t${prev}`;
     let cTri = corpusTrigramsByPair.get(pairKey);
@@ -3252,8 +3253,12 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
     if (cTri) {
       for (let i = 0; i < cTri.length; i += 1) {
         const e = cTri[i];
-        const s = 760 + Math.min(260, Math.log10((Number(e.freq) || 1) + 1) * 115);
+        const freq = Number(e.freq) || 1;
+        const s = 680 + Math.min(380, Math.log10(freq + 1) * 145);
         addNextScore(e.word, s, e.lang);
+        if (freq >= 30 && canSuggestNext(e.word, e.lang)) {
+          corpusTriStrongSet.add(e.word);
+        }
       }
     }
   }
@@ -3273,7 +3278,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   // 3b. Устойчивые фразовые продолжения после 1-го слова (напр. "доброго " -> "времени суток").
   if (nextPhrases.prevPhrases.length > 0) {
     for (let i = 0; i < nextPhrases.prevPhrases.length; i += 1) {
-      addNextScore(nextPhrases.prevPhrases[i], Math.max(540, 780 - i * 30), 'ru');
+      addNextScore(nextPhrases.prevPhrases[i], Math.max(540, 780 - i * 30));
     }
   }
 
@@ -3347,6 +3352,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   const injectedSet = new Set();
   const semMultCache = new Map();
   let minAttestedSemFinal = Infinity;
+  let bestAttestedSemMult = 1;
   const isOpenSemanticPrev =
     (prevLangId === 'ru' && (SEMANTIC_NEXT_OPEN_PREV_RU.has(prev) || SEMANTIC_NEXT_OPEN_PREV_RU.has(normPrev))) ||
     (prevLangId === 'en' && SEMANTIC_NEXT_OPEN_PREV_EN.has(prev));
@@ -3364,6 +3370,11 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
       semMultCache.set(cand, sm);
       if (sm >= 1.28) {
         attestedSemHits += 1;
+      }
+      if (sm >= 1.36) {
+        if (sm > bestAttestedSemMult) {
+          bestAttestedSemMult = sm;
+        }
         const estFinal = (candScores.get(cand) || 0) * sm;
         if (estFinal > 0 && estFinal < minAttestedSemFinal) {
           minAttestedSemFinal = estFinal;
@@ -3395,7 +3406,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         prevLangId,
         8,
         excludeSet,
-        1850
+        1760
       );
       for (let i = 0; i < semNextCands.length && injectedSet.size < maxInject; i += 1) {
         const sc = semNextCands[i];
@@ -3430,7 +3441,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   for (const [cand, rawScore] of candScores.entries()) {
     let score = rawScore;
     if (hasTopic && topicSet.has(cand) && !injectedSet.has(cand)) {
-      score *= 1.45;
+      score *= semanticCtxVec ? 1.12 : 1.45;
     }
     if (cand.indexOf(' ') === -1) {
       if (ruGrammarFn) {
@@ -3453,9 +3464,15 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
           semMult = ENGINE.computeSemanticBoost(semanticCtxVec, cand, semanticEmbeddings, prevLangId);
         }
         if (semMult > 1) {
-          score *= personalTriSet.has(cand) ? 1 + (semMult - 1) * 0.25 : semMult;
+          if (personalTriSet.has(cand)) {
+            score *= 1 + (semMult - 1) * 0.25;
+          } else if (corpusTriStrongSet.has(cand)) {
+            score *= 1 + (semMult - 1) * 0.65;
+          } else {
+            score *= semMult;
+          }
         }
-        if (injectedSet.has(cand) && Number.isFinite(minAttestedSemFinal)) {
+        if (injectedSet.has(cand) && Number.isFinite(minAttestedSemFinal) && semMult < bestAttestedSemMult + 0.35) {
           const injectedCap = Math.floor(minAttestedSemFinal * 0.94);
           if (score > injectedCap) {
             score = injectedCap;

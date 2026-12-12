@@ -325,6 +325,8 @@ async function main() {
   // Прогрев JIT перед замером latency
   const warmupList = [
     ...CASES.slice(0, 10),
+    ...CASES.filter((c) => c.type === 'next' && c.prevWord === 'clean').slice(0, 1),
+    ...CASES.filter((c) => c.type === 'next' && c.prevWord === 'купить').slice(0, 1),
     ...CASES.filter((c) => c.type === 'next').slice(0, 2)
   ];
   for (let i = 0; i < warmupList.length; i += 1) {

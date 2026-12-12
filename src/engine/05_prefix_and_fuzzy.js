@@ -63,6 +63,7 @@
         : null;
     const scoredMap = new Map();
     let protectedCtxScoreMin = Infinity;
+    const bigramCtxWords = new Set();
 
     function pickDisplayWord(word) {
       if (strictYoEnabled && normalizeWithFold(word, foldCfg) === word) {
@@ -159,17 +160,19 @@
         score *= computeDismissalMultiplier(dRec, nowMs);
       }
 
-      if (
-        !dRec &&
-        ctxMatch &&
-        (ctxMatch.tier === 'user_trigram' ||
-          ctxMatch.tier === 'starter_trigram' ||
-          ctxMatch.tier === 'corpus_trigram' ||
-          ctxMatch.tier === 'user_bigram') &&
-        score > 0 &&
-        score < protectedCtxScoreMin
-      ) {
-        protectedCtxScoreMin = score;
+      if (!dRec && ctxMatch) {
+        if (ctxMatch.tier === 'corpus_bigram' || ctxMatch.tier === 'starter_bigram') {
+          bigramCtxWords.add(displayWord);
+        } else if (
+          (ctxMatch.tier === 'user_trigram' ||
+            ctxMatch.tier === 'starter_trigram' ||
+            ctxMatch.tier === 'corpus_trigram' ||
+            ctxMatch.tier === 'user_bigram') &&
+          score > 0 &&
+          score < protectedCtxScoreMin
+        ) {
+          protectedCtxScoreMin = score;
+        }
       }
 
       return score;
@@ -492,15 +495,15 @@
       }
     }
 
-    let hasDistinctTopicWord = false;
+    let distinctTopicCount = 0;
     if (topicSet && topicSet.size > 0) {
       for (const tw of topicSet) {
         if (tw !== prevLower) {
-          hasDistinctTopicWord = true;
-          break;
+          distinctTopicCount += 1;
         }
       }
     }
+    const hasDistinctTopicWord = distinctTopicCount > 0;
 
     if (
       semanticCtxVec &&
@@ -522,9 +525,11 @@
       let s3 = 0;
       let s4 = 0;
       let s5 = 0;
-      for (const val of scoredMap.values()) {
+      let bestWord1 = '';
+      for (const [k, val] of scoredMap.entries()) {
         if (val > s1) {
           s5 = s4; s4 = s3; s3 = s2; s2 = s1; s1 = val;
+          bestWord1 = k;
         } else if (val > s2) {
           s5 = s4; s4 = s3; s3 = s2; s2 = val;
         } else if (val > s3) {
@@ -539,6 +544,16 @@
       const a2 = s2 || a1;
       const a3 = s3 || a2;
       const a4 = s4 || a3;
+      const a1HasBigram = Boolean(bestWord1 && bigramCtxWords.has(bestWord1));
+      const a1GrammarMult =
+        bestWord1 && prevLower
+          ? getRuGrammarCaseMultiplier(prev2Lower, prevLower, bestWord1) *
+            getEnGrammarMultiplier(prev2Lower, prevLower, bestWord1)
+          : 1;
+      const a1SemBoost =
+        bestWord1 && semanticCtxVec
+          ? computeSemanticBoost(semanticCtxVec, bestWord1, context.semanticEmbeddings, semanticLangId)
+          : 1;
       const protectedCap = Number.isFinite(protectedCtxScoreMin) ? Math.floor(protectedCtxScoreMin * 0.92) : Infinity;
 
       for (let i = 0; i < semCands.length; i += 1) {
@@ -572,16 +587,32 @@
           let rawFloor = 0;
           if (len === 2) {
             let relFloor = 0;
-            if (sc.cosSim >= 0.70) {
-              const t = Math.min(1, (sc.cosSim - 0.70) / 0.16);
-              const hi = Math.min(a1 * 1.12, a2 * 1.55);
-              relFloor = a2 * 1.15 + (hi - a2 * 1.15) * t;
-            } else if (sc.cosSim >= 0.54) {
-              const t = (sc.cosSim - 0.54) / 0.16;
-              relFloor = a3 * 1.05 + (a2 * 1.15 - a3 * 1.05) * t;
+            const a1GrammarProtected = a1GrammarMult >= 1.5 && gMult < a1GrammarMult * 0.85;
+            if (!a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) {
+              if (sc.cosSim >= 0.62) {
+                const t = Math.min(1, (sc.cosSim - 0.62) / 0.16);
+                relFloor = a1 * 0.98 + (a1 * 1.22 - a1 * 0.98) * t;
+              } else if (sc.cosSim >= 0.50) {
+                const t = (sc.cosSim - 0.50) / 0.12;
+                const midHi = Math.max(a2 * 1.15, a1 * 0.96);
+                relFloor = a3 * 1.05 + (midHi - a3 * 1.05) * t;
+              } else {
+                const t = Math.max(0, (sc.cosSim - 0.36) / 0.14);
+                relFloor = a4 * 0.85 + (a3 * 1.05 - a4 * 0.85) * t;
+              }
+            } else if (a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) {
+              if (distinctTopicCount >= 3 && sc.cosSim >= 0.68 && baseFreq >= 300) {
+                const t = Math.min(1, (sc.cosSim - 0.68) / 0.14);
+                relFloor = a1 * 1.02 + (a1 * 1.16 - a1 * 1.02) * t;
+              } else {
+                const t = Math.max(0, Math.min(1, (sc.cosSim - 0.36) / 0.32));
+                const capHi = Math.min(a1 * 0.94, a2 * 1.18);
+                relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
+              }
             } else {
-              const t = Math.max(0, (sc.cosSim - 0.36) / 0.18);
-              relFloor = a4 * 0.85 + (a3 * 1.05 - a4 * 0.85) * t;
+              const t = Math.max(0, Math.min(1, (sc.cosSim - 0.36) / 0.32));
+              const capHi = Math.min(a1 * 0.94, a2 * 1.15);
+              relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
             }
             const staticFloor = Math.round((sc.cosSim - 0.34) * (semanticLangId === 'en' ? 120000 : 45000));
             rawFloor = Math.round(Math.max(relFloor, staticFloor) * prioMult * gMultEff * freqFactor);

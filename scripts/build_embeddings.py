@@ -40,6 +40,8 @@ MAX_RAW_BYTES = int(1.5 * 1024 * 1024)
 
 NAVEC_URL = 'https://storage.yandexcloud.net/natasha-navec/packs/navec_hudlit_v1_12B_500K_300d_100q.tar'
 NAVEC_FILE = os.path.join(TEMP_DIR, 'navec_hudlit_v1_12B_500K_300d_100q.tar')
+NAVEC_NEWS_URL = 'https://storage.yandexcloud.net/natasha-navec/packs/navec_news_v1_1B_250K_300d_100q.tar'
+NAVEC_NEWS_FILE = os.path.join(TEMP_DIR, 'navec_news_v1_1B_250K_300d_100q.tar')
 
 FASTTEXT_ZIP_URL = 'https://dl.fbaipublicfiles.com/fasttext/vectors-english/wiki-news-300d-1M.vec.zip'
 FASTTEXT_ZIP_FILE = os.path.join(TEMP_DIR, 'wiki-news-300d-1M.vec.zip')
@@ -60,7 +62,7 @@ DOMAIN_BOOST_WORDS = {
         'самолет', 'маршрут', 'такси', 'метро', 'вокзал', 'хлеб', 'продукты', 'чай',
         'ресторан', 'фильм', 'сайт', 'проект', 'пароль', 'договор', 'отчет', 'встреча',
         'врач', 'лекарство', 'температура', 'машина', 'бензин', 'книга', 'экзамен', 'дождь',
-        'гитара', 'рейс',
+        'гитара', 'рейс', 'встречу', 'картой', 'карта', 'кадр', 'качество',
     },
     'en': {
         'laptop', 'battery', 'charger', 'adapter', 'keyboard', 'mouse', 'screen',
@@ -283,11 +285,22 @@ def pca_quantize_int8(raw_mat, dim=TARGET_DIM):
     return q
 
 
-def build_ru_vectors(ranked_words, limit):
-    if not download_file(NAVEC_URL, NAVEC_FILE, min_bytes=30_000_000):
-        raise RuntimeError(f'Failed to download Navec pack from {NAVEC_URL}')
+def build_ru_vectors(ranked_words, limit, ru_source='news'):
+    navec_url = NAVEC_NEWS_URL if ru_source == 'news' else NAVEC_URL
+    navec_file = NAVEC_NEWS_FILE if ru_source == 'news' else NAVEC_FILE
+    src_label = 'Navec news' if ru_source == 'news' else 'Navec hudlit'
+    if not download_file(navec_url, navec_file, min_bytes=20_000_000):
+        if ru_source == 'news':
+            print('  -> Navec news download failed, falling back to Navec hudlit...')
+            navec_url = NAVEC_URL
+            navec_file = NAVEC_FILE
+            src_label = 'Navec hudlit'
+            if not download_file(navec_url, navec_file, min_bytes=30_000_000):
+                raise RuntimeError(f'Failed to download Navec pack from {navec_url}')
+        else:
+            raise RuntimeError(f'Failed to download Navec pack from {navec_url}')
     t0 = time.perf_counter()
-    navec = Navec.load(NAVEC_FILE)
+    navec = Navec.load(navec_file)
     selected_words = []
     vecs = []
     for w in ranked_words:
@@ -297,7 +310,7 @@ def build_ru_vectors(ranked_words, limit):
             if len(selected_words) >= limit:
                 break
     mat = np.vstack(vecs).astype(np.float32)
-    print(f'[ru] Matched {len(selected_words):,} words in Navec ({mat.shape[1]}d) in {time.perf_counter() - t0:.1f}s')
+    print(f'[ru] Matched {len(selected_words):,} words in {src_label} ({mat.shape[1]}d) in {time.perf_counter() - t0:.1f}s')
     return selected_words, mat
 
 
@@ -426,6 +439,7 @@ def run_sanity_checks(gz_path):
 def main():
     parser = argparse.ArgumentParser(description='Build compact int8 semantic embeddings for RU/EN T9.')
     parser.add_argument('--keep-temp', action='store_true', help='Keep downloaded raw vector files in temp/')
+    parser.add_argument('--ru-source', choices=['news', 'hudlit'], default='hudlit', help='RU Navec pack source')
     args = parser.parse_args()
 
     os.makedirs(TEMP_DIR, exist_ok=True)
@@ -448,7 +462,7 @@ def main():
     )
     print(f'Filtered vocabs -> RU: {len(ru_ranked):,}, EN: {len(en_ranked):,}')
 
-    ru_words, ru_raw = build_ru_vectors(ru_ranked, TARGET_RU_MAX)
+    ru_words, ru_raw = build_ru_vectors(ru_ranked, TARGET_RU_MAX, args.ru_source)
     en_words, en_raw = build_en_vectors(en_ranked, TARGET_EN_MAX)
 
     ru_count = len(ru_words)

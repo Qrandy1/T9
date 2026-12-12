@@ -1793,7 +1793,8 @@
     'not', 'sorry', 'please', 'hello', 'hi', 'hey', 'thanks', 'bye', 'okay', 'ok', 'some',
     'someone', 'somebody', 'something', 'anyone', 'anybody', 'anything', 'everyone', 'everybody',
     'everything', 'nobody', 'nothing', 'you', 'we', 'they', 'he', 'she', 'it', 'me', 'him', 'us',
-    'them', 'myself', 'yourself', 'himself', 'herself', 'itself', 'ourselves', 'themselves'
+    'them', 'myself', 'yourself', 'himself', 'herself', 'itself', 'ourselves', 'themselves',
+    'mean', 'soon', 'inside'
   ]);
   const EN_COMMON_BASE_VERBS = new Set([
     'be', 'have', 'do', 'go', 'get', 'make', 'take', 'see', 'come', 'know', 'think', 'say', 'tell',
@@ -1826,6 +1827,7 @@
   const EN_VOWEL_H_RE = /^(?:hour|honest|honor|honour|heir)/;
   const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|unit|unio|uniq|unif|univ|unanim|util|utop|ukule|uran|euro|euphem|euphor|eulog|euthan|ewe)/;
   const EN_CONSONANT_ONE_RE = /^(?:one(?:s|-|$)|once$)/;
+  const EN_PLURAL_EXCEPT_RE = /(?:ss|us|is|ous|ics|news|series|species|lens|bus|gas|plus|basis|crisis|thesis|status|campus|bonus|virus|focus|atlas|canvas|chaos)$/;
 
   function startsWithEnVowelSound(w) {
     if (!w) return false;
@@ -1847,14 +1849,25 @@
     if (EN_DETERMINERS.has(prevLower)) {
       let mult = 1;
       if (EN_CONTRACTION_TAIL_RE.test(w) || EN_CONTRACTION_S_RE.test(w)) {
-        mult = 0.12;
+        mult = 0.06;
       } else if (EN_NON_NOUN_AFTER_DET.has(w)) {
-        mult = 0.18;
+        mult = 0.06;
       }
       if (prevLower === 'a') {
-        mult *= startsWithEnVowelSound(w) ? 0.25 : 1.12;
+        if (startsWithEnVowelSound(w)) {
+          mult *= 0.25;
+        } else if (mult === 1) {
+          mult *= 1.12;
+        }
       } else if (prevLower === 'an') {
-        mult *= startsWithEnVowelSound(w) ? 1.45 : 0.22;
+        if (startsWithEnVowelSound(w)) {
+          if (mult === 1) mult *= 1.45;
+        } else {
+          mult *= 0.22;
+        }
+      }
+      if ((prevLower === 'a' || prevLower === 'an') && mult >= 1 && w.length >= 5 && w.endsWith('s') && !EN_PLURAL_EXCEPT_RE.test(w)) {
+        mult *= 0.42;
       }
       return mult;
     }
@@ -2178,6 +2191,7 @@
     const hyphenSupport = !opts || opts.hyphenSupport !== false;
     const ignoredWordsSet = ctx.ignoredWordsSet;
     const allowRuPhrases = !activeLangSet || activeLangSet.has('ru');
+    const allowEnPhrases = !activeLangSet || activeLangSet.has('en');
     const foldEquivalence = yoMode !== 'off';
     const prevNorm = foldEquivalence ? normalizeWithFold(prevLower, foldCfg) : prevLower;
     const prev2Norm = prev2Lower && foldEquivalence ? normalizeWithFold(prev2Lower, foldCfg) : prev2Lower;
@@ -2230,6 +2244,23 @@
       }
     }
 
+    if (allowEnPhrases) {
+      if (prev2Lower) {
+        const enPairPhrases = EN_PHRASES_BY_PAIR[`${prev2Lower}\t${prevLower}`];
+        if (enPairPhrases) {
+          for (let i = 0; i < enPairPhrases.length; i += 1) {
+            tryAddPhrase(enPairPhrases[i], false, Math.max(100, 220 - i * 8));
+          }
+        }
+      }
+      const enPrevPhrases = EN_PHRASES_BY_PREV[prevLower];
+      if (enPrevPhrases) {
+        for (let i = 0; i < enPrevPhrases.length; i += 1) {
+          tryAddPhrase(enPrevPhrases[i], true, Math.max(85, 140 - i * 2));
+        }
+      }
+    }
+
     // Динамическая сцепка триграмм (работает на RU и EN при длине префикса >= 2):
     // если prev + w1 уверенно тянет за собой w2 в пользовательских или корпусных триграммах,
     // предлагаем готовую 2-словную связку "w1 w2".
@@ -2250,7 +2281,7 @@
             chainW2 = uTri[0].next;
           }
         }
-        if (!chainW2 && ctx.corpusTrigramsByPair) {
+        if (!chainW2 && i === 0 && ctx.corpusTrigramsByPair) {
           const cTri =
             ctx.corpusTrigramsByPair.get(pairKey) ||
             (foldEquivalence && ctx.corpusTrigramsByNorm ? ctx.corpusTrigramsByNorm.get(pairNorm) : null);
@@ -2306,10 +2337,47 @@
     return out;
   }
 
+  const EN_PHRASES_BY_PREV = Object.freeze({
+    looking: ['forward to'],
+    thank: ['you so much', 'you very much'],
+    as: ['soon as possible', 'well as', 'far as'],
+    let: ['me know'],
+    feel: ['free to'],
+    please: ['let me know'],
+    by: ['the way'],
+    on: ['the other hand'],
+    at: ['the same time', 'the moment'],
+    in: ['the meantime', 'this case', 'other words'],
+    for: ['a while', 'example']
+  });
+
+  const EN_PHRASES_BY_PAIR = Object.freeze({
+    'looking\tforward': ['to seeing'],
+    'thank\tyou': ['so much', 'very much', 'for your help'],
+    'feel\tfree': ['to ask', 'to reach out'],
+    'by\tthe': ['way'],
+    'on\tthe': ['other hand'],
+    'at\tthe': ['same time', 'moment'],
+    'in\tcase': ['you need', 'of emergency'],
+    'please\tlet': ['me know']
+  });
+
+  const EN_NEXT_PAIR_PHRASES = Object.freeze({
+    'as\tsoon': ['as possible'],
+    'by\tthe': ['way'],
+    'on\tthe': ['other hand'],
+    'please\tlet': ['me know'],
+    'feel\tfree': ['to ask']
+  });
+
+  const EN_NEXT_MULTIWORD_PREV = new Set(['looking', 'feel']);
+
   function getNextPhraseSuggestions(prev2Lower, prevLower, opts, context, activeLangSet) {
     const out = { pairPhrases: [], prevPhrases: [] };
     if (!prevLower) return out;
-    if (activeLangSet && !activeLangSet.has('ru')) return out;
+    const allowRuPhrases = !activeLangSet || activeLangSet.has('ru');
+    const allowEnPhrases = !activeLangSet || activeLangSet.has('en');
+    if (!allowRuPhrases && !allowEnPhrases) return out;
 
     const ctx = context || {};
     const foldCfg = ctx.foldCfg || buildFoldConfig(ctx.registry);
@@ -2321,24 +2389,45 @@
     const prev2Norm = prev2Lower && foldEquivalence ? normalizeWithFold(prev2Lower, foldCfg) : prev2Lower;
 
     if (prev2Lower) {
-      const pList =
-        RU_PHRASES_BY_PAIR[`${prev2Lower}\t${prevLower}`] ||
-        (foldEquivalence ? RU_PHRASES_BY_PAIR[`${prev2Norm}\t${prevNorm}`] : null);
-      if (pList) {
-        for (let i = 0; i < pList.length; i += 1) {
-          const clean = formatPhraseForSettings(pList[i], yoMode, hyphenSupport, ignoredWordsSet);
-          if (clean) out.pairPhrases.push(clean);
+      if (allowRuPhrases) {
+        const pList =
+          RU_PHRASES_BY_PAIR[`${prev2Lower}\t${prevLower}`] ||
+          (foldEquivalence ? RU_PHRASES_BY_PAIR[`${prev2Norm}\t${prevNorm}`] : null);
+        if (pList) {
+          for (let i = 0; i < pList.length; i += 1) {
+            const clean = formatPhraseForSettings(pList[i], yoMode, hyphenSupport, ignoredWordsSet);
+            if (clean) out.pairPhrases.push(clean);
+          }
+        }
+      }
+      if (allowEnPhrases) {
+        const enList = EN_NEXT_PAIR_PHRASES[`${prev2Lower}\t${prevLower}`];
+        if (enList) {
+          for (let i = 0; i < enList.length; i += 1) {
+            const clean = formatPhraseForSettings(enList[i], yoMode, hyphenSupport, ignoredWordsSet);
+            if (clean) out.pairPhrases.push(clean);
+          }
         }
       }
     }
 
-    if (RU_NEXT_MULTIWORD_PREV.has(prevLower) || (foldEquivalence && RU_NEXT_MULTIWORD_PREV.has(prevNorm))) {
+    if (allowRuPhrases && (RU_NEXT_MULTIWORD_PREV.has(prevLower) || (foldEquivalence && RU_NEXT_MULTIWORD_PREV.has(prevNorm)))) {
       const list =
         RU_PHRASES_BY_PREV[prevLower] ||
         (foldEquivalence ? RU_PHRASES_BY_PREV[prevNorm] : null);
       if (list) {
         for (let i = 0; i < list.length; i += 1) {
           const clean = formatPhraseForSettings(list[i], yoMode, hyphenSupport, ignoredWordsSet);
+          if (clean) out.prevPhrases.push(clean);
+        }
+      }
+    }
+
+    if (allowEnPhrases && EN_NEXT_MULTIWORD_PREV.has(prevLower)) {
+      const enPrevList = EN_PHRASES_BY_PREV[prevLower];
+      if (enPrevList) {
+        for (let i = 0; i < enPrevList.length; i += 1) {
+          const clean = formatPhraseForSettings(enPrevList[i], yoMode, hyphenSupport, ignoredWordsSet);
           if (clean) out.prevPhrases.push(clean);
         }
       }
@@ -3093,6 +3182,7 @@
         : null;
     const scoredMap = new Map();
     let protectedCtxScoreMin = Infinity;
+    const bigramCtxWords = new Set();
 
     function pickDisplayWord(word) {
       if (strictYoEnabled && normalizeWithFold(word, foldCfg) === word) {
@@ -3189,17 +3279,19 @@
         score *= computeDismissalMultiplier(dRec, nowMs);
       }
 
-      if (
-        !dRec &&
-        ctxMatch &&
-        (ctxMatch.tier === 'user_trigram' ||
-          ctxMatch.tier === 'starter_trigram' ||
-          ctxMatch.tier === 'corpus_trigram' ||
-          ctxMatch.tier === 'user_bigram') &&
-        score > 0 &&
-        score < protectedCtxScoreMin
-      ) {
-        protectedCtxScoreMin = score;
+      if (!dRec && ctxMatch) {
+        if (ctxMatch.tier === 'corpus_bigram' || ctxMatch.tier === 'starter_bigram') {
+          bigramCtxWords.add(displayWord);
+        } else if (
+          (ctxMatch.tier === 'user_trigram' ||
+            ctxMatch.tier === 'starter_trigram' ||
+            ctxMatch.tier === 'corpus_trigram' ||
+            ctxMatch.tier === 'user_bigram') &&
+          score > 0 &&
+          score < protectedCtxScoreMin
+        ) {
+          protectedCtxScoreMin = score;
+        }
       }
 
       return score;
@@ -3522,15 +3614,15 @@
       }
     }
 
-    let hasDistinctTopicWord = false;
+    let distinctTopicCount = 0;
     if (topicSet && topicSet.size > 0) {
       for (const tw of topicSet) {
         if (tw !== prevLower) {
-          hasDistinctTopicWord = true;
-          break;
+          distinctTopicCount += 1;
         }
       }
     }
+    const hasDistinctTopicWord = distinctTopicCount > 0;
 
     if (
       semanticCtxVec &&
@@ -3552,9 +3644,11 @@
       let s3 = 0;
       let s4 = 0;
       let s5 = 0;
-      for (const val of scoredMap.values()) {
+      let bestWord1 = '';
+      for (const [k, val] of scoredMap.entries()) {
         if (val > s1) {
           s5 = s4; s4 = s3; s3 = s2; s2 = s1; s1 = val;
+          bestWord1 = k;
         } else if (val > s2) {
           s5 = s4; s4 = s3; s3 = s2; s2 = val;
         } else if (val > s3) {
@@ -3569,6 +3663,16 @@
       const a2 = s2 || a1;
       const a3 = s3 || a2;
       const a4 = s4 || a3;
+      const a1HasBigram = Boolean(bestWord1 && bigramCtxWords.has(bestWord1));
+      const a1GrammarMult =
+        bestWord1 && prevLower
+          ? getRuGrammarCaseMultiplier(prev2Lower, prevLower, bestWord1) *
+            getEnGrammarMultiplier(prev2Lower, prevLower, bestWord1)
+          : 1;
+      const a1SemBoost =
+        bestWord1 && semanticCtxVec
+          ? computeSemanticBoost(semanticCtxVec, bestWord1, context.semanticEmbeddings, semanticLangId)
+          : 1;
       const protectedCap = Number.isFinite(protectedCtxScoreMin) ? Math.floor(protectedCtxScoreMin * 0.92) : Infinity;
 
       for (let i = 0; i < semCands.length; i += 1) {
@@ -3602,16 +3706,32 @@
           let rawFloor = 0;
           if (len === 2) {
             let relFloor = 0;
-            if (sc.cosSim >= 0.70) {
-              const t = Math.min(1, (sc.cosSim - 0.70) / 0.16);
-              const hi = Math.min(a1 * 1.12, a2 * 1.55);
-              relFloor = a2 * 1.15 + (hi - a2 * 1.15) * t;
-            } else if (sc.cosSim >= 0.54) {
-              const t = (sc.cosSim - 0.54) / 0.16;
-              relFloor = a3 * 1.05 + (a2 * 1.15 - a3 * 1.05) * t;
+            const a1GrammarProtected = a1GrammarMult >= 1.5 && gMult < a1GrammarMult * 0.85;
+            if (!a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) {
+              if (sc.cosSim >= 0.62) {
+                const t = Math.min(1, (sc.cosSim - 0.62) / 0.16);
+                relFloor = a1 * 0.98 + (a1 * 1.22 - a1 * 0.98) * t;
+              } else if (sc.cosSim >= 0.50) {
+                const t = (sc.cosSim - 0.50) / 0.12;
+                const midHi = Math.max(a2 * 1.15, a1 * 0.96);
+                relFloor = a3 * 1.05 + (midHi - a3 * 1.05) * t;
+              } else {
+                const t = Math.max(0, (sc.cosSim - 0.36) / 0.14);
+                relFloor = a4 * 0.85 + (a3 * 1.05 - a4 * 0.85) * t;
+              }
+            } else if (a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) {
+              if (distinctTopicCount >= 3 && sc.cosSim >= 0.68 && baseFreq >= 300) {
+                const t = Math.min(1, (sc.cosSim - 0.68) / 0.14);
+                relFloor = a1 * 1.02 + (a1 * 1.16 - a1 * 1.02) * t;
+              } else {
+                const t = Math.max(0, Math.min(1, (sc.cosSim - 0.36) / 0.32));
+                const capHi = Math.min(a1 * 0.94, a2 * 1.18);
+                relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
+              }
             } else {
-              const t = Math.max(0, (sc.cosSim - 0.36) / 0.18);
-              relFloor = a4 * 0.85 + (a3 * 1.05 - a4 * 0.85) * t;
+              const t = Math.max(0, Math.min(1, (sc.cosSim - 0.36) / 0.32));
+              const capHi = Math.min(a1 * 0.94, a2 * 1.15);
+              relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
             }
             const staticFloor = Math.round((sc.cosSim - 0.34) * (semanticLangId === 'en' ? 120000 : 45000));
             rawFloor = Math.round(Math.max(relFloor, staticFloor) * prioMult * gMultEff * freqFactor);

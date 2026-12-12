@@ -39,8 +39,8 @@ const NGRAMS_PATH = 'data/ngrams.txt.gz';
 const NGRAMS_CACHE_KEY = 'ngrams:v102-1';
 const NGRAMS_CACHE_SCHEMA = 'ngrams-v102-1';
 const SEMANTIC_EMBEDDINGS_PATH = 'data/embeddings.bin.gz';
-const SEMANTIC_EMBEDDINGS_CACHE_KEY = 'embeddings:v102-1';
-const SEMANTIC_EMBEDDINGS_CACHE_SCHEMA = 'embeddings-v102-1';
+const SEMANTIC_EMBEDDINGS_CACHE_KEY = 'embeddings:v103-1';
+const SEMANTIC_EMBEDDINGS_CACHE_SCHEMA = 'embeddings-v103-1';
 
 const PURE_LEARNABLE_RE = COMBINED_PATTERNS.learnableWordRe;
 const ALNUM_LEARNABLE_RE = new RegExp(

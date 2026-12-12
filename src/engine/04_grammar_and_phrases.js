@@ -200,7 +200,8 @@
     'not', 'sorry', 'please', 'hello', 'hi', 'hey', 'thanks', 'bye', 'okay', 'ok', 'some',
     'someone', 'somebody', 'something', 'anyone', 'anybody', 'anything', 'everyone', 'everybody',
     'everything', 'nobody', 'nothing', 'you', 'we', 'they', 'he', 'she', 'it', 'me', 'him', 'us',
-    'them', 'myself', 'yourself', 'himself', 'herself', 'itself', 'ourselves', 'themselves'
+    'them', 'myself', 'yourself', 'himself', 'herself', 'itself', 'ourselves', 'themselves',
+    'mean', 'soon', 'inside'
   ]);
   const EN_COMMON_BASE_VERBS = new Set([
     'be', 'have', 'do', 'go', 'get', 'make', 'take', 'see', 'come', 'know', 'think', 'say', 'tell',
@@ -233,6 +234,7 @@
   const EN_VOWEL_H_RE = /^(?:hour|honest|honor|honour|heir)/;
   const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|unit|unio|uniq|unif|univ|unanim|util|utop|ukule|uran|euro|euphem|euphor|eulog|euthan|ewe)/;
   const EN_CONSONANT_ONE_RE = /^(?:one(?:s|-|$)|once$)/;
+  const EN_PLURAL_EXCEPT_RE = /(?:ss|us|is|ous|ics|news|series|species|lens|bus|gas|plus|basis|crisis|thesis|status|campus|bonus|virus|focus|atlas|canvas|chaos)$/;
 
   function startsWithEnVowelSound(w) {
     if (!w) return false;
@@ -254,14 +256,25 @@
     if (EN_DETERMINERS.has(prevLower)) {
       let mult = 1;
       if (EN_CONTRACTION_TAIL_RE.test(w) || EN_CONTRACTION_S_RE.test(w)) {
-        mult = 0.12;
+        mult = 0.06;
       } else if (EN_NON_NOUN_AFTER_DET.has(w)) {
-        mult = 0.18;
+        mult = 0.06;
       }
       if (prevLower === 'a') {
-        mult *= startsWithEnVowelSound(w) ? 0.25 : 1.12;
+        if (startsWithEnVowelSound(w)) {
+          mult *= 0.25;
+        } else if (mult === 1) {
+          mult *= 1.12;
+        }
       } else if (prevLower === 'an') {
-        mult *= startsWithEnVowelSound(w) ? 1.45 : 0.22;
+        if (startsWithEnVowelSound(w)) {
+          if (mult === 1) mult *= 1.45;
+        } else {
+          mult *= 0.22;
+        }
+      }
+      if ((prevLower === 'a' || prevLower === 'an') && mult >= 1 && w.length >= 5 && w.endsWith('s') && !EN_PLURAL_EXCEPT_RE.test(w)) {
+        mult *= 0.42;
       }
       return mult;
     }
@@ -585,6 +598,7 @@
     const hyphenSupport = !opts || opts.hyphenSupport !== false;
     const ignoredWordsSet = ctx.ignoredWordsSet;
     const allowRuPhrases = !activeLangSet || activeLangSet.has('ru');
+    const allowEnPhrases = !activeLangSet || activeLangSet.has('en');
     const foldEquivalence = yoMode !== 'off';
     const prevNorm = foldEquivalence ? normalizeWithFold(prevLower, foldCfg) : prevLower;
     const prev2Norm = prev2Lower && foldEquivalence ? normalizeWithFold(prev2Lower, foldCfg) : prev2Lower;
@@ -637,6 +651,23 @@
       }
     }
 
+    if (allowEnPhrases) {
+      if (prev2Lower) {
+        const enPairPhrases = EN_PHRASES_BY_PAIR[`${prev2Lower}\t${prevLower}`];
+        if (enPairPhrases) {
+          for (let i = 0; i < enPairPhrases.length; i += 1) {
+            tryAddPhrase(enPairPhrases[i], false, Math.max(100, 220 - i * 8));
+          }
+        }
+      }
+      const enPrevPhrases = EN_PHRASES_BY_PREV[prevLower];
+      if (enPrevPhrases) {
+        for (let i = 0; i < enPrevPhrases.length; i += 1) {
+          tryAddPhrase(enPrevPhrases[i], true, Math.max(85, 140 - i * 2));
+        }
+      }
+    }
+
     // Динамическая сцепка триграмм (работает на RU и EN при длине префикса >= 2):
     // если prev + w1 уверенно тянет за собой w2 в пользовательских или корпусных триграммах,
     // предлагаем готовую 2-словную связку "w1 w2".
@@ -657,7 +688,7 @@
             chainW2 = uTri[0].next;
           }
         }
-        if (!chainW2 && ctx.corpusTrigramsByPair) {
+        if (!chainW2 && i === 0 && ctx.corpusTrigramsByPair) {
           const cTri =
             ctx.corpusTrigramsByPair.get(pairKey) ||
             (foldEquivalence && ctx.corpusTrigramsByNorm ? ctx.corpusTrigramsByNorm.get(pairNorm) : null);
@@ -713,10 +744,47 @@
     return out;
   }
 
+  const EN_PHRASES_BY_PREV = Object.freeze({
+    looking: ['forward to'],
+    thank: ['you so much', 'you very much'],
+    as: ['soon as possible', 'well as', 'far as'],
+    let: ['me know'],
+    feel: ['free to'],
+    please: ['let me know'],
+    by: ['the way'],
+    on: ['the other hand'],
+    at: ['the same time', 'the moment'],
+    in: ['the meantime', 'this case', 'other words'],
+    for: ['a while', 'example']
+  });
+
+  const EN_PHRASES_BY_PAIR = Object.freeze({
+    'looking\tforward': ['to seeing'],
+    'thank\tyou': ['so much', 'very much', 'for your help'],
+    'feel\tfree': ['to ask', 'to reach out'],
+    'by\tthe': ['way'],
+    'on\tthe': ['other hand'],
+    'at\tthe': ['same time', 'moment'],
+    'in\tcase': ['you need', 'of emergency'],
+    'please\tlet': ['me know']
+  });
+
+  const EN_NEXT_PAIR_PHRASES = Object.freeze({
+    'as\tsoon': ['as possible'],
+    'by\tthe': ['way'],
+    'on\tthe': ['other hand'],
+    'please\tlet': ['me know'],
+    'feel\tfree': ['to ask']
+  });
+
+  const EN_NEXT_MULTIWORD_PREV = new Set(['looking', 'feel']);
+
   function getNextPhraseSuggestions(prev2Lower, prevLower, opts, context, activeLangSet) {
     const out = { pairPhrases: [], prevPhrases: [] };
     if (!prevLower) return out;
-    if (activeLangSet && !activeLangSet.has('ru')) return out;
+    const allowRuPhrases = !activeLangSet || activeLangSet.has('ru');
+    const allowEnPhrases = !activeLangSet || activeLangSet.has('en');
+    if (!allowRuPhrases && !allowEnPhrases) return out;
 
     const ctx = context || {};
     const foldCfg = ctx.foldCfg || buildFoldConfig(ctx.registry);
@@ -728,24 +796,45 @@
     const prev2Norm = prev2Lower && foldEquivalence ? normalizeWithFold(prev2Lower, foldCfg) : prev2Lower;
 
     if (prev2Lower) {
-      const pList =
-        RU_PHRASES_BY_PAIR[`${prev2Lower}\t${prevLower}`] ||
-        (foldEquivalence ? RU_PHRASES_BY_PAIR[`${prev2Norm}\t${prevNorm}`] : null);
-      if (pList) {
-        for (let i = 0; i < pList.length; i += 1) {
-          const clean = formatPhraseForSettings(pList[i], yoMode, hyphenSupport, ignoredWordsSet);
-          if (clean) out.pairPhrases.push(clean);
+      if (allowRuPhrases) {
+        const pList =
+          RU_PHRASES_BY_PAIR[`${prev2Lower}\t${prevLower}`] ||
+          (foldEquivalence ? RU_PHRASES_BY_PAIR[`${prev2Norm}\t${prevNorm}`] : null);
+        if (pList) {
+          for (let i = 0; i < pList.length; i += 1) {
+            const clean = formatPhraseForSettings(pList[i], yoMode, hyphenSupport, ignoredWordsSet);
+            if (clean) out.pairPhrases.push(clean);
+          }
+        }
+      }
+      if (allowEnPhrases) {
+        const enList = EN_NEXT_PAIR_PHRASES[`${prev2Lower}\t${prevLower}`];
+        if (enList) {
+          for (let i = 0; i < enList.length; i += 1) {
+            const clean = formatPhraseForSettings(enList[i], yoMode, hyphenSupport, ignoredWordsSet);
+            if (clean) out.pairPhrases.push(clean);
+          }
         }
       }
     }
 
-    if (RU_NEXT_MULTIWORD_PREV.has(prevLower) || (foldEquivalence && RU_NEXT_MULTIWORD_PREV.has(prevNorm))) {
+    if (allowRuPhrases && (RU_NEXT_MULTIWORD_PREV.has(prevLower) || (foldEquivalence && RU_NEXT_MULTIWORD_PREV.has(prevNorm)))) {
       const list =
         RU_PHRASES_BY_PREV[prevLower] ||
         (foldEquivalence ? RU_PHRASES_BY_PREV[prevNorm] : null);
       if (list) {
         for (let i = 0; i < list.length; i += 1) {
           const clean = formatPhraseForSettings(list[i], yoMode, hyphenSupport, ignoredWordsSet);
+          if (clean) out.prevPhrases.push(clean);
+        }
+      }
+    }
+
+    if (allowEnPhrases && EN_NEXT_MULTIWORD_PREV.has(prevLower)) {
+      const enPrevList = EN_PHRASES_BY_PREV[prevLower];
+      if (enPrevList) {
+        for (let i = 0; i < enPrevList.length; i += 1) {
+          const clean = formatPhraseForSettings(enPrevList[i], yoMode, hyphenSupport, ignoredWordsSet);
           if (clean) out.prevPhrases.push(clean);
         }
       }
