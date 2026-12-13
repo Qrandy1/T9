@@ -856,7 +856,37 @@ async function runTests() {
     assert.strictEqual(ctrlRight.defaultPrevented, true, 'Ctrl+ArrowRight must accept first word of multi-word phrase');
     assert.strictEqual(ghostInp.value, 'доброго времени ', `Ctrl+ArrowRight must insert only first word + space, got "${ghostInp.value}"`);
 
-    console.log('✓ Stage 14 (short-word Lookback layout 0-FP, conjunction slots, Streaming Ghost Ctrl+Right & two-tone tail) passed');
+    // 9d) Heuristic RU auto-declension for userDict & modern_dict.json ("таска" -> "таску"/"таски", "промпт" -> "промптом")
+    await send({ type: 'T9_LEARN_WORD', word: 'таска', source: 'manual' });
+    const udAcc = await send({
+      type: 'T9_QUERY',
+      prefix: 'таск',
+      prevWord: 'закрыть',
+      leftContext: ['нужно', 'закрыть'],
+      limit: 5
+    });
+    assert.strictEqual(udAcc.suggestions[0], 'таску', `userDict "таска" after "закрыть" expected "таску" #1, got ${JSON.stringify(udAcc.suggestions)}`);
+
+    const udGen = await send({
+      type: 'T9_QUERY',
+      prefix: 'таск',
+      prevWord: 'нет',
+      leftContext: ['у', 'меня', 'нет'],
+      limit: 5
+    });
+    assert.strictEqual(udGen.suggestions[0], 'таски', `userDict "таска" after "нет" expected "таски" #1, got ${JSON.stringify(udGen.suggestions)}`);
+
+    const modIns = await send({
+      type: 'T9_QUERY',
+      prefix: 'промп',
+      prev2Word: 'с',
+      prevWord: 'новым',
+      leftContext: ['работаю', 'с', 'новым'],
+      limit: 5
+    });
+    assert.strictEqual(modIns.suggestions[0], 'промптом', `modern_dict "промпт" after "с новым" expected "промптом" #1, got ${JSON.stringify(modIns.suggestions)}`);
+
+    console.log('✓ Stage 14 (short-word Lookback layout 0-FP, conjunction slots, Streaming Ghost, userDict/modern_dict auto-declension) passed');
   }
 
   console.log('\nALL MOBILE T9 SPRINT TESTS PASSED!');

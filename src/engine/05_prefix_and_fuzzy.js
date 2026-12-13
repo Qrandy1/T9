@@ -614,26 +614,85 @@
         ? context.userDictByFirstChar.get(firstNormChar)
         : userDictEntries;
     if (userDictBucket && userDictBucket.length > 0) {
+      const canInflectUserRu =
+        ruTargetSlot &&
+        ruMorph &&
+        ruTargetSlot.readings &&
+        ruTargetSlot.readings.length > 0 &&
+        (!activeLangSet || activeLangSet.has('ru')) &&
+        typeof inflectRuToSlot === 'function';
+      const userInfOpts = canInflectUserRu
+        ? {
+            yoMode,
+            hyphenSupport,
+            allowInflectedInput: false,
+            allowUnindexed: true,
+            prefixNorm: foldEquivalence ? normPrefix : '',
+            maxForms: 2
+          }
+        : null;
       for (let i = 0; i < userDictBucket.length; i += 1) {
         const entry = userDictBucket[i];
-        if (entry.word === lowerPrefix || isIgnored(entry.word, ignoredWordsSet)) continue;
+        if (isIgnored(entry.word, ignoredWordsSet)) continue;
         if (!hyphenSupport && entry.word.indexOf('-') !== -1) continue;
-        if (foldEquivalence ? !entry.norm.startsWith(normPrefix) : !entry.word.startsWith(lowerPrefix)) continue;
+
+        const langId = entry.langId || detectWordLangIdForUserEntry(entry.word, context.registry, foldCfg);
+        const directMatch = foldEquivalence
+          ? entry.norm.startsWith(normPrefix)
+          : entry.word.startsWith(lowerPrefix);
+        const stemMatch =
+          !directMatch &&
+          canInflectUserRu &&
+          langId === 'ru' &&
+          len >= 3 &&
+          entry.norm.length >= len &&
+          entry.norm.startsWith(normPrefix.slice(0, -1));
+        if (!directMatch && !stemMatch) continue;
 
         const boost = learningEnabled ? (userBoosts[entry.word] || 0) : 0;
         const boostTs = learningEnabled && boost > 0 && userBoostTimestamps ? (userBoostTimestamps[entry.word] || 0) : 0;
-        const langId = entry.langId || detectWordLangIdForUserEntry(entry.word, context.registry, foldCfg);
         const prioMult = resolveWordLangPriorityWeight(langId, priorityLang);
-        let score =
+        const baseUserScore =
           (computeUserDictScore(entry.count, entry.addedAt, nowMs) +
             computeEffectiveBoostScore(boost, boostTs, nowMs)) *
           prioMult;
-        score = applyContextMultiplier(score, entry.word, entry.word, entry.norm, score, boost > 0);
-        const prevScore = scoredMap.get(entry.word) || 0;
-        if (score > prevScore) {
-          scoredMap.set(entry.word, score);
+
+        if (directMatch && entry.word !== lowerPrefix) {
+          const score = applyContextMultiplier(baseUserScore, entry.word, entry.word, entry.norm, baseUserScore, boost > 0);
+          const prevScore = scoredMap.get(entry.word) || 0;
+          if (score > prevScore) {
+            scoredMap.set(entry.word, score);
+          }
+          personalProtectedWords.add(entry.word);
         }
-        personalProtectedWords.add(entry.word);
+
+        if (canInflectUserRu && langId === 'ru') {
+          const infForms = inflectRuToSlot(entry.norm, ruTargetSlot, ruMorph, index, foldCfg, userInfOpts, context);
+          const isCapEntry = Boolean(entry.word && entry.word[0] !== entry.word[0].toLowerCase());
+          for (let k = 0; k < infForms.length; k += 1) {
+            const rawInf = infForms[k];
+            if (!rawInf || rawInf === entry.norm) continue;
+            const infDisplay = isCapEntry ? rawInf[0].toUpperCase() + rawInf.slice(1) : rawInf;
+            const infLower = infDisplay.toLowerCase();
+            if (infLower === lowerPrefix || isIgnored(infLower, ignoredWordsSet)) continue;
+            const infNorm = foldEquivalence ? normalizeWithFold(infLower, foldCfg) : infLower;
+            if (foldEquivalence ? !infNorm.startsWith(normPrefix) : !infLower.startsWith(lowerPrefix)) continue;
+            const infMult = k === 0 ? 1.50 : 1.28;
+            const infScore = applyContextMultiplier(
+              baseUserScore * infMult,
+              infDisplay,
+              infLower,
+              infNorm,
+              baseUserScore,
+              boost > 0
+            );
+            const prevInfSc = scoredMap.get(infDisplay) || 0;
+            if (infScore > prevInfSc) {
+              scoredMap.set(infDisplay, infScore);
+            }
+            personalProtectedWords.add(infDisplay);
+          }
+        }
       }
     }
 
