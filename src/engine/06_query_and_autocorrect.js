@@ -630,12 +630,14 @@
         prev2Word,
         prev3Word: opts.prev3Word,
         prev4Word: opts.prev4Word,
+        leftContext: opts.leftContext,
         prevPunct: opts.prevPunct,
         prevClauseWord: opts.prevClauseWord,
         isBOS: Boolean(opts.isBOS),
         sessionWords: opts.sessionWords,
         topicWords,
-        semanticRerank: opts.semanticRerank
+        semanticRerank: opts.semanticRerank,
+        neuralRerank: opts.neuralRerank
       },
       context
     );

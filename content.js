@@ -53,6 +53,7 @@
         popupDelayMs: 0,
         bigramSuggestions: true,
         semanticRerank: true,
+        neuralRerank: true,
         sessionVocabulary: true,
         emojiSuggestions: true,
         selectionToolbarEnabled: true,
@@ -919,6 +920,7 @@
       prev2Word: null,
       prev3Word: null,
       prev4Word: null,
+      leftContext: [],
       prevPunct: '',
       prevClauseWord: null,
       isBOS: false
@@ -936,15 +938,28 @@
       const prevPunct = punctMatch[1].slice(-1);
       const beforePunct = trimmedRight.slice(0, trimmedRight.length - punctMatch[1].length);
       let prevClauseWord = null;
-      const clauseChunk = beforePunct.match(/([^\s]+)$/);
-      if (clauseChunk) {
-        const parsedClause = parseChunkToToken(clauseChunk[1], beforePunct.length);
-        if (parsedClause && parsedClause.prefix) {
-          prevClauseWord = parsedClause.prefix;
+      const clauseWords = [];
+      let clauseCursor = beforePunct;
+      for (let step = 0; step < 6; step += 1) {
+        const m = clauseCursor.match(PREV_WORD_RE);
+        if (!m) break;
+        const wEnd = m.index + m[1].length;
+        if (step > 0) {
+          const gap = clauseCursor.slice(wEnd);
+          if (/[.!?;:\n\r]/.test(gap)) break;
         }
+        const rawChunk = clauseCursor.slice(0, wEnd).match(/([^\s]+)$/);
+        const parsed = rawChunk ? parseChunkToToken(rawChunk[1], wEnd) : null;
+        if (!parsed || !parsed.prefix) break;
+        clauseWords.push(parsed.prefix);
+        clauseCursor = clauseCursor.slice(0, Math.max(0, parsed.start));
+      }
+      if (clauseWords.length > 0) {
+        prevClauseWord = clauseWords[0];
       }
       return {
         ...empty,
+        leftContext: clauseWords.reverse(),
         prevPunct,
         prevClauseWord,
         isBOS: false
@@ -953,13 +968,20 @@
 
     const words = [];
     let cursorText = beforeCurrent;
-    for (let step = 0; step < 4; step += 1) {
+    for (let step = 0; step < 8; step += 1) {
       const m = cursorText.match(PREV_WORD_RE);
       if (!m) break;
       const wEnd = m.index + m[1].length;
       if (step > 0) {
         const gap = cursorText.slice(wEnd);
-        if (/[.!?;:,\n\r]/.test(gap)) break;
+        if (/[.!?;:\n\r]/.test(gap)) break;
+        if (/,/.test(gap)) {
+          // Сохраняем запятую в leftContext для нейросети, но останавливаем локальное 4-словное окно
+          if (words.length <= 4) {
+            break;
+          }
+          break;
+        }
       }
       const rawChunk = cursorText.slice(0, wEnd).match(/([^\s]+)$/);
       const parsed = rawChunk ? parseChunkToToken(rawChunk[1], wEnd) : null;
@@ -973,6 +995,7 @@
       prev2Word: words[1] || null,
       prev3Word: words[2] || null,
       prev4Word: words[3] || null,
+      leftContext: words.slice().reverse(),
       prevPunct: '',
       prevClauseWord: null,
       isBOS: words.length === 0
@@ -1775,6 +1798,7 @@
             prev2Word: ctxPrev.prev2Word,
             prev3Word: ctxPrev.prev3Word,
             prev4Word: ctxPrev.prev4Word,
+            leftContext: ctxPrev.leftContext,
             prevPunct: '',
             prevClauseWord: null,
             isBOS: false,
@@ -1798,6 +1822,7 @@
             prev2Word: null,
             prev3Word: null,
             prev4Word: null,
+            leftContext: ctxComma.leftContext,
             prevPunct: ',',
             prevClauseWord: ctxComma.prevClauseWord,
             isBOS: false,
@@ -1849,6 +1874,7 @@
       prev2Word: prevCtx.prev2Word,
       prev3Word: prevCtx.prev3Word,
       prev4Word: prevCtx.prev4Word,
+      leftContext: prevCtx.leftContext,
       prevPunct: prevCtx.prevPunct,
       prevClauseWord: prevCtx.prevClauseWord,
       isBOS: prevCtx.isBOS,
@@ -2192,6 +2218,7 @@
             prev2Word: ctxPrev.prev2Word,
             prev3Word: ctxPrev.prev3Word,
             prev4Word: ctxPrev.prev4Word,
+            leftContext: ctxPrev.leftContext,
             prevPunct: '',
             prevClauseWord: null,
             isBOS: false,
@@ -2219,6 +2246,7 @@
             prev2Word: null,
             prev3Word: null,
             prev4Word: null,
+            leftContext: ctxComma.leftContext,
             prevPunct: ',',
             prevClauseWord: ctxComma.prevClauseWord,
             isBOS: false,
@@ -2298,6 +2326,7 @@
       prev2Word: prevCtx.prev2Word,
       prev3Word: prevCtx.prev3Word,
       prev4Word: prevCtx.prev4Word,
+      leftContext: prevCtx.leftContext,
       prevPunct: prevCtx.prevPunct,
       prevClauseWord: prevCtx.prevClauseWord,
       isBOS: prevCtx.isBOS,
@@ -4822,12 +4851,14 @@
             prev2Word: wordInfo.prev2Word || '',
             prev3Word: wordInfo.prev3Word || '',
             prev4Word: wordInfo.prev4Word || '',
+            leftContext: wordInfo.leftContext || [],
             prevPunct: wordInfo.prevPunct || '',
             prevClauseWord: wordInfo.prevClauseWord || '',
             isBOS: Boolean(wordInfo.isBOS),
             sessionWords,
             topicWords,
             semanticRerank: settings.semanticRerank,
+            neuralRerank: settings.neuralRerank,
             limit
           },
           (response) => {
@@ -4972,6 +5003,7 @@
             prev2Word: wordInfo.prev2Word || '',
             prev3Word: wordInfo.prev3Word || '',
             prev4Word: wordInfo.prev4Word || '',
+            leftContext: wordInfo.leftContext || [],
             prevPunct: wordInfo.prevPunct || '',
             prevClauseWord: wordInfo.prevClauseWord || '',
             isBOS: Boolean(wordInfo.isBOS),
@@ -4991,6 +5023,7 @@
             protectSlang: settings.protectSlang,
             translitSuggestions: settings.translitSuggestions,
             semanticRerank: settings.semanticRerank,
+            neuralRerank: settings.neuralRerank,
             priorityLanguage: settings.priorityLanguage,
             layoutDirection: settings.layoutDirection
           }
@@ -5001,6 +5034,7 @@
             prev2Word: wordInfo.prev2Word || '',
             prev3Word: wordInfo.prev3Word || '',
             prev4Word: wordInfo.prev4Word || '',
+            leftContext: wordInfo.leftContext || [],
             prevPunct: wordInfo.prevPunct || '',
             prevClauseWord: wordInfo.prevClauseWord || '',
             isBOS: Boolean(wordInfo.isBOS),
@@ -6033,6 +6067,7 @@
         prev2Word: wordInfo.prev2Word || '',
         prev3Word: wordInfo.prev3Word || '',
         prev4Word: wordInfo.prev4Word || '',
+        leftContext: wordInfo.leftContext || [],
         prevPunct: wordInfo.prevPunct || '',
         prevClauseWord: wordInfo.prevClauseWord || '',
         isBOS: Boolean(wordInfo.isBOS),

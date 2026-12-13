@@ -214,7 +214,7 @@ async function runTests() {
   assert.strictEqual(st1.ruMorphLoadedFromCache, false);
 
   await new Promise((r) => setTimeout(r, 120));
-  assert.strictEqual(fetch1.gzCount, 5, 'Cold boot must fetch 5 .gz files (ru, en, ngrams, embeddings, ru_morph)');
+  assert.strictEqual(fetch1.gzCount, 6, 'Cold boot must fetch 6 .gz files (ru, en, ngrams, embeddings, ru_morph, neural_lm)');
 
   const fetch2 = { count: 0, gzCount: 0 };
   const bg2 = createBgEnv(sharedStorage, sharedIDB, fetch2);

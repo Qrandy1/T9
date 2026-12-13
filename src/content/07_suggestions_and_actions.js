@@ -233,12 +233,14 @@
             prev2Word: wordInfo.prev2Word || '',
             prev3Word: wordInfo.prev3Word || '',
             prev4Word: wordInfo.prev4Word || '',
+            leftContext: wordInfo.leftContext || [],
             prevPunct: wordInfo.prevPunct || '',
             prevClauseWord: wordInfo.prevClauseWord || '',
             isBOS: Boolean(wordInfo.isBOS),
             sessionWords,
             topicWords,
             semanticRerank: settings.semanticRerank,
+            neuralRerank: settings.neuralRerank,
             limit
           },
           (response) => {
@@ -383,6 +385,7 @@
             prev2Word: wordInfo.prev2Word || '',
             prev3Word: wordInfo.prev3Word || '',
             prev4Word: wordInfo.prev4Word || '',
+            leftContext: wordInfo.leftContext || [],
             prevPunct: wordInfo.prevPunct || '',
             prevClauseWord: wordInfo.prevClauseWord || '',
             isBOS: Boolean(wordInfo.isBOS),
@@ -402,6 +405,7 @@
             protectSlang: settings.protectSlang,
             translitSuggestions: settings.translitSuggestions,
             semanticRerank: settings.semanticRerank,
+            neuralRerank: settings.neuralRerank,
             priorityLanguage: settings.priorityLanguage,
             layoutDirection: settings.layoutDirection
           }
@@ -412,6 +416,7 @@
             prev2Word: wordInfo.prev2Word || '',
             prev3Word: wordInfo.prev3Word || '',
             prev4Word: wordInfo.prev4Word || '',
+            leftContext: wordInfo.leftContext || [],
             prevPunct: wordInfo.prevPunct || '',
             prevClauseWord: wordInfo.prevClauseWord || '',
             isBOS: Boolean(wordInfo.isBOS),

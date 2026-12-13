@@ -52,6 +52,7 @@
         popupDelayMs: 0,
         bigramSuggestions: true,
         semanticRerank: true,
+        neuralRerank: true,
         sessionVocabulary: true,
         emojiSuggestions: true,
         selectionToolbarEnabled: true,

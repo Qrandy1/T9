@@ -661,6 +661,9 @@
     if (optSemanticRerankEl) {
       optSemanticRerankEl.checked = currentSettings.semanticRerank !== false;
     }
+    if (optNeuralRerankEl) {
+      optNeuralRerankEl.checked = currentSettings.neuralRerank !== false;
+    }
     if (optSessionVocabularyEl) {
       optSessionVocabularyEl.checked = currentSettings.sessionVocabulary !== false;
     }
@@ -741,6 +744,9 @@
     }
     if (typeof renderSemanticDiagStatus === 'function' && lastDiagStats) {
       renderSemanticDiagStatus(lastDiagStats);
+    }
+    if (typeof renderNeuralDiagStatus === 'function' && lastDiagStats) {
+      renderNeuralDiagStatus(lastDiagStats);
     }
   }
 

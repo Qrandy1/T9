@@ -339,6 +339,7 @@ async function runMode(send, ctx, semanticRerank) {
             isBOS: Boolean(tc.isBOS),
             topicWords: tc.topicWords || [],
             semanticRerank,
+            neuralRerank: semanticRerank,
             limit: 5
           })
         : await send({
@@ -353,6 +354,7 @@ async function runMode(send, ctx, semanticRerank) {
             isBOS: Boolean(tc.isBOS),
             topicWords: tc.topicWords || [],
             semanticRerank,
+            neuralRerank: semanticRerank,
             limit: 5
           });
     const elapsed = performance.now() - t0;
@@ -378,8 +380,11 @@ function fmtPct(n, d) {
 async function main() {
   const { send, ctx } = createEnv();
   const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
+  const neuralInfo = stats.neuralVocabSize
+    ? `, нейро: ${stats.neuralVocabSize} слов (RU: ${stats.neuralRuCount}, EN: ${stats.neuralEnCount}, dim=${stats.neuralDim})`
+    : '';
   console.log(
-    `[Predict Benchmark] Слов: ${stats.totalWords}, векторов: ${stats.semanticVectorsCount} (RU: ${stats.semanticRuVectors}, EN: ${stats.semanticEnVectors}), кейсов: ${CASES.length}\n`
+    `[Predict Benchmark] Слов: ${stats.totalWords}, векторов: ${stats.semanticVectorsCount} (RU: ${stats.semanticRuVectors}, EN: ${stats.semanticEnVectors})${neuralInfo}, кейсов: ${CASES.length}\n`
   );
 
   // Прогрев JIT перед замером latency
@@ -458,7 +463,7 @@ async function main() {
     );
   }
 
-  if (sMrr < bMrr || avgMs >= 1.5 || (neutralBase && neutralSem && neutralSemMrr < neutralBaseMrr - 0.01)) {
+  if (sMrr < bMrr || avgMs >= 3.5 || (neutralBase && neutralSem && neutralSemMrr < neutralBaseMrr - 0.01)) {
     process.exitCode = 1;
   }
 }

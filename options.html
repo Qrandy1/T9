@@ -289,6 +289,14 @@
                 <span class="switch"><input type="checkbox" id="opt-semantic-rerank" checked><span class="slider"></span></span>
               </label>
 
+              <label class="toggle-row" for="opt-neural-rerank">
+                <span class="toggle-text">
+                  <span class="toggle-title">Локальный нейрореранкер контекста (RU/EN)</span>
+                  <span class="toggle-sub">Встроенная int8 микро-нейросеть читает порядок последних 6–8 слов и переранжирует подсказки оффлайн</span>
+                </span>
+                <span class="switch"><input type="checkbox" id="opt-neural-rerank" checked><span class="slider"></span></span>
+              </label>
+
               <label class="toggle-row" for="opt-session-vocabulary">
                 <span class="toggle-text">
                   <span class="toggle-title">Словарь текущей вкладки (только в RAM)</span>
@@ -935,6 +943,10 @@
               <div class="diag-tile">
                 <span class="diag-label">Русская морфология</span>
                 <strong class="diag-value" id="diag-ru-morph">—</strong>
+              </div>
+              <div class="diag-tile">
+                <span class="diag-label">Нейрореранкер (int8)</span>
+                <strong class="diag-value" id="diag-neural">—</strong>
               </div>
               <div class="diag-tile">
                 <span class="diag-label">Сборка SymSpell</span>

@@ -798,6 +798,125 @@ function loadRuMorph() {
   return ruMorphPromise;
 }
 
+async function readNeuralLmFromIDB(cacheKey) {
+  const db = await openIndexCacheDB();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readonly');
+      const store = tx.objectStore(INDEX_CACHE_STORE_NAME);
+      const req = store.get(cacheKey);
+      req.onsuccess = () => {
+        const val = req.result || null;
+        try { db.close(); } catch (_) {}
+        if (
+          val &&
+          val.schema === NEURAL_LM_CACHE_SCHEMA &&
+          val.buffer &&
+          typeof val.buffer.byteLength === 'number' &&
+          val.buffer.byteLength >= 48
+        ) {
+          resolve(val);
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => {
+        try { db.close(); } catch (_) {}
+        resolve(null);
+      };
+    } catch (_) {
+      try { db.close(); } catch (_) {}
+      resolve(null);
+    }
+  });
+}
+
+async function writeNeuralLmToIDB(cacheKey, buffer, compressedBytes) {
+  const db = await openIndexCacheDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+      tx.objectStore(INDEX_CACHE_STORE_NAME).put({
+        cacheKey,
+        schema: NEURAL_LM_CACHE_SCHEMA,
+        buffer,
+        compressedBytes: Number(compressedBytes) || 0,
+        savedAt: Date.now()
+      });
+      tx.oncomplete = () => {
+        try { db.close(); } catch (_) {}
+        resolve(true);
+      };
+      tx.onerror = () => {
+        try { db.close(); } catch (_) {}
+        resolve(false);
+      };
+    } catch (_) {
+      try { db.close(); } catch (_) {}
+      resolve(false);
+    }
+  });
+}
+
+function loadNeuralLm() {
+  if (neuralLmPromise) {
+    return neuralLmPromise;
+  }
+
+  neuralLmPromise = (async () => {
+    if (
+      typeof fetch !== 'function' ||
+      typeof chrome === 'undefined' ||
+      !chrome.runtime ||
+      !chrome.runtime.getURL ||
+      typeof ENGINE.parseNeuralLmBuffer !== 'function'
+    ) {
+      return;
+    }
+    const startedAt = performance.now();
+    try {
+      const cached = await readNeuralLmFromIDB(NEURAL_LM_CACHE_KEY);
+      if (cached && cached.buffer) {
+        const parseStartedAt = performance.now();
+        const parsedCached = ENGINE.parseNeuralLmBuffer(cached.buffer);
+        if (parsedCached) {
+          neuralLm = parsedCached;
+          neuralLmBytes = Number(cached.compressedBytes) || 0;
+          neuralLmFromCache = true;
+          neuralLmLoadMs = performance.now() - parseStartedAt;
+          debugLog(
+            `[T9] Нейрореранкер из IDB: ${parsedCached.vocabSize} слов (RU: ${parsedCached.ruCount}, EN: ${parsedCached.enCount}, dim=${parsedCached.dim}) за ${neuralLmLoadMs.toFixed(1)} мс`
+          );
+          return;
+        }
+      }
+
+      const fetchStartedAt = performance.now();
+      const item = await fetchBinaryGz(NEURAL_LM_PATH);
+      if (!item || !item.buffer) return;
+      const parsed = ENGINE.parseNeuralLmBuffer(item.buffer);
+      if (!parsed) {
+        debugError('Некорректный формат data/neural_lm.bin.gz');
+        return;
+      }
+      neuralLm = parsed;
+      neuralLmBytes = Number(item.compressedBytes) || 0;
+      neuralLmFromCache = false;
+      neuralLmLoadMs = performance.now() - fetchStartedAt;
+      writeNeuralLmToIDB(NEURAL_LM_CACHE_KEY, item.buffer, neuralLmBytes).catch(() => {});
+      debugLog(
+        `[T9] Нейрореранкер загружен: ${parsed.vocabSize} слов (RU: ${parsed.ruCount}, EN: ${parsed.enCount}, dim=${parsed.dim}) за ${neuralLmLoadMs.toFixed(1)} мс`
+      );
+    } catch (err) {
+      debugError('Не удалось загрузить нейрореранкер:', err);
+    }
+  })();
+
+  return neuralLmPromise;
+}
+
 function openIndexCacheDB() {
   if (typeof indexedDB === 'undefined' || !indexedDB || typeof indexedDB.open !== 'function') {
     return Promise.resolve(null);
@@ -1088,7 +1207,8 @@ async function ensureReady() {
     loadCorpusNgrams(),
     loadSlangDict(),
     loadSemanticEmbeddings(),
-    loadRuMorph()
+    loadRuMorph(),
+    loadNeuralLm()
   ]);
   const desiredKey = activeLanguageIds.join(',');
   if (!indexPromise || indexPromiseLangKey !== desiredKey) {

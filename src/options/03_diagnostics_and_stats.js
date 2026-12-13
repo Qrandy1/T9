@@ -203,6 +203,31 @@
     diagRuMorphEl.textContent = `${sizeNote}${nouns.toLocaleString('ru-RU')} сущ. / ${adjs.toLocaleString('ru-RU')} прил. / ${verbStems.toLocaleString('ru-RU')} осн. гл. · ${srcNote}`;
   }
 
+  function renderNeuralDiagStatus(res) {
+    if (!diagNeuralEl) return;
+    const neuralEnabled = currentSettings.neuralRerank !== false;
+    const vocab = res ? Number(res.neuralVocabSize) || 0 : 0;
+    if (!neuralEnabled) {
+      diagNeuralEl.textContent =
+        vocab > 0 ? `выключено (${vocab.toLocaleString('ru-RU')} слов)` : 'выключено в настройках';
+      return;
+    }
+    if (!res) {
+      diagNeuralEl.textContent = '—';
+      return;
+    }
+    if (vocab <= 0) {
+      diagNeuralEl.textContent = 'не загружен';
+      return;
+    }
+    const dim = Number(res.neuralDim) || 0;
+    const neuralBytes = Number(res.neuralBytes) || 0;
+    const sizeNote = neuralBytes > 0 ? `${formatDiagBytes(neuralBytes)} · ` : '';
+    const dimNote = dim > 0 ? `dim=${dim} · ` : '';
+    const srcNote = res.neuralLoadedFromCache ? 'IDB' : 'файл';
+    diagNeuralEl.textContent = `${sizeNote}${vocab.toLocaleString('ru-RU')} слов · ${dimNote}${srcNote}`;
+  }
+
   function renderDiagnostics(res) {
     if (!res || !res.ok) return;
     lastDiagStats = res;
@@ -217,7 +242,8 @@
         (Number(res.dictBytes) || 0) +
         (Number(res.ngramsBytes) || 0) +
         (Number(res.semanticBytes) || 0) +
-        (Number(res.ruMorphBytes) || 0);
+        (Number(res.ruMorphBytes) || 0) +
+        (Number(res.neuralBytes) || 0);
       const sizeStr = totalBytes > 0 ? `${formatDiagBytes(totalBytes)} · ` : '';
       const ngramKeys = (Number(res.corpusBigramKeys) || 0) + (Number(res.corpusTrigramKeys) || 0);
       const ngramNote = ngramKeys > 0 ? ` · N-грамм: ${ngramKeys.toLocaleString('ru-RU')}` : '';
@@ -225,6 +251,7 @@
     }
     renderSemanticDiagStatus(res);
     renderRuMorphDiagStatus(res);
+    renderNeuralDiagStatus(res);
     if (diagSymSpellEl) {
       if (res.symSpellReady) {
         const cpuMs = Math.round(Number(res.symSpellCpuMs || res.symSpellTimeMs) || 0);

@@ -86,6 +86,13 @@
     const semanticEnabled =
       !opts.disableSemanticBoost &&
       (opts.semanticRerank !== undefined ? opts.semanticRerank !== false : settings.semanticRerank !== false);
+    const neuralEnabled =
+      !opts.disableSemanticBoost &&
+      (opts.neuralRerank !== undefined
+        ? opts.neuralRerank !== false
+        : opts.semanticRerank === false
+          ? false
+          : settings.neuralRerank !== false);
 
     // Определение управляющего вершинного слова (Verb -> Det/Adj/Prep -> Noun) для skip-биграмм и внимания
     const isSkipModifierForGov = Boolean(
@@ -192,6 +199,8 @@
     const scoredMap = new Map();
     let protectedCtxScoreMin = Infinity;
     const bigramCtxWords = new Set();
+    const personalProtectedWords = new Set();
+    const starterTriWords = new Set();
 
     function pickDisplayWord(word, normHint) {
       if (strictYoEnabled && (normHint !== undefined ? normHint === word : normalizeWithFold(word, foldCfg) === word)) {
@@ -328,6 +337,11 @@
           score < protectedCtxScoreMin
         ) {
           protectedCtxScoreMin = score;
+        }
+        if (ctxMatch.tier === 'user_trigram' || ctxMatch.tier === 'user_bigram') {
+          personalProtectedWords.add(displayWord);
+        } else if (ctxMatch.tier === 'starter_trigram') {
+          starterTriWords.add(displayWord);
         }
       }
 
@@ -619,6 +633,7 @@
         if (score > prevScore) {
           scoredMap.set(entry.word, score);
         }
+        personalProtectedWords.add(entry.word);
       }
     }
 
@@ -804,6 +819,7 @@
             }
             scoredMap.set(candWord, sc);
           }
+          personalProtectedWords.add(candWord);
         };
 
         let addedInflected = false;
@@ -1128,6 +1144,302 @@
         if (!seenSemFloor.has(w)) {
           seenSemFloor.add(w);
           applySemanticFloorToWord(w, sc.cosSim, -1);
+        }
+      }
+    }
+
+    // Встроенный локальный нейрореранкер (2-layer int8 Transformer с порядком левого контекста)
+    if (
+      neuralEnabled &&
+      context.neuralLm &&
+      typeof computeNeuralContextQuery === 'function' &&
+      typeof scoreNeuralCandidates === 'function'
+    ) {
+      let neuralLangId = semanticLangId;
+      if (!neuralLangId) {
+        const detLang = detectQueryLanguage(normPrefix, index.activeLangs);
+        neuralLangId = detLang
+          ? detLang.id
+          : detectWordLangIdForUserEntry(normPrefix, context.registry, foldCfg);
+      }
+      if (neuralLangId === 'ru' || neuralLangId === 'en') {
+        let leftWords = null;
+        if (Array.isArray(opts.leftContext) && opts.leftContext.length > 0) {
+          leftWords = opts.leftContext;
+        } else {
+          const assembled = [];
+          if (prev4Lower) assembled.push(prev4Lower);
+          if (prev3Lower) assembled.push(prev3Lower);
+          if (prev2Lower) assembled.push(prev2Lower);
+          if (prevLower) assembled.push(prevLower);
+          leftWords = assembled;
+        }
+
+        if (leftWords.length > 0 || prevPunct === ',' || isBOS) {
+          const neuralRuMorph = neuralLangId === 'ru' ? ruMorph : null;
+          const ctxIds = buildNeuralContextIds(
+            context.neuralLm,
+            leftWords,
+            prevPunct,
+            prevClauseLower,
+            isBOS,
+            neuralLangId,
+            neuralRuMorph
+          );
+          if (ctxIds) {
+            const qVec = computeNeuralContextQuery(
+              context.neuralLm,
+              ctxIds,
+              topicWords,
+              neuralLangId,
+              neuralRuMorph
+            );
+            if (qVec) {
+              // Для коротких префиксов (1–2 буквы) подтягиваем до 8 лучших нейро-кандидатов из бакета
+              const neuralRescuedWords = [];
+              if (len <= 2 && typeof findNeuralPrefixCandidates === 'function') {
+                const nPrefCands = findNeuralPrefixCandidates(
+                  context.neuralLm,
+                  qVec,
+                  normPrefix,
+                  neuralLangId,
+                  8,
+                  1.0
+                );
+                for (let i = 0; i < nPrefCands.length; i += 1) {
+                  const nw = nPrefCands[i].word;
+                  if (!nw) continue;
+                  if (!scoredMap.has(nw)) {
+                    injectContextWord(nw, false);
+                  }
+                  const displayNw = scoredMap.has(nw)
+                    ? nw
+                    : (strictYoEnabled && index.strictYoMap && index.strictYoMap.has(nw) && scoredMap.has(index.strictYoMap.get(nw))
+                      ? index.strictYoMap.get(nw)
+                      : '');
+                  if (displayNw) {
+                    neuralRescuedWords.push(displayNw);
+                  }
+                }
+              }
+
+              if (scoredMap.size >= 2) {
+                const preRanked = Array.from(scoredMap.entries()).sort((a, b) => b[1] - a[1]);
+                const baseRerankK = Math.min(18, preRanked.length);
+                const candWords = [];
+                const candBaseScores = [];
+                const inCandSet = new Set();
+                for (let i = 0; i < baseRerankK; i += 1) {
+                  candWords.push(preRanked[i][0]);
+                  candBaseScores.push(preRanked[i][1]);
+                  inCandSet.add(preRanked[i][0]);
+                }
+                let rescuedAdded = 0;
+                for (let i = 0; i < neuralRescuedWords.length && rescuedAdded < 6; i += 1) {
+                  const rw = neuralRescuedWords[i];
+                  if (!inCandSet.has(rw) && scoredMap.has(rw)) {
+                    candWords.push(rw);
+                    candBaseScores.push(scoredMap.get(rw));
+                    inCandSet.add(rw);
+                    rescuedAdded += 1;
+                  }
+                }
+                const candCount = candWords.length;
+                const logits = scoreNeuralCandidates(
+                  context.neuralLm,
+                  qVec,
+                  candWords,
+                  neuralLangId,
+                  neuralRuMorph,
+                  1.0
+                );
+
+                // Определяем, насколько сильна текущая не-нейронная опора у лидера #1
+                const topWord0 = candWords[0];
+                const topIsHardProtected =
+                  personalProtectedWords.has(topWord0) ||
+                  starterTriWords.has(topWord0);
+                const topIsProtected =
+                  topIsHardProtected ||
+                  bigramCtxWords.has(topWord0);
+                const topHasStrongSem =
+                  Boolean(semanticCtxVec && hasDistinctTopicWord) &&
+                  computeSemanticBoost(
+                    semanticCtxVec,
+                    topWord0,
+                    context.semanticEmbeddings,
+                    neuralLangId,
+                    neuralRuMorph
+                  ) >= 1.38;
+                const richLeftCtx = leftWords.length >= 3;
+                const weakSingleCtx = leftWords.length <= 1 && !hasDistinctTopicWord && prevPunct !== ',';
+
+                // Адаптивная сила реранкера:
+                // - при богатом 3+ словном контексте или чисто частотном лидере без опоры — даём нейросети высокий авторитет
+                // - при 1-словном контексте без темы — действуем мягко, не ломая нейтральные фразы
+                let maxNeuralBoost = 3.2;
+                let minNeuralPen = 0.48;
+                let zGain = 1.05;
+                if (weakSingleCtx) {
+                  maxNeuralBoost = 1.80;
+                  minNeuralPen = 0.72;
+                  zGain = 0.85;
+                } else if (len <= 2) {
+                  if (richLeftCtx || (!topIsProtected && !topHasStrongSem)) {
+                    maxNeuralBoost = 7.5;
+                    minNeuralPen = 0.24;
+                    zGain = 1.20;
+                  } else {
+                    maxNeuralBoost = 3.6;
+                    minNeuralPen = 0.46;
+                    zGain = 1.05;
+                  }
+                } else if (richLeftCtx) {
+                  maxNeuralBoost = 4.2;
+                  minNeuralPen = 0.38;
+                  zGain = 1.10;
+                }
+
+                const mults = computeNeuralRerankMultipliers(logits, maxNeuralBoost, minNeuralPen, zGain);
+                let protectedCap = Number.isFinite(protectedCtxScoreMin)
+                  ? Math.floor(protectedCtxScoreMin * 0.94)
+                  : Infinity;
+                if (personalProtectedWords.has(topWord0) && preRanked[0][1] > 0) {
+                  protectedCap = Math.min(protectedCap, Math.floor(preRanked[0][1] * 0.95));
+                }
+
+                // Находим лучшего нейро-кандидата среди валидных финалистов для мягкого floor при явном доминировании
+                let bestNeuralIdx = -1;
+                let bestNeuralLogit = -1e30;
+                let secondNeuralLogit = -1e30;
+                for (let i = 0; i < candCount; i += 1) {
+                  const lv = logits[i];
+                  if (!Number.isFinite(lv)) continue;
+                  if (prevIsRu && ruTargetSlot && getRuGrammarMult(candWords[i]) < 0.55) continue;
+                  if (lv > bestNeuralLogit) {
+                    secondNeuralLogit = bestNeuralLogit;
+                    bestNeuralLogit = lv;
+                    bestNeuralIdx = i;
+                  } else if (lv > secondNeuralLogit) {
+                    secondNeuralLogit = lv;
+                  }
+                }
+                const neuralMargin = bestNeuralIdx >= 0 && secondNeuralLogit > -1e20 ? bestNeuralLogit - secondNeuralLogit : 0;
+                const gapOverTop0 = bestNeuralIdx > 0 && Number.isFinite(logits[0]) ? bestNeuralLogit - logits[0] : 0;
+                const topSemBlocked =
+                  topHasStrongSem &&
+                  !(richLeftCtx &&
+                    ((distinctTopicCount < 3 && gapOverTop0 >= 4.0) ||
+                      (gapOverTop0 >= 6.0 && Number.isFinite(logits[0]) && logits[0] < 9.0)));
+
+                let maxUnprotectedNextSc = preRanked[0][1];
+                let postTopIdx = 0;
+
+                for (let i = 0; i < candCount; i += 1) {
+                  const w = candWords[i];
+                  const baseSc = candBaseScores[i];
+                  let m = mults[i];
+                  if (!Number.isFinite(m) || m === 1.0) continue;
+
+                  // Безусловный приоритет личного словаря, Session Vocabulary и персональных N-грамм
+                  if (personalProtectedWords.has(w)) {
+                    if (m < 1.0) continue;
+                    m = 1.0 + (m - 1.0) * 0.15;
+                  } else if (starterTriWords.has(w)) {
+                    m = Math.max(0.92, Math.min(1.25, m));
+                  }
+
+                  // Гармония с русской морфологией и сильным тематическим совпадением
+                  if (prevIsRu && ruTargetSlot) {
+                    const gMult = getRuGrammarMult(w);
+                    if (m > 1.0) {
+                      if (gMult < 0.45) {
+                        m = 1.0;
+                      } else if (gMult < 0.85) {
+                        m = 1.0 + (m - 1.0) * 0.25;
+                      }
+                    } else if (gMult >= 1.65) {
+                      m = Math.max(0.82, m);
+                    }
+                  }
+                  if (semanticCtxVec && hasDistinctTopicWord) {
+                    const sBoost = computeSemanticBoost(
+                      semanticCtxVec,
+                      w,
+                      context.semanticEmbeddings,
+                      neuralLangId,
+                      neuralRuMorph
+                    );
+                    if (m < 1.0 && sBoost >= 1.42) {
+                      m = Math.max(0.86, m);
+                    } else if (m > 1.0 && topHasStrongSem && distinctTopicCount >= 3 && sBoost < 1.12) {
+                      // Не даём нетематическому слову перебить лидера с сильным тематическим совпадением
+                      m = Math.min(1.30, m);
+                    }
+                    if (
+                      i > 0 &&
+                      leftWords.length <= 1 &&
+                      topHasStrongSem &&
+                      Number.isFinite(logits[0]) &&
+                      Number.isFinite(logits[i]) &&
+                      logits[i] - logits[0] < 0.85 &&
+                      m > mults[0]
+                    ) {
+                      // При 1-словном контексте и сильном тематическом лидере не переворачиваем #1 по микро-разнице логитов
+                      m = mults[0];
+                    }
+                  }
+
+                  let nextSc = baseSc * m;
+
+                  if (
+                    !personalProtectedWords.has(w) &&
+                    !starterTriWords.has(w) &&
+                    Number.isFinite(protectedCap) &&
+                    baseSc < preRanked[0][1] &&
+                    nextSc > protectedCap
+                  ) {
+                    nextSc = Math.max(baseSc, protectedCap);
+                  }
+                  scoredMap.set(w, nextSc);
+                  if (!personalProtectedWords.has(w) && !starterTriWords.has(w) && nextSc > maxUnprotectedNextSc) {
+                    maxUnprotectedNextSc = nextSc;
+                    postTopIdx = i;
+                  }
+                }
+
+                // Уверенный нейро-лидер при длинном контексте или значимом отрыве от пред-/пост-лидера #1
+                // может преодолеть разрыв чистой частотности или слабой общей биграммы (напр. "pay the in" -> "invoice")
+                if (bestNeuralIdx > 0) {
+                  const bestW = candWords[bestNeuralIdx];
+                  const bestBaseSc = candBaseScores[bestNeuralIdx];
+                  const gapOverPostTop = Number.isFinite(logits[postTopIdx]) ? bestNeuralLogit - logits[postTopIdx] : gapOverTop0;
+                  const canNeuralOverrideTop1 =
+                    (!topIsProtected && (neuralMargin >= 1.6 || gapOverTop0 >= 2.2)) ||
+                    (richLeftCtx && gapOverTop0 >= 2.6);
+                  if (
+                    !weakSingleCtx &&
+                    !topIsHardProtected &&
+                    !topSemBlocked &&
+                    canNeuralOverrideTop1 &&
+                    gapOverPostTop >= 1.5 &&
+                    !personalProtectedWords.has(bestW) &&
+                    !starterTriWords.has(bestW)
+                  ) {
+                    const leadStrength = Math.max(neuralMargin, gapOverTop0);
+                    let floorTarget = maxUnprotectedNextSc * (leadStrength >= 2.8 ? 1.12 : 1.03);
+                    if (Number.isFinite(protectedCap) && bestBaseSc < preRanked[0][1] && floorTarget > protectedCap) {
+                      floorTarget = Math.max(bestBaseSc, protectedCap);
+                    }
+                    const curBestSc = scoredMap.get(bestW) || bestBaseSc;
+                    if (floorTarget > curBestSc) {
+                      scoredMap.set(bestW, floorTarget);
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

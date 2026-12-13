@@ -79,7 +79,8 @@
       ((opts.translitSuggestions !== undefined ? opts.translitSuggestions !== false : settings.translitSuggestions !== false) ? 128 : 0) |
       (adaptiveEnabled ? 256 : 0) |
       ((opts.semanticRerank !== undefined ? opts.semanticRerank !== false : settings.semanticRerank !== false) ? 512 : 0) |
-      (opts.isBOS ? 1024 : 0);
+      (opts.isBOS ? 1024 : 0) |
+      ((opts.neuralRerank !== undefined ? opts.neuralRerank !== false : settings.neuralRerank !== false) ? 2048 : 0);
     const minLen = Math.min(Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2), 5);
     const prio = opts.priorityLanguage || settings.priorityLanguage || 'auto';
     const dir = opts.layoutDirection || settings.layoutDirection || 'both';
@@ -89,6 +90,19 @@
     const prev4Lower = opts.prev4Word ? String(opts.prev4Word).trim().toLowerCase() : '';
     const prevPunct = opts.prevPunct ? String(opts.prevPunct).trim() : '';
     const prevClauseLower = opts.prevClauseWord ? String(opts.prevClauseWord).trim().toLowerCase() : '';
+    let leftCtxHash = 0;
+    const leftCtx = opts.leftContext;
+    if (Array.isArray(leftCtx) && leftCtx.length > 0) {
+      leftCtxHash = 2166136261 | 0;
+      const capL = Math.min(leftCtx.length, 10);
+      for (let i = 0; i < capL; i += 1) {
+        const w = String(leftCtx[i] || '').toLowerCase();
+        for (let c = 0; c < w.length; c += 1) {
+          leftCtxHash = Math.imul(leftCtxHash ^ w.charCodeAt(c), 16777619);
+        }
+        leftCtxHash = Math.imul(leftCtxHash ^ 13, 16777619);
+      }
+    }
     let topicHash = 0;
     const topicWords = opts.topicWords;
     if (Array.isArray(topicWords) && topicWords.length > 0) {
@@ -120,8 +134,9 @@
       prev3Lower || prev4Lower || prevPunct || prevClauseLower
         ? `|x${prev4Lower}\t${prev3Lower}\t${prevPunct}\t${prevClauseLower}`
         : '';
+    const leftCtxTag = leftCtxHash !== 0 ? `|l${leftCtxHash >>> 0}` : '';
     const sessTag = sessionHash !== 0 ? `|s${sessionHash >>> 0}` : '';
-    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${sessTag}`;
+    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${leftCtxTag}${sessTag}`;
   }
 
   function isRussianSilentInsert(target, pos) {

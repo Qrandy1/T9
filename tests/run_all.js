@@ -27,7 +27,8 @@ const ORDERED_TESTS = [
   'test_mobile_t9_ux.js',
   'test_semantic_embeddings.js',
   'test_ru_morphology.js',
-  'test_mobile_t9_sprint.js'
+  'test_mobile_t9_sprint.js',
+  'test_neural_reranker.js'
 ];
 
 function runStep(label, filePath, args = []) {

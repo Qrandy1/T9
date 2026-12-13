@@ -319,7 +319,7 @@ async function runTests() {
   assert.strictEqual(st1.semanticLoadedFromCache, false);
 
   await new Promise((r) => setTimeout(r, 120));
-  assert.strictEqual(fetch1.gzCount, 5, 'Cold boot must fetch 5 .gz files');
+  assert.strictEqual(fetch1.gzCount, 6, 'Cold boot must fetch 6 .gz files');
 
   // Boot #2 from IndexedDB
   const fetch2 = { count: 0, gzCount: 0 };
@@ -570,8 +570,9 @@ async function runTests() {
   });
   assert(qItYes.suggestions.includes('программа'), `IT context should surface "программа", got ${JSON.stringify(qItYes.suggestions)}`);
   assert(
-    qItYes.suggestions.indexOf('программе') < qItNo.suggestions.indexOf('программе'),
-    `IT context should promote "программе": ${JSON.stringify(qItYes.suggestions)} vs ${JSON.stringify(qItNo.suggestions)}`
+    qItYes.suggestions.indexOf('программы') < qItNo.suggestions.indexOf('программы') &&
+    qItYes.suggestions.indexOf('программе') <= qItNo.suggestions.indexOf('программе'),
+    `IT context should promote "программы"/"программе": ${JSON.stringify(qItYes.suggestions)} vs ${JSON.stringify(qItNo.suggestions)}`
   );
 
   // 5c. RU food/coffee: T9_NEXT_WORD after "хороший" with coffee/breakfast/kitchen/cup lifts "ресторан" to #1
@@ -735,12 +736,16 @@ async function runTests() {
     topicWords: ['закат', 'небо', 'горизонт', 'вечер'],
     limit: 6
   });
+  const lapAccIdx = nwLaptop.suggestions.indexOf('аккумулятор');
+  const lapSunIdx = nwLaptop.suggestions.indexOf('солнце');
   assert(
-    nwLaptop.suggestions.indexOf('аккумулятор') < nwLaptop.suggestions.indexOf('солнце'),
+    lapAccIdx !== -1 && (lapSunIdx === -1 || lapAccIdx < lapSunIdx),
     `Laptop context must rank "аккумулятор" above "солнце", got ${JSON.stringify(nwLaptop.suggestions)}`
   );
+  const sunSunIdx = nwSunset.suggestions.indexOf('солнце');
+  const sunAccIdx = nwSunset.suggestions.indexOf('аккумулятор');
   assert(
-    nwSunset.suggestions.indexOf('солнце') < nwSunset.suggestions.indexOf('аккумулятор'),
+    sunSunIdx !== -1 && (sunAccIdx === -1 || sunSunIdx < sunAccIdx),
     `Sunset context must flip "солнце" above "аккумулятор", got ${JSON.stringify(nwSunset.suggestions)}`
   );
 

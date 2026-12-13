@@ -1263,7 +1263,8 @@
       ((opts.translitSuggestions !== undefined ? opts.translitSuggestions !== false : settings.translitSuggestions !== false) ? 128 : 0) |
       (adaptiveEnabled ? 256 : 0) |
       ((opts.semanticRerank !== undefined ? opts.semanticRerank !== false : settings.semanticRerank !== false) ? 512 : 0) |
-      (opts.isBOS ? 1024 : 0);
+      (opts.isBOS ? 1024 : 0) |
+      ((opts.neuralRerank !== undefined ? opts.neuralRerank !== false : settings.neuralRerank !== false) ? 2048 : 0);
     const minLen = Math.min(Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2), 5);
     const prio = opts.priorityLanguage || settings.priorityLanguage || 'auto';
     const dir = opts.layoutDirection || settings.layoutDirection || 'both';
@@ -1273,6 +1274,19 @@
     const prev4Lower = opts.prev4Word ? String(opts.prev4Word).trim().toLowerCase() : '';
     const prevPunct = opts.prevPunct ? String(opts.prevPunct).trim() : '';
     const prevClauseLower = opts.prevClauseWord ? String(opts.prevClauseWord).trim().toLowerCase() : '';
+    let leftCtxHash = 0;
+    const leftCtx = opts.leftContext;
+    if (Array.isArray(leftCtx) && leftCtx.length > 0) {
+      leftCtxHash = 2166136261 | 0;
+      const capL = Math.min(leftCtx.length, 10);
+      for (let i = 0; i < capL; i += 1) {
+        const w = String(leftCtx[i] || '').toLowerCase();
+        for (let c = 0; c < w.length; c += 1) {
+          leftCtxHash = Math.imul(leftCtxHash ^ w.charCodeAt(c), 16777619);
+        }
+        leftCtxHash = Math.imul(leftCtxHash ^ 13, 16777619);
+      }
+    }
     let topicHash = 0;
     const topicWords = opts.topicWords;
     if (Array.isArray(topicWords) && topicWords.length > 0) {
@@ -1304,8 +1318,9 @@
       prev3Lower || prev4Lower || prevPunct || prevClauseLower
         ? `|x${prev4Lower}\t${prev3Lower}\t${prevPunct}\t${prevClauseLower}`
         : '';
+    const leftCtxTag = leftCtxHash !== 0 ? `|l${leftCtxHash >>> 0}` : '';
     const sessTag = sessionHash !== 0 ? `|s${sessionHash >>> 0}` : '';
-    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${sessTag}`;
+    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${leftCtxTag}${sessTag}`;
   }
 
   function isRussianSilentInsert(target, pos) {
@@ -6124,6 +6139,1163 @@
 
     return { word: ent.word, freq: ent.freq, reason: 'context' };
   }
+  const NEURAL_LM_MAGIC_0 = 84; // 'T'
+  const NEURAL_LM_MAGIC_1 = 57; // '9'
+  const NEURAL_LM_MAGIC_2 = 78; // 'N'
+  const NEURAL_LM_MAGIC_3 = 76; // 'L'
+  const NEURAL_LM_VERSION = 1;
+  const NEURAL_LM_HEADER_SIZE = 48;
+  const NEURAL_MAX_SEQ_LEN = 9;
+  const NEURAL_ROPE_BASE = 1000.0;
+  const NEURAL_CTX_CACHE_CAP = 64;
+
+  const NEURAL_TOKEN_PAD = 0;
+  const NEURAL_TOKEN_UNK = 1;
+  const NEURAL_TOKEN_BOS = 2;
+  const NEURAL_TOKEN_COMMA = 3;
+  const NEURAL_TOKEN_NUM = 4;
+
+  const NEURAL_IS_LITTLE_ENDIAN = (function () {
+    const buf = new ArrayBuffer(2);
+    new DataView(buf).setInt16(0, 256, true);
+    return new Int16Array(buf)[0] === 256;
+  })();
+
+  const NEURAL_TOPIC_STOPWORDS = new Set([
+    // RU
+    'и', 'в', 'во', 'не', 'что', 'он', 'на', 'я', 'с', 'со', 'как', 'а', 'то', 'все', 'всё',
+    'она', 'так', 'его', 'но', 'да', 'ты', 'к', 'ко', 'у', 'же', 'вы', 'за', 'бы', 'по',
+    'только', 'ее', 'её', 'мне', 'было', 'вот', 'от', 'меня', 'еще', 'ещё', 'нет', 'о', 'об',
+    'из', 'ему', 'теперь', 'когда', 'даже', 'ну', 'вдруг', 'ли', 'если', 'уже', 'или', 'ни',
+    'быть', 'был', 'него', 'до', 'вас', 'нибудь', 'опять', 'уж', 'вам', 'ведь', 'там', 'потом',
+    'себя', 'ничего', 'ей', 'может', 'они', 'тут', 'где', 'есть', 'надо', 'ней', 'для', 'мы',
+    'тебя', 'их', 'чем', 'была', 'сам', 'чтоб', 'без', 'будто', 'чего', 'раз', 'тоже', 'себе',
+    'под', 'будет', 'ж', 'тогда', 'кто', 'этот', 'того', 'потому', 'этого', 'какой', 'совсем',
+    'ним', 'здесь', 'этом', 'один', 'почти', 'мой', 'тем', 'чтобы', 'нее', 'неё', 'сейчас',
+    'были', 'куда', 'зачем', 'всех', 'никогда', 'можно', 'при', 'наконец', 'два', 'другой',
+    'хоть', 'после', 'над', 'больше', 'тот', 'через', 'эти', 'нас', 'про', 'всего', 'них',
+    'какая', 'много', 'разве', 'три', 'эту', 'моя', 'впрочем', 'хорошо', 'свою', 'этой',
+    'перед', 'иногда', 'лучше', 'чуть', 'том', 'нельзя', 'такой', 'им', 'более', 'всегда',
+    'конечно', 'всю', 'между', 'это', 'очень', 'просто', 'нужно', 'буду', 'будем', 'будешь',
+    // EN
+    'the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'it', 'for', 'not', 'on',
+    'with', 'he', 'as', 'you', 'do', 'at', 'this', 'but', 'his', 'by', 'from', 'they', 'we',
+    'say', 'her', 'she', 'or', 'an', 'will', 'my', 'one', 'all', 'would', 'there', 'their',
+    'what', 'so', 'up', 'out', 'if', 'about', 'who', 'get', 'which', 'go', 'me', 'when',
+    'make', 'can', 'like', 'time', 'no', 'just', 'him', 'know', 'take', 'into', 'your',
+    'good', 'some', 'could', 'them', 'see', 'other', 'than', 'then', 'now', 'look', 'only',
+    'come', 'its', 'over', 'think', 'also', 'back', 'after', 'use', 'two', 'how', 'our',
+    'well', 'way', 'even', 'new', 'want', 'because', 'any', 'these', 'give', 'most', 'us',
+    'is', 'are', 'was', 'were', 'been', 'being', 'has', 'had', 'did', 'does', 'very', 'really',
+    'much', 'more', 'too', 'here', 'should', 'may', 'might', 'must', 'am', 'still', 'such'
+  ]);
+
+  function neuralBuildRopeTables(maxSeq, headDim) {
+    const half = headDim >> 1;
+    const cos = new Float32Array(maxSeq * half);
+    const sin = new Float32Array(maxSeq * half);
+    for (let p = 0; p < maxSeq; p += 1) {
+      const base = p * half;
+      for (let j = 0; j < half; j += 1) {
+        const invFreq = Math.pow(NEURAL_ROPE_BASE, (-2.0 * j) / headDim);
+        const angle = p * invFreq;
+        cos[base + j] = Math.cos(angle);
+        sin[base + j] = Math.sin(angle);
+      }
+    }
+    return { cos, sin, half };
+  }
+
+  function neuralReadF32Array(dv, ab, baseOffset, offset, count) {
+    const byteOff = baseOffset + offset;
+    let out;
+    if (NEURAL_IS_LITTLE_ENDIAN && (byteOff & 3) === 0) {
+      out = new Float32Array(count);
+      out.set(new Float32Array(ab, byteOff, count));
+    } else {
+      out = new Float32Array(count);
+      for (let i = 0; i < count; i += 1) {
+        out[i] = dv.getFloat32(offset + i * 4, true);
+      }
+    }
+    return { arr: out, nextOffset: offset + count * 4 };
+  }
+
+  function neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, rows, cols) {
+    const scRes = neuralReadF32Array(dv, ab, baseOffset, offset, rows);
+    const scales = scRes.arr;
+    const qStart = scRes.nextOffset;
+    const qLen = rows * cols;
+    const qView = new Int8Array(ab, baseOffset + qStart, qLen);
+    const mat = new Float32Array(qLen);
+    const limit4 = cols - 3;
+    for (let r = 0; r < rows; r += 1) {
+      const s = scales[r];
+      const rowOff = r * cols;
+      let c = 0;
+      for (; c < limit4; c += 4) {
+        mat[rowOff + c] = qView[rowOff + c] * s;
+        mat[rowOff + c + 1] = qView[rowOff + c + 1] * s;
+        mat[rowOff + c + 2] = qView[rowOff + c + 2] * s;
+        mat[rowOff + c + 3] = qView[rowOff + c + 3] * s;
+      }
+      for (; c < cols; c += 1) {
+        mat[rowOff + c] = qView[rowOff + c] * s;
+      }
+    }
+    const nextOffset = qStart + ((qLen + 3) & ~3);
+    return { mat, nextOffset };
+  }
+
+  function neuralBuildPrefixBucketsForLang(model, langId) {
+    const isRu = langId === 'ru';
+    const start = isRu ? model.specialCount : model.specialCount + model.ruCount;
+    const end = isRu ? model.specialCount + model.ruCount : model.vocabSize;
+    const words = model.words;
+    const P1_CAP = 160;
+    const P2_CAP = 384;
+    const p1Temp = new Map();
+    const p2Temp = new Map();
+
+    for (let id = start; id < end; id += 1) {
+      const w = words[id];
+      if (!w || w.length < 2) continue;
+      const c1 = w[0];
+      let b1 = p1Temp.get(c1);
+      if (!b1) {
+        p1Temp.set(c1, [id]);
+      } else if (b1.length < P1_CAP) {
+        b1.push(id);
+      }
+      const c2 = w.slice(0, 2);
+      let b2 = p2Temp.get(c2);
+      if (!b2) {
+        p2Temp.set(c2, [id]);
+      } else if (b2.length < P2_CAP) {
+        b2.push(id);
+      }
+    }
+
+    const BucketArray = model.vocabSize <= 65535 && typeof Uint16Array === 'function' ? Uint16Array : Int32Array;
+    const p1 = new Map();
+    for (const [k, list] of p1Temp.entries()) p1.set(k, new BucketArray(list));
+    const p2 = new Map();
+    for (const [k, list] of p2Temp.entries()) p2.set(k, new BucketArray(list));
+
+    if (isRu) {
+      model.ruByPrefix1 = p1;
+      model.ruByPrefix2 = p2;
+    } else {
+      model.enByPrefix1 = p1;
+      model.enByPrefix2 = p2;
+    }
+  }
+
+  function parseNeuralLmBuffer(rawBuf) {
+    if (!rawBuf || typeof rawBuf.byteLength !== 'number') return null;
+    const hasBacking = rawBuf.buffer && typeof rawBuf.byteOffset === 'number';
+    const ab = hasBacking ? rawBuf.buffer : rawBuf;
+    const baseOffset = hasBacking ? rawBuf.byteOffset : 0;
+    const byteLength = rawBuf.byteLength;
+    if (byteLength < NEURAL_LM_HEADER_SIZE) return null;
+
+    const dv = new DataView(ab, baseOffset, byteLength);
+    if (
+      dv.getUint8(0) !== NEURAL_LM_MAGIC_0 ||
+      dv.getUint8(1) !== NEURAL_LM_MAGIC_1 ||
+      dv.getUint8(2) !== NEURAL_LM_MAGIC_2 ||
+      dv.getUint8(3) !== NEURAL_LM_MAGIC_3
+    ) {
+      return null;
+    }
+
+    const version = dv.getUint16(4, true);
+    const dim = dv.getUint16(6, true);
+    const ffnDim = dv.getUint16(8, true);
+    const numLayers = dv.getUint16(10, true);
+    const numHeads = dv.getUint16(12, true);
+    const topicHiddenDim = dv.getUint16(14, true);
+    const vocabSize = dv.getInt32(16, true);
+    const specialCount = dv.getInt32(20, true);
+    const ruCount = dv.getInt32(24, true);
+    const enCount = dv.getInt32(28, true);
+    const wordsByteLen = dv.getInt32(32, true);
+    const wordsPaddedLen = dv.getInt32(36, true);
+    const denseByteLen = dv.getInt32(40, true);
+    const logitScale = dv.getFloat32(44, true);
+
+    if (
+      version !== NEURAL_LM_VERSION ||
+      dim < 16 ||
+      dim > 512 ||
+      (dim & 3) !== 0 ||
+      ffnDim < 16 ||
+      ffnDim > 2048 ||
+      (ffnDim & 3) !== 0 ||
+      numLayers < 1 ||
+      numLayers > 6 ||
+      numHeads < 1 ||
+      numHeads > 16 ||
+      dim % numHeads !== 0 ||
+      ((dim / numHeads) & 1) !== 0 ||
+      topicHiddenDim < 8 ||
+      topicHiddenDim > 512 ||
+      (topicHiddenDim & 3) !== 0 ||
+      vocabSize <= 0 ||
+      specialCount < 5 ||
+      ruCount < 0 ||
+      enCount < 0 ||
+      specialCount + ruCount + enCount !== vocabSize ||
+      wordsByteLen < 0 ||
+      wordsPaddedLen < wordsByteLen ||
+      denseByteLen <= 0 ||
+      !Number.isFinite(logitScale) ||
+      logitScale <= 0
+    ) {
+      return null;
+    }
+
+    const biasSectionBytes = 4 + ((vocabSize * 2 + 3) & ~3);
+    const embScaleBytes = vocabSize * 4;
+    const embQBytes = vocabSize * dim;
+    const expectedTotal =
+      NEURAL_LM_HEADER_SIZE +
+      wordsPaddedLen +
+      embScaleBytes +
+      biasSectionBytes +
+      embQBytes +
+      denseByteLen;
+    if (expectedTotal !== byteLength) {
+      return null;
+    }
+
+    let offset = NEURAL_LM_HEADER_SIZE;
+    const wordsBytes = new Uint8Array(ab, baseOffset + offset, wordsByteLen);
+    const wordsText = decodeMorphUtf8Bytes(wordsBytes);
+    offset += wordsPaddedLen;
+
+    const words = wordsText.split('\n');
+    if (words.length !== vocabSize) return null;
+
+    const ruIndexMap = new Map();
+    const enIndexMap = new Map();
+    const ruStart = specialCount;
+    const enStart = specialCount + ruCount;
+    for (let i = ruStart; i < enStart; i += 1) {
+      const w = words[i];
+      if (w) ruIndexMap.set(w, i);
+    }
+    for (let i = enStart; i < vocabSize; i += 1) {
+      const w = words[i];
+      if (w) enIndexMap.set(w, i);
+    }
+
+    // Embedding per-row scales (прямое копирование Float32Array на little-endian)
+    const scRead = neuralReadF32Array(dv, ab, baseOffset, offset, vocabSize);
+    const embScales = scRead.arr;
+    offset = scRead.nextOffset;
+
+    // Vocab output bias (float32 scale + int16 values)
+    const biasScale = dv.getFloat32(offset, true);
+    offset += 4;
+    const vocabBias = new Float32Array(vocabSize);
+    const biasByteOff = baseOffset + offset;
+    if (NEURAL_IS_LITTLE_ENDIAN && (biasByteOff & 1) === 0) {
+      const i16View = new Int16Array(ab, biasByteOff, vocabSize);
+      const lim4 = vocabSize - 3;
+      let i = 0;
+      for (; i < lim4; i += 4) {
+        vocabBias[i] = i16View[i] * biasScale;
+        vocabBias[i + 1] = i16View[i + 1] * biasScale;
+        vocabBias[i + 2] = i16View[i + 2] * biasScale;
+        vocabBias[i + 3] = i16View[i + 3] * biasScale;
+      }
+      for (; i < vocabSize; i += 1) {
+        vocabBias[i] = i16View[i] * biasScale;
+      }
+    } else {
+      for (let i = 0; i < vocabSize; i += 1) {
+        vocabBias[i] = dv.getInt16(offset + i * 2, true) * biasScale;
+      }
+    }
+    offset += (vocabSize * 2 + 3) & ~3;
+
+    // Quantized int8 embeddings (kept compact in Int8Array)
+    const embQ = new Int8Array(embQBytes);
+    embQ.set(new Int8Array(ab, baseOffset + offset, embQBytes));
+    offset += embQBytes;
+
+    const denseStart = offset;
+
+    // Input projection: W_in (dim x dim), b_in (dim), norm_in (dim)
+    let r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+    const wIn = r.mat;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const bIn = r.arr;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const normIn = r.arr;
+    offset = r.nextOffset;
+
+    // Transformer layers
+    const layers = new Array(numLayers);
+    for (let l = 0; l < numLayers; l += 1) {
+      r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+      const ln1 = r.arr;
+      offset = r.nextOffset;
+
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+      const wq = r.mat;
+      offset = r.nextOffset;
+
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+      const wk = r.mat;
+      offset = r.nextOffset;
+
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+      const wv = r.mat;
+      offset = r.nextOffset;
+
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+      const wo = r.mat;
+      offset = r.nextOffset;
+
+      r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+      const ln2 = r.arr;
+      offset = r.nextOffset;
+
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, ffnDim, dim);
+      const w1 = r.mat;
+      offset = r.nextOffset;
+
+      r = neuralReadF32Array(dv, ab, baseOffset, offset, ffnDim);
+      const b1 = r.arr;
+      offset = r.nextOffset;
+
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, ffnDim);
+      const w2 = r.mat;
+      offset = r.nextOffset;
+
+      r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+      const b2 = r.arr;
+      offset = r.nextOffset;
+
+      layers[l] = { ln1, wq, wk, wv, wo, ln2, w1, b1, w2, b2 };
+    }
+
+    // Final sequence norm
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const lnSeq = r.arr;
+    offset = r.nextOffset;
+
+    // Document-topic conditioning branch
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const lnTopic = r.arr;
+    offset = r.nextOffset;
+
+    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, topicHiddenDim, dim);
+    const wt1 = r.mat;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, topicHiddenDim);
+    const bt1 = r.arr;
+    offset = r.nextOffset;
+
+    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, topicHiddenDim);
+    const wt2 = r.mat;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const bt2 = r.arr;
+    offset = r.nextOffset;
+
+    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim * 2);
+    const wg = r.mat;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const bg = r.arr;
+    offset = r.nextOffset;
+
+    // Output projection head
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const lnOut = r.arr;
+    offset = r.nextOffset;
+    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+    const wOut = r.mat;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const bOut = r.arr;
+    offset = r.nextOffset;
+
+    if (offset - denseStart !== denseByteLen) {
+      return null;
+    }
+
+    const headDim = dim / numHeads;
+    const rope = neuralBuildRopeTables(NEURAL_MAX_SEQ_LEN, headDim);
+
+    // Pre-allocated zero-GC scratch workspace
+    const scratch = {
+      embBuf: new Float32Array(dim),
+      x: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      u: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      q: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      k: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      v: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      attnOut: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      projTmp: new Float32Array(dim),
+      ffnMid: new Float32Array(ffnDim),
+      scores: new Float32Array(NEURAL_MAX_SEQ_LEN),
+      hLast: new Float32Array(dim),
+      topicEmb: new Float32Array(dim),
+      topicNorm: new Float32Array(dim),
+      topicMid: new Float32Array(topicHiddenDim),
+      topicVec: new Float32Array(dim),
+      gateIn: new Float32Array(dim * 2),
+      gateOut: new Float32Array(dim),
+      outNorm: new Float32Array(dim)
+    };
+
+    return {
+      version,
+      dim,
+      ffnDim,
+      numLayers,
+      numHeads,
+      headDim,
+      invSqrtHeadDim: 1.0 / Math.sqrt(headDim),
+      topicHiddenDim,
+      vocabSize,
+      specialCount,
+      ruCount,
+      enCount,
+      logitScale,
+      words,
+      ruIndexMap,
+      enIndexMap,
+      ruByPrefix1: null,
+      ruByPrefix2: null,
+      enByPrefix1: null,
+      enByPrefix2: null,
+      embScales,
+      vocabBias,
+      embQ,
+      wIn,
+      bIn,
+      normIn,
+      layers,
+      lnSeq,
+      lnTopic,
+      wt1,
+      bt1,
+      wt2,
+      bt2,
+      wg,
+      bg,
+      lnOut,
+      wOut,
+      bOut,
+      rope,
+      scratch,
+      ctxCache: new Map()
+    };
+  }
+
+  function clearNeuralContextCache(model) {
+    if (model && model.ctxCache) {
+      model.ctxCache.clear();
+    }
+  }
+
+  function neuralRmsNorm(src, srcOff, gamma, dst, dstOff, dim) {
+    let sumSq = 0.0;
+    for (let i = 0; i < dim; i += 4) {
+      const a = src[srcOff + i];
+      const b = src[srcOff + i + 1];
+      const c = src[srcOff + i + 2];
+      const d = src[srcOff + i + 3];
+      sumSq += a * a + b * b + c * c + d * d;
+    }
+    const invRms = 1.0 / Math.sqrt(sumSq / dim + 1e-6);
+    for (let i = 0; i < dim; i += 4) {
+      dst[dstOff + i] = src[srcOff + i] * invRms * gamma[i];
+      dst[dstOff + i + 1] = src[srcOff + i + 1] * invRms * gamma[i + 1];
+      dst[dstOff + i + 2] = src[srcOff + i + 2] * invRms * gamma[i + 2];
+      dst[dstOff + i + 3] = src[srcOff + i + 3] * invRms * gamma[i + 3];
+    }
+  }
+
+  // Мономорфный 4-строчный блочный matvec без bias (4x меньше чтений x[] из памяти)
+  function neuralMatVecNoBias(mat, rows, cols, x, xOff, out, outOff) {
+    for (let r = 0; r < rows; r += 4) {
+      let o0 = r * cols;
+      let o1 = o0 + cols;
+      let o2 = o1 + cols;
+      let o3 = o2 + cols;
+      let s0 = 0.0;
+      let s1 = 0.0;
+      let s2 = 0.0;
+      let s3 = 0.0;
+      for (let c = 0; c < cols; c += 4) {
+        const x0 = x[xOff + c];
+        const x1 = x[xOff + c + 1];
+        const x2 = x[xOff + c + 2];
+        const x3 = x[xOff + c + 3];
+        s0 += mat[o0] * x0 + mat[o0 + 1] * x1 + mat[o0 + 2] * x2 + mat[o0 + 3] * x3;
+        s1 += mat[o1] * x0 + mat[o1 + 1] * x1 + mat[o1 + 2] * x2 + mat[o1 + 3] * x3;
+        s2 += mat[o2] * x0 + mat[o2 + 1] * x1 + mat[o2 + 2] * x2 + mat[o2 + 3] * x3;
+        s3 += mat[o3] * x0 + mat[o3 + 1] * x1 + mat[o3 + 2] * x2 + mat[o3 + 3] * x3;
+        o0 += 4;
+        o1 += 4;
+        o2 += 4;
+        o3 += 4;
+      }
+      out[outOff + r] = s0;
+      out[outOff + r + 1] = s1;
+      out[outOff + r + 2] = s2;
+      out[outOff + r + 3] = s3;
+    }
+  }
+
+  // Мономорфный 4-строчный блочный matvec с bias
+  function neuralMatVecBias(mat, rows, cols, x, xOff, bias, out, outOff) {
+    for (let r = 0; r < rows; r += 4) {
+      let o0 = r * cols;
+      let o1 = o0 + cols;
+      let o2 = o1 + cols;
+      let o3 = o2 + cols;
+      let s0 = bias[r];
+      let s1 = bias[r + 1];
+      let s2 = bias[r + 2];
+      let s3 = bias[r + 3];
+      for (let c = 0; c < cols; c += 4) {
+        const x0 = x[xOff + c];
+        const x1 = x[xOff + c + 1];
+        const x2 = x[xOff + c + 2];
+        const x3 = x[xOff + c + 3];
+        s0 += mat[o0] * x0 + mat[o0 + 1] * x1 + mat[o0 + 2] * x2 + mat[o0 + 3] * x3;
+        s1 += mat[o1] * x0 + mat[o1 + 1] * x1 + mat[o1 + 2] * x2 + mat[o1 + 3] * x3;
+        s2 += mat[o2] * x0 + mat[o2 + 1] * x1 + mat[o2 + 2] * x2 + mat[o2 + 3] * x3;
+        s3 += mat[o3] * x0 + mat[o3 + 1] * x1 + mat[o3 + 2] * x2 + mat[o3 + 3] * x3;
+        o0 += 4;
+        o1 += 4;
+        o2 += 4;
+        o3 += 4;
+      }
+      out[outOff + r] = s0;
+      out[outOff + r + 1] = s1;
+      out[outOff + r + 2] = s2;
+      out[outOff + r + 3] = s3;
+    }
+  }
+
+  function neuralApplyRopeInPlace(vec, vecOff, pos, numHeads, headDim, rope) {
+    const half = rope.half;
+    const trigOff = pos * half;
+    const cos = rope.cos;
+    const sin = rope.sin;
+    for (let h = 0; h < numHeads; h += 1) {
+      const hOff = vecOff + h * headDim;
+      for (let j = 0; j < half; j += 1) {
+        const idx0 = hOff + (j << 1);
+        const x0 = vec[idx0];
+        const x1 = vec[idx0 + 1];
+        const c = cos[trigOff + j];
+        const s = sin[trigOff + j];
+        vec[idx0] = x0 * c - x1 * s;
+        vec[idx0 + 1] = x0 * s + x1 * c;
+      }
+    }
+  }
+
+  function neuralDecodeEmbeddingRow(model, tokenId, dst) {
+    const dim = model.dim;
+    const scale = model.embScales[tokenId];
+    const embQ = model.embQ;
+    const rowOff = tokenId * dim;
+    for (let i = 0; i < dim; i += 4) {
+      dst[i] = embQ[rowOff + i] * scale;
+      dst[i + 1] = embQ[rowOff + i + 1] * scale;
+      dst[i + 2] = embQ[rowOff + i + 2] * scale;
+      dst[i + 3] = embQ[rowOff + i + 3] * scale;
+    }
+  }
+
+  function lookupNeuralWordId(model, rawWord, langId, ruMorph) {
+    if (!model || !rawWord) return null;
+    const w = String(rawWord).trim().toLowerCase();
+    if (!w) return null;
+
+    if (/^\d+(?:[.,:/-]\d+)*$/.test(w)) {
+      return { id: NEURAL_TOKEN_NUM, isLemmaFallback: false };
+    }
+
+    const isRu = langId === 'ru' || (!langId && w.charCodeAt(0) >= 1040);
+    if (isRu) {
+      const folded = foldRuYo(w);
+      const exactId = model.ruIndexMap.get(folded);
+      if (exactId !== undefined) {
+        return { id: exactId, isLemmaFallback: false };
+      }
+      if (ruMorph && typeof analyzeRuNominalWord === 'function') {
+        const an = analyzeRuNominalWord(w, folded, ruMorph);
+        if (an && an.length > 0) {
+          for (let i = 0; i < an.length; i += 1) {
+            const r = an[i];
+            let lemma = '';
+            if (r.pos === 'noun' && r.lemmaIdx >= 0) {
+              lemma = ruMorph.nounLemmas[r.lemmaIdx];
+            } else if (r.pos === 'adj' && r.lemmaIdx >= 0) {
+              lemma = ruMorph.adjLemmas[r.lemmaIdx];
+            }
+            if (lemma) {
+              const lid = model.ruIndexMap.get(lemma);
+              if (lid !== undefined) {
+                return { id: lid, isLemmaFallback: true };
+              }
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    const enId = model.enIndexMap.get(w);
+    if (enId !== undefined) {
+      return { id: enId, isLemmaFallback: false };
+    }
+    if (w.length >= 5) {
+      let base = '';
+      if (w.endsWith('ies') && w.length >= 5) base = w.slice(0, -3) + 'y';
+      else if (w.endsWith('es') && w.length >= 5) base = w.slice(0, -2);
+      else if (w.endsWith('s') && !w.endsWith('ss')) base = w.slice(0, -1);
+      else if (w.endsWith('ing') && w.length >= 6) base = w.slice(0, -3);
+      else if (w.endsWith('ed') && w.length >= 5) base = w.slice(0, -2);
+      if (base) {
+        const bid = model.enIndexMap.get(base);
+        if (bid !== undefined) {
+          return { id: bid, isLemmaFallback: true };
+        }
+        if (w.endsWith('ing') || w.endsWith('ed')) {
+          const bidE = model.enIndexMap.get(base + 'e');
+          if (bidE !== undefined) {
+            return { id: bidE, isLemmaFallback: true };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function buildNeuralContextIds(model, leftWords, prevPunct, prevClauseWord, isBOS, langId, ruMorph) {
+    if (!model) return null;
+    const rawTokens = [];
+    if (prevPunct === ',') {
+      if (Array.isArray(leftWords) && leftWords.length > 0) {
+        const startC = Math.max(0, leftWords.length - 6);
+        for (let i = startC; i < leftWords.length; i += 1) {
+          if (leftWords[i]) rawTokens.push(leftWords[i]);
+        }
+      } else if (prevClauseWord) {
+        rawTokens.push(prevClauseWord);
+      }
+      rawTokens.push(',');
+    } else if (Array.isArray(leftWords) && leftWords.length > 0) {
+      const start = Math.max(0, leftWords.length - (NEURAL_MAX_SEQ_LEN - 1));
+      for (let i = start; i < leftWords.length; i += 1) {
+        const tok = leftWords[i];
+        if (tok) rawTokens.push(tok);
+      }
+    }
+
+    const ids = [];
+    const prependBos = Boolean(isBOS) && rawTokens.length < NEURAL_MAX_SEQ_LEN && prevPunct !== ',';
+    if (prependBos) {
+      ids.push(NEURAL_TOKEN_BOS);
+    }
+
+    let knownCount = 0;
+    for (let i = 0; i < rawTokens.length && ids.length < NEURAL_MAX_SEQ_LEN; i += 1) {
+      const t = rawTokens[i];
+      if (t === ',') {
+        ids.push(NEURAL_TOKEN_COMMA);
+        knownCount += 1;
+        continue;
+      }
+      const hit = lookupNeuralWordId(model, t, langId, ruMorph);
+      if (hit) {
+        ids.push(hit.id);
+        if (hit.id >= model.specialCount) knownCount += 1;
+      } else {
+        ids.push(NEURAL_TOKEN_UNK);
+      }
+    }
+
+    if (ids.length === 0) return null;
+    if (knownCount === 0 && !isBOS) return null;
+    return ids;
+  }
+
+  function computeNeuralContextQuery(model, tokenIds, topicWords, langId, ruMorph, opts) {
+    if (!model || !tokenIds || tokenIds.length === 0) return null;
+    const seqLen = Math.min(tokenIds.length, NEURAL_MAX_SEQ_LEN);
+
+    const topicIds = [];
+    if (Array.isArray(topicWords) && topicWords.length > 0) {
+      const seenTopic = new Set();
+      const cap = Math.min(topicWords.length, 20);
+      for (let i = 0; i < cap && topicIds.length < 10; i += 1) {
+        const rawT = String(topicWords[i] || '').trim().toLowerCase();
+        if (!rawT || rawT.length < 3 || NEURAL_TOPIC_STOPWORDS.has(rawT)) continue;
+        const foldedT = langId === 'ru' ? foldRuYo(rawT) : rawT;
+        if (NEURAL_TOPIC_STOPWORDS.has(foldedT)) continue;
+        const hit = lookupNeuralWordId(model, rawT, langId, ruMorph);
+        if (hit && hit.id >= model.specialCount && !seenTopic.has(hit.id)) {
+          seenTopic.add(hit.id);
+          topicIds.push(hit.id);
+        }
+      }
+    }
+
+    const bypassCache = Boolean(opts && opts.bypassCache);
+    let cacheKey = '';
+    if (!bypassCache && model.ctxCache) {
+      cacheKey = langId + '|' + tokenIds.slice(0, seqLen).join(',') + '|' + topicIds.join(',');
+      const cached = model.ctxCache.get(cacheKey);
+      if (cached) {
+        model.ctxCache.delete(cacheKey);
+        model.ctxCache.set(cacheKey, cached);
+        return cached;
+      }
+    }
+
+    const dim = model.dim;
+    const ffnDim = model.ffnDim;
+    const numHeads = model.numHeads;
+    const headDim = model.headDim;
+    const invSqrtHeadDim = model.invSqrtHeadDim;
+    const numLayers = model.numLayers;
+    const s = model.scratch;
+
+    // 1. Входная проекция + RMSNorm для каждого токена последовательности
+    for (let t = 0; t < seqLen; t += 1) {
+      neuralDecodeEmbeddingRow(model, tokenIds[t], s.embBuf);
+      neuralMatVecBias(model.wIn, dim, dim, s.embBuf, 0, model.bIn, s.projTmp, 0);
+      neuralRmsNorm(s.projTmp, 0, model.normIn, s.x, t * dim, dim);
+    }
+
+    // 2. 2-layer Causal Self-Attention + RoPE + SiLU FFN
+    for (let l = 0; l < numLayers; l += 1) {
+      const layer = model.layers[l];
+      const isLastLayer = l === numLayers - 1;
+      const qStart = isLastLayer ? seqLen - 1 : 0;
+
+      for (let t = 0; t < seqLen; t += 1) {
+        const off = t * dim;
+        neuralRmsNorm(s.x, off, layer.ln1, s.u, off, dim);
+        neuralMatVecNoBias(layer.wk, dim, dim, s.u, off, s.k, off);
+        neuralMatVecNoBias(layer.wv, dim, dim, s.u, off, s.v, off);
+        neuralApplyRopeInPlace(s.k, off, t, numHeads, headDim, model.rope);
+        if (t >= qStart) {
+          neuralMatVecNoBias(layer.wq, dim, dim, s.u, off, s.q, off);
+          neuralApplyRopeInPlace(s.q, off, t, numHeads, headDim, model.rope);
+        }
+      }
+
+      for (let t = qStart; t < seqLen; t += 1) {
+        const tOff = t * dim;
+        for (let h = 0; h < numHeads; h += 1) {
+          const qhOff = tOff + h * headDim;
+          let maxScore = -1e30;
+          for (let j = 0; j <= t; j += 1) {
+            const khOff = j * dim + h * headDim;
+            let dot = 0.0;
+            for (let d = 0; d < headDim; d += 4) {
+              dot +=
+                s.q[qhOff + d] * s.k[khOff + d] +
+                s.q[qhOff + d + 1] * s.k[khOff + d + 1] +
+                s.q[qhOff + d + 2] * s.k[khOff + d + 2] +
+                s.q[qhOff + d + 3] * s.k[khOff + d + 3];
+            }
+            const sc = dot * invSqrtHeadDim;
+            s.scores[j] = sc;
+            if (sc > maxScore) maxScore = sc;
+          }
+
+          let expSum = 0.0;
+          for (let j = 0; j <= t; j += 1) {
+            const e = Math.exp(s.scores[j] - maxScore);
+            s.scores[j] = e;
+            expSum += e;
+          }
+          const invSum = 1.0 / (expSum || 1.0);
+
+          const outHOff = tOff + h * headDim;
+          for (let d = 0; d < headDim; d += 4) {
+            s.attnOut[outHOff + d] = 0.0;
+            s.attnOut[outHOff + d + 1] = 0.0;
+            s.attnOut[outHOff + d + 2] = 0.0;
+            s.attnOut[outHOff + d + 3] = 0.0;
+          }
+          for (let j = 0; j <= t; j += 1) {
+            const w = s.scores[j] * invSum;
+            const vhOff = j * dim + h * headDim;
+            for (let d = 0; d < headDim; d += 4) {
+              s.attnOut[outHOff + d] += w * s.v[vhOff + d];
+              s.attnOut[outHOff + d + 1] += w * s.v[vhOff + d + 1];
+              s.attnOut[outHOff + d + 2] += w * s.v[vhOff + d + 2];
+              s.attnOut[outHOff + d + 3] += w * s.v[vhOff + d + 3];
+            }
+          }
+        }
+
+        // Wo + Residual
+        neuralMatVecNoBias(layer.wo, dim, dim, s.attnOut, tOff, s.projTmp, 0);
+        for (let d = 0; d < dim; d += 4) {
+          s.x[tOff + d] += s.projTmp[d];
+          s.x[tOff + d + 1] += s.projTmp[d + 1];
+          s.x[tOff + d + 2] += s.projTmp[d + 2];
+          s.x[tOff + d + 3] += s.projTmp[d + 3];
+        }
+
+        // Pre-LN2 + SiLU FFN + Residual
+        neuralRmsNorm(s.x, tOff, layer.ln2, s.u, tOff, dim);
+        neuralMatVecBias(layer.w1, ffnDim, dim, s.u, tOff, layer.b1, s.ffnMid, 0);
+        for (let f = 0; f < ffnDim; f += 1) {
+          const z = s.ffnMid[f];
+          s.ffnMid[f] = z / (1.0 + Math.exp(-z));
+        }
+        neuralMatVecBias(layer.w2, dim, ffnDim, s.ffnMid, 0, layer.b2, s.projTmp, 0);
+        for (let d = 0; d < dim; d += 4) {
+          s.x[tOff + d] += s.projTmp[d];
+          s.x[tOff + d + 1] += s.projTmp[d + 1];
+          s.x[tOff + d + 2] += s.projTmp[d + 2];
+          s.x[tOff + d + 3] += s.projTmp[d + 3];
+        }
+      }
+    }
+
+    // 3. Финальная нормализация последнего скрытого состояния
+    const lastOff = (seqLen - 1) * dim;
+    neuralRmsNorm(s.x, lastOff, model.lnSeq, s.hLast, 0, dim);
+
+    // 4. Ветка тематического контекста документа (если переданы topicWords)
+    if (topicIds.length > 0) {
+      for (let d = 0; d < dim; d += 4) {
+        s.topicEmb[d] = 0.0;
+        s.topicEmb[d + 1] = 0.0;
+        s.topicEmb[d + 2] = 0.0;
+        s.topicEmb[d + 3] = 0.0;
+      }
+      const tCount = topicIds.length;
+      const embQ = model.embQ;
+      const embScales = model.embScales;
+      for (let i = 0; i < tCount; i += 1) {
+        const tid = topicIds[i];
+        const sc = embScales[tid];
+        const rowOff = tid * dim;
+        for (let d = 0; d < dim; d += 4) {
+          s.topicEmb[d] += embQ[rowOff + d] * sc;
+          s.topicEmb[d + 1] += embQ[rowOff + d + 1] * sc;
+          s.topicEmb[d + 2] += embQ[rowOff + d + 2] * sc;
+          s.topicEmb[d + 3] += embQ[rowOff + d + 3] * sc;
+        }
+      }
+      const invT = 1.0 / tCount;
+      for (let d = 0; d < dim; d += 4) {
+        s.topicEmb[d] *= invT;
+        s.topicEmb[d + 1] *= invT;
+        s.topicEmb[d + 2] *= invT;
+        s.topicEmb[d + 3] *= invT;
+      }
+
+      neuralRmsNorm(s.topicEmb, 0, model.lnTopic, s.topicNorm, 0, dim);
+      neuralMatVecBias(model.wt1, model.topicHiddenDim, dim, s.topicNorm, 0, model.bt1, s.topicMid, 0);
+      for (let f = 0; f < model.topicHiddenDim; f += 1) {
+        const z = s.topicMid[f];
+        s.topicMid[f] = z / (1.0 + Math.exp(-z));
+      }
+      neuralMatVecBias(model.wt2, dim, model.topicHiddenDim, s.topicMid, 0, model.bt2, s.topicVec, 0);
+
+      for (let d = 0; d < dim; d += 4) {
+        s.gateIn[d] = s.hLast[d];
+        s.gateIn[d + 1] = s.hLast[d + 1];
+        s.gateIn[d + 2] = s.hLast[d + 2];
+        s.gateIn[d + 3] = s.hLast[d + 3];
+        s.gateIn[dim + d] = s.topicVec[d];
+        s.gateIn[dim + d + 1] = s.topicVec[d + 1];
+        s.gateIn[dim + d + 2] = s.topicVec[d + 2];
+        s.gateIn[dim + d + 3] = s.topicVec[d + 3];
+      }
+      neuralMatVecBias(model.wg, dim, dim * 2, s.gateIn, 0, model.bg, s.gateOut, 0);
+      for (let d = 0; d < dim; d += 1) {
+        const g = 1.0 / (1.0 + Math.exp(-s.gateOut[d]));
+        s.hLast[d] += g * s.topicVec[d];
+      }
+    }
+
+    // 5. Раздельная выходная проекция W_out(RMSNorm(h_fused)) + b_out
+    neuralRmsNorm(s.hLast, 0, model.lnOut, s.outNorm, 0, dim);
+    const queryOut = new Float32Array(dim);
+    neuralMatVecBias(model.wOut, dim, dim, s.outNorm, 0, model.bOut, queryOut, 0);
+
+    if (model.logitScale !== 1.0) {
+      const ls = model.logitScale;
+      for (let d = 0; d < dim; d += 4) {
+        queryOut[d] *= ls;
+        queryOut[d + 1] *= ls;
+        queryOut[d + 2] *= ls;
+        queryOut[d + 3] *= ls;
+      }
+    }
+
+    if (!bypassCache && model.ctxCache && cacheKey) {
+      if (model.ctxCache.size >= NEURAL_CTX_CACHE_CAP) {
+        const oldest = model.ctxCache.keys().next().value;
+        model.ctxCache.delete(oldest);
+      }
+      model.ctxCache.set(cacheKey, queryOut);
+    }
+
+    return queryOut;
+  }
+
+  function scoreNeuralWordWithQuery(model, queryVec, word, langId, ruMorph, biasWeight) {
+    if (!model || !queryVec || !word) return NaN;
+    const hit = lookupNeuralWordId(model, word, langId, ruMorph);
+    if (!hit || hit.id < model.specialCount) return NaN;
+    const id = hit.id;
+    const dim = model.dim;
+    const embQ = model.embQ;
+    const rowOff = id * dim;
+    let acc0 = 0.0;
+    let acc1 = 0.0;
+    let acc2 = 0.0;
+    let acc3 = 0.0;
+    for (let d = 0; d < dim; d += 4) {
+      acc0 += queryVec[d] * embQ[rowOff + d];
+      acc1 += queryVec[d + 1] * embQ[rowOff + d + 1];
+      acc2 += queryVec[d + 2] * embQ[rowOff + d + 2];
+      acc3 += queryVec[d + 3] * embQ[rowOff + d + 3];
+    }
+    const bw = biasWeight === undefined ? 1.0 : biasWeight;
+    let logit = (acc0 + acc1 + acc2 + acc3) * model.embScales[id] + model.vocabBias[id] * bw;
+    if (hit.isLemmaFallback) {
+      logit -= 0.45;
+    }
+    return logit;
+  }
+
+  function scoreNeuralCandidates(model, queryVec, candidates, langId, ruMorph, biasWeight) {
+    const n = Array.isArray(candidates) ? candidates.length : 0;
+    const out = new Float32Array(n);
+    if (!model || !queryVec || n === 0) {
+      for (let i = 0; i < n; i += 1) out[i] = NaN;
+      return out;
+    }
+    for (let i = 0; i < n; i += 1) {
+      const cand = candidates[i];
+      if (!cand || cand.indexOf(' ') !== -1) {
+        out[i] = NaN;
+      } else {
+        out[i] = scoreNeuralWordWithQuery(model, queryVec, cand, langId, ruMorph, biasWeight);
+      }
+    }
+    return out;
+  }
+
+  function findNeuralPrefixCandidates(model, queryVec, normPrefix, langId, topK, biasWeight) {
+    if (!model || !queryVec || !normPrefix) return [];
+    const len = normPrefix.length;
+    if (len < 1 || len > 2) return [];
+    const isRu = langId === 'ru';
+    if (isRu && !model.ruByPrefix1) {
+      neuralBuildPrefixBucketsForLang(model, 'ru');
+    } else if (!isRu && !model.enByPrefix1) {
+      neuralBuildPrefixBucketsForLang(model, 'en');
+    }
+    const bucketMap = isRu
+      ? (len === 1 ? model.ruByPrefix1 : model.ruByPrefix2)
+      : (len === 1 ? model.enByPrefix1 : model.enByPrefix2);
+    if (!bucketMap) return [];
+    const bucket = bucketMap.get(normPrefix);
+    if (!bucket || bucket.length === 0) return [];
+
+    const kCap = Math.max(1, Math.min(Number(topK) || 6, 16));
+    const dim = model.dim;
+    const embQ = model.embQ;
+    const embScales = model.embScales;
+    const vocabBias = model.vocabBias;
+    const words = model.words;
+    const bw = biasWeight === undefined ? 1.0 : biasWeight;
+
+    const topIds = new Int32Array(kCap);
+    const topScores = new Float32Array(kCap);
+    let filled = 0;
+    let minVal = -1e30;
+    let minPos = 0;
+
+    for (let i = 0; i < bucket.length; i += 1) {
+      const id = bucket[i];
+      const w = words[id];
+      if (!w || w.length <= len) continue;
+      const rowOff = id * dim;
+      let acc0 = 0.0;
+      let acc1 = 0.0;
+      let acc2 = 0.0;
+      let acc3 = 0.0;
+      for (let d = 0; d < dim; d += 4) {
+        acc0 += queryVec[d] * embQ[rowOff + d];
+        acc1 += queryVec[d + 1] * embQ[rowOff + d + 1];
+        acc2 += queryVec[d + 2] * embQ[rowOff + d + 2];
+        acc3 += queryVec[d + 3] * embQ[rowOff + d + 3];
+      }
+      const logit = (acc0 + acc1 + acc2 + acc3) * embScales[id] + vocabBias[id] * bw;
+
+      if (filled < kCap) {
+        topIds[filled] = id;
+        topScores[filled] = logit;
+        if (filled === 0 || logit < minVal) {
+          minVal = logit;
+          minPos = filled;
+        }
+        filled += 1;
+      } else if (logit > minVal) {
+        topIds[minPos] = id;
+        topScores[minPos] = logit;
+        minVal = topScores[0];
+        minPos = 0;
+        for (let m = 1; m < kCap; m += 1) {
+          if (topScores[m] < minVal) {
+            minVal = topScores[m];
+            minPos = m;
+          }
+        }
+      }
+    }
+
+    const out = [];
+    for (let i = 0; i < filled; i += 1) {
+      out.push({ word: words[topIds[i]], id: topIds[i], logit: topScores[i] });
+    }
+    out.sort((a, b) => b.logit - a.logit);
+    return out;
+  }
+
+  function findNeuralNextWordCandidates(model, queryVec, langId, topK, scanLimit, excludeSet) {
+    if (!model || !queryVec) return [];
+    const isRu = langId === 'ru';
+    const start = isRu ? model.specialCount : model.specialCount + model.ruCount;
+    const langEnd = isRu ? model.specialCount + model.ruCount : model.vocabSize;
+    const cap = Math.max(200, Math.min(Number(scanLimit) || 2400, langEnd - start));
+    const end = start + cap;
+    const kCap = Math.max(1, Math.min(Number(topK) || 6, 16));
+
+    const dim = model.dim;
+    const embQ = model.embQ;
+    const embScales = model.embScales;
+    const vocabBias = model.vocabBias;
+    const words = model.words;
+
+    const topIds = new Int32Array(kCap);
+    const topScores = new Float32Array(kCap);
+    let filled = 0;
+    let minVal = -1e30;
+    let minPos = 0;
+
+    for (let id = start; id < end; id += 1) {
+      const w = words[id];
+      if (!w || w.length < 2) continue;
+      if (excludeSet && excludeSet.has(w)) continue;
+      const rowOff = id * dim;
+      let acc0 = 0.0;
+      let acc1 = 0.0;
+      let acc2 = 0.0;
+      let acc3 = 0.0;
+      for (let d = 0; d < dim; d += 4) {
+        acc0 += queryVec[d] * embQ[rowOff + d];
+        acc1 += queryVec[d + 1] * embQ[rowOff + d + 1];
+        acc2 += queryVec[d + 2] * embQ[rowOff + d + 2];
+        acc3 += queryVec[d + 3] * embQ[rowOff + d + 3];
+      }
+      const logit = (acc0 + acc1 + acc2 + acc3) * embScales[id] + vocabBias[id];
+
+      if (filled < kCap) {
+        topIds[filled] = id;
+        topScores[filled] = logit;
+        if (filled === 0 || logit < minVal) {
+          minVal = logit;
+          minPos = filled;
+        }
+        filled += 1;
+      } else if (logit > minVal) {
+        topIds[minPos] = id;
+        topScores[minPos] = logit;
+        minVal = topScores[0];
+        minPos = 0;
+        for (let m = 1; m < kCap; m += 1) {
+          if (topScores[m] < minVal) {
+            minVal = topScores[m];
+            minPos = m;
+          }
+        }
+      }
+    }
+
+    const out = [];
+    for (let i = 0; i < filled; i += 1) {
+      out.push({ word: words[topIds[i]], id: topIds[i], logit: topScores[i] });
+    }
+    out.sort((a, b) => b.logit - a.logit);
+    return out;
+  }
+
+  function computeNeuralRerankMultipliers(logits, maxBoost, minPenalty, zScale) {
+    const n = logits ? logits.length : 0;
+    const mults = new Float32Array(n);
+    for (let i = 0; i < n; i += 1) mults[i] = 1.0;
+    if (n < 2) return mults;
+
+    let validCount = 0;
+    let sum = 0.0;
+    for (let i = 0; i < n; i += 1) {
+      const v = logits[i];
+      if (Number.isFinite(v)) {
+        validCount += 1;
+        sum += v;
+      }
+    }
+    if (validCount < 2) return mults;
+
+    const mean = sum / validCount;
+    let varSum = 0.0;
+    for (let i = 0; i < n; i += 1) {
+      const v = logits[i];
+      if (Number.isFinite(v)) {
+        const d = v - mean;
+        varSum += d * d;
+      }
+    }
+    const std = Math.sqrt(varSum / validCount);
+    if (std < 0.12) return mults;
+
+    // Масштабно-инвариантный z-скор + учёт реальной уверенности (разброса логитов)
+    const hi = maxBoost || 3.2;
+    const lo = minPenalty || 0.48;
+    const logHi = Math.log(hi);
+    const logLo = Math.log(lo);
+    const denom = Math.max(0.75, std);
+    const gain = zScale !== undefined ? zScale : 1.0;
+
+    for (let i = 0; i < n; i += 1) {
+      const v = logits[i];
+      if (!Number.isFinite(v)) continue;
+      const z = ((v - mean) / denom) * gain;
+      const clampedZ = z > 2.4 ? 2.4 : z < -2.2 ? -2.2 : z;
+      const logMult = clampedZ >= 0 ? (clampedZ / 2.4) * logHi : (-clampedZ / 2.2) * logLo;
+      mults[i] = Math.exp(logMult);
+    }
+    return mults;
+  }
   function collectPrefixMatches(index, normPrefix, lowerPrefix, limit, options, ctx) {
     const opts = options || {};
     const context = ctx || {};
@@ -6212,6 +7384,13 @@
     const semanticEnabled =
       !opts.disableSemanticBoost &&
       (opts.semanticRerank !== undefined ? opts.semanticRerank !== false : settings.semanticRerank !== false);
+    const neuralEnabled =
+      !opts.disableSemanticBoost &&
+      (opts.neuralRerank !== undefined
+        ? opts.neuralRerank !== false
+        : opts.semanticRerank === false
+          ? false
+          : settings.neuralRerank !== false);
 
     // Определение управляющего вершинного слова (Verb -> Det/Adj/Prep -> Noun) для skip-биграмм и внимания
     const isSkipModifierForGov = Boolean(
@@ -6318,6 +7497,8 @@
     const scoredMap = new Map();
     let protectedCtxScoreMin = Infinity;
     const bigramCtxWords = new Set();
+    const personalProtectedWords = new Set();
+    const starterTriWords = new Set();
 
     function pickDisplayWord(word, normHint) {
       if (strictYoEnabled && (normHint !== undefined ? normHint === word : normalizeWithFold(word, foldCfg) === word)) {
@@ -6454,6 +7635,11 @@
           score < protectedCtxScoreMin
         ) {
           protectedCtxScoreMin = score;
+        }
+        if (ctxMatch.tier === 'user_trigram' || ctxMatch.tier === 'user_bigram') {
+          personalProtectedWords.add(displayWord);
+        } else if (ctxMatch.tier === 'starter_trigram') {
+          starterTriWords.add(displayWord);
         }
       }
 
@@ -6745,6 +7931,7 @@
         if (score > prevScore) {
           scoredMap.set(entry.word, score);
         }
+        personalProtectedWords.add(entry.word);
       }
     }
 
@@ -6930,6 +8117,7 @@
             }
             scoredMap.set(candWord, sc);
           }
+          personalProtectedWords.add(candWord);
         };
 
         let addedInflected = false;
@@ -7254,6 +8442,302 @@
         if (!seenSemFloor.has(w)) {
           seenSemFloor.add(w);
           applySemanticFloorToWord(w, sc.cosSim, -1);
+        }
+      }
+    }
+
+    // Встроенный локальный нейрореранкер (2-layer int8 Transformer с порядком левого контекста)
+    if (
+      neuralEnabled &&
+      context.neuralLm &&
+      typeof computeNeuralContextQuery === 'function' &&
+      typeof scoreNeuralCandidates === 'function'
+    ) {
+      let neuralLangId = semanticLangId;
+      if (!neuralLangId) {
+        const detLang = detectQueryLanguage(normPrefix, index.activeLangs);
+        neuralLangId = detLang
+          ? detLang.id
+          : detectWordLangIdForUserEntry(normPrefix, context.registry, foldCfg);
+      }
+      if (neuralLangId === 'ru' || neuralLangId === 'en') {
+        let leftWords = null;
+        if (Array.isArray(opts.leftContext) && opts.leftContext.length > 0) {
+          leftWords = opts.leftContext;
+        } else {
+          const assembled = [];
+          if (prev4Lower) assembled.push(prev4Lower);
+          if (prev3Lower) assembled.push(prev3Lower);
+          if (prev2Lower) assembled.push(prev2Lower);
+          if (prevLower) assembled.push(prevLower);
+          leftWords = assembled;
+        }
+
+        if (leftWords.length > 0 || prevPunct === ',' || isBOS) {
+          const neuralRuMorph = neuralLangId === 'ru' ? ruMorph : null;
+          const ctxIds = buildNeuralContextIds(
+            context.neuralLm,
+            leftWords,
+            prevPunct,
+            prevClauseLower,
+            isBOS,
+            neuralLangId,
+            neuralRuMorph
+          );
+          if (ctxIds) {
+            const qVec = computeNeuralContextQuery(
+              context.neuralLm,
+              ctxIds,
+              topicWords,
+              neuralLangId,
+              neuralRuMorph
+            );
+            if (qVec) {
+              // Для коротких префиксов (1–2 буквы) подтягиваем до 8 лучших нейро-кандидатов из бакета
+              const neuralRescuedWords = [];
+              if (len <= 2 && typeof findNeuralPrefixCandidates === 'function') {
+                const nPrefCands = findNeuralPrefixCandidates(
+                  context.neuralLm,
+                  qVec,
+                  normPrefix,
+                  neuralLangId,
+                  8,
+                  1.0
+                );
+                for (let i = 0; i < nPrefCands.length; i += 1) {
+                  const nw = nPrefCands[i].word;
+                  if (!nw) continue;
+                  if (!scoredMap.has(nw)) {
+                    injectContextWord(nw, false);
+                  }
+                  const displayNw = scoredMap.has(nw)
+                    ? nw
+                    : (strictYoEnabled && index.strictYoMap && index.strictYoMap.has(nw) && scoredMap.has(index.strictYoMap.get(nw))
+                      ? index.strictYoMap.get(nw)
+                      : '');
+                  if (displayNw) {
+                    neuralRescuedWords.push(displayNw);
+                  }
+                }
+              }
+
+              if (scoredMap.size >= 2) {
+                const preRanked = Array.from(scoredMap.entries()).sort((a, b) => b[1] - a[1]);
+                const baseRerankK = Math.min(18, preRanked.length);
+                const candWords = [];
+                const candBaseScores = [];
+                const inCandSet = new Set();
+                for (let i = 0; i < baseRerankK; i += 1) {
+                  candWords.push(preRanked[i][0]);
+                  candBaseScores.push(preRanked[i][1]);
+                  inCandSet.add(preRanked[i][0]);
+                }
+                let rescuedAdded = 0;
+                for (let i = 0; i < neuralRescuedWords.length && rescuedAdded < 6; i += 1) {
+                  const rw = neuralRescuedWords[i];
+                  if (!inCandSet.has(rw) && scoredMap.has(rw)) {
+                    candWords.push(rw);
+                    candBaseScores.push(scoredMap.get(rw));
+                    inCandSet.add(rw);
+                    rescuedAdded += 1;
+                  }
+                }
+                const candCount = candWords.length;
+                const logits = scoreNeuralCandidates(
+                  context.neuralLm,
+                  qVec,
+                  candWords,
+                  neuralLangId,
+                  neuralRuMorph,
+                  1.0
+                );
+
+                // Определяем, насколько сильна текущая не-нейронная опора у лидера #1
+                const topWord0 = candWords[0];
+                const topIsHardProtected =
+                  personalProtectedWords.has(topWord0) ||
+                  starterTriWords.has(topWord0);
+                const topIsProtected =
+                  topIsHardProtected ||
+                  bigramCtxWords.has(topWord0);
+                const topHasStrongSem =
+                  Boolean(semanticCtxVec && hasDistinctTopicWord) &&
+                  computeSemanticBoost(
+                    semanticCtxVec,
+                    topWord0,
+                    context.semanticEmbeddings,
+                    neuralLangId,
+                    neuralRuMorph
+                  ) >= 1.38;
+                const richLeftCtx = leftWords.length >= 3;
+                const weakSingleCtx = leftWords.length <= 1 && !hasDistinctTopicWord && prevPunct !== ',';
+
+                // Адаптивная сила реранкера:
+                // - при богатом 3+ словном контексте или чисто частотном лидере без опоры — даём нейросети высокий авторитет
+                // - при 1-словном контексте без темы — действуем мягко, не ломая нейтральные фразы
+                let maxNeuralBoost = 3.2;
+                let minNeuralPen = 0.48;
+                let zGain = 1.05;
+                if (weakSingleCtx) {
+                  maxNeuralBoost = 1.80;
+                  minNeuralPen = 0.72;
+                  zGain = 0.85;
+                } else if (len <= 2) {
+                  if (richLeftCtx || (!topIsProtected && !topHasStrongSem)) {
+                    maxNeuralBoost = 7.5;
+                    minNeuralPen = 0.24;
+                    zGain = 1.20;
+                  } else {
+                    maxNeuralBoost = 3.6;
+                    minNeuralPen = 0.46;
+                    zGain = 1.05;
+                  }
+                } else if (richLeftCtx) {
+                  maxNeuralBoost = 4.2;
+                  minNeuralPen = 0.38;
+                  zGain = 1.10;
+                }
+
+                const mults = computeNeuralRerankMultipliers(logits, maxNeuralBoost, minNeuralPen, zGain);
+                let protectedCap = Number.isFinite(protectedCtxScoreMin)
+                  ? Math.floor(protectedCtxScoreMin * 0.94)
+                  : Infinity;
+                if (personalProtectedWords.has(topWord0) && preRanked[0][1] > 0) {
+                  protectedCap = Math.min(protectedCap, Math.floor(preRanked[0][1] * 0.95));
+                }
+
+                // Находим лучшего нейро-кандидата среди валидных финалистов для мягкого floor при явном доминировании
+                let bestNeuralIdx = -1;
+                let bestNeuralLogit = -1e30;
+                let secondNeuralLogit = -1e30;
+                for (let i = 0; i < candCount; i += 1) {
+                  const lv = logits[i];
+                  if (!Number.isFinite(lv)) continue;
+                  if (prevIsRu && ruTargetSlot && getRuGrammarMult(candWords[i]) < 0.55) continue;
+                  if (lv > bestNeuralLogit) {
+                    secondNeuralLogit = bestNeuralLogit;
+                    bestNeuralLogit = lv;
+                    bestNeuralIdx = i;
+                  } else if (lv > secondNeuralLogit) {
+                    secondNeuralLogit = lv;
+                  }
+                }
+                const neuralMargin = bestNeuralIdx >= 0 && secondNeuralLogit > -1e20 ? bestNeuralLogit - secondNeuralLogit : 0;
+                const gapOverTop0 = bestNeuralIdx > 0 && Number.isFinite(logits[0]) ? bestNeuralLogit - logits[0] : 0;
+                const topSemBlocked =
+                  topHasStrongSem &&
+                  !(richLeftCtx &&
+                    ((distinctTopicCount < 3 && gapOverTop0 >= 4.0) ||
+                      (gapOverTop0 >= 6.0 && Number.isFinite(logits[0]) && logits[0] < 9.0)));
+
+                let maxUnprotectedNextSc = preRanked[0][1];
+                let postTopIdx = 0;
+
+                for (let i = 0; i < candCount; i += 1) {
+                  const w = candWords[i];
+                  const baseSc = candBaseScores[i];
+                  let m = mults[i];
+                  if (!Number.isFinite(m) || m === 1.0) continue;
+
+                  // Безусловный приоритет личного словаря, Session Vocabulary и персональных N-грамм
+                  if (personalProtectedWords.has(w)) {
+                    if (m < 1.0) continue;
+                    m = 1.0 + (m - 1.0) * 0.15;
+                  } else if (starterTriWords.has(w)) {
+                    m = Math.max(0.92, Math.min(1.25, m));
+                  }
+
+                  // Гармония с русской морфологией и сильным тематическим совпадением
+                  if (prevIsRu && ruTargetSlot) {
+                    const gMult = getRuGrammarMult(w);
+                    if (m > 1.0) {
+                      if (gMult < 0.45) {
+                        m = 1.0;
+                      } else if (gMult < 0.85) {
+                        m = 1.0 + (m - 1.0) * 0.25;
+                      }
+                    } else if (gMult >= 1.65) {
+                      m = Math.max(0.82, m);
+                    }
+                  }
+                  if (semanticCtxVec && hasDistinctTopicWord) {
+                    const sBoost = computeSemanticBoost(
+                      semanticCtxVec,
+                      w,
+                      context.semanticEmbeddings,
+                      neuralLangId,
+                      neuralRuMorph
+                    );
+                    if (m < 1.0 && sBoost >= 1.42) {
+                      m = Math.max(0.86, m);
+                    } else if (m > 1.0 && topHasStrongSem && distinctTopicCount >= 3 && sBoost < 1.12) {
+                      // Не даём нетематическому слову перебить лидера с сильным тематическим совпадением
+                      m = Math.min(1.30, m);
+                    }
+                    if (
+                      i > 0 &&
+                      leftWords.length <= 1 &&
+                      topHasStrongSem &&
+                      Number.isFinite(logits[0]) &&
+                      Number.isFinite(logits[i]) &&
+                      logits[i] - logits[0] < 0.85 &&
+                      m > mults[0]
+                    ) {
+                      // При 1-словном контексте и сильном тематическом лидере не переворачиваем #1 по микро-разнице логитов
+                      m = mults[0];
+                    }
+                  }
+
+                  let nextSc = baseSc * m;
+
+                  if (
+                    !personalProtectedWords.has(w) &&
+                    !starterTriWords.has(w) &&
+                    Number.isFinite(protectedCap) &&
+                    baseSc < preRanked[0][1] &&
+                    nextSc > protectedCap
+                  ) {
+                    nextSc = Math.max(baseSc, protectedCap);
+                  }
+                  scoredMap.set(w, nextSc);
+                  if (!personalProtectedWords.has(w) && !starterTriWords.has(w) && nextSc > maxUnprotectedNextSc) {
+                    maxUnprotectedNextSc = nextSc;
+                    postTopIdx = i;
+                  }
+                }
+
+                // Уверенный нейро-лидер при длинном контексте или значимом отрыве от пред-/пост-лидера #1
+                // может преодолеть разрыв чистой частотности или слабой общей биграммы (напр. "pay the in" -> "invoice")
+                if (bestNeuralIdx > 0) {
+                  const bestW = candWords[bestNeuralIdx];
+                  const bestBaseSc = candBaseScores[bestNeuralIdx];
+                  const gapOverPostTop = Number.isFinite(logits[postTopIdx]) ? bestNeuralLogit - logits[postTopIdx] : gapOverTop0;
+                  const canNeuralOverrideTop1 =
+                    (!topIsProtected && (neuralMargin >= 1.6 || gapOverTop0 >= 2.2)) ||
+                    (richLeftCtx && gapOverTop0 >= 2.6);
+                  if (
+                    !weakSingleCtx &&
+                    !topIsHardProtected &&
+                    !topSemBlocked &&
+                    canNeuralOverrideTop1 &&
+                    gapOverPostTop >= 1.5 &&
+                    !personalProtectedWords.has(bestW) &&
+                    !starterTriWords.has(bestW)
+                  ) {
+                    const leadStrength = Math.max(neuralMargin, gapOverTop0);
+                    let floorTarget = maxUnprotectedNextSc * (leadStrength >= 2.8 ? 1.12 : 1.03);
+                    if (Number.isFinite(protectedCap) && bestBaseSc < preRanked[0][1] && floorTarget > protectedCap) {
+                      floorTarget = Math.max(bestBaseSc, protectedCap);
+                    }
+                    const curBestSc = scoredMap.get(bestW) || bestBaseSc;
+                    if (floorTarget > curBestSc) {
+                      scoredMap.set(bestW, floorTarget);
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -10016,12 +11500,14 @@
         prev2Word,
         prev3Word: opts.prev3Word,
         prev4Word: opts.prev4Word,
+        leftContext: opts.leftContext,
         prevPunct: opts.prevPunct,
         prevClauseWord: opts.prevClauseWord,
         isBOS: Boolean(opts.isBOS),
         sessionWords: opts.sessionWords,
         topicWords,
-        semanticRerank: opts.semanticRerank
+        semanticRerank: opts.semanticRerank,
+        neuralRerank: opts.neuralRerank
       },
       context
     );
@@ -11279,6 +12765,21 @@
     computePhraseSemanticBoost,
     findSemanticPrefixCandidates,
     findSemanticNextWordCandidates,
+    NEURAL_TOKEN_PAD,
+    NEURAL_TOKEN_UNK,
+    NEURAL_TOKEN_BOS,
+    NEURAL_TOKEN_COMMA,
+    NEURAL_TOKEN_NUM,
+    parseNeuralLmBuffer,
+    clearNeuralContextCache,
+    lookupNeuralWordId,
+    buildNeuralContextIds,
+    computeNeuralContextQuery,
+    scoreNeuralWordWithQuery,
+    scoreNeuralCandidates,
+    findNeuralPrefixCandidates,
+    findNeuralNextWordCandidates,
+    computeNeuralRerankMultipliers,
     computeRecencyDecay,
     computeDismissalMultiplier
   };

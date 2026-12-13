@@ -14,6 +14,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           prev2Word: message.prev2Word,
           prev3Word: message.prev3Word,
           prev4Word: message.prev4Word,
+          leftContext: message.leftContext,
           prevPunct: message.prevPunct,
           prevClauseWord: message.prevClauseWord,
           isBOS: message.isBOS,
@@ -34,6 +35,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
           semanticRerank: message.semanticRerank,
+          neuralRerank: message.neuralRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -59,6 +61,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           prev2Word: message.prev2Word,
           prev3Word: message.prev3Word,
           prev4Word: message.prev4Word,
+          leftContext: message.leftContext,
           prevPunct: message.prevPunct,
           prevClauseWord: message.prevClauseWord,
           isBOS: message.isBOS,
@@ -77,6 +80,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
           semanticRerank: message.semanticRerank,
+          neuralRerank: message.neuralRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -112,6 +116,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
           semanticRerank: message.semanticRerank,
+          neuralRerank: message.neuralRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection,
           smartRussianCommas: message.smartRussianCommas,
@@ -194,10 +199,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             {
               prev3Word: message.prev3Word,
               prev4Word: message.prev4Word,
+              leftContext: message.leftContext,
               prevPunct: message.prevPunct,
               prevClauseWord: message.prevClauseWord,
               isBOS: message.isBOS,
-              sessionWords: message.sessionWords
+              sessionWords: message.sessionWords,
+              neuralRerank: message.neuralRerank
             }
           )
         );
@@ -798,6 +805,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           ruMorphParadigmCount: ruMorph ? ruMorph.nounParadigmCount : 0,
           ruMorphBytes,
           ruMorphLoadedFromCache: ruMorphFromCache,
+          neuralVocabSize: neuralLm ? neuralLm.vocabSize : 0,
+          neuralRuCount: neuralLm ? neuralLm.ruCount : 0,
+          neuralEnCount: neuralLm ? neuralLm.enCount : 0,
+          neuralDim: neuralLm ? neuralLm.dim : 0,
+          neuralLayers: neuralLm ? neuralLm.numLayers : 0,
+          neuralBytes: neuralLmBytes,
+          neuralLoadedFromCache: neuralLmFromCache,
+          neuralLoadMs: neuralLmLoadMs,
           del1Keys: index.delMap.size,
           decompressMs: index.decompressMs,
           loadTimeMs: index.loadTimeMs,

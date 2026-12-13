@@ -137,6 +137,7 @@
         prev2Word: wordInfo.prev2Word || '',
         prev3Word: wordInfo.prev3Word || '',
         prev4Word: wordInfo.prev4Word || '',
+        leftContext: wordInfo.leftContext || [],
         prevPunct: wordInfo.prevPunct || '',
         prevClauseWord: wordInfo.prevClauseWord || '',
         isBOS: Boolean(wordInfo.isBOS),

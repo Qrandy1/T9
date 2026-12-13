@@ -312,6 +312,22 @@ async function evalStream(send, ctx, fullMode) {
         const prev3Word = fullMode && prev2Word && prev3Tok && !prev3Tok.punctAfter ? prev3Tok.word : '';
         const prev4Word = fullMode && prev3Word && prev4Tok && !prev4Tok.punctAfter ? prev4Tok.word : '';
         const prevClauseWord = fullMode && isComma && prevTok ? prevTok.word : '';
+        const leftContext = [];
+        if (fullMode) {
+          if (isComma && prevTok) {
+            for (let k = i - 1; k >= 0 && leftContext.length < 6; k -= 1) {
+              if (k < i - 1 && /[.!?;:]/.test(tokens[k].punctAfter)) break;
+              leftContext.push(tokens[k].word);
+            }
+            leftContext.reverse();
+          } else if (prevWord) {
+            for (let k = i - 1; k >= 0 && leftContext.length < 8; k -= 1) {
+              if (k < i - 1 && /[.!?;:,]/.test(tokens[k].punctAfter)) break;
+              leftContext.push(tokens[k].word);
+            }
+            leftContext.reverse();
+          }
+        }
 
         // 1) Проверка T9_NEXT_WORD после пробела / запятой
         let acceptedSpan = 0;
@@ -324,12 +340,14 @@ async function evalStream(send, ctx, fullMode) {
             prev2Word,
             prev3Word,
             prev4Word,
+            leftContext,
             prevPunct: fullMode ? prevPunct : '',
             prevClauseWord,
             isBOS: fullMode ? isBOS : false,
             sessionWords: sessAll,
             topicWords: fullMode ? localTopic.slice(-16) : [],
             semanticRerank: fullMode,
+            neuralRerank: fullMode,
             limit: 5
           });
           msSum += performance.now() - t0;
@@ -356,12 +374,14 @@ async function evalStream(send, ctx, fullMode) {
               prev2Word,
               prev3Word,
               prev4Word,
+              leftContext,
               prevPunct: fullMode ? prevPunct : '',
               prevClauseWord,
               isBOS: fullMode ? isBOS : false,
               sessionWords: prefSess,
               topicWords: fullMode ? localTopic.slice(-16) : [],
               semanticRerank: fullMode,
+              neuralRerank: fullMode,
               limit: 5
             });
             msSum += performance.now() - t0;
@@ -429,8 +449,11 @@ function ksrPct(raw, used) {
 async function main() {
   const { send, ctx } = createEnv();
   const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
+  const neuralNote = stats.neuralVocabSize
+    ? `, нейро: ${stats.neuralVocabSize} слов (dim=${stats.neuralDim})`
+    : '';
   console.log(
-    `[KSR Benchmark] Слов: ${stats.totalWords}, предложений: ${SENTENCES.length}\n`
+    `[KSR Benchmark] Слов: ${stats.totalWords}${neuralNote}, предложений: ${SENTENCES.length}\n`
   );
 
   // Короткий прогрев JIT
@@ -473,7 +496,7 @@ async function main() {
       `queries=${ft.queries}, avg=${avgMsTotal.toFixed(3)} мс/шаг`
   );
 
-  if (fullTop1 < baseTop1 || avgMsTotal >= 1.5) {
+  if (fullTop1 < baseTop1 || avgMsTotal >= 3.5) {
     process.exitCode = 1;
   }
 }

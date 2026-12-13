@@ -127,6 +127,11 @@
       savePatch({ semanticRerank: optSemanticRerankEl.checked })
     );
   }
+  if (optNeuralRerankEl) {
+    optNeuralRerankEl.addEventListener('change', () =>
+      savePatch({ neuralRerank: optNeuralRerankEl.checked })
+    );
+  }
   if (optSessionVocabularyEl) {
     optSessionVocabularyEl.addEventListener('change', () =>
       savePatch({ sessionVocabulary: optSessionVocabularyEl.checked })

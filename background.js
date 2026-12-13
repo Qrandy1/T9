@@ -45,6 +45,9 @@ const SEMANTIC_EMBEDDINGS_CACHE_SCHEMA = 'embeddings-v103-1';
 const RU_MORPH_PATH = 'data/ru_morph.bin.gz';
 const RU_MORPH_CACHE_KEY = 'ru-morph:v104-1';
 const RU_MORPH_CACHE_SCHEMA = 'ru-morph-v104-1';
+const NEURAL_LM_PATH = 'data/neural_lm.bin.gz';
+const NEURAL_LM_CACHE_KEY = 'neural-lm:v105-1';
+const NEURAL_LM_CACHE_SCHEMA = 'neural-lm-v105-1';
 
 const PURE_LEARNABLE_RE = COMBINED_PATTERNS.learnableWordRe;
 const ALNUM_LEARNABLE_RE = new RegExp(
@@ -163,6 +166,11 @@ let ruMorph = null;
 let ruMorphPromise = null;
 let ruMorphBytes = 0;
 let ruMorphFromCache = false;
+let neuralLm = null;
+let neuralLmPromise = null;
+let neuralLmBytes = 0;
+let neuralLmFromCache = false;
+let neuralLmLoadMs = 0;
 let slangWordsSet = new Set();
 let slangWordsNormSet = new Set();
 let slangDictPromise = null;
@@ -240,6 +248,7 @@ function getEngineContext() {
     personalKeyVersion,
     semanticEmbeddings,
     ruMorph,
+    neuralLm,
     queryCache
   };
 }
@@ -2351,6 +2360,125 @@ function loadRuMorph() {
   return ruMorphPromise;
 }
 
+async function readNeuralLmFromIDB(cacheKey) {
+  const db = await openIndexCacheDB();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readonly');
+      const store = tx.objectStore(INDEX_CACHE_STORE_NAME);
+      const req = store.get(cacheKey);
+      req.onsuccess = () => {
+        const val = req.result || null;
+        try { db.close(); } catch (_) {}
+        if (
+          val &&
+          val.schema === NEURAL_LM_CACHE_SCHEMA &&
+          val.buffer &&
+          typeof val.buffer.byteLength === 'number' &&
+          val.buffer.byteLength >= 48
+        ) {
+          resolve(val);
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => {
+        try { db.close(); } catch (_) {}
+        resolve(null);
+      };
+    } catch (_) {
+      try { db.close(); } catch (_) {}
+      resolve(null);
+    }
+  });
+}
+
+async function writeNeuralLmToIDB(cacheKey, buffer, compressedBytes) {
+  const db = await openIndexCacheDB();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+      tx.objectStore(INDEX_CACHE_STORE_NAME).put({
+        cacheKey,
+        schema: NEURAL_LM_CACHE_SCHEMA,
+        buffer,
+        compressedBytes: Number(compressedBytes) || 0,
+        savedAt: Date.now()
+      });
+      tx.oncomplete = () => {
+        try { db.close(); } catch (_) {}
+        resolve(true);
+      };
+      tx.onerror = () => {
+        try { db.close(); } catch (_) {}
+        resolve(false);
+      };
+    } catch (_) {
+      try { db.close(); } catch (_) {}
+      resolve(false);
+    }
+  });
+}
+
+function loadNeuralLm() {
+  if (neuralLmPromise) {
+    return neuralLmPromise;
+  }
+
+  neuralLmPromise = (async () => {
+    if (
+      typeof fetch !== 'function' ||
+      typeof chrome === 'undefined' ||
+      !chrome.runtime ||
+      !chrome.runtime.getURL ||
+      typeof ENGINE.parseNeuralLmBuffer !== 'function'
+    ) {
+      return;
+    }
+    const startedAt = performance.now();
+    try {
+      const cached = await readNeuralLmFromIDB(NEURAL_LM_CACHE_KEY);
+      if (cached && cached.buffer) {
+        const parseStartedAt = performance.now();
+        const parsedCached = ENGINE.parseNeuralLmBuffer(cached.buffer);
+        if (parsedCached) {
+          neuralLm = parsedCached;
+          neuralLmBytes = Number(cached.compressedBytes) || 0;
+          neuralLmFromCache = true;
+          neuralLmLoadMs = performance.now() - parseStartedAt;
+          debugLog(
+            `[T9] Нейрореранкер из IDB: ${parsedCached.vocabSize} слов (RU: ${parsedCached.ruCount}, EN: ${parsedCached.enCount}, dim=${parsedCached.dim}) за ${neuralLmLoadMs.toFixed(1)} мс`
+          );
+          return;
+        }
+      }
+
+      const fetchStartedAt = performance.now();
+      const item = await fetchBinaryGz(NEURAL_LM_PATH);
+      if (!item || !item.buffer) return;
+      const parsed = ENGINE.parseNeuralLmBuffer(item.buffer);
+      if (!parsed) {
+        debugError('Некорректный формат data/neural_lm.bin.gz');
+        return;
+      }
+      neuralLm = parsed;
+      neuralLmBytes = Number(item.compressedBytes) || 0;
+      neuralLmFromCache = false;
+      neuralLmLoadMs = performance.now() - fetchStartedAt;
+      writeNeuralLmToIDB(NEURAL_LM_CACHE_KEY, item.buffer, neuralLmBytes).catch(() => {});
+      debugLog(
+        `[T9] Нейрореранкер загружен: ${parsed.vocabSize} слов (RU: ${parsed.ruCount}, EN: ${parsed.enCount}, dim=${parsed.dim}) за ${neuralLmLoadMs.toFixed(1)} мс`
+      );
+    } catch (err) {
+      debugError('Не удалось загрузить нейрореранкер:', err);
+    }
+  })();
+
+  return neuralLmPromise;
+}
+
 function openIndexCacheDB() {
   if (typeof indexedDB === 'undefined' || !indexedDB || typeof indexedDB.open !== 'function') {
     return Promise.resolve(null);
@@ -2641,7 +2769,8 @@ async function ensureReady() {
     loadCorpusNgrams(),
     loadSlangDict(),
     loadSemanticEmbeddings(),
-    loadRuMorph()
+    loadRuMorph(),
+    loadNeuralLm()
   ]);
   const desiredKey = activeLanguageIds.join(',');
   if (!indexPromise || indexPromiseLangKey !== desiredKey) {
@@ -3559,6 +3688,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   }
 
   // 3. Персональные биграммы пользователя (userBigrams) с затуханием и учетом повторов.
+  const personalBiSet = new Set();
   const uBucket = bigramsByPrev.get(prev);
   if (uBucket) {
     for (let i = 0; i < uBucket.length; i += 1) {
@@ -3567,6 +3697,9 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
       const recency = decayFn(rec.updatedAt, 30, 0.45, nowMs);
       const s = ((cnt >= 2 ? 780 : 520) + Math.log2(cnt + 1) * 210) * recency;
       addNextScore(rec.next, s);
+      if (cnt >= 2 && recency >= 0.6) {
+        personalBiSet.add(rec.next);
+      }
     }
   }
 
@@ -4122,6 +4255,200 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
   }
 
   ranked.sort((a, b) => b[1] - a[1]);
+
+  // Встроенный локальный нейрореранкер следующего слова (читает порядок последних 6–8 слов)
+  const rawNeuralRerank =
+    extraCtx && extraCtx.neuralRerank !== undefined ? extraCtx.neuralRerank : undefined;
+  const neuralEnabled =
+    rawNeuralRerank !== undefined
+      ? rawNeuralRerank !== false
+      : rawSemanticRerank === false
+        ? false
+        : bgSettings.neuralRerank !== false;
+  if (
+    neuralEnabled &&
+    neuralLm &&
+    ranked.length >= 2 &&
+    (prevLangId === 'ru' || prevLangId === 'en') &&
+    typeof ENGINE.computeNeuralContextQuery === 'function' &&
+    typeof ENGINE.scoreNeuralCandidates === 'function'
+  ) {
+    let leftWords = null;
+    if (extraCtx && Array.isArray(extraCtx.leftContext) && extraCtx.leftContext.length > 0) {
+      leftWords = extraCtx.leftContext;
+    } else {
+      const assembled = [];
+      const p4 = extraCtx && extraCtx.prev4Word ? String(extraCtx.prev4Word).trim().toLowerCase() : '';
+      const p3 = extraCtx && extraCtx.prev3Word ? String(extraCtx.prev3Word).trim().toLowerCase() : '';
+      if (p4) assembled.push(p4);
+      if (p3) assembled.push(p3);
+      if (effectivePrev2) assembled.push(effectivePrev2);
+      if (prev) assembled.push(prev);
+      leftWords = assembled;
+    }
+    const isSingleWordNoTopic = leftWords.length <= 1 && !hasDistinctTopicWord && prevPunct !== ',';
+    const neuralRuMorph = prevLangId === 'ru' ? ruMorph : null;
+    const ctxIds = isSingleWordNoTopic
+      ? null
+      : ENGINE.buildNeuralContextIds(
+          neuralLm,
+          leftWords,
+          prevPunct,
+          prevClauseWord,
+          Boolean(extraCtx && extraCtx.isBOS),
+          prevLangId,
+          neuralRuMorph
+        );
+    if (ctxIds) {
+      const qVec = ENGINE.computeNeuralContextQuery(
+        neuralLm,
+        ctxIds,
+        rawTopicWords,
+        prevLangId,
+        neuralRuMorph
+      );
+      if (qVec) {
+        const isSingleWordCtx = leftWords.length <= 1;
+        const isRichSeqCtx = leftWords.length >= 3;
+        const neuralInjectedSet = new Set();
+
+        // Нейро-подкачка следующего слова при многословном контексте (2+ слова), без двойного буста:
+        // - при 3+ словах в предложении подкачиваем топ-4 кандидата нейросети (IT/деловые/разговорные слова вне Tatoeba)
+        // - при 2 словах + теме подкачиваем только семантически подтверждённые слова (напр. "book new" -> "flight")
+        if (
+          !isSingleWordCtx &&
+          !hasDominantPhraseOrPersonalTri &&
+          !isProtectedGluePrev &&
+          typeof ENGINE.findNeuralNextWordCandidates === 'function'
+        ) {
+          const nExcl = new Set([prev, normPrev]);
+          if (effectivePrev2) {
+            nExcl.add(effectivePrev2);
+            nExcl.add(normPrev2);
+          }
+          const nNextCands = ENGINE.findNeuralNextWordCandidates(
+            neuralLm,
+            qVec,
+            prevLangId,
+            6,
+            2400,
+            nExcl
+          );
+          if (nNextCands.length > 0) {
+            const topLogit = nNextCands[0].logit;
+            const existingTop = ranked.length > 0 ? ranked[0][1] : 500;
+            const existingRef = ranked.length >= 3 ? ranked[2][1] : existingTop * 0.80;
+            const existingMap = new Set();
+            for (let i = 0; i < ranked.length; i += 1) existingMap.add(ranked[i][0]);
+            let addedNeural = 0;
+            const maxAdd = isRichSeqCtx ? 4 : 2;
+            for (let i = 0; i < nNextCands.length && addedNeural < maxAdd; i += 1) {
+              const nw = nNextCands[i].word;
+              if (!nw || existingMap.has(nw) || !canSuggestNext(nw, prevLangId)) continue;
+              if (prevLangId === 'ru' && getRuNextGrammarMult(nw) < 0.7) continue;
+              if (prevLangId === 'en' && enGrammarFn && enGrammarFn(effectivePrev2, prev, nw) < 0.5) continue;
+
+              const sm = semanticCtxVec ? computeNextSemMult(nw) : 1;
+              if (!isRichSeqCtx && hasDistinctTopicWord && sm < 1.24) {
+                continue;
+              }
+              const relDrop = Math.max(0, topLogit - nNextCands[i].logit);
+              // Задаём базовый вес ниже топа (без двойного буста на следующем шаге!)
+              let baseInject = isRichSeqCtx
+                ? Math.max(430, existingRef * (1.04 - Math.min(0.24, relDrop * 0.07)))
+                : Math.max(420, existingRef * (0.98 - Math.min(0.22, relDrop * 0.07)));
+              if (sm > 1) {
+                baseInject *= 1 + (sm - 1) * 0.50;
+              }
+              const injectCap = existingTop * (isRichSeqCtx ? 0.94 : 0.86);
+              if (baseInject > injectCap) {
+                baseInject = injectCap;
+              }
+              ranked.push([nw, baseInject]);
+              existingMap.add(nw);
+              neuralInjectedSet.add(nw);
+              addedNeural += 1;
+            }
+            if (addedNeural > 0) {
+              ranked.sort((a, b) => b[1] - a[1]);
+            }
+          }
+        }
+
+        const rerankK = Math.min(24, ranked.length);
+        const candWords = new Array(rerankK);
+        for (let i = 0; i < rerankK; i += 1) {
+          candWords[i] = ranked[i][0];
+        }
+        const logits = ENGINE.scoreNeuralCandidates(
+          neuralLm,
+          qVec,
+          candWords,
+          prevLangId,
+          neuralRuMorph,
+          1.0
+        );
+        const maxNB = isSingleWordCtx ? 1.18 : (isRichSeqCtx ? 2.65 : 1.85);
+        const minNP = isSingleWordCtx ? 0.90 : (isRichSeqCtx ? 0.52 : 0.72);
+        const zGain = isSingleWordCtx ? 0.75 : (isRichSeqCtx ? 1.10 : 0.90);
+        const mults = ENGINE.computeNeuralRerankMultipliers(logits, maxNB, minNP, zGain);
+        const topCand0 = ranked[0][0];
+        const topScore0 = ranked[0][1];
+        const topProtectedNextCap =
+          topCand0 &&
+          (topCand0.indexOf(' ') !== -1 || personalTriSet.has(topCand0) || personalBiSet.has(topCand0))
+            ? topScore0 * 0.96
+            : Infinity;
+        for (let i = 0; i < rerankK; i += 1) {
+          const cand = candWords[i];
+          if (cand.indexOf(' ') !== -1) continue;
+          let m = mults[i];
+          if (!Number.isFinite(m) || m === 1.0) continue;
+
+          const isPersonalNext = personalTriSet.has(cand) || personalBiSet.has(cand);
+          if (isPersonalNext) {
+            if (m < 1.0) continue;
+            m = 1.0 + (m - 1.0) * 0.15;
+          } else if (isSingleWordCtx && starterSet.has(cand)) {
+            // Защита стартовых разговорных биграмм (good -> morning, как -> дела, привет -> как)
+            m = Math.max(0.98, Math.min(1.12, m));
+          } else if (isSingleWordCtx && starterSet.size > 0 && m > 1.0) {
+            m = 1.0 + (m - 1.0) * 0.25;
+          } else if (neuralInjectedSet.has(cand)) {
+            // Без двойного буста: уже подкачанный нейро-кандидат получает лишь мягкую доводку
+            m = m > 1.0 ? 1.0 + (m - 1.0) * 0.35 : m;
+          } else if (isProtectedGluePrev && cand !== corpusBiTop1Word && m > 1.0) {
+            m = 1.0 + (m - 1.0) * 0.35;
+          } else if (isProtectedGluePrev && cand === corpusBiTop1Word && m < 1.0) {
+            m = Math.max(0.88, m);
+          }
+
+          if (prevLangId === 'ru') {
+            const gMult = getRuNextGrammarMult(cand);
+            if (m > 1.0 && gMult < 0.55) {
+              m = 1.0;
+            } else if (m < 1.0 && gMult >= 1.65) {
+              m = Math.max(0.86, m);
+            }
+          }
+          if (semanticCtxVec && hasDistinctTopicWord) {
+            const sm = semMultCache.get(cand);
+            if (m < 1.0 && sm !== undefined && sm >= 1.40) {
+              m = Math.max(sm >= 1.65 ? 0.96 : 0.90, m);
+            }
+          }
+          const origSc = ranked[i][1];
+          let nextSc = origSc * m;
+          if (!isPersonalNext && Number.isFinite(topProtectedNextCap) && origSc < topScore0 && nextSc >= topScore0) {
+            nextSc = Math.max(origSc, topProtectedNextCap);
+          }
+          ranked[i][1] = nextSc;
+        }
+        ranked.sort((a, b) => b[1] - a[1]);
+      }
+    }
+  }
+
   const suggestions = [];
   for (let i = 0; i < ranked.length && suggestions.length < limit; i += 1) {
     suggestions.push(ranked[i][0]);
@@ -4268,6 +4595,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           prev2Word: message.prev2Word,
           prev3Word: message.prev3Word,
           prev4Word: message.prev4Word,
+          leftContext: message.leftContext,
           prevPunct: message.prevPunct,
           prevClauseWord: message.prevClauseWord,
           isBOS: message.isBOS,
@@ -4288,6 +4616,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
           semanticRerank: message.semanticRerank,
+          neuralRerank: message.neuralRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -4313,6 +4642,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           prev2Word: message.prev2Word,
           prev3Word: message.prev3Word,
           prev4Word: message.prev4Word,
+          leftContext: message.leftContext,
           prevPunct: message.prevPunct,
           prevClauseWord: message.prevClauseWord,
           isBOS: message.isBOS,
@@ -4331,6 +4661,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
           semanticRerank: message.semanticRerank,
+          neuralRerank: message.neuralRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
@@ -4366,6 +4697,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           protectSlang: message.protectSlang,
           translitSuggestions: message.translitSuggestions,
           semanticRerank: message.semanticRerank,
+          neuralRerank: message.neuralRerank,
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection,
           smartRussianCommas: message.smartRussianCommas,
@@ -4448,10 +4780,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             {
               prev3Word: message.prev3Word,
               prev4Word: message.prev4Word,
+              leftContext: message.leftContext,
               prevPunct: message.prevPunct,
               prevClauseWord: message.prevClauseWord,
               isBOS: message.isBOS,
-              sessionWords: message.sessionWords
+              sessionWords: message.sessionWords,
+              neuralRerank: message.neuralRerank
             }
           )
         );
@@ -5052,6 +5386,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           ruMorphParadigmCount: ruMorph ? ruMorph.nounParadigmCount : 0,
           ruMorphBytes,
           ruMorphLoadedFromCache: ruMorphFromCache,
+          neuralVocabSize: neuralLm ? neuralLm.vocabSize : 0,
+          neuralRuCount: neuralLm ? neuralLm.ruCount : 0,
+          neuralEnCount: neuralLm ? neuralLm.enCount : 0,
+          neuralDim: neuralLm ? neuralLm.dim : 0,
+          neuralLayers: neuralLm ? neuralLm.numLayers : 0,
+          neuralBytes: neuralLmBytes,
+          neuralLoadedFromCache: neuralLmFromCache,
+          neuralLoadMs: neuralLmLoadMs,
           del1Keys: index.delMap.size,
           decompressMs: index.decompressMs,
           loadTimeMs: index.loadTimeMs,

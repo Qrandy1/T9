@@ -88,6 +88,7 @@
   const valPopupDelayEl = document.getElementById('val-popup-delay');
   const optBigramSuggestionsEl = document.getElementById('opt-bigram-suggestions');
   const optSemanticRerankEl = document.getElementById('opt-semantic-rerank');
+  const optNeuralRerankEl = document.getElementById('opt-neural-rerank');
   const optSessionVocabularyEl = document.getElementById('opt-session-vocabulary');
   const optEmojiEl = document.getElementById('opt-emoji');
   const optSelectionToolbarEl = document.getElementById('opt-selection-toolbar');
@@ -211,6 +212,7 @@
   const diagDbSizeEl = document.getElementById('diag-db-size');
   const diagSemanticEl = document.getElementById('diag-semantic');
   const diagRuMorphEl = document.getElementById('diag-ru-morph');
+  const diagNeuralEl = document.getElementById('diag-neural');
   const diagSymSpellEl = document.getElementById('diag-symspell');
   const diagAvgPingEl = document.getElementById('diag-avg-ping');
   const diagCacheStatsEl = document.getElementById('diag-cache-stats');
@@ -922,6 +924,9 @@
     if (optSemanticRerankEl) {
       optSemanticRerankEl.checked = currentSettings.semanticRerank !== false;
     }
+    if (optNeuralRerankEl) {
+      optNeuralRerankEl.checked = currentSettings.neuralRerank !== false;
+    }
     if (optSessionVocabularyEl) {
       optSessionVocabularyEl.checked = currentSettings.sessionVocabulary !== false;
     }
@@ -1002,6 +1007,9 @@
     }
     if (typeof renderSemanticDiagStatus === 'function' && lastDiagStats) {
       renderSemanticDiagStatus(lastDiagStats);
+    }
+    if (typeof renderNeuralDiagStatus === 'function' && lastDiagStats) {
+      renderNeuralDiagStatus(lastDiagStats);
     }
   }
   function formatDiagBytes(bytes) {
@@ -1209,6 +1217,31 @@
     diagRuMorphEl.textContent = `${sizeNote}${nouns.toLocaleString('ru-RU')} сущ. / ${adjs.toLocaleString('ru-RU')} прил. / ${verbStems.toLocaleString('ru-RU')} осн. гл. · ${srcNote}`;
   }
 
+  function renderNeuralDiagStatus(res) {
+    if (!diagNeuralEl) return;
+    const neuralEnabled = currentSettings.neuralRerank !== false;
+    const vocab = res ? Number(res.neuralVocabSize) || 0 : 0;
+    if (!neuralEnabled) {
+      diagNeuralEl.textContent =
+        vocab > 0 ? `выключено (${vocab.toLocaleString('ru-RU')} слов)` : 'выключено в настройках';
+      return;
+    }
+    if (!res) {
+      diagNeuralEl.textContent = '—';
+      return;
+    }
+    if (vocab <= 0) {
+      diagNeuralEl.textContent = 'не загружен';
+      return;
+    }
+    const dim = Number(res.neuralDim) || 0;
+    const neuralBytes = Number(res.neuralBytes) || 0;
+    const sizeNote = neuralBytes > 0 ? `${formatDiagBytes(neuralBytes)} · ` : '';
+    const dimNote = dim > 0 ? `dim=${dim} · ` : '';
+    const srcNote = res.neuralLoadedFromCache ? 'IDB' : 'файл';
+    diagNeuralEl.textContent = `${sizeNote}${vocab.toLocaleString('ru-RU')} слов · ${dimNote}${srcNote}`;
+  }
+
   function renderDiagnostics(res) {
     if (!res || !res.ok) return;
     lastDiagStats = res;
@@ -1223,7 +1256,8 @@
         (Number(res.dictBytes) || 0) +
         (Number(res.ngramsBytes) || 0) +
         (Number(res.semanticBytes) || 0) +
-        (Number(res.ruMorphBytes) || 0);
+        (Number(res.ruMorphBytes) || 0) +
+        (Number(res.neuralBytes) || 0);
       const sizeStr = totalBytes > 0 ? `${formatDiagBytes(totalBytes)} · ` : '';
       const ngramKeys = (Number(res.corpusBigramKeys) || 0) + (Number(res.corpusTrigramKeys) || 0);
       const ngramNote = ngramKeys > 0 ? ` · N-грамм: ${ngramKeys.toLocaleString('ru-RU')}` : '';
@@ -1231,6 +1265,7 @@
     }
     renderSemanticDiagStatus(res);
     renderRuMorphDiagStatus(res);
+    renderNeuralDiagStatus(res);
     if (diagSymSpellEl) {
       if (res.symSpellReady) {
         const cpuMs = Math.round(Number(res.symSpellCpuMs || res.symSpellTimeMs) || 0);
@@ -2067,6 +2102,11 @@
   if (optSemanticRerankEl) {
     optSemanticRerankEl.addEventListener('change', () =>
       savePatch({ semanticRerank: optSemanticRerankEl.checked })
+    );
+  }
+  if (optNeuralRerankEl) {
+    optNeuralRerankEl.addEventListener('change', () =>
+      savePatch({ neuralRerank: optNeuralRerankEl.checked })
     );
   }
   if (optSessionVocabularyEl) {
