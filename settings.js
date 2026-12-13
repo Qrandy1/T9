@@ -44,7 +44,7 @@
     inlineCalculatorEnabled: true,
     acceptKey: 'tab', // 'tab' | 'enter' | 'both'
     digitSelectionMode: 'alt_digits', // 'off' | 'digits' | 'alt_digits'
-    insertSpaceAfterAccept: false,
+    insertSpaceAfterAccept: true,
     layoutHotkey: 'Alt+R',
     pauseTabHotkey: 'Alt+Shift+T',
 

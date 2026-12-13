@@ -5061,6 +5061,69 @@
       }
     }
 
+    // 2c. Проброс синтаксического слота через сочинительные союзы ("и / или / либо / а также")
+    // Примеры: "постараюсь проверить и от..." -> инфинитив, "купить хлеб и мол..." -> В.п., "с другом и подр..." -> Т.п.
+    const isCoordSingle = prev === 'и' || prev === 'или' || prev === 'либо';
+    const isCoordAtakzhe = prev === 'также' && prev2 === 'а';
+    if ((isCoordSingle && prev2) || (isCoordAtakzhe && prev3)) {
+      const coordItem = isCoordAtakzhe ? prev3 : prev2;
+      const coordGov = isCoordAtakzhe ? prev4 : prev3;
+      const coordGovPrev = isCoordAtakzhe ? '' : prev4;
+      if (
+        coordItem &&
+        /(?:ать|ять|еть|ить|ыть|уть|оть|ти|чь|ться|тись|чься)$/.test(coordItem) &&
+        (lookupRuVerb(coordItem, ruMorph) || (coordItem.length >= 5 && !ruMorph.nounMap.has(coordItem)))
+      ) {
+        return {
+          caseMask: 0,
+          primaryCase: 0,
+          genderMask: 0,
+          numberMask: 0,
+          animacyHint: 0,
+          readings: [],
+          isInfinitive: true,
+          blocksVerb: false,
+          preferPl: false,
+          useLoc2: false,
+          strength: 'medium',
+          source: 'coord_inf'
+        };
+      }
+      if (coordGov) {
+        const coordGovPrep = RU_MORPH_PREPS[coordGov];
+        if (coordGovPrep) {
+          const cgVerb = coordGovPrev ? lookupRuVerb(coordGovPrev, ruMorph) : null;
+          const pSlotC = buildPrepositionSlot(coordGovPrep, cgVerb);
+          const candSlot = summarizeReadings(pSlotC.readings, pSlotC.primaryCase, {
+            blocksVerb: true,
+            expectsNominal: true,
+            useLoc2: pSlotC.useLoc2,
+            strength: 'medium',
+            source: 'coord_prep'
+          });
+          if (candSlot && scoreRuSlotAgreement(coordItem, candSlot, ruMorph) >= 1.2) {
+            return candSlot;
+          }
+        } else {
+          const coordGovVerb = lookupRuVerb(coordGov, ruMorph);
+          if (coordGovVerb) {
+            const vSlotC = buildVerbSlot(coordGovVerb);
+            if (vSlotC.readings.length > 0) {
+              const candSlot = summarizeReadings(vSlotC.readings, vSlotC.primaryCase, {
+                blocksVerb: false,
+                expectsNominal: true,
+                strength: 'medium',
+                source: 'coord_verb'
+              });
+              if (candSlot && scoreRuSlotAgreement(coordItem, candSlot, ruMorph) >= 1.2) {
+                return candSlot;
+              }
+            }
+          }
+        }
+      }
+    }
+
     // 3. Прилагательное / причастие / детерминатив в prev (+ пересечение с prev2, а также skip-3/4 через наречие или второе прилагательное!)
     const modInfo = lookupRuModifierReadings(rawPrev, prev, ruMorph);
     if (modInfo) {
@@ -11154,6 +11217,37 @@
   const LOOKBACK_RU_NECHEGO_FOLLOW = new Set([
     'делать', 'сказать', 'бояться', 'терять', 'ждать', 'скрывать', 'стыдиться', 'переживать', 'волноваться'
   ]);
+  const LOOKBACK_EN_TO_RU_SHORT_LAYOUT = Object.freeze({
+    b: 'и',
+    d: 'в',
+    c: 'с',
+    r: 'к',
+    e: 'у',
+    j: 'о',
+    z: 'я',
+    yf: 'на',
+    yt: 'не',
+    gj: 'по',
+    pf: 'за',
+    yj: 'но',
+    jn: 'от',
+    lj: 'до',
+    bp: 'из',
+    bv: 'им',
+    jy: 'он',
+    ns: 'ты',
+    vs: 'мы',
+    ds: 'вы',
+    nj: 'то',
+    lf: 'да',
+    ye: 'ну'
+  });
+  const LOOKBACK_RU_LABEL_PREV2 = new Set([
+    'пункт', 'вариант', 'витамин', 'план', 'класс', 'группа', 'тип', 'раздел', 'уровень',
+    'диск', 'разъём', 'разъем', 'порт', 'размер', 'буква', 'буквы', 'серия', 'модель',
+    'блок', 'зона', 'этаж', 'корпус', 'подъезд', 'ряд', 'линия', 'формат', 'режим',
+    'категория', 'категории', 'зоны', 'класса', 'типа', 'пункта', 'витамина', 'диска'
+  ]);
 
   function tryRetroactivePrevWordFix(index, prev2Word, prevWord, lowerQuery, normQuery, rawQuery, opts, context, foldCfg) {
     if (!prevWord || !lowerQuery || !index) return null;
@@ -11216,8 +11310,15 @@
       };
     }
 
+    const allowTyposOpt = !opts || opts.allowTypos !== false;
+    const allowLayoutOpt = !opts || opts.allowLayout !== false;
+    const layoutDirOpt = (opts && opts.layoutDirection) || settings.layoutDirection || 'both';
+    const rawPrevTok = opts && opts.rawPrevWord ? String(opts.rawPrevWord).trim() : prevLower;
+    const rawPrev2Tok = opts && opts.rawPrev2Word ? String(opts.rawPrev2Word).trim() : prev2Lower;
+    const rawCurrTok = rawQuery ? String(rawQuery).trim() : lowerQuery;
+
     // 1. EN retroactive rules (a/an, i -> I, contextual contractions)
-    if (allowEn && /^[a-z']+$/.test(prevLower) && /^[a-z']+$/.test(lowerQuery)) {
+    if (allowTyposOpt && allowEn && /^[a-z']+$/.test(prevLower) && /^[a-z']+$/.test(lowerQuery)) {
       if (prevLower === 'a' || prevLower === 'an') {
         const rawCurr = rawQuery ? String(rawQuery).trim() : '';
         const isCurrUpperAcronym =
@@ -11240,7 +11341,6 @@
         }
       }
 
-      const rawPrevTok = opts && opts.rawPrevWord ? String(opts.rawPrevWord).trim() : prevLower;
       if (
         prevLower === 'i' &&
         rawPrevTok === 'i' &&
@@ -11270,7 +11370,7 @@
     }
 
     // 2. RU retroactive rules (все -> всё, раздельные ни кто / где то / не чего)
-    if (allowRu && /^[а-яё-]+$/.test(prevLower) && /^[а-яё-]+$/.test(lowerQuery)) {
+    if (allowTyposOpt && allowRu && /^[а-яё-]+$/.test(prevLower) && /^[а-яё-]+$/.test(lowerQuery)) {
       const userDictObj = (context && context.userDict) || {};
       if (
         prevLower === 'все' &&
@@ -11304,8 +11404,61 @@
       }
     }
 
+    // 2b. Lookback-автосмена раскладки на коротких 1–2-буквенных словах (0 FP)
+    // Примеры: "отчёт yf завтра" -> "на", "я yt знаю" -> "не", "d доме" -> "в", "PostgreSQL b ClickHouse" -> "и"
+    if (
+      allowLayoutOpt &&
+      allowRu &&
+      layoutDirOpt !== 'ru_to_en' &&
+      rawPrevTok === prevLower &&
+      Object.prototype.hasOwnProperty.call(LOOKBACK_EN_TO_RU_SHORT_LAYOUT, prevLower)
+    ) {
+      const ruMapped = LOOKBACK_EN_TO_RU_SHORT_LAYOUT[prevLower];
+      const isSingleChar = prevLower.length === 1;
+      const isRuLabelPrev2 = isSingleChar && Boolean(prev2Lower) && LOOKBACK_RU_LABEL_PREV2.has(prev2Lower);
+      const isEnLabelPrev2 = isSingleChar && Boolean(prev2Lower) && LOOKBACK_EN_A_LABEL_PREV2.has(prev2Lower);
+      const currIsRu =
+        /^[а-яё-]+$/.test(lowerQuery) &&
+        getBestKnownFrequency(index, lowerQuery, normQuery, yoMode) >= (isSingleChar && !prev2Lower ? 100 : 20);
+      const prev2IsRu = Boolean(prev2Lower) && /^[а-яё-]+$/.test(prev2Lower);
+
+      if (currIsRu && !isRuLabelPrev2 && !isEnLabelPrev2) {
+        return mkPrevOnly(ruMapped);
+      }
+
+      // Смешанное RU+EN тех.-окружение: "PostgreSQL b ClickHouse" -> "PostgreSQL и ClickHouse"
+      if (
+        prevLower === 'b' &&
+        prev2Lower &&
+        !isRuLabelPrev2 &&
+        !isEnLabelPrev2 &&
+        /^[a-z][a-z0-9._-]{2,}$/i.test(prev2Lower) &&
+        /^[a-z][a-z0-9._-]{2,}$/i.test(lowerQuery)
+      ) {
+        const isProperTech = (rawT, lowT) =>
+          Boolean(rawT) &&
+          rawT !== lowT &&
+          lowT.length >= 3 &&
+          (/[a-z][A-Z]/.test(rawT) || getBestKnownFrequency(index, lowT, lowT, yoMode) < 5000);
+        const topicArr = opts && Array.isArray(opts.topicWords) ? opts.topicWords : [];
+        let hasCyrContext = false;
+        for (let t = 0; t < topicArr.length && t < 16; t += 1) {
+          if (/[а-яё]/i.test(String(topicArr[t] || ''))) {
+            hasCyrContext = true;
+            break;
+          }
+        }
+        if (
+          (isProperTech(rawPrev2Tok, prev2Lower) && isProperTech(rawCurrTok, lowerQuery)) ||
+          (hasCyrContext && rawPrev2Tok !== prev2Lower && rawCurrTok !== lowerQuery)
+        ) {
+          return mkPrevOnly(ruMapped);
+        }
+      }
+    }
+
     // 3. Безопасная 1-edit real-word коррекция редкого prevWord по сильному правому starter/user биграмму ("кок дела" -> "как дела", "сит пор" -> "сих пор")
-    if (prevNorm.length >= 3 && prevNorm.length <= 10) {
+    if (allowTyposOpt && prevNorm.length >= 3 && prevNorm.length <= 10) {
       const prevLang = detectQueryLanguage(prevNorm, index.activeLangs);
       const currLang = detectQueryLanguage(normQuery, index.activeLangs);
       if (prevLang && currLang && prevLang.id === currLang.id) {
@@ -12014,7 +12167,8 @@
     }
 
     // Проверка 2b: ретроактивная коррекция предыдущего слова по правому контексту (iOS-style lookback).
-    if (allowTypos && prevWord) {
+    if ((allowTypos || allowLayout) && prevWord) {
+      const rawPrev2Word = opts.prev2Word ? String(opts.prev2Word).trim() : '';
       const lookback = tryRetroactivePrevWordFix(
         index,
         prev2Word,
@@ -12022,7 +12176,7 @@
         lowerQuery,
         normQuery,
         trimmedRaw,
-        { ...opts, rawPrevWord },
+        { ...opts, rawPrevWord, rawPrev2Word, allowTypos, allowLayout },
         context,
         foldCfg
       );

@@ -1301,6 +1301,69 @@
       }
     }
 
+    // 2c. Проброс синтаксического слота через сочинительные союзы ("и / или / либо / а также")
+    // Примеры: "постараюсь проверить и от..." -> инфинитив, "купить хлеб и мол..." -> В.п., "с другом и подр..." -> Т.п.
+    const isCoordSingle = prev === 'и' || prev === 'или' || prev === 'либо';
+    const isCoordAtakzhe = prev === 'также' && prev2 === 'а';
+    if ((isCoordSingle && prev2) || (isCoordAtakzhe && prev3)) {
+      const coordItem = isCoordAtakzhe ? prev3 : prev2;
+      const coordGov = isCoordAtakzhe ? prev4 : prev3;
+      const coordGovPrev = isCoordAtakzhe ? '' : prev4;
+      if (
+        coordItem &&
+        /(?:ать|ять|еть|ить|ыть|уть|оть|ти|чь|ться|тись|чься)$/.test(coordItem) &&
+        (lookupRuVerb(coordItem, ruMorph) || (coordItem.length >= 5 && !ruMorph.nounMap.has(coordItem)))
+      ) {
+        return {
+          caseMask: 0,
+          primaryCase: 0,
+          genderMask: 0,
+          numberMask: 0,
+          animacyHint: 0,
+          readings: [],
+          isInfinitive: true,
+          blocksVerb: false,
+          preferPl: false,
+          useLoc2: false,
+          strength: 'medium',
+          source: 'coord_inf'
+        };
+      }
+      if (coordGov) {
+        const coordGovPrep = RU_MORPH_PREPS[coordGov];
+        if (coordGovPrep) {
+          const cgVerb = coordGovPrev ? lookupRuVerb(coordGovPrev, ruMorph) : null;
+          const pSlotC = buildPrepositionSlot(coordGovPrep, cgVerb);
+          const candSlot = summarizeReadings(pSlotC.readings, pSlotC.primaryCase, {
+            blocksVerb: true,
+            expectsNominal: true,
+            useLoc2: pSlotC.useLoc2,
+            strength: 'medium',
+            source: 'coord_prep'
+          });
+          if (candSlot && scoreRuSlotAgreement(coordItem, candSlot, ruMorph) >= 1.2) {
+            return candSlot;
+          }
+        } else {
+          const coordGovVerb = lookupRuVerb(coordGov, ruMorph);
+          if (coordGovVerb) {
+            const vSlotC = buildVerbSlot(coordGovVerb);
+            if (vSlotC.readings.length > 0) {
+              const candSlot = summarizeReadings(vSlotC.readings, vSlotC.primaryCase, {
+                blocksVerb: false,
+                expectsNominal: true,
+                strength: 'medium',
+                source: 'coord_verb'
+              });
+              if (candSlot && scoreRuSlotAgreement(coordItem, candSlot, ruMorph) >= 1.2) {
+                return candSlot;
+              }
+            }
+          }
+        }
+      }
+    }
+
     // 3. Прилагательное / причастие / детерминатив в prev (+ пересечение с prev2, а также skip-3/4 через наречие или второе прилагательное!)
     const modInfo = lookupRuModifierReadings(rawPrev, prev, ruMorph);
     if (modInfo) {

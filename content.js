@@ -60,7 +60,7 @@
         inlineCalculatorEnabled: true,
         acceptKey: 'tab',
         digitSelectionMode: 'alt_digits',
-        insertSpaceAfterAccept: false,
+        insertSpaceAfterAccept: true,
         layoutHotkey: 'Alt+R',
         pauseTabHotkey: 'Alt+Shift+T',
         enabledLanguages: DEFAULT_ENABLED_LANGUAGES.slice(),
@@ -2759,7 +2759,8 @@
         display: none;
       }
       .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-word,
-      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-rest {
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-rest,
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-rest-tail {
         font-family: var(--t9-ghost-font, inherit);
         font-size: var(--t9-ghost-size, var(--t9-font-size));
         font-weight: var(--t9-ghost-weight, 400);
@@ -2769,6 +2770,9 @@
         color: var(--t9-ghost-color, var(--t9-muted));
         opacity: 0.44;
         white-space: pre;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-rest-tail {
+        opacity: 0.27;
       }
       .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-item-right {
         gap: 2px;
@@ -3682,17 +3686,40 @@
         prefixSpan.className = 't9-prefix';
         prefixSpan.textContent = word.slice(0, prefix.length);
 
-        const restSpan = document.createElement('span');
-        restSpan.className = 't9-rest';
-        restSpan.textContent = word.slice(prefix.length);
-
-        wordSpan.appendChild(prefixSpan);
-        wordSpan.appendChild(restSpan);
+        const restText = word.slice(prefix.length);
+        const tailSpaceIdx = restText.indexOf(' ');
+        if (tailSpaceIdx > 0) {
+          const restSpan = document.createElement('span');
+          restSpan.className = 't9-rest';
+          restSpan.textContent = restText.slice(0, tailSpaceIdx);
+          const tailSpan = document.createElement('span');
+          tailSpan.className = 't9-rest-tail';
+          tailSpan.textContent = restText.slice(tailSpaceIdx);
+          wordSpan.appendChild(prefixSpan);
+          wordSpan.appendChild(restSpan);
+          wordSpan.appendChild(tailSpan);
+        } else {
+          const restSpan = document.createElement('span');
+          restSpan.className = 't9-rest';
+          restSpan.textContent = restText;
+          wordSpan.appendChild(prefixSpan);
+          wordSpan.appendChild(restSpan);
+        }
       } else if (prefix && currentMode === 'prefix') {
         const replaceSpan = document.createElement('span');
         replaceSpan.className = 't9-replace-word';
         replaceSpan.textContent = word;
         wordSpan.appendChild(replaceSpan);
+      } else if (!prefix && word.indexOf(' ') > 0) {
+        const tailSpaceIdx = word.indexOf(' ');
+        const headSpan = document.createElement('span');
+        headSpan.className = 't9-rest';
+        headSpan.textContent = word.slice(0, tailSpaceIdx);
+        const tailSpan = document.createElement('span');
+        tailSpan.className = 't9-rest-tail';
+        tailSpan.textContent = word.slice(tailSpaceIdx);
+        wordSpan.appendChild(headSpan);
+        wordSpan.appendChild(tailSpan);
       } else {
         wordSpan.textContent = word;
       }
@@ -5458,14 +5485,14 @@
     return cleanText.trim() === '' && wholeClean.trim() === '';
   }
 
-  function applySuggestion(index) {
+  function applySuggestion(index, options = {}) {
     if (!activeTarget || index < 0 || index >= suggestions.length) {
       hidePopup();
       return;
     }
 
     const acceptedTarget = activeTarget;
-    const word = suggestions[index];
+    const rawCandidate = suggestions[index];
     const wordInfo = getTokenBeforeCursor(acceptedTarget);
     if (!wordInfo) {
       hidePopup();
@@ -5475,6 +5502,9 @@
     const isSnippet =
       wordInfo.mode === 'snippet' ||
       (index === 0 && Boolean(currentAutocorrect && currentAutocorrectReason === 'snippet'));
+    const firstWordOnly = Boolean(options && options.firstWordOnly) && !isCalc && !isSnippet;
+    const firstSpaceIdx = firstWordOnly ? String(rawCandidate || '').indexOf(' ') : -1;
+    const word = firstSpaceIdx > 0 ? String(rawCandidate).slice(0, firstSpaceIdx) : rawCandidate;
     const isMidWord = Boolean(wordInfo.isMidWord);
     const originalPrefix = wordInfo.prefix || '';
     const canBackspaceUndo =
@@ -5493,7 +5523,7 @@
     undoneSignature = null;
 
     let appendSpace = '';
-    if (!isCalc && settings.insertSpaceAfterAccept) {
+    if (!isCalc && !isMidWord && (settings.insertSpaceAfterAccept || firstWordOnly)) {
       if (acceptedTarget.kind === 'input') {
         const nextChar = (acceptedTarget.el.value || '').slice(wordInfo.end, wordInfo.end + 1);
         if (!nextChar || !/^\s/.test(nextChar)) {
@@ -6749,6 +6779,27 @@
       }
     }
 
+    // Пословное принятие многословной подсказки по Ctrl+ArrowRight / Alt+ArrowRight (1-е слово + пробел).
+    if (
+      event.key === 'ArrowRight' &&
+      (event.ctrlKey || event.altKey) &&
+      !event.shiftKey &&
+      !event.metaKey &&
+      isOpen &&
+      activeTarget &&
+      target &&
+      target.el === activeTarget.el &&
+      currentMode !== 'calc' &&
+      suggestions[selectedIndex] &&
+      String(suggestions[selectedIndex]).indexOf(' ') > 0 &&
+      !hasTextAfterCaretOnLine(activeTarget)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      applySuggestion(selectedIndex, { firstWordOnly: true });
+      return;
+    }
+
     // При нажатых Ctrl, Alt или Meta никогда не перехватываем управление.
     if (event.ctrlKey || event.altKey || event.metaKey) {
       if (isOpen) hidePopup();
@@ -7008,29 +7059,40 @@
           );
         const prevLowTrigger = wordInfo.prevWord ? wordInfo.prevWord.toLowerCase() : '';
         const currLowTrigger = wordInfo.prefix.toLowerCase();
-        const isPotentialLookbackOrShortEn =
-          settings.autocorrectTypos &&
+        const isShortLayoutLookback =
+          settings.autocorrectLayout &&
+          settings.layoutDirection !== 'ru_to_en' &&
           settings.autocorrectAggressiveness !== 'soft' &&
           !isIgnored &&
-          !(settings.ignoreUppercase && isAllUppercaseToken(wordInfo.prefix)) &&
-          (currLowTrigger === 'im' ||
-            Boolean(
-              prevLowTrigger &&
-                (prevLowTrigger === 'a' ||
-                  prevLowTrigger === 'an' ||
-                  prevLowTrigger === 'i' ||
-                  prevLowTrigger === 'im' ||
-                  prevLowTrigger === 'ive' ||
-                  prevLowTrigger === 'ill' ||
-                  prevLowTrigger === 'its' ||
-                  prevLowTrigger === 'were' ||
-                  prevLowTrigger === 'well' ||
-                  prevLowTrigger === 'все' ||
-                  prevLowTrigger === 'всё' ||
-                  prevLowTrigger === 'ни' ||
-                  currLowTrigger === 'то' ||
-                  currLowTrigger === 'таки')
-            ));
+          Boolean(
+            prevLowTrigger &&
+              wordInfo.prevWord === prevLowTrigger &&
+              /^(?:b|d|c|r|e|j|z|yf|yt|gj|pf|yj|jn|lj|bp|bv|jy|ns|vs|ds|nj|lf|ye)$/.test(prevLowTrigger)
+          );
+        const isPotentialLookbackOrShortEn =
+          isShortLayoutLookback ||
+          (settings.autocorrectTypos &&
+            settings.autocorrectAggressiveness !== 'soft' &&
+            !isIgnored &&
+            !(settings.ignoreUppercase && isAllUppercaseToken(wordInfo.prefix)) &&
+            (currLowTrigger === 'im' ||
+              Boolean(
+                prevLowTrigger &&
+                  (prevLowTrigger === 'a' ||
+                    prevLowTrigger === 'an' ||
+                    prevLowTrigger === 'i' ||
+                    prevLowTrigger === 'im' ||
+                    prevLowTrigger === 'ive' ||
+                    prevLowTrigger === 'ill' ||
+                    prevLowTrigger === 'its' ||
+                    prevLowTrigger === 'were' ||
+                    prevLowTrigger === 'well' ||
+                    prevLowTrigger === 'все' ||
+                    prevLowTrigger === 'всё' ||
+                    prevLowTrigger === 'ни' ||
+                    currLowTrigger === 'то' ||
+                    currLowTrigger === 'таки')
+              )));
         const willRunAsyncAuto =
           event.key !== 'Enter' &&
           undoneSignature !== signature &&
@@ -7111,6 +7173,9 @@
     if (
       event.key === 'ArrowRight' &&
       !event.shiftKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey &&
       settings.popupLayout === 'ghost' &&
       popupEl &&
       popupEl.getAttribute('data-ghost-mode') === 'inline' &&

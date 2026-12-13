@@ -819,6 +819,27 @@
       }
     }
 
+    // Пословное принятие многословной подсказки по Ctrl+ArrowRight / Alt+ArrowRight (1-е слово + пробел).
+    if (
+      event.key === 'ArrowRight' &&
+      (event.ctrlKey || event.altKey) &&
+      !event.shiftKey &&
+      !event.metaKey &&
+      isOpen &&
+      activeTarget &&
+      target &&
+      target.el === activeTarget.el &&
+      currentMode !== 'calc' &&
+      suggestions[selectedIndex] &&
+      String(suggestions[selectedIndex]).indexOf(' ') > 0 &&
+      !hasTextAfterCaretOnLine(activeTarget)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      applySuggestion(selectedIndex, { firstWordOnly: true });
+      return;
+    }
+
     // При нажатых Ctrl, Alt или Meta никогда не перехватываем управление.
     if (event.ctrlKey || event.altKey || event.metaKey) {
       if (isOpen) hidePopup();
@@ -1078,29 +1099,40 @@
           );
         const prevLowTrigger = wordInfo.prevWord ? wordInfo.prevWord.toLowerCase() : '';
         const currLowTrigger = wordInfo.prefix.toLowerCase();
-        const isPotentialLookbackOrShortEn =
-          settings.autocorrectTypos &&
+        const isShortLayoutLookback =
+          settings.autocorrectLayout &&
+          settings.layoutDirection !== 'ru_to_en' &&
           settings.autocorrectAggressiveness !== 'soft' &&
           !isIgnored &&
-          !(settings.ignoreUppercase && isAllUppercaseToken(wordInfo.prefix)) &&
-          (currLowTrigger === 'im' ||
-            Boolean(
-              prevLowTrigger &&
-                (prevLowTrigger === 'a' ||
-                  prevLowTrigger === 'an' ||
-                  prevLowTrigger === 'i' ||
-                  prevLowTrigger === 'im' ||
-                  prevLowTrigger === 'ive' ||
-                  prevLowTrigger === 'ill' ||
-                  prevLowTrigger === 'its' ||
-                  prevLowTrigger === 'were' ||
-                  prevLowTrigger === 'well' ||
-                  prevLowTrigger === 'все' ||
-                  prevLowTrigger === 'всё' ||
-                  prevLowTrigger === 'ни' ||
-                  currLowTrigger === 'то' ||
-                  currLowTrigger === 'таки')
-            ));
+          Boolean(
+            prevLowTrigger &&
+              wordInfo.prevWord === prevLowTrigger &&
+              /^(?:b|d|c|r|e|j|z|yf|yt|gj|pf|yj|jn|lj|bp|bv|jy|ns|vs|ds|nj|lf|ye)$/.test(prevLowTrigger)
+          );
+        const isPotentialLookbackOrShortEn =
+          isShortLayoutLookback ||
+          (settings.autocorrectTypos &&
+            settings.autocorrectAggressiveness !== 'soft' &&
+            !isIgnored &&
+            !(settings.ignoreUppercase && isAllUppercaseToken(wordInfo.prefix)) &&
+            (currLowTrigger === 'im' ||
+              Boolean(
+                prevLowTrigger &&
+                  (prevLowTrigger === 'a' ||
+                    prevLowTrigger === 'an' ||
+                    prevLowTrigger === 'i' ||
+                    prevLowTrigger === 'im' ||
+                    prevLowTrigger === 'ive' ||
+                    prevLowTrigger === 'ill' ||
+                    prevLowTrigger === 'its' ||
+                    prevLowTrigger === 'were' ||
+                    prevLowTrigger === 'well' ||
+                    prevLowTrigger === 'все' ||
+                    prevLowTrigger === 'всё' ||
+                    prevLowTrigger === 'ни' ||
+                    currLowTrigger === 'то' ||
+                    currLowTrigger === 'таки')
+              )));
         const willRunAsyncAuto =
           event.key !== 'Enter' &&
           undoneSignature !== signature &&
@@ -1181,6 +1213,9 @@
     if (
       event.key === 'ArrowRight' &&
       !event.shiftKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey &&
       settings.popupLayout === 'ghost' &&
       popupEl &&
       popupEl.getAttribute('data-ghost-mode') === 'inline' &&

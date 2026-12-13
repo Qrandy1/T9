@@ -840,14 +840,14 @@
     return cleanText.trim() === '' && wholeClean.trim() === '';
   }
 
-  function applySuggestion(index) {
+  function applySuggestion(index, options = {}) {
     if (!activeTarget || index < 0 || index >= suggestions.length) {
       hidePopup();
       return;
     }
 
     const acceptedTarget = activeTarget;
-    const word = suggestions[index];
+    const rawCandidate = suggestions[index];
     const wordInfo = getTokenBeforeCursor(acceptedTarget);
     if (!wordInfo) {
       hidePopup();
@@ -857,6 +857,9 @@
     const isSnippet =
       wordInfo.mode === 'snippet' ||
       (index === 0 && Boolean(currentAutocorrect && currentAutocorrectReason === 'snippet'));
+    const firstWordOnly = Boolean(options && options.firstWordOnly) && !isCalc && !isSnippet;
+    const firstSpaceIdx = firstWordOnly ? String(rawCandidate || '').indexOf(' ') : -1;
+    const word = firstSpaceIdx > 0 ? String(rawCandidate).slice(0, firstSpaceIdx) : rawCandidate;
     const isMidWord = Boolean(wordInfo.isMidWord);
     const originalPrefix = wordInfo.prefix || '';
     const canBackspaceUndo =
@@ -875,7 +878,7 @@
     undoneSignature = null;
 
     let appendSpace = '';
-    if (!isCalc && settings.insertSpaceAfterAccept) {
+    if (!isCalc && !isMidWord && (settings.insertSpaceAfterAccept || firstWordOnly)) {
       if (acceptedTarget.kind === 'input') {
         const nextChar = (acceptedTarget.el.value || '').slice(wordInfo.end, wordInfo.end + 1);
         if (!nextChar || !/^\s/.test(nextChar)) {

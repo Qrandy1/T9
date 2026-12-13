@@ -543,7 +543,7 @@ async function run() {
     await tick(35);
     const tabCe = new MockEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
     ce.dispatchEvent(tabCe);
-    assert.strictEqual(zwTn.data, '\u200Bпривет', `Zero-width beforeinput should not double-insert, got "${zwTn.data}"`);
+    assert.strictEqual(zwTn.data, '\u200Bпривет ', `Zero-width beforeinput should not double-insert, got "${zwTn.data}"`);
     doc._execEnabled = true;
 
     // Slash commands and :emoji: shortcodes must not trigger layout/typo popup or autocorrect

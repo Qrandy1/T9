@@ -59,7 +59,7 @@
         inlineCalculatorEnabled: true,
         acceptKey: 'tab',
         digitSelectionMode: 'alt_digits',
-        insertSpaceAfterAccept: false,
+        insertSpaceAfterAccept: true,
         layoutHotkey: 'Alt+R',
         pauseTabHotkey: 'Alt+Shift+T',
         enabledLanguages: DEFAULT_ENABLED_LANGUAGES.slice(),

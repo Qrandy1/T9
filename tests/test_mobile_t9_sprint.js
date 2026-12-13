@@ -751,6 +751,114 @@ async function runTests() {
     console.log('✓ Upgraded fixSelectedText (lookback, spacebar-miss, merge, case, commas, sessionWords) passed');
   }
 
+  // =========================================================================
+  // 9. Stage 14: Short-word Lookback layout (0 FP), Conjunction slots & Streaming Ghost UX
+  // =========================================================================
+  {
+    // 9a) Short-word Lookback layout switch (positive + strict 0 FP)
+    const lbLayoutPos = [
+      { prev2Word: 'отчёт', prevWord: 'yf', word: 'завтра', expected: 'на завтра' },
+      { prev2Word: 'я', prevWord: 'yt', word: 'знаю', expected: 'не знаю' },
+      { prev2Word: '', prevWord: 'd', word: 'доме', expected: 'в доме' },
+      { prev2Word: '', prevWord: 'c', word: 'другом', expected: 'с другом' },
+      { prev2Word: 'PostgreSQL', prevWord: 'b', word: 'ClickHouse', expected: 'и clickhouse', prevRepl: 'и' }
+    ];
+    for (const tc of lbLayoutPos) {
+      const r = await send({
+        type: 'T9_AUTOCORRECT',
+        prev2Word: tc.prev2Word,
+        prevWord: tc.prevWord,
+        word: tc.word,
+        allowTypos: true,
+        allowLayout: true,
+        aggressiveness: 'normal'
+      });
+      assert.strictEqual(r.ok, true);
+      assert.strictEqual(r.replacePrevWord, true, `Short layout lookback "${tc.prev2Word} ${tc.prevWord} ${tc.word}" must set replacePrevWord`);
+      assert.strictEqual(r.autocorrect, tc.expected, `Short layout lookback "${tc.prev2Word} ${tc.prevWord} ${tc.word}" expected "${tc.expected}", got "${r.autocorrect}"`);
+    }
+
+    const lbLayoutNeg = [
+      { prev2Word: 'plan', prevWord: 'b', word: 'tomorrow' },
+      { prev2Word: 'option', prevWord: 'b', word: 'works' },
+      { prev2Word: 'витамин', prevWord: 'd', word: 'полезен' },
+      { prev2Word: 'диск', prevWord: 'c', word: 'заполнен' },
+      { prev2Word: 'пункт', prevWord: 'b', word: 'важен' },
+      { prev2Word: 'я', prevWord: 'C', word: 'дома' }
+    ];
+    for (const tc of lbLayoutNeg) {
+      const r = await send({
+        type: 'T9_AUTOCORRECT',
+        prev2Word: tc.prev2Word,
+        prevWord: tc.prevWord,
+        word: tc.word,
+        allowTypos: true,
+        allowLayout: true,
+        aggressiveness: 'normal'
+      });
+      assert.strictEqual(r.autocorrect, null, `0-FP short layout lookback must NOT trigger on "${tc.prev2Word} ${tc.prevWord} ${tc.word}", got "${r.autocorrect}"`);
+    }
+
+    // 9b) Coordinating conjunction slot propagation (и / или / а также)
+    const coordInf = await send({
+      type: 'T9_QUERY',
+      prefix: 'отве',
+      prev3Word: 'постараюсь',
+      prev2Word: 'проверить',
+      prevWord: 'и',
+      leftContext: ['постараюсь', 'проверить', 'и'],
+      limit: 5
+    });
+    assert.strictEqual(coordInf.suggestions[0], 'ответить', `Conjunction infinitive expected "ответить" #1, got ${JSON.stringify(coordInf.suggestions)}`);
+
+    const coordPrep = await send({
+      type: 'T9_QUERY',
+      prefix: 'подр',
+      prev3Word: 'с',
+      prev2Word: 'другом',
+      prevWord: 'и',
+      leftContext: ['с', 'другом', 'и'],
+      topicWords: ['подруга', 'встреча', 'прогулка'],
+      limit: 5
+    });
+    assert(coordPrep.suggestions.slice(0, 3).includes('подругой'), `Conjunction prep case expected "подругой" in Top-3, got ${JSON.stringify(coordPrep.suggestions)}`);
+
+    const coordVerb = await send({
+      type: 'T9_QUERY',
+      prefix: 'мол',
+      prev3Word: 'купить',
+      prev2Word: 'хлеб',
+      prevWord: 'и',
+      leftContext: ['купить', 'хлеб', 'и'],
+      topicWords: ['магазин', 'продукты', 'завтрак'],
+      limit: 5
+    });
+    assert.strictEqual(coordVerb.suggestions[0], 'молоко', `Conjunction verb Acc expected "молоко" #1, got ${JSON.stringify(coordVerb.suggestions)}`);
+
+    // 9c) Streaming Ghost UX: DEFAULT_SETTINGS.insertSpaceAfterAccept === true + Ctrl+ArrowRight word-by-word accept + two-tone tail
+    assert.strictEqual(env.bgCtx.T9_SETTINGS.DEFAULT_SETTINGS.insertSpaceAfterAccept, true, 'DEFAULT_SETTINGS.insertSpaceAfterAccept must be true');
+
+    const ghostInp = env.doc.createElement('input');
+    ghostInp.type = 'text';
+    env.doc.body.appendChild(ghostInp);
+    ghostInp.focus();
+    ghostInp.value = 'доброго вр';
+    ghostInp.setSelectionRange(ghostInp.value.length, ghostInp.value.length);
+    ghostInp.dispatchEvent(new MockEvent('input', { bubbles: true, inputType: 'insertText', data: 'р' }));
+    await tick(60);
+    const popupHost = env.doc.getElementById('ru-t9-extension-host');
+    const tailEl = popupHost && popupHost.shadowRoot ? popupHost.shadowRoot.querySelector('.t9-rest-tail') : null;
+    assert(tailEl && tailEl.textContent.trim().length > 0, 'Multi-word Ghost phrase must render a .t9-rest-tail two-tone span');
+
+    const ctrlRight = new MockEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowRight', code: 'ArrowRight', ctrlKey: true });
+    ghostInp.dispatchEvent(ctrlRight);
+    await tick(50);
+    assert.strictEqual(ctrlRight.defaultPrevented, true, 'Ctrl+ArrowRight must accept first word of multi-word phrase');
+    assert.strictEqual(ghostInp.value, 'доброго времени ', `Ctrl+ArrowRight must insert only first word + space, got "${ghostInp.value}"`);
+
+    console.log('✓ Stage 14 (short-word Lookback layout 0-FP, conjunction slots, Streaming Ghost Ctrl+Right & two-tone tail) passed');
+  }
+
   console.log('\nALL MOBILE T9 SPRINT TESTS PASSED!');
 }
 

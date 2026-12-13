@@ -172,7 +172,8 @@
         display: none;
       }
       .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-word,
-      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-rest {
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-rest,
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-rest-tail {
         font-family: var(--t9-ghost-font, inherit);
         font-size: var(--t9-ghost-size, var(--t9-font-size));
         font-weight: var(--t9-ghost-weight, 400);
@@ -182,6 +183,9 @@
         color: var(--t9-ghost-color, var(--t9-muted));
         opacity: 0.44;
         white-space: pre;
+      }
+      .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-rest-tail {
+        opacity: 0.27;
       }
       .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-item-right {
         gap: 2px;
@@ -1095,17 +1099,40 @@
         prefixSpan.className = 't9-prefix';
         prefixSpan.textContent = word.slice(0, prefix.length);
 
-        const restSpan = document.createElement('span');
-        restSpan.className = 't9-rest';
-        restSpan.textContent = word.slice(prefix.length);
-
-        wordSpan.appendChild(prefixSpan);
-        wordSpan.appendChild(restSpan);
+        const restText = word.slice(prefix.length);
+        const tailSpaceIdx = restText.indexOf(' ');
+        if (tailSpaceIdx > 0) {
+          const restSpan = document.createElement('span');
+          restSpan.className = 't9-rest';
+          restSpan.textContent = restText.slice(0, tailSpaceIdx);
+          const tailSpan = document.createElement('span');
+          tailSpan.className = 't9-rest-tail';
+          tailSpan.textContent = restText.slice(tailSpaceIdx);
+          wordSpan.appendChild(prefixSpan);
+          wordSpan.appendChild(restSpan);
+          wordSpan.appendChild(tailSpan);
+        } else {
+          const restSpan = document.createElement('span');
+          restSpan.className = 't9-rest';
+          restSpan.textContent = restText;
+          wordSpan.appendChild(prefixSpan);
+          wordSpan.appendChild(restSpan);
+        }
       } else if (prefix && currentMode === 'prefix') {
         const replaceSpan = document.createElement('span');
         replaceSpan.className = 't9-replace-word';
         replaceSpan.textContent = word;
         wordSpan.appendChild(replaceSpan);
+      } else if (!prefix && word.indexOf(' ') > 0) {
+        const tailSpaceIdx = word.indexOf(' ');
+        const headSpan = document.createElement('span');
+        headSpan.className = 't9-rest';
+        headSpan.textContent = word.slice(0, tailSpaceIdx);
+        const tailSpan = document.createElement('span');
+        tailSpan.className = 't9-rest-tail';
+        tailSpan.textContent = word.slice(tailSpaceIdx);
+        wordSpan.appendChild(headSpan);
+        wordSpan.appendChild(tailSpan);
       } else {
         wordSpan.textContent = word;
       }
