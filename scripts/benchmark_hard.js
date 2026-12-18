@@ -459,7 +459,11 @@ async function runHardBenchmark() {
   }
 }
 
-runHardBenchmark().catch((err) => {
-  console.error('HARD BENCHMARK ERROR:', err);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  runHardBenchmark().catch((err) => {
+    console.error('HARD BENCHMARK ERROR:', err);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { HARD_TYPO_CASES, VALID_HARD_WORDS, VALID_CONTEXT_PHRASES };

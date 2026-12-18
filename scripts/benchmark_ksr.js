@@ -513,7 +513,11 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('KSR BENCHMARK ERROR:', err);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('KSR BENCHMARK ERROR:', err);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { SENTENCES, tokenizeSentence, matchSuggestionSpan };

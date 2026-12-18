@@ -468,7 +468,11 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('PREDICT BENCHMARK ERROR:', err);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('PREDICT BENCHMARK ERROR:', err);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { CASES };

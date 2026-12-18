@@ -42,7 +42,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           semanticRerank: message.semanticRerank,
           neuralRerank: message.neuralRerank,
           priorityLanguage: message.priorityLanguage,
-          layoutDirection: message.layoutDirection
+          layoutDirection: message.layoutDirection,
+          nowMs: message.nowMs
         });
         if (!incognito) {
           recordEngineLatency(res && res.tookMs);
@@ -90,7 +91,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           semanticRerank: message.semanticRerank,
           neuralRerank: message.neuralRerank,
           priorityLanguage: message.priorityLanguage,
-          layoutDirection: message.layoutDirection
+          layoutDirection: message.layoutDirection,
+          nowMs: message.nowMs
         });
         if (!incognito) {
           recordEngineLatency(res && res.tookMs);
@@ -215,7 +217,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               prevClauseWord: message.prevClauseWord,
               isBOS: message.isBOS,
               sessionWords: message.sessionWords,
-              neuralRerank: message.neuralRerank
+              neuralRerank: message.neuralRerank,
+              nowMs: message.nowMs
             }
           )
         );

@@ -58,6 +58,21 @@
       return true;
     }
 
+    const autocorrectAttr = (el.getAttribute('autocorrect') || '').trim().toLowerCase();
+    if (autocorrectAttr === 'off') {
+      return true;
+    }
+
+    const spellcheckAttr = (el.getAttribute('spellcheck') || '').trim().toLowerCase();
+    if (spellcheckAttr === 'false') {
+      return true;
+    }
+
+    const grammAttr = (el.getAttribute('data-gramm') || '').trim().toLowerCase();
+    if (grammAttr === 'false') {
+      return true;
+    }
+
     const autocomplete = (el.getAttribute('autocomplete') || '').trim().toLowerCase();
     if (autocomplete) {
       const tokens = autocomplete.split(/\s+/);
@@ -68,8 +83,8 @@
       }
     }
 
-    const nameAttr = el.getAttribute('name') || '';
-    const idAttr = el.getAttribute('id') || '';
+    const nameAttr = (el.getAttribute('name') || el.name || '').replace(/([a-z0-9])([A-Z])/g, '$1_$2');
+    const idAttr = (el.getAttribute('id') || el.id || '').replace(/([a-z0-9])([A-Z])/g, '$1_$2');
     if (SENSITIVE_NAME_ID_RE.test(nameAttr) || SENSITIVE_NAME_ID_RE.test(idAttr)) {
       return true;
     }

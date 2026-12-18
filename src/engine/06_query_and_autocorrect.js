@@ -132,12 +132,16 @@
     if (existingPairCtx) return null;
 
     // Уровень 1a: одна из половин вообще не является словарным словом ("ком пьютер" -> "компьютер", "com puter" -> "computer")
-    if (minHalfFreq === 0 && fJoined >= 1500) {
+    if (minHalfFreq === 0 && fJoined >= T9_WEIGHTS.JOIN_OOV_HALF_MIN_FREQ) {
       return joinedWord;
     }
 
     // Уровень 1b: одна из половин крайне редкая, а склеенное слово очень частотное
-    if (minHalfFreq <= 150 && fJoined >= 15000 && fJoined >= minHalfFreq * 250) {
+    if (
+      minHalfFreq <= T9_WEIGHTS.JOIN_RARE_HALF_MAX_FREQ &&
+      fJoined >= T9_WEIGHTS.JOIN_RARE_HALF_MIN_JOINED &&
+      fJoined >= minHalfFreq * T9_WEIGHTS.JOIN_RARE_HALF_RATIO
+    ) {
       return joinedWord;
     }
 
@@ -164,14 +168,17 @@
         const prevSlot = inferRuTargetSlot(prev2Word, prevWord, context.ruMorph);
         if (prevSlot && prevSlot.strength === 'strong' && (prevSlot.source === 'prep' || prevSlot.prevIsAdj)) {
           const agree = scoreRuSlotAgreement(lowerQuery, prevSlot, context.ruMorph);
-          if (agree < 0.45) {
+          if (agree < T9_WEIGHTS.JOIN_MORPH_INCOMPAT_MAX_AGREE) {
             const isVerbBlockedByPrep =
               prevSlot.blocksVerb &&
               (Boolean(lookupRuVerb(normQuery, context.ruMorph)) ||
                 (normQuery.length >= 5 && RU_UNAMBIGUOUS_VERB_TAIL_RE.test(normQuery)));
+            const wJoinMorphMin = T9_WEIGHTS.JOIN_MORPH_MIN_JOINED_FREQ;
             const okMerge = isVerbBlockedByPrep
-              ? fJoined >= 2000 && fJoined >= minHalfFreq * 0.8
-              : fJoined >= 2000 && minHalfFreq <= 1500 && fJoined >= minHalfFreq * 6;
+              ? fJoined >= wJoinMorphMin && fJoined >= minHalfFreq * T9_WEIGHTS.JOIN_MORPH_VERB_RATIO
+              : fJoined >= wJoinMorphMin &&
+                minHalfFreq <= T9_WEIGHTS.JOIN_MORPH_NOUN_MAX_HALF_FREQ &&
+                fJoined >= minHalfFreq * T9_WEIGHTS.JOIN_MORPH_NOUN_RATIO;
             if (okMerge) {
               return joinedWord;
             }
@@ -396,7 +403,7 @@
           EN_NON_NOUN_AFTER_DET.has(lowerQuery) || EN_DETERMINERS.has(lowerQuery);
         if (!isCurrUpperAcronym && !isLetterLabel && !isNonNominalCurr && lowerQuery.length >= 2) {
           const currFreq = getBestKnownFrequency(index, lowerQuery, normQuery, yoMode);
-          if (currFreq >= 100) {
+          if (currFreq >= T9_WEIGHTS.LOOKBACK_EN_ART_MIN_FREQ) {
             const vowelSound = startsWithEnVowelSound(lowerQuery);
             if (prevLower === 'a' && vowelSound) {
               return mkPrevOnly('an');
@@ -486,7 +493,8 @@
       const isEnLabelPrev2 = isSingleChar && Boolean(prev2Lower) && LOOKBACK_EN_A_LABEL_PREV2.has(prev2Lower);
       const currIsRu =
         /^[а-яё-]+$/.test(lowerQuery) &&
-        getBestKnownFrequency(index, lowerQuery, normQuery, yoMode) >= (isSingleChar && !prev2Lower ? 100 : 20);
+        getBestKnownFrequency(index, lowerQuery, normQuery, yoMode) >=
+          (isSingleChar && !prev2Lower ? T9_WEIGHTS.LOOKBACK_RU_LAYOUT_MIN_FREQ_BOS : T9_WEIGHTS.LOOKBACK_RU_LAYOUT_MIN_FREQ);
       const prev2IsRu = Boolean(prev2Lower) && /^[а-яё-]+$/.test(prev2Lower);
 
       if (currIsRu && !isRuLabelPrev2 && !isEnLabelPrev2) {
@@ -502,11 +510,12 @@
         /^[a-z][a-z0-9._-]{2,}$/i.test(prev2Lower) &&
         /^[a-z][a-z0-9._-]{2,}$/i.test(lowerQuery)
       ) {
+        const wTechProperMaxFreq = T9_WEIGHTS.LOOKBACK_TECH_PROPER_MAX_FREQ;
         const isProperTech = (rawT, lowT) =>
           Boolean(rawT) &&
           rawT !== lowT &&
           lowT.length >= 3 &&
-          (/[a-z][A-Z]/.test(rawT) || getBestKnownFrequency(index, lowT, lowT, yoMode) < 5000);
+          (/[a-z][A-Z]/.test(rawT) || getBestKnownFrequency(index, lowT, lowT, yoMode) < wTechProperMaxFreq);
         const topicArr = opts && Array.isArray(opts.topicWords) ? opts.topicWords : [];
         let hasCyrContext = false;
         for (let t = 0; t < topicArr.length && t < 16; t += 1) {
@@ -530,7 +539,7 @@
       const currLang = detectQueryLanguage(normQuery, index.activeLangs);
       if (prevLang && currLang && prevLang.id === currLang.id) {
         const prevFreq = getBestKnownFrequency(index, prevLower, prevNorm, yoMode);
-        if (prevFreq > 0 && prevFreq <= 2000) {
+        if (prevFreq > 0 && prevFreq <= T9_WEIGHTS.LOOKBACK_REALWORD_MAX_PREV_FREQ) {
           const alreadyAttestedRight = Boolean(
             getContextMatchInfo(prev2Lower, prevLower, lowerQuery, normQuery, context, foldCfg, activeLangSet)
           );
@@ -538,6 +547,11 @@
             prev2Lower && getContextMatchInfo('', prev2Lower, prevLower, prevNorm, context, foldCfg, activeLangSet)
           );
           if (!alreadyAttestedRight && !alreadyAttestedLeft) {
+            const wLbRwMaxCost = T9_WEIGHTS.LOOKBACK_REALWORD_MAX_COST;
+            const wLbRwMinCandFreq = Math.max(
+              prevFreq * T9_WEIGHTS.LOOKBACK_REALWORD_MIN_RATIO,
+              T9_WEIGHTS.LOOKBACK_REALWORD_MIN_CAND_FREQ
+            );
             const cands = [];
             const seen = new Set();
             const checkBucket = (mapObj, isUser) => {
@@ -568,9 +582,9 @@
                   1,
                   null
                 );
-                if (dl.edits !== 1 || dl.cost > 0.55) continue;
+                if (dl.edits !== 1 || dl.cost > wLbRwMaxCost) continue;
                 const candFreq = getBestKnownFrequency(index, k, kNorm, yoMode);
-                if (candFreq >= Math.max(prevFreq * 50, 50000)) {
+                if (candFreq >= wLbRwMinCandFreq) {
                   cands.push({ word: k, freq: candFreq, cost: dl.cost });
                 }
               }
@@ -656,9 +670,12 @@
     const prev2Word = opts.prev2Word ? String(opts.prev2Word).trim().toLowerCase() : '';
     const topicWords = Array.isArray(opts.topicWords) ? opts.topicWords : [];
     const cacheKeyWord = getCacheKeyWord(trimmedRaw, lowerQuery);
+    const effectiveNowMs = Number.isFinite(context.nowMs)
+      ? context.nowMs
+      : (Number.isFinite(opts.nowMs) ? opts.nowMs : undefined);
     const canCache = Boolean(queryCache && index.symSpellReady);
     const cacheKey = canCache
-      ? buildCacheKey('q', cacheKeyWord, prevWord, limit, opts, settings, index, context.personalKeyVersion)
+      ? buildCacheKey('q', cacheKeyWord, prevWord, limit, opts, settings, index, context.personalKeyVersion, effectiveNowMs)
       : '';
 
     if (canCache) {
@@ -771,7 +788,7 @@
             (typeof canTriggerRuMorphCaseAutocorrectFast === 'function' &&
               canTriggerRuMorphCaseAutocorrectFast(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery, context.ruMorph)));
         if (
-          (inUserFast || knownFreqFast > 30000) &&
+          (inUserFast || knownFreqFast > T9_WEIGHTS.QUERY_FAST_SKIP_KNOWN_FREQ) &&
           !needsStrictYoFast &&
           !needsDoubleCapsFast &&
           !needsContextualTsyaFast &&
@@ -835,12 +852,12 @@
       !skipUppercase &&
       opts.allowTypos !== false &&
       (!autocorrect || autocorrect.reason !== 'layout') &&
-      normQuery.length >= 4 &&
-      normQuery.length <= 14 &&
-      (prefixRes.words.length < 2 || prefixRes.bestFreq < 5000) &&
+      normQuery.length >= T9_WEIGHTS.FUZZY_PREFIX_MIN_LEN &&
+      normQuery.length <= T9_WEIGHTS.FUZZY_PREFIX_MAX_LEN &&
+      (prefixRes.words.length < 2 || prefixRes.bestFreq < T9_WEIGHTS.QUERY_FUZZY_PREFIX_BEST_FREQ_MAX) &&
       !isProtectedSlangWord(lowerQuery, normQuery, opts, context) &&
       !isInUserDict(lowerQuery, normQuery, yoMode, context) &&
-      getBestKnownFrequency(index, lowerQuery, normQuery, yoMode) < 500
+      getBestKnownFrequency(index, lowerQuery, normQuery, yoMode) < T9_WEIGHTS.QUERY_FUZZY_PREFIX_KNOWN_FREQ_MAX
     ) {
       fuzzyPrefixRes = collectFuzzyPrefixMatches(
         index,
@@ -870,10 +887,11 @@
           : null;
       const primaryShorthand = [];
       const demotedShorthand = [];
+      const wShorthandDemoteMultMax = T9_WEIGHTS.QUERY_SHORTHAND_DEMOTE_MULT_MAX;
       for (let i = 0; i < shorthandWords.length; i += 1) {
         const sw = shorthandWords[i];
         const dRec = dismissalBucket ? dismissalBucket.get(sw) : null;
-        if (dRec && (Number(dRec.count) || 0) >= 2 && computeDismissalMultiplier(dRec) < 0.5) {
+        if (dRec && (Number(dRec.count) || 0) >= 2 && computeDismissalMultiplier(dRec, effectiveNowMs) < wShorthandDemoteMultMax) {
           demotedShorthand.push(sw);
         } else {
           primaryShorthand.push(sw);
@@ -1059,9 +1077,9 @@
       }
 
       const skipForCommonEn =
-        enExactFreq >= 1000 ||
-        (lowerQuery.length === 3 && enExactFreq >= 200) ||
-        (lowerQuery.length <= 4 && prefixRes.bestFreq >= 50000);
+        enExactFreq >= T9_WEIGHTS.QUERY_TRANSLIT_SKIP_EN_FREQ ||
+        (lowerQuery.length === 3 && enExactFreq >= T9_WEIGHTS.QUERY_TRANSLIT_SKIP_EN3_FREQ) ||
+        (lowerQuery.length <= 4 && prefixRes.bestFreq >= T9_WEIGHTS.QUERY_TRANSLIT_SKIP_PREFIX_FREQ);
 
       if (!skipForCommonEn) {
         const tr = transliterateWordToRu(
@@ -1071,12 +1089,18 @@
           context
         );
         if (tr && tr.word && !isIgnored(tr.word, ignoredWordsSet) && !added.has(tr.word)) {
-          const minRuFreq = lowerQuery.length === 3 ? 10000 : lowerQuery.length === 4 ? 1500 : 50;
-          const passesFreq = tr.freq >= minRuFreq && tr.freq >= enExactFreq * 10;
+          const minRuFreq =
+            lowerQuery.length === 3
+              ? T9_WEIGHTS.QUERY_TRANSLIT_MIN_RU_LEN3
+              : lowerQuery.length === 4
+                ? T9_WEIGHTS.QUERY_TRANSLIT_MIN_RU_LEN4
+                : T9_WEIGHTS.QUERY_TRANSLIT_MIN_RU_LONG;
+          const passesFreq = tr.freq >= minRuFreq && tr.freq >= enExactFreq * T9_WEIGHTS.QUERY_TRANSLIT_RU_EN_RATIO;
           if (passesFreq) {
             translitWord = tr.word;
             const putEarly =
-              prefixRes.words.length === 0 || (enExactFreq < 200 && prefixRes.bestFreq < 15000);
+              prefixRes.words.length === 0 ||
+              (enExactFreq < T9_WEIGHTS.QUERY_TRANSLIT_EARLY_EN_MAX && prefixRes.bestFreq < T9_WEIGHTS.QUERY_TRANSLIT_EARLY_PREFIX_MAX);
             if (putEarly) {
               const insertAt = autocorrect && merged.length > 0 ? 1 : 0;
               merged.splice(insertAt, 0, translitWord);
@@ -1159,9 +1183,12 @@
     const prev2Word = opts.prev2Word ? String(opts.prev2Word).trim().toLowerCase() : '';
     const topicWords = Array.isArray(opts.topicWords) ? opts.topicWords : [];
     const cacheKeyWord = getCacheKeyWord(trimmedRaw, lowerQuery);
+    const effectiveNowMs = Number.isFinite(context.nowMs)
+      ? context.nowMs
+      : (Number.isFinite(opts.nowMs) ? opts.nowMs : undefined);
     const canCache = Boolean(queryCache && index.symSpellReady);
     const cacheKey = canCache
-      ? buildCacheKey('a', cacheKeyWord, prevWord, 1, opts, settings, index, context.personalKeyVersion)
+      ? buildCacheKey('a', cacheKeyWord, prevWord, 1, opts, settings, index, context.personalKeyVersion, effectiveNowMs)
       : '';
 
     if (canCache) {
@@ -1339,7 +1366,7 @@
           canTriggerRuMorphCaseAutocorrectFast(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery, context.ruMorph)));
 
     if (
-      (inUserFast || knownFreqFast > 30000) &&
+      (inUserFast || knownFreqFast > T9_WEIGHTS.QUERY_FAST_SKIP_KNOWN_FREQ) &&
       !needsStrictYoFast &&
       !needsDoubleCapsFast &&
       !needsContextualTsyaFast &&

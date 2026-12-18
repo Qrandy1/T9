@@ -15,10 +15,11 @@
     const isBOS = Boolean(opts.isBOS);
     const sessionWords = Array.isArray(opts.sessionWords) ? opts.sessionWords : [];
     const topicWords = Array.isArray(opts.topicWords) ? opts.topicWords : [];
+    const wTopicMaxWords = T9_WEIGHTS.PREFIX_TOPIC_MAX_WORDS;
     let topicSet = null;
     if (topicWords.length > 0) {
       topicSet = new Set();
-      for (let i = 0; i < topicWords.length && i < 32; i += 1) {
+      for (let i = 0; i < topicWords.length && i < wTopicMaxWords; i += 1) {
         const tw = String(topicWords[i] || '').trim().toLowerCase();
         if (tw) topicSet.add(tw);
       }
@@ -41,7 +42,10 @@
     const userBoosts = context.userBoosts || {};
     const userBoostTimestamps = context.userBoostTimestamps || null;
     const ignoredWordsSet = context.ignoredWordsSet;
-    const nowMs = Date.now();
+    const nowMs =
+      Number.isFinite(context.nowMs)
+        ? context.nowMs
+        : (Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now());
     const ctxLookup = prevLower
       ? buildQueryContextLookup(prev2Lower, prevLower, context, foldCfg, activeLangSet)
       : null;
@@ -214,6 +218,49 @@
       return word;
     }
 
+    const wRecencyHalfLife = T9_WEIGHTS.PREFIX_RECENCY_HALF_LIFE_DAYS;
+    const wRecencyFloor = T9_WEIGHTS.PREFIX_RECENCY_FLOOR;
+    const wUserTriMultBase = T9_WEIGHTS.PREFIX_CTX_USER_TRI_MULT_BASE;
+    const wUserTriMultCap = T9_WEIGHTS.PREFIX_CTX_USER_TRI_MULT_CAP;
+    const wUserTriMultLog2 = T9_WEIGHTS.PREFIX_CTX_USER_TRI_MULT_LOG2;
+    const wUserTriFloorBase = T9_WEIGHTS.PREFIX_CTX_USER_TRI_FLOOR_BASE;
+    const wUserTriFloorCap = T9_WEIGHTS.PREFIX_CTX_USER_TRI_FLOOR_CAP;
+    const wUserTriFloorLog2 = T9_WEIGHTS.PREFIX_CTX_USER_TRI_FLOOR_LOG2;
+    const wStarterTriMult = T9_WEIGHTS.PREFIX_CTX_STARTER_TRI_MULT;
+    const wStarterTriFloor = T9_WEIGHTS.PREFIX_CTX_STARTER_TRI_FLOOR;
+    const wCorpusTriMultBase = T9_WEIGHTS.PREFIX_CTX_CORPUS_TRI_MULT_BASE;
+    const wCorpusTriMultCap = T9_WEIGHTS.PREFIX_CTX_CORPUS_TRI_MULT_CAP;
+    const wCorpusTriMultLog10 = T9_WEIGHTS.PREFIX_CTX_CORPUS_TRI_MULT_LOG10;
+    const wCorpusTriFloor = T9_WEIGHTS.PREFIX_CTX_CORPUS_TRI_FLOOR;
+    const wUserBiRepMultBase = T9_WEIGHTS.PREFIX_CTX_USER_BI_REPEAT_MULT_BASE;
+    const wUserBiRepMultCap = T9_WEIGHTS.PREFIX_CTX_USER_BI_REPEAT_MULT_CAP;
+    const wUserBiRepMultLog2 = T9_WEIGHTS.PREFIX_CTX_USER_BI_REPEAT_MULT_LOG2;
+    const wUserBiSingleMult = T9_WEIGHTS.PREFIX_CTX_USER_BI_SINGLE_MULT;
+    const wUserBiRepFloor = T9_WEIGHTS.PREFIX_CTX_USER_BI_REPEAT_FLOOR;
+    const wUserBiSingleFloor = T9_WEIGHTS.PREFIX_CTX_USER_BI_SINGLE_FLOOR;
+    const wStarterBiMult = T9_WEIGHTS.PREFIX_CTX_STARTER_BI_MULT;
+    const wCorpusBiMultBase = T9_WEIGHTS.PREFIX_CTX_CORPUS_BI_MULT_BASE;
+    const wCorpusBiMultCap = T9_WEIGHTS.PREFIX_CTX_CORPUS_BI_MULT_CAP;
+    const wCorpusBiMultLog10 = T9_WEIGHTS.PREFIX_CTX_CORPUS_BI_MULT_LOG10;
+    const wTopicDirectMult = T9_WEIGHTS.PREFIX_TOPIC_DIRECT_MULT;
+    const wTopicDirectFloor = T9_WEIGHTS.PREFIX_TOPIC_DIRECT_FLOOR;
+    const wMorphSrcMinMult = T9_WEIGHTS.PREFIX_MORPH_SOURCE_MIN_MULT;
+    const wGrammarHardPenMax = T9_WEIGHTS.PREFIX_GRAMMAR_HARD_PENALTY_MAX;
+    const wGrammarEnArtPenMax = T9_WEIGHTS.PREFIX_GRAMMAR_EN_ART_PENALTY_MAX;
+    const wGrammarWithBiPosDamp = T9_WEIGHTS.PREFIX_GRAMMAR_WITH_BI_POS_DAMP;
+    const wGrammarWithBiNegFloor = T9_WEIGHTS.PREFIX_GRAMMAR_WITH_BI_NEG_FLOOR;
+    const wSkipGovMinSemMult = T9_WEIGHTS.PREFIX_SKIP_GOV_MIN_SEM_MULT;
+    const wSkipGovWithCtxMult = T9_WEIGHTS.PREFIX_SKIP_GOV_WITH_CTX_MULT;
+    const wSkipGovNoCtxMult = T9_WEIGHTS.PREFIX_SKIP_GOV_NO_CTX_MULT;
+    const wHeadVerbCosMin = T9_WEIGHTS.PREFIX_HEAD_VERB_COS_MIN;
+    const wHeadVerbSemAlignMin = T9_WEIGHTS.PREFIX_HEAD_VERB_SEM_ALIGN_MIN;
+    const wHeadVerbMultCap = T9_WEIGHTS.PREFIX_HEAD_VERB_MULT_CAP;
+    const wHeadVerbCosSlope = T9_WEIGHTS.PREFIX_HEAD_VERB_COS_SLOPE;
+    const wStrongTriSemDamp = T9_WEIGHTS.PREFIX_STRONG_TRI_SEM_DAMP;
+    const wLongTailExtraLen = T9_WEIGHTS.PREFIX_LONG_TAIL_EXTRA_LEN;
+    const wLongTailMaxFreq = T9_WEIGHTS.PREFIX_LONG_TAIL_MAX_FREQ;
+    const wLongTailPenalty = T9_WEIGHTS.PREFIX_LONG_TAIL_PENALTY;
+
     function applyContextMultiplier(baseScore, displayWord, rawWord, candNormHint, baseFreqHint, hasUserBoost) {
       let score = baseScore;
       let ctxMatch = null;
@@ -225,26 +272,26 @@
         }
         if (ctxMatch) {
           if (ctxMatch.tier === 'user_trigram') {
-            const recency = computeRecencyDecay(ctxMatch.updatedAt, 30, 0.45, nowMs);
+            const recency = computeRecencyDecay(ctxMatch.updatedAt, wRecencyHalfLife, wRecencyFloor, nowMs);
             const cntFactor = Math.log2((ctxMatch.freq || 1) + 1);
-            const mult = (25 + Math.min(35, cntFactor * 18)) * recency;
-            const floor = Math.round((500000 + Math.min(700000, cntFactor * 320000)) * recency);
+            const mult = (wUserTriMultBase + Math.min(wUserTriMultCap, cntFactor * wUserTriMultLog2)) * recency;
+            const floor = Math.round((wUserTriFloorBase + Math.min(wUserTriFloorCap, cntFactor * wUserTriFloorLog2)) * recency);
             score = Math.max(score * mult, floor);
           } else if (ctxMatch.tier === 'starter_trigram') {
-            score = Math.max(score * 32, 650000);
+            score = Math.max(score * wStarterTriMult, wStarterTriFloor);
           } else if (ctxMatch.tier === 'corpus_trigram') {
-            const mult = 18 + Math.min(22, Math.log10((ctxMatch.freq || 1) + 1) * 12);
-            score = Math.max(score * mult, 450000);
+            const mult = wCorpusTriMultBase + Math.min(wCorpusTriMultCap, Math.log10((ctxMatch.freq || 1) + 1) * wCorpusTriMultLog10);
+            score = Math.max(score * mult, wCorpusTriFloor);
           } else if (ctxMatch.tier === 'user_bigram') {
-            const recency = computeRecencyDecay(ctxMatch.updatedAt, 30, 0.45, nowMs);
+            const recency = computeRecencyDecay(ctxMatch.updatedAt, wRecencyHalfLife, wRecencyFloor, nowMs);
             const cnt = ctxMatch.freq || 1;
-            const mult = (cnt >= 2 ? 14 + Math.min(14, Math.log2(cnt + 1) * 5) : 9) * recency;
-            const floor = Math.round((cnt >= 2 ? 520000 : 160000) * recency);
+            const mult = (cnt >= 2 ? wUserBiRepMultBase + Math.min(wUserBiRepMultCap, Math.log2(cnt + 1) * wUserBiRepMultLog2) : wUserBiSingleMult) * recency;
+            const floor = Math.round((cnt >= 2 ? wUserBiRepFloor : wUserBiSingleFloor) * recency);
             score = Math.max(score * mult, floor);
           } else if (ctxMatch.tier === 'starter_bigram') {
-            score *= 9;
+            score *= wStarterBiMult;
           } else if (ctxMatch.tier === 'corpus_bigram') {
-            const mult = 3.5 + Math.min(9, Math.log10((ctxMatch.freq || 1) + 1) * 4.5);
+            const mult = wCorpusBiMultBase + Math.min(wCorpusBiMultCap, Math.log10((ctxMatch.freq || 1) + 1) * wCorpusBiMultLog10);
             score *= mult;
           }
         }
@@ -257,7 +304,7 @@
 
       const hasTopic = Boolean(topicSet && (topicSet.has(displayWord) || topicSet.has(rawWord)));
       if (hasTopic && !dRec) {
-        score = Math.max(score * 3.5, 45000);
+        score = Math.max(score * wTopicDirectMult, wTopicDirectFloor);
       }
 
       lastAppliedSource = '';
@@ -267,12 +314,12 @@
           (prevIsEn ? getEnGrammarMultiplier(prev2Lower, prevLower, displayWord) : 1);
         if (!ctxMatch) {
           score *= gMult;
-          if (gMult > 1.05) lastAppliedSource = 'morph';
+          if (gMult > wMorphSrcMinMult) lastAppliedSource = 'morph';
         } else if (gMult !== 1) {
-          if (gMult <= 0.15 || ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35)) {
+          if (gMult <= wGrammarHardPenMax || ((prevLower === 'a' || prevLower === 'an') && gMult < wGrammarEnArtPenMax)) {
             score *= gMult;
           } else {
-            score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.45, gMult);
+            score *= gMult > 1 ? 1 + (gMult - 1) * wGrammarWithBiPosDamp : Math.max(wGrammarWithBiNegFloor, gMult);
           }
           lastAppliedSource = 'ngram';
         } else {
@@ -299,9 +346,9 @@
       if (skipGovWords && (skipGovWords.has(displayWord) || (candNormHint && skipGovWords.has(candNormHint)))) {
         const isStrongTriGov =
           ctxMatch && (ctxMatch.tier === 'user_trigram' || ctxMatch.tier === 'starter_trigram' || ctxMatch.tier === 'corpus_trigram');
-        const semAlignedOrNoSem = !semanticCtxVec || semMultCached >= 1.16;
+        const semAlignedOrNoSem = !semanticCtxVec || semMultCached >= wSkipGovMinSemMult;
         if (!isStrongTriGov && semAlignedOrNoSem) {
-          score *= ctxMatch ? 1.55 : 2.35;
+          score *= ctxMatch ? wSkipGovWithCtxMult : wSkipGovNoCtxMult;
         }
       }
 
@@ -315,19 +362,19 @@
             semanticLangId,
             semanticLangId === 'ru' ? ruMorph : null
           );
-          if (vCos > 0.34 && (semMultCached >= 1.12 || !hasDistinctTopicWord)) {
-            effSemMult *= Math.min(1.55, 1 + (vCos - 0.34) * 1.35);
+          if (vCos > wHeadVerbCosMin && (semMultCached >= wHeadVerbSemAlignMin || !hasDistinctTopicWord)) {
+            effSemMult *= Math.min(wHeadVerbMultCap, 1 + (vCos - wHeadVerbCosMin) * wHeadVerbCosSlope);
           }
         }
         if (effSemMult > 1) {
           const isStrongTri =
             ctxMatch && (ctxMatch.tier === 'user_trigram' || ctxMatch.tier === 'starter_trigram');
-          score *= isStrongTri ? 1 + (effSemMult - 1) * 0.25 : effSemMult;
+          score *= isStrongTri ? 1 + (effSemMult - 1) * wStrongTriSemDamp : effSemMult;
         }
       }
 
-      if (len >= 3 && !ctxMatch && !hasTopic && !hasUserBoost && displayWord.length - len >= 9 && (baseFreqHint || 0) < 25000) {
-        score *= 0.72;
+      if (len >= 3 && !ctxMatch && !hasTopic && !hasUserBoost && displayWord.length - len >= wLongTailExtraLen && (baseFreqHint || 0) < wLongTailMaxFreq) {
+        score *= wLongTailPenalty;
       }
 
       if (dRec) {
@@ -408,7 +455,7 @@
       const hot = index.hotShortBuckets.get(normPrefix);
       if (hot && hot.length > 0) {
         let validCount = 0;
-        const earlyStopCap = prevLower || semanticCtxVec ? hot.length : limit * 3;
+        const earlyStopCap = prevLower || semanticCtxVec ? hot.length : limit * T9_WEIGHTS.PREFIX_HOT_EARLY_STOP_FACTOR;
         for (let i = 0; i < hot.length; i += 1) {
           if (considerCandidateIdx(hot[i])) {
             validCount += 1;
@@ -480,12 +527,22 @@
     if (!handledFast) {
       const range = findPrefixRange(index.norms, index.sortedIndices, normPrefix);
       const span = range.end - range.start;
-      if (span <= 96) {
+      const wDirectScanMaxSpan = T9_WEIGHTS.PREFIX_DIRECT_SCAN_MAX_SPAN;
+      if (span <= wDirectScanMaxSpan) {
         for (let p = range.start; p < range.end; p += 1) {
           considerCandidateIdx(index.sortedIndices[p]);
         }
       } else {
-        const maxKeep = prevLower || semanticCtxVec ? Math.max(limit * 8, 64) : Math.max(limit * 5, 32);
+        const wKeepCtxFactor = T9_WEIGHTS.PREFIX_SCAN_KEEP_CTX_FACTOR;
+        const wKeepCtxMin = T9_WEIGHTS.PREFIX_SCAN_KEEP_CTX_MIN;
+        const wKeepPlainFactor = T9_WEIGHTS.PREFIX_SCAN_KEEP_PLAIN_FACTOR;
+        const wKeepPlainMin = T9_WEIGHTS.PREFIX_SCAN_KEEP_PLAIN_MIN;
+        const wPruneSemFactor = T9_WEIGHTS.PREFIX_SCAN_PRUNE_SEM_FACTOR;
+        const wPrunePrevFactor = T9_WEIGHTS.PREFIX_SCAN_PRUNE_PREV_FACTOR;
+        const wScanCtxPrelimMult = T9_WEIGHTS.PREFIX_SCAN_CTX_PRELIM_MULT;
+        const maxKeep = prevLower || semanticCtxVec
+          ? Math.max(limit * wKeepCtxFactor, wKeepCtxMin)
+          : Math.max(limit * wKeepPlainFactor, wKeepPlainMin);
         const topIdx = [];
         const topScore = [];
         let minScore = -1;
@@ -498,8 +555,8 @@
           if (
             topIdx.length >= maxKeep &&
             (!prevLower
-              ? (semanticCtxVec ? rawScore * 2 <= minScore : rawScore <= minScore)
-              : rawScore * 6 <= minScore)
+              ? (semanticCtxVec ? rawScore * wPruneSemFactor <= minScore : rawScore <= minScore)
+              : rawScore * wPrunePrevFactor <= minScore)
           ) {
             continue;
           }
@@ -516,7 +573,7 @@
           let scanScore = rawScore;
           if (hasGrammarCtx) {
             if (ctxLookup && ctxLookup.has(index.norms[idx])) {
-              scanScore *= 5.5;
+              scanScore *= wScanCtxPrelimMult;
             } else {
               const gMult =
                 (prevIsRu ? getRuGrammarMult(displayWord) : 1) *
@@ -658,6 +715,8 @@
             maxForms: 2
           }
         : null;
+      const wUserInfPrimaryMult = T9_WEIGHTS.PREFIX_USER_INFLECT_PRIMARY_MULT;
+      const wUserInfSecondaryMult = T9_WEIGHTS.PREFIX_USER_INFLECT_SECONDARY_MULT;
       for (let i = 0; i < userDictBucket.length; i += 1) {
         const entry = userDictBucket[i];
         if (isIgnored(entry.word, ignoredWordsSet)) continue;
@@ -705,7 +764,7 @@
             if (infLower === lowerPrefix || isIgnored(infLower, ignoredWordsSet)) continue;
             const infNorm = foldEquivalence ? normalizeWithFold(infLower, foldCfg) : infLower;
             if (foldEquivalence ? !infNorm.startsWith(normPrefix) : !infLower.startsWith(lowerPrefix)) continue;
-            const infMult = k === 0 ? 1.50 : 1.28;
+            const infMult = k === 0 ? wUserInfPrimaryMult : wUserInfSecondaryMult;
             const infScore = applyContextMultiplier(
               baseUserScore * infMult,
               infDisplay,
@@ -755,8 +814,9 @@
         const prioMult = resolveWordLangPriorityWeight(candLang, priorityLang);
         const boost = learningEnabled ? (userBoosts[displayWord] || 0) : 0;
         const boostTs = learningEnabled && boost > 0 && userBoostTimestamps ? (userBoostTimestamps[displayWord] || 0) : 0;
-        let score = (5000 + computeEffectiveBoostScore(boost, boostTs, nowMs)) * prioMult;
-        score = applyContextMultiplier(score, displayWord, w, wNorm, 5000, boost > 0);
+        const wTopicOovBaseFreq = T9_WEIGHTS.PREFIX_TOPIC_OOV_BASE_FREQ;
+        let score = (wTopicOovBaseFreq + computeEffectiveBoostScore(boost, boostTs, nowMs)) * prioMult;
+        score = applyContextMultiplier(score, displayWord, w, wNorm, wTopicOovBaseFreq, boost > 0);
         const prevScore = scoredMap.get(displayWord) || 0;
         if (score > prevScore) {
           scoredMap.set(displayWord, score);
@@ -864,7 +924,15 @@
       const sessInfOpts = canInflectSessionRu
         ? { yoMode, hyphenSupport, allowInflectedInput: true, prefixNorm: foldEquivalence ? normPrefix : '' }
         : null;
-      const capSess = Math.min(sessionWords.length, 16);
+      const wSessMaxWords = T9_WEIGHTS.PREFIX_SESSION_MAX_WORDS;
+      const wSessBaseLen3 = T9_WEIGHTS.PREFIX_SESSION_BASE_LEN3;
+      const wSessBaseLen2 = T9_WEIGHTS.PREFIX_SESSION_BASE_LEN2;
+      const wSessBaseLen1 = T9_WEIGHTS.PREFIX_SESSION_BASE_LEN1;
+      const wSessCountStep = T9_WEIGHTS.PREFIX_SESSION_COUNT_STEP;
+      const wSessCountCap = T9_WEIGHTS.PREFIX_SESSION_COUNT_CAP;
+      const wSessProperBonus = T9_WEIGHTS.PREFIX_SESSION_PROPER_BONUS;
+      const wSessInflectMult = T9_WEIGHTS.PREFIX_SESSION_INFLECT_MULT;
+      const capSess = Math.min(sessionWords.length, wSessMaxWords);
       for (let i = 0; i < capSess; i += 1) {
         const item = sessionWords[i];
         const rawSw = typeof item === 'string' ? item.trim() : (item && item.word ? String(item.word).trim() : '');
@@ -881,9 +949,9 @@
         const hasMixedCase = /[A-ZА-ЯЁ]/.test(rawSw);
         const countHint = typeof item === 'object' ? (Number(item.count) || 1) : 1;
         const baseSessScore =
-          ((len >= 3 ? 68000 : len === 2 ? 44000 : 18000) +
-            Math.min(24000, countHint * 4500) +
-            (isProper ? 9000 : 0)) *
+          ((len >= 3 ? wSessBaseLen3 : len === 2 ? wSessBaseLen2 : wSessBaseLen1) +
+            Math.min(wSessCountCap, countHint * wSessCountStep) +
+            (isProper ? wSessProperBonus : 0)) *
           resolveWordLangPriorityWeight(swLang, priorityLang);
 
         const pushSessCandidate = (candWord, candLower, candNorm, extraMult) => {
@@ -956,7 +1024,7 @@
             const iw = infList[k];
             const iwDisplay = isProper && iw ? iw[0].toUpperCase() + iw.slice(1) : iw;
             const iwNorm = foldEquivalence ? normalizeWithFold(iw, foldCfg) : iw;
-            pushSessCandidate(iwDisplay, iw.toLowerCase(), iwNorm, 1.55);
+            pushSessCandidate(iwDisplay, iw.toLowerCase(), iwNorm, wSessInflectMult);
             addedInflected = true;
           }
         }
@@ -975,7 +1043,7 @@
       context.semanticEmbeddings &&
       typeof findSemanticPrefixCandidates === 'function'
     ) {
-      const semCandCap = 8;
+      const semCandCap = T9_WEIGHTS.PREFIX_SEM_FLOOR_CAND_CAP;
       const semCands = findSemanticPrefixCandidates(
         semanticCtxVec,
         normPrefix,
@@ -984,6 +1052,53 @@
         semCandCap
       );
       const prioMult = resolveWordLangPriorityWeight(semanticLangId, priorityLang);
+      const wSfVerbCosMin = T9_WEIGHTS.PREFIX_SEM_FLOOR_VERB_COS_MIN;
+      const wSfVerbCosSlope = T9_WEIGHTS.PREFIX_SEM_FLOOR_VERB_COS_SLOPE;
+      const wSfVerbBonusCap = T9_WEIGHTS.PREFIX_SEM_FLOOR_VERB_BONUS_CAP;
+      const wSfSkipGovAdd = T9_WEIGHTS.PREFIX_SEM_FLOOR_SKIP_GOV_ADD;
+      const wSfVerbTotalCap = T9_WEIGHTS.PREFIX_SEM_FLOOR_VERB_TOTAL_CAP;
+      const wSfProtectedCapRatio = T9_WEIGHTS.PREFIX_SEM_FLOOR_PROTECTED_CAP_RATIO;
+      const wSfGrammarMin = T9_WEIGHTS.PREFIX_SEM_FLOOR_GRAMMAR_MIN;
+      const wSfGrammarPosDamp = T9_WEIGHTS.PREFIX_SEM_FLOOR_GRAMMAR_POS_DAMP;
+      const wSfFreqBase = T9_WEIGHTS.PREFIX_SEM_FLOOR_FREQ_BASE;
+      const wSfFreqLog10 = T9_WEIGHTS.PREFIX_SEM_FLOOR_FREQ_LOG10;
+      const wSfFreqCap = T9_WEIGHTS.PREFIX_SEM_FLOOR_FREQ_CAP;
+      const wSfFreqMinVal = T9_WEIGHTS.PREFIX_SEM_FLOOR_FREQ_MIN_VAL;
+      const wSfA1GrammarStrong = T9_WEIGHTS.PREFIX_SEM_FLOOR_A1_GRAMMAR_STRONG;
+      const wSfA1GrammarRatio = T9_WEIGHTS.PREFIX_SEM_FLOOR_A1_GRAMMAR_RATIO;
+      const wSfA1GrammarWrong = T9_WEIGHTS.PREFIX_SEM_FLOOR_A1_GRAMMAR_WRONG;
+      const wSfStrongMarginTopics = T9_WEIGHTS.PREFIX_SEM_FLOOR_STRONG_MARGIN_TOPICS;
+      const wSfStrongMarginFreq = T9_WEIGHTS.PREFIX_SEM_FLOOR_STRONG_MARGIN_FREQ;
+      const wSfStrongMarginCos = T9_WEIGHTS.PREFIX_SEM_FLOOR_STRONG_MARGIN_COS;
+      const wSfStrongMarginDelta = T9_WEIGHTS.PREFIX_SEM_FLOOR_STRONG_MARGIN_DELTA;
+      const wSfA1SemWeakMax = T9_WEIGHTS.PREFIX_SEM_FLOOR_A1_SEM_WEAK_MAX;
+      const wSfL2HighCos = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_HIGH_COS;
+      const wSfL2HighSpan = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_HIGH_SPAN;
+      const wSfL2HighLo = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_HIGH_LO;
+      const wSfL2HighHi = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_HIGH_HI;
+      const wSfL2MidCos = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_MID_COS;
+      const wSfL2MidSpan = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_MID_SPAN;
+      const wSfL2MidA2Ratio = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_MID_A2_RATIO;
+      const wSfL2MidA1Ratio = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_MID_A1_RATIO;
+      const wSfL2A3Ratio = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_A3_RATIO;
+      const wSfL2LowCos = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_LOW_COS;
+      const wSfL2LowSpan = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_LOW_SPAN;
+      const wSfL2A4Ratio = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_A4_RATIO;
+      const wSfL2MarginSpan = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_MARGIN_SPAN;
+      const wSfL2MarginLo = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_MARGIN_LO;
+      const wSfL2MarginHi = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_MARGIN_HI;
+      const wSfL2GuardedSpan = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_GUARDED_SPAN;
+      const wSfL2GuardedA1Cap = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_GUARDED_A1_CAP;
+      const wSfL2BiA2Ratio = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_BI_A2_RATIO;
+      const wSfL2OtherA2Ratio = T9_WEIGHTS.PREFIX_SEM_FLOOR_L2_OTHER_A2_RATIO;
+      const wSfStaticCosBase = T9_WEIGHTS.PREFIX_SEM_FLOOR_STATIC_COS_BASE;
+      const wSfStaticScaleEn = T9_WEIGHTS.PREFIX_SEM_FLOOR_STATIC_SCALE_EN;
+      const wSfStaticScaleRu = T9_WEIGHTS.PREFIX_SEM_FLOOR_STATIC_SCALE_RU;
+      const wSfL1CosBase = T9_WEIGHTS.PREFIX_SEM_FLOOR_L1_COS_BASE;
+      const wSfL1CosSpan = T9_WEIGHTS.PREFIX_SEM_FLOOR_L1_COS_SPAN;
+      const wSfL1A4Ratio = T9_WEIGHTS.PREFIX_SEM_FLOOR_L1_A4_RATIO;
+      const wSfL1A3Ratio = T9_WEIGHTS.PREFIX_SEM_FLOOR_L1_A3_RATIO;
+      const wSfL1A2Cap = T9_WEIGHTS.PREFIX_SEM_FLOOR_L1_A2_CAP;
       let s1 = 0;
       let s2 = 0;
       let s3 = 0;
@@ -1034,7 +1149,7 @@
               semanticLangId === 'ru' ? ruMorph : null
             )
           : 0;
-      const a1EffCos = a1CosSim + (a1VerbCos > 0.30 ? (a1VerbCos - 0.30) * 0.45 : 0);
+      const a1EffCos = a1CosSim + (a1VerbCos > wSfVerbCosMin ? (a1VerbCos - wSfVerbCosMin) * wSfVerbCosSlope : 0);
       const a1SemBoost =
         bestWord1 && semanticCtxVec
           ? computeSemanticBoost(
@@ -1045,7 +1160,7 @@
               semanticLangId === 'ru' ? ruMorph : null
             )
           : 1;
-      const protectedCap = Number.isFinite(protectedCtxScoreMin) ? Math.floor(protectedCtxScoreMin * 0.92) : Infinity;
+      const protectedCap = Number.isFinite(protectedCtxScoreMin) ? Math.floor(protectedCtxScoreMin * wSfProtectedCapRatio) : Infinity;
 
       const isOpenModifierForSemFloor = Boolean(
         (prevIsEn &&
@@ -1111,10 +1226,10 @@
             (prevIsRu ? getRuGrammarMult(displayWord) : 1) *
             (prevIsEn ? getEnGrammarMultiplier(prev2Lower, prevLower, displayWord) : 1);
         }
-        if (gMult < 0.45) return;
-        const gMultEff = gMult > 1 ? 1 + (gMult - 1) * 0.35 : gMult;
+        if (gMult < wSfGrammarMin) return;
+        const gMultEff = gMult > 1 ? 1 + (gMult - 1) * wSfGrammarPosDamp : gMult;
         const baseFreq = idx >= 0 ? index.freqs[idx] : getBaseFrequency(index, targetRawWord, foldCfg);
-        const freqFactor = Math.min(1.08, 0.72 + Math.log10(Math.max(10, baseFreq)) * 0.09);
+        const freqFactor = Math.min(wSfFreqCap, wSfFreqBase + Math.log10(Math.max(wSfFreqMinVal, baseFreq)) * wSfFreqLog10);
 
         let headVerbBonus = 0;
         if (headGovRow >= 0 && typeof computeWordPairCosSimByRow === 'function') {
@@ -1125,58 +1240,58 @@
             semanticLangId,
             semanticLangId === 'ru' ? ruMorph : null
           );
-          if (vCos > 0.30) {
-            headVerbBonus = Math.min(0.18, (vCos - 0.30) * 0.45);
+          if (vCos > wSfVerbCosMin) {
+            headVerbBonus = Math.min(wSfVerbBonusCap, (vCos - wSfVerbCosMin) * wSfVerbCosSlope);
           }
         }
         if (skipGovWords && (skipGovWords.has(displayWord) || skipGovWords.has(targetNorm))) {
-          headVerbBonus = Math.min(0.24, headVerbBonus + 0.10);
+          headVerbBonus = Math.min(wSfVerbTotalCap, headVerbBonus + wSfSkipGovAdd);
         }
         const effCos = candCosSim + headVerbBonus;
 
         let rawFloor = 0;
         if (len === 2) {
           let relFloor = 0;
-          const a1GrammarProtected = a1GrammarMult >= 1.5 && gMult < a1GrammarMult * 0.85;
-          const a1WrongGrammar = a1GrammarMult < 0.7 && gMult >= 1.5;
+          const a1GrammarProtected = a1GrammarMult >= wSfA1GrammarStrong && gMult < a1GrammarMult * wSfA1GrammarRatio;
+          const a1WrongGrammar = a1GrammarMult < wSfA1GrammarWrong && gMult >= wSfA1GrammarStrong;
           const strongSemMargin =
             isOpenModifierForSemFloor &&
-            distinctTopicCount >= 3 &&
-            baseFreq >= 300 &&
-            effCos >= 0.56 &&
-            effCos >= a1EffCos + 0.16;
-          if ((!a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) || a1WrongGrammar) {
-            if (effCos >= 0.58) {
-              const t = Math.min(1, (effCos - 0.58) / 0.18);
-              relFloor = a1 * 1.00 + (a1 * 1.24 - a1 * 1.00) * t;
-            } else if (effCos >= 0.48) {
-              const t = (effCos - 0.48) / 0.10;
-              const midHi = Math.max(a2 * 1.15, a1 * 0.96);
-              relFloor = a3 * 1.05 + (midHi - a3 * 1.05) * t;
+            distinctTopicCount >= wSfStrongMarginTopics &&
+            baseFreq >= wSfStrongMarginFreq &&
+            effCos >= wSfStrongMarginCos &&
+            effCos >= a1EffCos + wSfStrongMarginDelta;
+          if ((!a1HasBigram && !a1GrammarProtected && a1SemBoost < wSfA1SemWeakMax) || a1WrongGrammar) {
+            if (effCos >= wSfL2HighCos) {
+              const t = Math.min(1, (effCos - wSfL2HighCos) / wSfL2HighSpan);
+              relFloor = a1 * wSfL2HighLo + (a1 * wSfL2HighHi - a1 * wSfL2HighLo) * t;
+            } else if (effCos >= wSfL2MidCos) {
+              const t = (effCos - wSfL2MidCos) / wSfL2MidSpan;
+              const midHi = Math.max(a2 * wSfL2MidA2Ratio, a1 * wSfL2MidA1Ratio);
+              relFloor = a3 * wSfL2A3Ratio + (midHi - a3 * wSfL2A3Ratio) * t;
             } else {
-              const t = Math.max(0, (effCos - 0.36) / 0.12);
-              relFloor = a4 * 0.85 + (a3 * 1.05 - a4 * 0.85) * t;
+              const t = Math.max(0, (effCos - wSfL2LowCos) / wSfL2LowSpan);
+              relFloor = a4 * wSfL2A4Ratio + (a3 * wSfL2A3Ratio - a4 * wSfL2A4Ratio) * t;
             }
           } else if (!a1GrammarProtected && strongSemMargin) {
-            const t = Math.min(1, (effCos - 0.56) / 0.22);
-            relFloor = a1 * 1.02 + (a1 * 1.22 - a1 * 1.02) * t;
-          } else if (a1HasBigram && !a1GrammarProtected && a1SemBoost < 1.15) {
-            const t = Math.max(0, Math.min(1, (effCos - 0.36) / 0.32));
-            const capHi = Math.min(a1 * 0.94, a2 * 1.18);
-            relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
+            const t = Math.min(1, (effCos - wSfStrongMarginCos) / wSfL2MarginSpan);
+            relFloor = a1 * wSfL2MarginLo + (a1 * wSfL2MarginHi - a1 * wSfL2MarginLo) * t;
+          } else if (a1HasBigram && !a1GrammarProtected && a1SemBoost < wSfA1SemWeakMax) {
+            const t = Math.max(0, Math.min(1, (effCos - wSfL2LowCos) / wSfL2GuardedSpan));
+            const capHi = Math.min(a1 * wSfL2GuardedA1Cap, a2 * wSfL2BiA2Ratio);
+            relFloor = a4 * wSfL2A4Ratio + (Math.max(a4 * wSfL2A4Ratio, capHi) - a4 * wSfL2A4Ratio) * t;
           } else {
-            const t = Math.max(0, Math.min(1, (effCos - 0.36) / 0.32));
-            const capHi = Math.min(a1 * 0.94, a2 * 1.15);
-            relFloor = a4 * 0.85 + (Math.max(a4 * 0.85, capHi) - a4 * 0.85) * t;
+            const t = Math.max(0, Math.min(1, (effCos - wSfL2LowCos) / wSfL2GuardedSpan));
+            const capHi = Math.min(a1 * wSfL2GuardedA1Cap, a2 * wSfL2OtherA2Ratio);
+            relFloor = a4 * wSfL2A4Ratio + (Math.max(a4 * wSfL2A4Ratio, capHi) - a4 * wSfL2A4Ratio) * t;
           }
-          const staticFloor = Math.round((effCos - 0.34) * (semanticLangId === 'en' ? 120000 : 45000));
+          const staticFloor = Math.round((effCos - wSfStaticCosBase) * (semanticLangId === 'en' ? wSfStaticScaleEn : wSfStaticScaleRu));
           rawFloor = Math.round(Math.max(relFloor, staticFloor) * prioMult * gMultEff * freqFactor);
         } else {
-          const t = Math.max(0, Math.min(1, (candCosSim - 0.46) / 0.28));
-          const relFloor = a4 * 0.75 + (a3 * 1.05 - a4 * 0.75) * t;
+          const t = Math.max(0, Math.min(1, (candCosSim - wSfL1CosBase) / wSfL1CosSpan));
+          const relFloor = a4 * wSfL1A4Ratio + (a3 * wSfL1A3Ratio - a4 * wSfL1A4Ratio) * t;
           rawFloor = Math.round(relFloor * prioMult * gMultEff * freqFactor);
           if (a2 > 0) {
-            rawFloor = Math.min(rawFloor, Math.floor(a2 * 0.96));
+            rawFloor = Math.min(rawFloor, Math.floor(a2 * wSfL1A2Cap));
           }
         }
         if (rawFloor > protectedCap) {
@@ -1285,6 +1400,8 @@
             );
             if (qVec) {
               // Для коротких префиксов (1–2 буквы) подтягиваем до 8 лучших нейро-кандидатов из бакета
+              const wNRescueCap = T9_WEIGHTS.PREFIX_NEURAL_RESCUE_CAP;
+              const wNTemp = T9_WEIGHTS.PREFIX_NEURAL_TEMPERATURE;
               const neuralRescuedWords = [];
               if (len <= 2 && typeof findNeuralPrefixCandidates === 'function') {
                 const nPrefCands = findNeuralPrefixCandidates(
@@ -1292,8 +1409,8 @@
                   qVec,
                   normPrefix,
                   neuralLangId,
-                  8,
-                  1.0
+                  wNRescueCap,
+                  wNTemp
                 );
                 for (let i = 0; i < nPrefCands.length; i += 1) {
                   const nw = nPrefCands[i].word;
@@ -1313,8 +1430,39 @@
               }
 
               if (scoredMap.size >= 2) {
+                const wNBaseRerankK = T9_WEIGHTS.PREFIX_NEURAL_BASE_RERANK_K;
+                const wNRescuedAddMax = T9_WEIGHTS.PREFIX_NEURAL_RESCUED_ADD_MAX;
+                const wNTopStrongSemMin = T9_WEIGHTS.PREFIX_NEURAL_TOP_STRONG_SEM_MIN;
+                const wNProtectedCapRatio = T9_WEIGHTS.PREFIX_NEURAL_PROTECTED_CAP_RATIO;
+                const wNPersonalTopCapRatio = T9_WEIGHTS.PREFIX_NEURAL_PERSONAL_TOP_CAP_RATIO;
+                const wNLeaderRuGrammarMin = T9_WEIGHTS.PREFIX_NEURAL_LEADER_RU_GRAMMAR_MIN;
+                const wNSemUnblockFewTopicsGap = T9_WEIGHTS.PREFIX_NEURAL_SEM_UNBLOCK_FEW_TOPICS_GAP;
+                const wNSemUnblockLargeGap = T9_WEIGHTS.PREFIX_NEURAL_SEM_UNBLOCK_LARGE_GAP;
+                const wNSemUnblockTop0MaxLogit = T9_WEIGHTS.PREFIX_NEURAL_SEM_UNBLOCK_TOP0_MAX_LOGIT;
+                const wNPersonalPosDamp = T9_WEIGHTS.PREFIX_NEURAL_PERSONAL_POS_DAMP;
+                const wNStarterTriMinMult = T9_WEIGHTS.PREFIX_NEURAL_STARTER_TRI_MIN_MULT;
+                const wNStarterTriMaxMult = T9_WEIGHTS.PREFIX_NEURAL_STARTER_TRI_MAX_MULT;
+                const wNRuMorphBlockBelow = T9_WEIGHTS.PREFIX_NEURAL_RU_MORPH_BLOCK_BELOW;
+                const wNRuMorphDampBelow = T9_WEIGHTS.PREFIX_NEURAL_RU_MORPH_DAMP_BELOW;
+                const wNRuMorphDampFactor = T9_WEIGHTS.PREFIX_NEURAL_RU_MORPH_DAMP_FACTOR;
+                const wNRuMorphProtectAt = T9_WEIGHTS.PREFIX_NEURAL_RU_MORPH_PROTECT_AT;
+                const wNRuMorphPenFloor = T9_WEIGHTS.PREFIX_NEURAL_RU_MORPH_PEN_FLOOR;
+                const wNSemProtectAt = T9_WEIGHTS.PREFIX_NEURAL_SEM_PROTECT_AT;
+                const wNSemPenFloor = T9_WEIGHTS.PREFIX_NEURAL_SEM_PEN_FLOOR;
+                const wNNonTopicSemMax = T9_WEIGHTS.PREFIX_NEURAL_NON_TOPIC_SEM_MAX;
+                const wNNonTopicBoostCap = T9_WEIGHTS.PREFIX_NEURAL_NON_TOPIC_BOOST_CAP;
+                const wNMicroLogitGuard = T9_WEIGHTS.PREFIX_NEURAL_MICRO_LOGIT_GUARD;
+                const wNSourceMinMult = T9_WEIGHTS.PREFIX_NEURAL_SOURCE_MIN_MULT;
+                const wNOverrideMarginMin = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_MARGIN_MIN;
+                const wNOverrideGapOpen = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_OPEN;
+                const wNOverrideGapRich = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_RICH;
+                const wNOverridePostGap = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_POST_GAP;
+                const wNOverrideStrongLead = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_STRONG_LEAD;
+                const wNOverrideFloorStrong = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_FLOOR_STRONG;
+                const wNOverrideFloorNormal = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_FLOOR_NORMAL;
+
                 const preRanked = Array.from(scoredMap.entries()).sort((a, b) => b[1] - a[1]);
-                const baseRerankK = Math.min(18, preRanked.length);
+                const baseRerankK = Math.min(wNBaseRerankK, preRanked.length);
                 const candWords = [];
                 const candBaseScores = [];
                 const inCandSet = new Set();
@@ -1324,7 +1472,7 @@
                   inCandSet.add(preRanked[i][0]);
                 }
                 let rescuedAdded = 0;
-                for (let i = 0; i < neuralRescuedWords.length && rescuedAdded < 6; i += 1) {
+                for (let i = 0; i < neuralRescuedWords.length && rescuedAdded < wNRescuedAddMax; i += 1) {
                   const rw = neuralRescuedWords[i];
                   if (!inCandSet.has(rw) && scoredMap.has(rw)) {
                     candWords.push(rw);
@@ -1340,7 +1488,7 @@
                   candWords,
                   neuralLangId,
                   neuralRuMorph,
-                  1.0
+                  wNTemp
                 );
 
                 // Определяем, насколько сильна текущая не-нейронная опора у лидера #1
@@ -1359,42 +1507,42 @@
                     context.semanticEmbeddings,
                     neuralLangId,
                     neuralRuMorph
-                  ) >= 1.38;
+                  ) >= wNTopStrongSemMin;
                 const richLeftCtx = leftWords.length >= 3;
                 const weakSingleCtx = leftWords.length <= 1 && !hasDistinctTopicWord && prevPunct !== ',';
 
                 // Адаптивная сила реранкера:
                 // - при богатом 3+ словном контексте или чисто частотном лидере без опоры — даём нейросети высокий авторитет
                 // - при 1-словном контексте без темы — действуем мягко, не ломая нейтральные фразы
-                let maxNeuralBoost = 3.2;
-                let minNeuralPen = 0.48;
-                let zGain = 1.05;
+                let maxNeuralBoost = T9_WEIGHTS.PREFIX_NEURAL_DEF_MAX_BOOST;
+                let minNeuralPen = T9_WEIGHTS.PREFIX_NEURAL_DEF_MIN_PEN;
+                let zGain = T9_WEIGHTS.PREFIX_NEURAL_DEF_ZGAIN;
                 if (weakSingleCtx) {
-                  maxNeuralBoost = 1.80;
-                  minNeuralPen = 0.72;
-                  zGain = 0.85;
+                  maxNeuralBoost = T9_WEIGHTS.PREFIX_NEURAL_WEAK_MAX_BOOST;
+                  minNeuralPen = T9_WEIGHTS.PREFIX_NEURAL_WEAK_MIN_PEN;
+                  zGain = T9_WEIGHTS.PREFIX_NEURAL_WEAK_ZGAIN;
                 } else if (len <= 2) {
                   if (richLeftCtx || (!topIsProtected && !topHasStrongSem)) {
-                    maxNeuralBoost = 7.5;
-                    minNeuralPen = 0.24;
-                    zGain = 1.20;
+                    maxNeuralBoost = T9_WEIGHTS.PREFIX_NEURAL_SHORT_OPEN_MAX_BOOST;
+                    minNeuralPen = T9_WEIGHTS.PREFIX_NEURAL_SHORT_OPEN_MIN_PEN;
+                    zGain = T9_WEIGHTS.PREFIX_NEURAL_SHORT_OPEN_ZGAIN;
                   } else {
-                    maxNeuralBoost = 3.6;
-                    minNeuralPen = 0.46;
-                    zGain = 1.05;
+                    maxNeuralBoost = T9_WEIGHTS.PREFIX_NEURAL_SHORT_GUARD_MAX_BOOST;
+                    minNeuralPen = T9_WEIGHTS.PREFIX_NEURAL_SHORT_GUARD_MIN_PEN;
+                    zGain = T9_WEIGHTS.PREFIX_NEURAL_SHORT_GUARD_ZGAIN;
                   }
                 } else if (richLeftCtx) {
-                  maxNeuralBoost = 4.2;
-                  minNeuralPen = 0.38;
-                  zGain = 1.10;
+                  maxNeuralBoost = T9_WEIGHTS.PREFIX_NEURAL_RICH_MAX_BOOST;
+                  minNeuralPen = T9_WEIGHTS.PREFIX_NEURAL_RICH_MIN_PEN;
+                  zGain = T9_WEIGHTS.PREFIX_NEURAL_RICH_ZGAIN;
                 }
 
                 const mults = computeNeuralRerankMultipliers(logits, maxNeuralBoost, minNeuralPen, zGain);
                 let protectedCap = Number.isFinite(protectedCtxScoreMin)
-                  ? Math.floor(protectedCtxScoreMin * 0.94)
+                  ? Math.floor(protectedCtxScoreMin * wNProtectedCapRatio)
                   : Infinity;
                 if (personalProtectedWords.has(topWord0) && preRanked[0][1] > 0) {
-                  protectedCap = Math.min(protectedCap, Math.floor(preRanked[0][1] * 0.95));
+                  protectedCap = Math.min(protectedCap, Math.floor(preRanked[0][1] * wNPersonalTopCapRatio));
                 }
 
                 // Находим лучшего нейро-кандидата среди валидных финалистов для мягкого floor при явном доминировании
@@ -1404,7 +1552,7 @@
                 for (let i = 0; i < candCount; i += 1) {
                   const lv = logits[i];
                   if (!Number.isFinite(lv)) continue;
-                  if (prevIsRu && ruTargetSlot && getRuGrammarMult(candWords[i]) < 0.55) continue;
+                  if (prevIsRu && ruTargetSlot && getRuGrammarMult(candWords[i]) < wNLeaderRuGrammarMin) continue;
                   if (lv > bestNeuralLogit) {
                     secondNeuralLogit = bestNeuralLogit;
                     bestNeuralLogit = lv;
@@ -1418,8 +1566,8 @@
                 const topSemBlocked =
                   topHasStrongSem &&
                   !(richLeftCtx &&
-                    ((distinctTopicCount < 3 && gapOverTop0 >= 4.0) ||
-                      (gapOverTop0 >= 6.0 && Number.isFinite(logits[0]) && logits[0] < 9.0)));
+                    ((distinctTopicCount < 3 && gapOverTop0 >= wNSemUnblockFewTopicsGap) ||
+                      (gapOverTop0 >= wNSemUnblockLargeGap && Number.isFinite(logits[0]) && logits[0] < wNSemUnblockTop0MaxLogit)));
 
                 let maxUnprotectedNextSc = preRanked[0][1];
                 let postTopIdx = 0;
@@ -1433,22 +1581,22 @@
                   // Безусловный приоритет личного словаря, Session Vocabulary и персональных N-грамм
                   if (personalProtectedWords.has(w)) {
                     if (m < 1.0) continue;
-                    m = 1.0 + (m - 1.0) * 0.15;
+                    m = 1.0 + (m - 1.0) * wNPersonalPosDamp;
                   } else if (starterTriWords.has(w)) {
-                    m = Math.max(0.92, Math.min(1.25, m));
+                    m = Math.max(wNStarterTriMinMult, Math.min(wNStarterTriMaxMult, m));
                   }
 
                   // Гармония с русской морфологией и сильным тематическим совпадением
                   if (prevIsRu && ruTargetSlot) {
                     const gMult = getRuGrammarMult(w);
                     if (m > 1.0) {
-                      if (gMult < 0.45) {
+                      if (gMult < wNRuMorphBlockBelow) {
                         m = 1.0;
-                      } else if (gMult < 0.85) {
-                        m = 1.0 + (m - 1.0) * 0.25;
+                      } else if (gMult < wNRuMorphDampBelow) {
+                        m = 1.0 + (m - 1.0) * wNRuMorphDampFactor;
                       }
-                    } else if (gMult >= 1.65) {
-                      m = Math.max(0.82, m);
+                    } else if (gMult >= wNRuMorphProtectAt) {
+                      m = Math.max(wNRuMorphPenFloor, m);
                     }
                   }
                   if (semanticCtxVec && hasDistinctTopicWord) {
@@ -1459,11 +1607,11 @@
                       neuralLangId,
                       neuralRuMorph
                     );
-                    if (m < 1.0 && sBoost >= 1.42) {
-                      m = Math.max(0.86, m);
-                    } else if (m > 1.0 && topHasStrongSem && distinctTopicCount >= 3 && sBoost < 1.12) {
+                    if (m < 1.0 && sBoost >= wNSemProtectAt) {
+                      m = Math.max(wNSemPenFloor, m);
+                    } else if (m > 1.0 && topHasStrongSem && distinctTopicCount >= 3 && sBoost < wNNonTopicSemMax) {
                       // Не даём нетематическому слову перебить лидера с сильным тематическим совпадением
-                      m = Math.min(1.30, m);
+                      m = Math.min(wNNonTopicBoostCap, m);
                     }
                     if (
                       i > 0 &&
@@ -1471,7 +1619,7 @@
                       topHasStrongSem &&
                       Number.isFinite(logits[0]) &&
                       Number.isFinite(logits[i]) &&
-                      logits[i] - logits[0] < 0.85 &&
+                      logits[i] - logits[0] < wNMicroLogitGuard &&
                       m > mults[0]
                     ) {
                       // При 1-словном контексте и сильном тематическом лидере не переворачиваем #1 по микро-разнице логитов
@@ -1493,7 +1641,7 @@
                   scoredMap.set(w, nextSc);
                   if (
                     nextSc > baseSc &&
-                    m >= 1.05 &&
+                    m >= wNSourceMinMult &&
                     !personalProtectedWords.has(w) &&
                     sourceMap.get(w) !== 'userDict' &&
                     sourceMap.get(w) !== 'session'
@@ -1513,19 +1661,19 @@
                   const bestBaseSc = candBaseScores[bestNeuralIdx];
                   const gapOverPostTop = Number.isFinite(logits[postTopIdx]) ? bestNeuralLogit - logits[postTopIdx] : gapOverTop0;
                   const canNeuralOverrideTop1 =
-                    (!topIsProtected && (neuralMargin >= 1.6 || gapOverTop0 >= 2.2)) ||
-                    (richLeftCtx && gapOverTop0 >= 2.6);
+                    (!topIsProtected && (neuralMargin >= wNOverrideMarginMin || gapOverTop0 >= wNOverrideGapOpen)) ||
+                    (richLeftCtx && gapOverTop0 >= wNOverrideGapRich);
                   if (
                     !weakSingleCtx &&
                     !topIsHardProtected &&
                     !topSemBlocked &&
                     canNeuralOverrideTop1 &&
-                    gapOverPostTop >= 1.5 &&
+                    gapOverPostTop >= wNOverridePostGap &&
                     !personalProtectedWords.has(bestW) &&
                     !starterTriWords.has(bestW)
                   ) {
                     const leadStrength = Math.max(neuralMargin, gapOverTop0);
-                    let floorTarget = maxUnprotectedNextSc * (leadStrength >= 2.8 ? 1.12 : 1.03);
+                    let floorTarget = maxUnprotectedNextSc * (leadStrength >= wNOverrideStrongLead ? wNOverrideFloorStrong : wNOverrideFloorNormal);
                     if (Number.isFinite(protectedCap) && bestBaseSc < preRanked[0][1] && floorTarget > protectedCap) {
                       floorTarget = Math.max(bestBaseSc, protectedCap);
                     }
@@ -1586,6 +1734,8 @@
     const posMap = lang.keyPositions;
     const keys = Object.keys(posMap);
     const neighbors = Object.create(null);
+    const wMaxDist = T9_WEIGHTS.FUZZY_PREFIX_KEY_NEIGHBOR_MAX_DIST;
+    const wMaxCount = T9_WEIGHTS.FUZZY_PREFIX_KEY_NEIGHBOR_MAX_COUNT;
     for (let i = 0; i < keys.length; i += 1) {
       const a = keys[i];
       if (lang.singleLangLowerRe && !lang.singleLangLowerRe.test(a)) continue;
@@ -1595,19 +1745,19 @@
         const b = keys[j];
         if (lang.singleLangLowerRe && !lang.singleLangLowerRe.test(b)) continue;
         const d = getKeyDistance(a, b, lang);
-        if (d <= 1.15) {
+        if (d <= wMaxDist) {
           list.push({ ch: b, d });
         }
       }
       list.sort((x, y) => x.d - y.d);
-      neighbors[a] = list.slice(0, 4).map((x) => x.ch);
+      neighbors[a] = list.slice(0, wMaxCount).map((x) => x.ch);
     }
     FUZZY_PREFIX_KEY_NEIGHBORS[lang.id] = neighbors;
     return neighbors;
   }
 
   function collectFuzzyPrefixMatches(index, normPrefix, lowerPrefix, limit, options, ctx) {
-    if (!index || !normPrefix || normPrefix.length < 4 || normPrefix.length > 14) {
+    if (!index || !normPrefix || normPrefix.length < T9_WEIGHTS.FUZZY_PREFIX_MIN_LEN || normPrefix.length > T9_WEIGHTS.FUZZY_PREFIX_MAX_LEN) {
       return { words: [], entries: [] };
     }
 
@@ -1628,10 +1778,11 @@
     const prevLower = opts.prevWord ? String(opts.prevWord).trim().toLowerCase() : '';
     const prev2Lower = opts.prev2Word ? String(opts.prev2Word).trim().toLowerCase() : '';
     const topicWords = Array.isArray(opts.topicWords) ? opts.topicWords : [];
+    const wFpTopicMax = T9_WEIGHTS.PREFIX_TOPIC_MAX_WORDS;
     let topicSet = null;
     if (topicWords.length > 0) {
       topicSet = new Set();
-      for (let i = 0; i < topicWords.length && i < 32; i += 1) {
+      for (let i = 0; i < topicWords.length && i < wFpTopicMax; i += 1) {
         const tw = String(topicWords[i] || '').trim().toLowerCase();
         if (tw) topicSet.add(tw);
       }
@@ -1650,7 +1801,13 @@
       prevLower && lang.id === 'ru' && ruMorphFuzzy && typeof inferRuTargetSlot === 'function'
         ? inferRuTargetSlot(prev2Lower, prevLower, ruMorphFuzzy)
         : null;
-    const nowMs = Date.now();
+    const nowMs =
+      Number.isFinite(context.nowMs)
+        ? context.nowMs
+        : (Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now());
+    const maxCheckedCandidates = T9_WEIGHTS.FUZZY_PREFIX_MAX_CHECKED_CANDIDATES;
+    const emergencyTimeoutMs = T9_WEIGHTS.FUZZY_PREFIX_EMERGENCY_MS;
+    let checkedCandidates = 0;
     const ctxLookup = prevLower
       ? buildQueryContextLookup(prev2Lower, prevLower, context, foldCfg, activeLangSet)
       : null;
@@ -1660,7 +1817,41 @@
         : null;
 
     const len = normPrefix.length;
-    const maxVariants = 48;
+    const maxVariants = T9_WEIGHTS.FUZZY_PREFIX_MAX_VARIANTS;
+    const wCostTranspose = T9_WEIGHTS.FUZZY_PREFIX_COST_TRANSPOSE;
+    const wCostDupDel = T9_WEIGHTS.FUZZY_PREFIX_COST_DUP_DELETE;
+    const wCostSingleDel = T9_WEIGHTS.FUZZY_PREFIX_COST_SINGLE_DELETE;
+    const wCostSubFirst = T9_WEIGHTS.FUZZY_PREFIX_COST_SUB_FIRST;
+    const wCostSubInner = T9_WEIGHTS.FUZZY_PREFIX_COST_SUB_INNER;
+    const wCostKeyNeighbor = T9_WEIGHTS.FUZZY_PREFIX_COST_KEY_NEIGHBOR;
+    const wCostMissingChar = T9_WEIGHTS.FUZZY_PREFIX_COST_MISSING_CHAR;
+    const wFpMinBaseFreq = T9_WEIGHTS.FUZZY_PREFIX_MIN_BASE_FREQ;
+    const wFpRecencyHalfLife = T9_WEIGHTS.PREFIX_RECENCY_HALF_LIFE_DAYS;
+    const wFpRecencyFloor = T9_WEIGHTS.PREFIX_RECENCY_FLOOR;
+    const wFpUserTriMult = T9_WEIGHTS.FUZZY_PREFIX_CTX_USER_TRI_MULT;
+    const wFpUserTriFloor = T9_WEIGHTS.FUZZY_PREFIX_CTX_USER_TRI_FLOOR;
+    const wFpStarterTriMult = T9_WEIGHTS.FUZZY_PREFIX_CTX_STARTER_TRI_MULT;
+    const wFpStarterTriFloor = T9_WEIGHTS.FUZZY_PREFIX_CTX_STARTER_TRI_FLOOR;
+    const wFpCorpusTriMult = T9_WEIGHTS.FUZZY_PREFIX_CTX_CORPUS_TRI_MULT;
+    const wFpCorpusTriFloor = T9_WEIGHTS.FUZZY_PREFIX_CTX_CORPUS_TRI_FLOOR;
+    const wFpUserBiMult = T9_WEIGHTS.FUZZY_PREFIX_CTX_USER_BI_MULT;
+    const wFpUserBiFloor = T9_WEIGHTS.FUZZY_PREFIX_CTX_USER_BI_FLOOR;
+    const wFpStarterBiMult = T9_WEIGHTS.FUZZY_PREFIX_CTX_STARTER_BI_MULT;
+    const wFpCorpusBiBase = T9_WEIGHTS.FUZZY_PREFIX_CTX_CORPUS_BI_BASE;
+    const wFpCorpusBiCap = T9_WEIGHTS.FUZZY_PREFIX_CTX_CORPUS_BI_CAP;
+    const wFpCorpusBiLog10 = T9_WEIGHTS.FUZZY_PREFIX_CTX_CORPUS_BI_LOG10;
+    const wFpTopicMult = T9_WEIGHTS.FUZZY_PREFIX_TOPIC_MULT;
+    const wFpTopicFloor = T9_WEIGHTS.FUZZY_PREFIX_TOPIC_FLOOR;
+    const wFpEnArtPenMax = T9_WEIGHTS.PREFIX_GRAMMAR_EN_ART_PENALTY_MAX;
+    const wFpGrammarPosDamp = T9_WEIGHTS.PREFIX_GRAMMAR_WITH_BI_POS_DAMP;
+    const wFpGrammarNegFloor = T9_WEIGHTS.PREFIX_GRAMMAR_WITH_BI_NEG_FLOOR;
+    const wFpEditPenFloor = T9_WEIGHTS.FUZZY_PREFIX_EDIT_PENALTY_FLOOR;
+    const wFpEditPenSlope = T9_WEIGHTS.FUZZY_PREFIX_EDIT_PENALTY_SLOPE;
+    const wFpGlobalDiscount = T9_WEIGHTS.FUZZY_PREFIX_GLOBAL_DISCOUNT;
+    const wFpDirectSpanMax = T9_WEIGHTS.FUZZY_PREFIX_DIRECT_SPAN_MAX;
+    const wFpScanCapTail = T9_WEIGHTS.FUZZY_PREFIX_SCAN_CAP_TAIL;
+    const wFpScanCapPlain = T9_WEIGHTS.FUZZY_PREFIX_SCAN_CAP_PLAIN;
+    const wFpTopKeep = T9_WEIGHTS.FUZZY_PREFIX_TOP_KEEP;
     const variants = [];
     const seenVariants = new Set([normPrefix]);
 
@@ -1676,7 +1867,7 @@
       if (normPrefix[i] !== normPrefix[i + 1]) {
         addVariant(
           normPrefix.slice(0, i) + normPrefix[i + 1] + normPrefix[i] + normPrefix.slice(i + 2),
-          0.40
+          wCostTranspose
         );
       }
     }
@@ -1685,11 +1876,11 @@
     if (len >= 5) {
       for (let i = 1; i < len && variants.length < maxVariants; i += 1) {
         if (normPrefix[i] === normPrefix[i - 1]) {
-          addVariant(normPrefix.slice(0, i) + normPrefix.slice(i + 1), 0.42);
+          addVariant(normPrefix.slice(0, i) + normPrefix.slice(i + 1), wCostDupDel);
         }
       }
       for (let i = 1; i < len && variants.length < maxVariants; i += 1) {
-        addVariant(normPrefix.slice(0, i) + normPrefix.slice(i + 1), 0.78);
+        addVariant(normPrefix.slice(0, i) + normPrefix.slice(i + 1), wCostSingleDel);
       }
     }
 
@@ -1702,7 +1893,7 @@
           const repChars = Object.keys(subRow);
           for (let r = 0; r < repChars.length && variants.length < maxVariants; r += 1) {
             if (i === 0 && len < 5) continue;
-            addVariant(normPrefix.slice(0, i) + repChars[r] + normPrefix.slice(i + 1), i === 0 ? 0.55 : 0.42);
+            addVariant(normPrefix.slice(0, i) + repChars[r] + normPrefix.slice(i + 1), i === 0 ? wCostSubFirst : wCostSubInner);
           }
         }
       } else {
@@ -1710,7 +1901,7 @@
         if (subList) {
           for (let r = 0; r < subList.length && variants.length < maxVariants; r += 1) {
             if (i === 0 && len < 5) continue;
-            addVariant(normPrefix.slice(0, i) + subList[r] + normPrefix.slice(i + 1), i === 0 ? 0.55 : 0.42);
+            addVariant(normPrefix.slice(0, i) + subList[r] + normPrefix.slice(i + 1), i === 0 ? wCostSubFirst : wCostSubInner);
           }
         }
       }
@@ -1722,7 +1913,7 @@
         const list = keyNeighbors[normPrefix[i]];
         if (!list) continue;
         for (let r = 0; r < list.length && variants.length < maxVariants; r += 1) {
-          addVariant(normPrefix.slice(0, i) + list[r] + normPrefix.slice(i + 1), 0.48);
+          addVariant(normPrefix.slice(0, i) + list[r] + normPrefix.slice(i + 1), wCostKeyNeighbor);
         }
       }
     }
@@ -1773,29 +1964,29 @@
         }
       }
       const hasTopic = Boolean(topicSet && (topicSet.has(displayWord) || topicSet.has(rawWord)));
-      if (baseFreq < 120 && boostCount <= 0 && !ctxMatch && !hasTopic) return;
+      if (baseFreq < wFpMinBaseFreq && boostCount <= 0 && !ctxMatch && !hasTopic) return;
 
       const prioMult = resolveWordLangPriorityWeight(lang.id, priorityLang);
       let score = (baseFreq + computeEffectiveBoostScore(boostCount, boostTs, nowMs)) * prioMult;
       if (ctxMatch) {
         if (ctxMatch.tier === 'user_trigram') {
-          const recency = computeRecencyDecay(ctxMatch.updatedAt, 30, 0.45, nowMs);
-          score = Math.max(score * 25 * recency, 500000 * recency);
+          const recency = computeRecencyDecay(ctxMatch.updatedAt, wFpRecencyHalfLife, wFpRecencyFloor, nowMs);
+          score = Math.max(score * wFpUserTriMult * recency, wFpUserTriFloor * recency);
         } else if (ctxMatch.tier === 'starter_trigram') {
-          score = Math.max(score * 32, 650000);
+          score = Math.max(score * wFpStarterTriMult, wFpStarterTriFloor);
         } else if (ctxMatch.tier === 'corpus_trigram') {
-          score = Math.max(score * 18, 450000);
+          score = Math.max(score * wFpCorpusTriMult, wFpCorpusTriFloor);
         } else if (ctxMatch.tier === 'user_bigram') {
-          const recency = computeRecencyDecay(ctxMatch.updatedAt, 30, 0.45, nowMs);
-          score = Math.max(score * 10 * recency, 160000 * recency);
+          const recency = computeRecencyDecay(ctxMatch.updatedAt, wFpRecencyHalfLife, wFpRecencyFloor, nowMs);
+          score = Math.max(score * wFpUserBiMult * recency, wFpUserBiFloor * recency);
         } else if (ctxMatch.tier === 'starter_bigram') {
-          score *= 9;
+          score *= wFpStarterBiMult;
         } else if (ctxMatch.tier === 'corpus_bigram') {
-          score *= 3.5 + Math.min(9, Math.log10((ctxMatch.freq || 1) + 1) * 4.5);
+          score *= wFpCorpusBiBase + Math.min(wFpCorpusBiCap, Math.log10((ctxMatch.freq || 1) + 1) * wFpCorpusBiLog10);
         }
       }
       if (hasTopic) {
-        score = Math.max(score * 3.5, 45000);
+        score = Math.max(score * wFpTopicMult, wFpTopicFloor);
       }
       if (prevLower) {
         let ruG = getRuGrammarCaseMultiplier(prev2Lower, prevLower, displayWord);
@@ -1812,16 +2003,16 @@
           score *= gMult;
         } else if (ctxMatch.tier === 'corpus_bigram' || ctxMatch.tier === 'starter_bigram') {
           if (gMult !== 1) {
-            if ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35) {
+            if ((prevLower === 'a' || prevLower === 'an') && gMult < wFpEnArtPenMax) {
               score *= gMult;
             } else {
-              score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.45, gMult);
+              score *= gMult > 1 ? 1 + (gMult - 1) * wFpGrammarPosDamp : Math.max(wFpGrammarNegFloor, gMult);
             }
           }
         }
       }
 
-      const editPenalty = Math.max(0.25, 1 - editCost * 0.65) * 0.45;
+      const editPenalty = Math.max(wFpEditPenFloor, 1 - editCost * wFpEditPenSlope) * wFpGlobalDiscount;
       score *= editPenalty;
 
       if (dismissalBucket) {
@@ -1841,21 +2032,25 @@
 
     function probeRangeWithBudget(range, editCost, filterTail, filterAt) {
       const span = range.end - range.start;
-      if (span <= 0) return;
-      if (span <= 64 && !filterTail) {
+      if (span <= 0 || checkedCandidates >= maxCheckedCandidates) return;
+      if (span <= wFpDirectSpanMax && !filterTail) {
         for (let p = range.start; p < range.end; p += 1) {
+          if (checkedCandidates >= maxCheckedCandidates) break;
+          checkedCandidates += 1;
           considerFuzzyIdx(index.sortedIndices[p], editCost);
         }
         return;
       }
-      const scanCap = filterTail ? Math.min(span, 450) : Math.min(span, 320);
-      const maxKeep = 12;
+      const scanCap = filterTail ? Math.min(span, wFpScanCapTail) : Math.min(span, wFpScanCapPlain);
+      const maxKeep = wFpTopKeep;
       const topIdx = [];
       const topFreq = [];
       let minFreq = -1;
       let minSlot = 0;
 
       for (let off = 0; off < scanCap; off += 1) {
+        if (checkedCandidates >= maxCheckedCandidates) break;
+        checkedCandidates += 1;
         const idx = index.sortedIndices[range.start + off];
         const f = index.freqs[idx];
         if (topIdx.length >= maxKeep && f <= minFreq) continue;
@@ -1893,7 +2088,8 @@
     }
 
     for (let i = 0; i < variants.length; i += 1) {
-      if ((i & 3) === 3 && performance.now() - startedAt > 1.8) break;
+      if (checkedCandidates >= maxCheckedCandidates) break;
+      if ((i & 3) === 3 && performance.now() - startedAt > emergencyTimeoutMs) break;
       const v = variants[i];
       const range = findPrefixRange(index.norms, index.sortedIndices, v.prefix);
       if (range.end > range.start) {
@@ -1902,25 +2098,29 @@
     }
 
     // 4. Пропущенная буква внутри префикса ("инфом" -> "информ", "envirom" -> "environm").
-    if (performance.now() - startedAt <= 1.8 && scoredMap.size < limit * 2) {
+    if (
+      checkedCandidates < maxCheckedCandidates &&
+      performance.now() - startedAt <= emergencyTimeoutMs &&
+      scoredMap.size < limit * 2
+    ) {
       const freqChars = lang.id === 'ru' ? 'оеаинтрс' : 'etaoinrs';
       const minSplit = Math.max(3, len - 3);
       for (let k = len - 1; k >= minSplit; k -= 1) {
-        if (performance.now() - startedAt > 1.8) break;
+        if (checkedCandidates >= maxCheckedCandidates || performance.now() - startedAt > emergencyTimeoutMs) break;
         const head = normPrefix.slice(0, k);
         const tail = normPrefix.slice(k);
         const range = findPrefixRange(index.norms, index.sortedIndices, head);
         const span = range.end - range.start;
         if (span <= 0) continue;
-        if (span <= 450) {
-          probeRangeWithBudget(range, 0.62, tail, k + 1);
+        if (span <= wFpScanCapTail) {
+          probeRangeWithBudget(range, wCostMissingChar, tail, k + 1);
         } else {
           for (let c = 0; c < freqChars.length; c += 1) {
-            if (performance.now() - startedAt > 1.8) break;
+            if (checkedCandidates >= maxCheckedCandidates || performance.now() - startedAt > emergencyTimeoutMs) break;
             const probeStr = head + freqChars[c] + tail;
             const subRange = findPrefixRange(index.norms, index.sortedIndices, probeStr);
             if (subRange.end > subRange.start) {
-              probeRangeWithBudget(subRange, 0.62, '', 0);
+              probeRangeWithBudget(subRange, wCostMissingChar, '', 0);
             }
           }
         }
@@ -1945,31 +2145,31 @@
     const isShort = wordLen <= 4;
     if (level === 'soft') {
       return {
-        minFreq: isShort ? 500 : 250,
-        maxCost: isShort ? 0.80 : 1.35,
-        highFreqMaxCost: isShort ? 0.90 : 1.50,
-        autoMinScore: isShort ? 1.15 : 0.70,
-        extraMinScore: 0.15,
-        prefixDominanceFactor: 16
+        minFreq: isShort ? T9_WEIGHTS.AGG_SOFT_MIN_FREQ_SHORT : T9_WEIGHTS.AGG_SOFT_MIN_FREQ_LONG,
+        maxCost: isShort ? T9_WEIGHTS.AGG_SOFT_MAX_COST_SHORT : T9_WEIGHTS.AGG_SOFT_MAX_COST_LONG,
+        highFreqMaxCost: isShort ? T9_WEIGHTS.AGG_SOFT_HIGH_FREQ_MAX_COST_SHORT : T9_WEIGHTS.AGG_SOFT_HIGH_FREQ_MAX_COST_LONG,
+        autoMinScore: isShort ? T9_WEIGHTS.AGG_SOFT_AUTO_MIN_SCORE_SHORT : T9_WEIGHTS.AGG_SOFT_AUTO_MIN_SCORE_LONG,
+        extraMinScore: T9_WEIGHTS.AGG_SOFT_EXTRA_MIN_SCORE,
+        prefixDominanceFactor: T9_WEIGHTS.AGG_SOFT_PREFIX_DOM_FACTOR
       };
     }
     if (level === 'strict') {
       return {
-        minFreq: isShort ? 25 : 15,
-        maxCost: isShort ? 1.35 : 2.15,
-        highFreqMaxCost: isShort ? 1.45 : 2.25,
-        autoMinScore: isShort ? -0.50 : -1.00,
-        extraMinScore: -1.80,
-        prefixDominanceFactor: 1.5
+        minFreq: isShort ? T9_WEIGHTS.AGG_STRICT_MIN_FREQ_SHORT : T9_WEIGHTS.AGG_STRICT_MIN_FREQ_LONG,
+        maxCost: isShort ? T9_WEIGHTS.AGG_STRICT_MAX_COST_SHORT : T9_WEIGHTS.AGG_STRICT_MAX_COST_LONG,
+        highFreqMaxCost: isShort ? T9_WEIGHTS.AGG_STRICT_HIGH_FREQ_MAX_COST_SHORT : T9_WEIGHTS.AGG_STRICT_HIGH_FREQ_MAX_COST_LONG,
+        autoMinScore: isShort ? T9_WEIGHTS.AGG_STRICT_AUTO_MIN_SCORE_SHORT : T9_WEIGHTS.AGG_STRICT_AUTO_MIN_SCORE_LONG,
+        extraMinScore: T9_WEIGHTS.AGG_STRICT_EXTRA_MIN_SCORE,
+        prefixDominanceFactor: T9_WEIGHTS.AGG_STRICT_PREFIX_DOM_FACTOR
       };
     }
     return {
-      minFreq: isShort ? 100 : 50,
-      maxCost: isShort ? 1.05 : 1.75,
-      highFreqMaxCost: isShort ? 1.15 : 1.95,
-      autoMinScore: isShort ? 0.45 : 0.15,
-      extraMinScore: -0.75,
-      prefixDominanceFactor: 4
+      minFreq: isShort ? T9_WEIGHTS.AGG_NORMAL_MIN_FREQ_SHORT : T9_WEIGHTS.AGG_NORMAL_MIN_FREQ_LONG,
+      maxCost: isShort ? T9_WEIGHTS.AGG_NORMAL_MAX_COST_SHORT : T9_WEIGHTS.AGG_NORMAL_MAX_COST_LONG,
+      highFreqMaxCost: isShort ? T9_WEIGHTS.AGG_NORMAL_HIGH_FREQ_MAX_COST_SHORT : T9_WEIGHTS.AGG_NORMAL_HIGH_FREQ_MAX_COST_LONG,
+      autoMinScore: isShort ? T9_WEIGHTS.AGG_NORMAL_AUTO_MIN_SCORE_SHORT : T9_WEIGHTS.AGG_NORMAL_AUTO_MIN_SCORE_LONG,
+      extraMinScore: T9_WEIGHTS.AGG_NORMAL_EXTRA_MIN_SCORE,
+      prefixDominanceFactor: T9_WEIGHTS.AGG_NORMAL_PREFIX_DOM_FACTOR
     };
   }
 
@@ -2017,6 +2217,26 @@
 
     if (validLeft.length === 0 || validRight.length === 0) return null;
 
+    const wSplitMorphAgreeMin = T9_WEIGHTS.SPLIT_MORPH_AGREE_MIN;
+    const wSplitBgMinFreq = T9_WEIGHTS.SPLIT_BG_MIN_FREQ;
+    const wSplitEnAposLeftMin = T9_WEIGHTS.SPLIT_EN_APOS_LEFT_MIN_FREQ;
+    const wSplitEnAposRightMin = T9_WEIGHTS.SPLIT_EN_APOS_RIGHT_MIN_FREQ;
+    const wSplitMorphL1LeftMin = T9_WEIGHTS.SPLIT_MORPH_L1_LEFT_MIN_FREQ;
+    const wSplitMorphL3LeftMin = T9_WEIGHTS.SPLIT_MORPH_L3_LEFT_MIN_FREQ;
+    const wSplitMorphRightMin = T9_WEIGHTS.SPLIT_MORPH_RIGHT_MIN_FREQ;
+    const wSplitPlainL1LeftMin = T9_WEIGHTS.SPLIT_PLAIN_L1_LEFT_MIN_FREQ;
+    const wSplitPlainL1RightMin = T9_WEIGHTS.SPLIT_PLAIN_L1_RIGHT_MIN_FREQ;
+    const wSplitPlainL2Min = T9_WEIGHTS.SPLIT_PLAIN_L2_MIN_FREQ;
+    const wSplitPlainL3Min = T9_WEIGHTS.SPLIT_PLAIN_L3_MIN_FREQ;
+    const wSplitPlainLongMin = T9_WEIGHTS.SPLIT_PLAIN_LONG_MIN_FREQ;
+    const wSplitRankMinFreqW = T9_WEIGHTS.SPLIT_RANK_MIN_FREQ_WEIGHT;
+    const wSplitRankGeomFreqW = T9_WEIGHTS.SPLIT_RANK_GEOM_FREQ_WEIGHT;
+    const wSplitRankUserBg = T9_WEIGHTS.SPLIT_RANK_BONUS_USER_BG;
+    const wSplitRankStarterBg = T9_WEIGHTS.SPLIT_RANK_BONUS_STARTER_BG;
+    const wSplitRankCorpusBg = T9_WEIGHTS.SPLIT_RANK_BONUS_CORPUS_BG;
+    const wSplitRankMorph = T9_WEIGHTS.SPLIT_RANK_BONUS_MORPH;
+    const wSplitRankEnApos = T9_WEIGHTS.SPLIT_RANK_BONUS_EN_APOS;
+
     let bestPair = null;
     for (let i = 0; i < validLeft.length; i += 1) {
       let w1 = validLeft[i].word;
@@ -2047,43 +2267,43 @@
           !bgType &&
           hasStrongLeftSlot &&
           w2.length >= 3 &&
-          scoreRuSlotAgreement(w2, leftSlot, ruMorph) >= 1.5;
+          scoreRuSlotAgreement(w2, leftSlot, ruMorph) >= wSplitMorphAgreeMin;
         const minF = Math.min(f1, f2);
         if (bgType) {
-          if (minF < 40) continue;
+          if (minF < wSplitBgMinFreq) continue;
         } else if (enAposRight) {
-          if (f1 < 3000 || f2 < 2000) continue;
+          if (f1 < wSplitEnAposLeftMin || f2 < wSplitEnAposRightMin) continue;
         } else if (morphConfirmed) {
           if (rawLeft.length === 1) {
-            if (f1 < 50000 || f2 < 350) continue;
+            if (f1 < wSplitMorphL1LeftMin || f2 < wSplitMorphRightMin) continue;
           } else if (rawLeft.length <= 3) {
-            if (f1 < 10000 || f2 < 350) continue;
-          } else if (minF < 350) {
+            if (f1 < wSplitMorphL3LeftMin || f2 < wSplitMorphRightMin) continue;
+          } else if (minF < wSplitMorphRightMin) {
             continue;
           }
         } else if (rawLeft.length === 1) {
-          if (f1 < 50000 || f2 < 3000) continue;
+          if (f1 < wSplitPlainL1LeftMin || f2 < wSplitPlainL1RightMin) continue;
         } else if (rawLeft.length <= 2 || rawRight.length <= 2) {
-          if (minF < 15000) continue;
+          if (minF < wSplitPlainL2Min) continue;
         } else if (rawLeft.length === 3 || rawRight.length === 3) {
-          if (minF < 5000) continue;
+          if (minF < wSplitPlainL3Min) continue;
         } else {
-          if (minF < 1200) continue;
+          if (minF < wSplitPlainLongMin) continue;
         }
 
         const rankVal =
-          Math.log10(minF + 1) * 0.65 +
-          Math.log10(Math.sqrt(f1 * f2) + 1) * 0.35 +
+          Math.log10(minF + 1) * wSplitRankMinFreqW +
+          Math.log10(Math.sqrt(f1 * f2) + 1) * wSplitRankGeomFreqW +
           (bgType === 'user'
-            ? 2.6
+            ? wSplitRankUserBg
             : bgType === 'starter'
-              ? 2.0
+              ? wSplitRankStarterBg
               : bgType === 'corpus'
-                ? 1.4
+                ? wSplitRankCorpusBg
                 : morphConfirmed
-                  ? 1.35
+                  ? wSplitRankMorph
                   : enAposRight
-                    ? 1.45
+                    ? wSplitRankEnApos
                     : 0);
         if (!bestPair || rankVal > bestPair.rankVal) {
           bestPair = { w1, w2, f1, f2, bgType, morphConfirmed: Boolean(morphConfirmed || enAposRight), rankVal };
@@ -2185,10 +2405,11 @@
     const prevLower = opts.prevWord ? String(opts.prevWord).trim().toLowerCase() : '';
     const prev2Lower = opts.prev2Word ? String(opts.prev2Word).trim().toLowerCase() : '';
     const topicWords = Array.isArray(opts.topicWords) ? opts.topicWords : [];
+    const wFuzzyTopicMax = T9_WEIGHTS.PREFIX_TOPIC_MAX_WORDS;
     let topicSet = null;
     if (topicWords.length > 0) {
       topicSet = new Set();
-      for (let i = 0; i < topicWords.length && i < 32; i += 1) {
+      for (let i = 0; i < topicWords.length && i < wFuzzyTopicMax; i += 1) {
         const tw = String(topicWords[i] || '').trim().toLowerCase();
         if (tw) topicSet.add(tw);
       }
@@ -2216,7 +2437,7 @@
     const inUser = isInUserDict(lowerQuery, normQuery, yoMode, context);
     const knownFreq = getBestKnownFrequency(index, lowerQuery, normQuery, yoMode);
 
-    if (isDoubleCapsToken && (inUser || knownFreq >= 100)) {
+    if (isDoubleCapsToken && (inUser || knownFreq >= T9_WEIGHTS.FUZZY_DOUBLE_CAPS_MIN_FREQ)) {
       let fixedWord = lowerQuery;
       if (
         strictYoEnabled &&
@@ -2245,7 +2466,7 @@
       const strictYoWord = index.strictYoMap.get(normQuery);
       if (strictYoWord && strictYoWord !== lowerQuery && !isIgnored(strictYoWord, ignoredWordsSet)) {
         const strictBaseFreq = prevLower ? getBestKnownFrequency(index, strictYoWord, normQuery, 'off') : 999999;
-        if (prevLower && strictBaseFreq <= 200) {
+        if (prevLower && strictBaseFreq <= T9_WEIGHTS.FUZZY_STRICT_YO_DEFER_MAX_FREQ) {
           deferredStrictYoWord = strictYoWord;
         } else {
           return {
@@ -2351,7 +2572,7 @@
         foldCfg,
         userDict
       );
-      if (softHit && softHit.freq >= 300 && softHit.freq >= Math.max(knownFreq * 8, 300)) {
+      if (softHit && softHit.freq >= T9_WEIGHTS.FUZZY_RU_SOFTSIGN_MIN_FREQ && softHit.freq >= Math.max(knownFreq * T9_WEIGHTS.FUZZY_RU_SOFTSIGN_RATIO, T9_WEIGHTS.FUZZY_RU_SOFTSIGN_MIN_FREQ)) {
         return {
           autocorrect: { word: softHit.word, reason: 'typo', freq: softHit.freq },
           extras: [softHit.word]
@@ -2382,8 +2603,9 @@
         foldCfg,
         userDict
       );
+      const wRuTsaMinFreq = T9_WEIGHTS.FUZZY_RU_TSA_MIN_FREQ;
       const chosenTsa =
-        primaryHit && primaryHit.freq >= 100
+        primaryHit && primaryHit.freq >= wRuTsaMinFreq
           ? primaryHit
           : pickBestIndexedWordForLang(
               index,
@@ -2396,7 +2618,7 @@
               foldCfg,
               userDict
             );
-      if (chosenTsa && chosenTsa.freq >= 100) {
+      if (chosenTsa && chosenTsa.freq >= wRuTsaMinFreq) {
         return {
           autocorrect: { word: chosenTsa.word, reason: 'typo', freq: chosenTsa.freq },
           extras: [chosenTsa.word]
@@ -2411,6 +2633,7 @@
       activeMatchEarly &&
       activeMatchEarly.id === 'ru'
     ) {
+      const wRuTsyaMinFreq = T9_WEIGHTS.FUZZY_RU_TSYA_MIN_FREQ;
       if (lowerQuery.endsWith('ться') && lowerQuery.length >= 6) {
         const shouldBeFinite =
           RU_STRICT_FINITE_SUBJECTS.has(prevLower) ||
@@ -2429,7 +2652,7 @@
             foldCfg,
             userDict
           );
-          if (tsyaHit && tsyaHit.freq >= 200) {
+          if (tsyaHit && tsyaHit.freq >= wRuTsyaMinFreq) {
             return {
               autocorrect: { word: tsyaHit.word, reason: 'context', freq: tsyaHit.freq },
               extras: [tsyaHit.word]
@@ -2452,7 +2675,7 @@
           foldCfg,
           userDict
         );
-        if (infHit && infHit.freq >= 200) {
+        if (infHit && infHit.freq >= wRuTsyaMinFreq) {
           return {
             autocorrect: { word: infHit.word, reason: 'context', freq: infHit.freq },
             extras: [infHit.word]
@@ -2469,10 +2692,11 @@
       activeMatchEarly.id === 'ru' &&
       normQuery.length >= 4 &&
       normQuery.indexOf('-') === -1 &&
-      knownFreq <= 500
+      knownFreq <= T9_WEIGHTS.FUZZY_RU_HYPHEN_KNOWN_MAX_FREQ
     ) {
       let bestHyphen = null;
-      const minHyphenFreq = knownFreq > 0 ? 300 : 80;
+      const minHyphenFreq = knownFreq > 0 ? T9_WEIGHTS.FUZZY_RU_HYPHEN_MIN_FREQ_KNOWN : T9_WEIGHTS.FUZZY_RU_HYPHEN_MIN_FREQ_UNKNOWN;
+      const wHyphenKnownRatio = T9_WEIGHTS.FUZZY_RU_HYPHEN_KNOWN_RATIO;
       for (let k = 2; k <= normQuery.length - 2; k += 1) {
         const candNorm = normQuery.slice(0, k) + '-' + normQuery.slice(k);
         const hHit = pickBestIndexedWordForLang(
@@ -2487,7 +2711,7 @@
           userDict
         );
         if (!hHit || hHit.freq < minHyphenFreq) continue;
-        if (knownFreq > 0 && hHit.freq < knownFreq * 15) continue;
+        if (knownFreq > 0 && hHit.freq < knownFreq * wHyphenKnownRatio) continue;
         if (!bestHyphen || hHit.freq > bestHyphen.freq) {
           bestHyphen = hHit;
         }
@@ -2509,9 +2733,19 @@
       activeMatchEarly &&
       normQuery.length <= MAX_DP_LEN
     ) {
-      const maxKnownFreq = aggressiveness === 'soft' ? 5000 : 30000;
-      const minRatio = aggressiveness === 'soft' ? 40 : aggressiveness === 'strict' ? 12 : 20;
-      const maxCost = aggressiveness === 'soft' ? 0.52 : aggressiveness === 'strict' ? 0.78 : 0.68;
+      const maxKnownFreq = aggressiveness === 'soft' ? T9_WEIGHTS.FUZZY_REALWORD_MAX_KNOWN_SOFT : T9_WEIGHTS.FUZZY_REALWORD_MAX_KNOWN_NORMAL;
+      const minRatio =
+        aggressiveness === 'soft'
+          ? T9_WEIGHTS.FUZZY_REALWORD_MIN_RATIO_SOFT
+          : aggressiveness === 'strict'
+            ? T9_WEIGHTS.FUZZY_REALWORD_MIN_RATIO_STRICT
+            : T9_WEIGHTS.FUZZY_REALWORD_MIN_RATIO_NORMAL;
+      const maxCost =
+        aggressiveness === 'soft'
+          ? T9_WEIGHTS.FUZZY_REALWORD_MAX_COST_SOFT
+          : aggressiveness === 'strict'
+            ? T9_WEIGHTS.FUZZY_REALWORD_MAX_COST_STRICT
+            : T9_WEIGHTS.FUZZY_REALWORD_MAX_COST_NORMAL;
 
       const existingCtxMatch = getContextMatchInfo(
         prev2Lower,
@@ -2526,6 +2760,25 @@
         existingCtxMatch && !(existingCtxMatch.tier === 'user_bigram' && existingCtxMatch.freq < 2)
       );
       if (knownFreq <= maxKnownFreq && !hasStrongExistingContext) {
+        const wRwUserTriCap = T9_WEIGHTS.FUZZY_REALWORD_USER_TRI_CAP;
+        const wRwStarterTriCap = T9_WEIGHTS.FUZZY_REALWORD_STARTER_TRI_CAP;
+        const wRwCorpusTriCap = T9_WEIGHTS.FUZZY_REALWORD_CORPUS_TRI_CAP;
+        const wRwUserBiCap = T9_WEIGHTS.FUZZY_REALWORD_USER_BI_CAP;
+        const wRwCorpusBiCap = T9_WEIGHTS.FUZZY_REALWORD_CORPUS_BI_CAP;
+        const wRwTriHighRatio = T9_WEIGHTS.FUZZY_REALWORD_TRI_HIGH_RATIO;
+        const wRwTriHighFreq = T9_WEIGHTS.FUZZY_REALWORD_TRI_HIGH_FREQ;
+        const wRwTriHighMaxCost = T9_WEIGHTS.FUZZY_REALWORD_TRI_HIGH_MAX_COST;
+        const wRwStrongExpectCost = T9_WEIGHTS.FUZZY_REALWORD_STRONG_EXPECT_COST;
+        const wRwUserRatioFloor = T9_WEIGHTS.FUZZY_REALWORD_USER_RATIO_FLOOR;
+        const wRwUserRatioDiv = T9_WEIGHTS.FUZZY_REALWORD_USER_RATIO_DIV;
+        const wRwStrongRatioFloor = T9_WEIGHTS.FUZZY_REALWORD_STRONG_RATIO_FLOOR;
+        const wRwStrongRatioMult = T9_WEIGHTS.FUZZY_REALWORD_STRONG_RATIO_MULT;
+        const wRwMinCandStrong = T9_WEIGHTS.FUZZY_REALWORD_MIN_CAND_STRONG;
+        const wRwMinCandNormal = T9_WEIGHTS.FUZZY_REALWORD_MIN_CAND_NORMAL;
+        const wRwRankCostSlope = T9_WEIGHTS.FUZZY_REALWORD_RANK_COST_SLOPE;
+        const wRwRankUserBonus = T9_WEIGHTS.FUZZY_REALWORD_RANK_USER_BONUS;
+        const wRwRankTriBonus = T9_WEIGHTS.FUZZY_REALWORD_RANK_TRI_BONUS;
+
         const expectedNext = [];
         const seenCand = new Set();
         const pushExpect = (cand, isUser, count, isTrigram, isStarter) => {
@@ -2541,19 +2794,19 @@
           const pairNorm = `${prev2Norm}\t${prevNorm}`;
           const uTri = context.trigramsByPair && (context.trigramsByPair.get(pairKey) || (pairNorm !== pairKey ? context.trigramsByPair.get(pairNorm) : null));
           if (uTri) {
-            for (let i = 0; i < uTri.length && i < 8; i += 1) {
+            for (let i = 0; i < uTri.length && i < wRwUserTriCap; i += 1) {
               pushExpect(uTri[i].next, true, uTri[i].count || 1, true, false);
             }
           }
           const sTri = context.starterTrigramsByPair && (context.starterTrigramsByPair.get(pairKey) || (context.starterTrigramsByNorm ? context.starterTrigramsByNorm.get(pairNorm) : null));
           if (sTri) {
-            for (let i = 0; i < sTri.length && i < 6; i += 1) {
+            for (let i = 0; i < sTri.length && i < wRwStarterTriCap; i += 1) {
               pushExpect(sTri[i], false, 1, true, true);
             }
           }
           const cTri = context.corpusTrigramsByPair && (context.corpusTrigramsByPair.get(pairKey) || (context.corpusTrigramsByNorm ? context.corpusTrigramsByNorm.get(pairNorm) : null));
           if (cTri) {
-            for (let i = 0; i < cTri.length && i < 6; i += 1) {
+            for (let i = 0; i < cTri.length && i < wRwCorpusTriCap; i += 1) {
               if (!activeLangSet || !cTri[i].lang || activeLangSet.has(cTri[i].lang)) {
                 pushExpect(cTri[i].word, false, 1, true, false);
               }
@@ -2563,7 +2816,7 @@
 
         const userBgBucket = context.bigramsByPrev && context.bigramsByPrev.get(prevLower);
         if (userBgBucket) {
-          for (let i = 0; i < userBgBucket.length && i < 12; i += 1) {
+          for (let i = 0; i < userBgBucket.length && i < wRwUserBiCap; i += 1) {
             pushExpect(userBgBucket[i].next, true, userBgBucket[i].count || 1, false, false);
           }
         }
@@ -2584,7 +2837,7 @@
               context.corpusBigramsByNorm &&
               context.corpusBigramsByNorm.get(prevNorm)));
         if (corpusBg) {
-          for (let i = 0; i < corpusBg.length && i < 6; i += 1) {
+          for (let i = 0; i < corpusBg.length && i < wRwCorpusBiCap; i += 1) {
             if (!activeLangSet || !corpusBg[i].lang || activeLangSet.has(corpusBg[i].lang)) {
               pushExpect(corpusBg[i].word, false, 1, false, false);
             }
@@ -2613,18 +2866,18 @@
 
           const candFreq = getBestKnownFrequency(index, cand, candNorm, yoMode);
           const effectiveMaxCost =
-            item.isTrigram && candFreq >= Math.max(knownFreq * 200, 10000)
-              ? Math.max(maxCost, 1.25)
+            item.isTrigram && candFreq >= Math.max(knownFreq * wRwTriHighRatio, wRwTriHighFreq)
+              ? Math.max(maxCost, wRwTriHighMaxCost)
               : maxCost;
           if (dl.cost > effectiveMaxCost) continue;
-          const isStrongExpect = (item.isTrigram || item.isStarter) && dl.cost <= 0.42;
+          const isStrongExpect = (item.isTrigram || item.isStarter) && dl.cost <= wRwStrongExpectCost;
           const effectiveRatio =
             item.isUser && item.count >= 2
-              ? Math.max(4, minRatio / 3)
+              ? Math.max(wRwUserRatioFloor, minRatio / wRwUserRatioDiv)
               : isStrongExpect
-                ? Math.max(8, minRatio * 0.6)
+                ? Math.max(wRwStrongRatioFloor, minRatio * wRwStrongRatioMult)
                 : minRatio;
-          const minCandFreq = isStrongExpect ? 1000 : 2000;
+          const minCandFreq = isStrongExpect ? wRwMinCandStrong : wRwMinCandNormal;
           if (candFreq < Math.max(knownFreq * effectiveRatio, minCandFreq)) continue;
 
           let finalCand = cand;
@@ -2645,9 +2898,9 @@
               : 0;
           const rank =
             Math.log10(candFreq + 1) -
-            dl.cost * 3.0 +
-            (item.isUser ? 1.0 : 0) +
-            (item.isTrigram ? 0.8 : 0) +
+            dl.cost * wRwRankCostSlope +
+            (item.isUser ? wRwRankUserBonus : 0) +
+            (item.isTrigram ? wRwRankTriBonus : 0) +
             personalTieBonus;
           if (!bestContextCandidate || rank > bestContextCandidate.rank) {
             bestContextCandidate = { word: finalCand, freq: candFreq, rank };
@@ -2724,33 +2977,33 @@
     let overrideTrailingOnly = false;
     let overrideEnStrict = false;
     if (knownFreq > 0) {
-      if (knownFreq <= 30) {
+      if (knownFreq <= T9_WEIGHTS.FUZZY_OVERRIDE_RARE_MAX_FREQ) {
         overrideMode = true;
-        overrideMinRatio = 200;
-      } else if (knownFreq <= 120 && normQuery.length <= 4) {
+        overrideMinRatio = T9_WEIGHTS.FUZZY_OVERRIDE_RARE_RATIO;
+      } else if (knownFreq <= T9_WEIGHTS.FUZZY_OVERRIDE_SHORT_MAX_FREQ && normQuery.length <= 4) {
         overrideMode = true;
-        overrideMinRatio = 1000;
-      } else if (activeMatchEarly && activeMatchEarly.id === 'en' && normQuery.length >= 5 && knownFreq <= 125) {
+        overrideMinRatio = T9_WEIGHTS.FUZZY_OVERRIDE_SHORT_RATIO;
+      } else if (activeMatchEarly && activeMatchEarly.id === 'en' && normQuery.length >= 5 && knownFreq <= T9_WEIGHTS.FUZZY_OVERRIDE_EN_MAX_FREQ) {
         overrideMode = true;
-        overrideMinRatio = 250;
+        overrideMinRatio = T9_WEIGHTS.FUZZY_OVERRIDE_EN_RATIO;
         overrideEnStrict = true;
-      } else if (opts.isCommittedWord && normQuery.length >= 6 && knownFreq <= 45) {
+      } else if (opts.isCommittedWord && normQuery.length >= 6 && knownFreq <= T9_WEIGHTS.FUZZY_OVERRIDE_COMMIT_MAX_FREQ) {
         overrideMode = true;
-        overrideMinRatio = 500;
+        overrideMinRatio = T9_WEIGHTS.FUZZY_OVERRIDE_COMMIT_RATIO;
         overrideTrailingOnly = true;
       } else if (
         opts.isCommittedWord &&
         activeMatchEarly &&
         activeMatchEarly.id === 'ru' &&
         normQuery.length >= 6 &&
-        knownFreq <= 1200 &&
+        knownFreq <= T9_WEIGHTS.FUZZY_OVERRIDE_RU_TAIL_MAX_FREQ &&
         /(?:тс|дн|ьн|чн|льк)$/.test(normQuery)
       ) {
         overrideMode = true;
-        overrideMinRatio = 100;
+        overrideMinRatio = T9_WEIGHTS.FUZZY_OVERRIDE_RU_TAIL_RATIO;
         overrideTrailingOnly = true;
       } else {
-        if (allowTypos && !inUser && activeMatchEarly && normQuery.length >= 6 && knownFreq <= 2500) {
+        if (allowTypos && !inUser && activeMatchEarly && normQuery.length >= 6 && knownFreq <= T9_WEIGHTS.FUZZY_EARLY_COMPOUND_MAX_KNOWN) {
           const splitCtxEarly = {
             bigramsByPrev: context.bigramsByPrev,
             starterBigramsByPrev: context.starterBigramsByPrev,
@@ -2761,6 +3014,8 @@
             hyphenSupport,
             yoMode
           };
+          const wEarlyCompMinPair = T9_WEIGHTS.FUZZY_EARLY_COMPOUND_MIN_PAIR;
+          const wEarlyCompRatio = T9_WEIGHTS.FUZZY_EARLY_COMPOUND_RATIO;
           let bestCompound = null;
           for (let k = 2; k <= normQuery.length - 2; k += 1) {
             const pair = resolveSplitPairWords(
@@ -2774,7 +3029,7 @@
             );
             if (!pair || !pair.bgType) continue;
             const pairFreq = Math.min(pair.f1, pair.f2);
-            if (pairFreq < 200000 || pairFreq < knownFreq * 250) continue;
+            if (pairFreq < wEarlyCompMinPair || pairFreq < knownFreq * wEarlyCompRatio) continue;
             if (!bestCompound || pairFreq > bestCompound.freq) {
               bestCompound = { word: `${pair.w1} ${pair.w2}`, freq: pairFreq };
             }
@@ -2793,7 +3048,7 @@
         if (
           allowLayout &&
           prevLower &&
-          knownFreq <= 2000 &&
+          knownFreq <= T9_WEIGHTS.FUZZY_EARLY_LAYOUT_MAX_KNOWN &&
           activeMatchEarly &&
           activeMatchEarly.layoutSwitchTarget &&
           index.activeLangSet &&
@@ -2817,7 +3072,7 @@
                 foldCfg,
                 userDict
               );
-              if (crossHit && crossHit.freq >= 200000 && crossHit.freq >= knownFreq * 40) {
+              if (crossHit && crossHit.freq >= T9_WEIGHTS.FUZZY_EARLY_LAYOUT_MIN_HIT && crossHit.freq >= knownFreq * T9_WEIGHTS.FUZZY_EARLY_LAYOUT_RATIO) {
                 return {
                   autocorrect: { word: crossHit.word, reason: 'layout', freq: crossHit.freq },
                   extras: [crossHit.word]
@@ -2894,8 +3149,16 @@
               const seenLayoutFuzzy = new Set();
               const probedLayoutHashes = new Set();
               let bestLayoutFuzzy = null;
-              const layoutMaxCost = convNorm.length >= 5 ? 1.25 : 0.75;
-              const minLayoutFuzzyFreq = convNorm.length >= 8 ? 300 : convNorm.length >= 6 ? 1500 : 5000;
+              const layoutMaxCost = convNorm.length >= 5 ? T9_WEIGHTS.FUZZY_LAYOUT_MAX_COST_LONG : T9_WEIGHTS.FUZZY_LAYOUT_MAX_COST_SHORT;
+              const wLayoutShortCost = T9_WEIGHTS.FUZZY_LAYOUT_MAX_COST_SHORT;
+              const wLayoutLowFreqSplit = T9_WEIGHTS.FUZZY_LAYOUT_MIN_FREQ_SHORT;
+              const wLayoutRankSlope = T9_WEIGHTS.FUZZY_LAYOUT_RANK_COST_SLOPE;
+              const minLayoutFuzzyFreq =
+                convNorm.length >= 8
+                  ? T9_WEIGHTS.FUZZY_LAYOUT_MIN_FREQ_LEN8
+                  : convNorm.length >= 6
+                    ? T9_WEIGHTS.FUZZY_LAYOUT_MIN_FREQ_LEN6
+                    : wLayoutLowFreqSplit;
 
               const evalLayoutFuzzyIdx = (idx) => {
                 if (seenLayoutFuzzy.has(idx)) return;
@@ -2909,7 +3172,7 @@
                 if (!foldEquivalence && rawW !== tNorm) return;
                 if (Math.abs(tNorm.length - convNorm.length) > 1) return;
                 const dl = computeWeightedDamerauLevenshtein(convNorm, tNorm, targetLang, keyboardProximity, 1, personalKeyDiscounts);
-                const effectiveLayoutMaxCost = candFreq < 5000 ? Math.min(layoutMaxCost, 0.75) : layoutMaxCost;
+                const effectiveLayoutMaxCost = candFreq < wLayoutLowFreqSplit ? Math.min(layoutMaxCost, wLayoutShortCost) : layoutMaxCost;
                 if (dl.edits !== 1 || dl.cost > effectiveLayoutMaxCost) return;
                 let finalW = rawW;
                 if (
@@ -2921,7 +3184,7 @@
                   if (yoV) finalW = yoV;
                 }
                 if (isIgnored(finalW, ignoredWordsSet)) return;
-                const rank = Math.log10(candFreq + 1) - dl.cost * 2.0;
+                const rank = Math.log10(candFreq + 1) - dl.cost * wLayoutRankSlope;
                 if (!bestLayoutFuzzy || rank > bestLayoutFuzzy.rank) {
                   bestLayoutFuzzy = { word: finalW, freq: candFreq, rank };
                 }
@@ -3007,10 +3270,75 @@
     const queryPhonKey =
       canFuzzyForLang && activeMatch.id === 'ru' && normQuery.length >= 3 ? ruPhoneticKey(normQuery) : '';
     const userBoostTimestamps = context.userBoostTimestamps || null;
-    const nowMs = Date.now();
+    const nowMs =
+      Number.isFinite(context.nowMs)
+        ? context.nowMs
+        : (Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now());
     const ctxLookup = prevLower
       ? buildQueryContextLookup(prev2Lower, prevLower, context, foldCfg, activeLangSet)
       : null;
+
+    const wOvEnMinEffFreq = T9_WEIGHTS.FUZZY_OVERRIDE_EN_MIN_EFF_FREQ;
+    const wOvEnKnownSplit = T9_WEIGHTS.FUZZY_OVERRIDE_EN_KNOWN_SPLIT;
+    const wOvEnCostHighKnown = T9_WEIGHTS.FUZZY_OVERRIDE_EN_COST_HIGH_KNOWN;
+    const wOvEnCostLowKnown = T9_WEIGHTS.FUZZY_OVERRIDE_EN_COST_LOW_KNOWN;
+    const wOvMaxCost = T9_WEIGHTS.FUZZY_OVERRIDE_MAX_COST;
+    const wOvLongMaxCost = T9_WEIGHTS.FUZZY_OVERRIDE_LONG_MAX_COST;
+    const wLen3E2MaxCost = T9_WEIGHTS.FUZZY_LEN3_EDITS2_MAX_COST;
+    const wLen3E2MinFreq = T9_WEIGHTS.FUZZY_LEN3_EDITS2_MIN_FREQ;
+    const wLen4E2MaxCost = T9_WEIGHTS.FUZZY_LEN4_EDITS2_MAX_COST;
+    const wLen4E2MinFreq = T9_WEIGHTS.FUZZY_LEN4_EDITS2_MIN_FREQ;
+    const wShrink2MinFreq = T9_WEIGHTS.FUZZY_SHRINK2_MIN_FREQ;
+    const wProperMaxCost = T9_WEIGHTS.FUZZY_PROPER_MAX_COST;
+    const wProperMinFreq = T9_WEIGHTS.FUZZY_PROPER_MIN_FREQ;
+    const wBgBonusUserTri = T9_WEIGHTS.FUZZY_BG_BONUS_USER_TRI;
+    const wBgBonusStarterTri = T9_WEIGHTS.FUZZY_BG_BONUS_STARTER_TRI;
+    const wBgBonusCorpusTri = T9_WEIGHTS.FUZZY_BG_BONUS_CORPUS_TRI;
+    const wBgBonusUserBi = T9_WEIGHTS.FUZZY_BG_BONUS_USER_BI;
+    const wBgBonusStarterBi = T9_WEIGHTS.FUZZY_BG_BONUS_STARTER_BI;
+    const wBgBonusCorpusBi = T9_WEIGHTS.FUZZY_BG_BONUS_CORPUS_BI;
+    const wCtxMultUserTri = T9_WEIGHTS.FUZZY_CTX_MULT_USER_TRI;
+    const wCtxMultStarterTri = T9_WEIGHTS.FUZZY_CTX_MULT_STARTER_TRI;
+    const wCtxMultCorpusTri = T9_WEIGHTS.FUZZY_CTX_MULT_CORPUS_TRI;
+    const wCtxMultUserBi = T9_WEIGHTS.FUZZY_CTX_MULT_USER_BI;
+    const wCtxMultStarterBi = T9_WEIGHTS.FUZZY_CTX_MULT_STARTER_BI;
+    const wCtxMultCorpusBi = T9_WEIGHTS.FUZZY_CTX_MULT_CORPUS_BI;
+    const wFuzzyTopicMaxCost = T9_WEIGHTS.FUZZY_TOPIC_MAX_COST;
+    const wFuzzyTopicBonus = T9_WEIGHTS.FUZZY_TOPIC_BONUS;
+    const wFuzzyGramPosCap = T9_WEIGHTS.FUZZY_GRAMMAR_POS_CAP;
+    const wFuzzyGramPosScale = T9_WEIGHTS.FUZZY_GRAMMAR_POS_SCALE;
+    const wFuzzyGramNegFloor = T9_WEIGHTS.FUZZY_GRAMMAR_NEG_FLOOR;
+    const wFuzzyGramNegScale = T9_WEIGHTS.FUZZY_GRAMMAR_NEG_SCALE;
+    const wPhonMinCost = T9_WEIGHTS.FUZZY_PHONETIC_MIN_COST;
+    const wPhonMinFreq = T9_WEIGHTS.FUZZY_PHONETIC_MIN_FREQ;
+    const wPhonBonus = T9_WEIGHTS.FUZZY_PHONETIC_BONUS;
+    const wFirstSameBonus = T9_WEIGHTS.FUZZY_FIRST_SAME_BONUS;
+    const wFirstSwapBonus = T9_WEIGHTS.FUZZY_FIRST_SWAP_BONUS;
+    const wPrioLangBonus = T9_WEIGHTS.FUZZY_PRIO_LANG_BONUS;
+    const wEnAposMinFreq = T9_WEIGHTS.FUZZY_EN_APOS_MIN_FREQ;
+    const wEnAposBonus = T9_WEIGHTS.FUZZY_EN_APOS_BONUS;
+    const wHighFreqCostThresh = T9_WEIGHTS.FUZZY_HIGH_FREQ_COST_THRESHOLD;
+    const wScoreCostSlope = T9_WEIGHTS.FUZZY_SCORE_COST_SLOPE;
+    const wGuardDistSameCost = T9_WEIGHTS.FUZZY_GUARD_DISTANT_SAME_COST;
+    const wGuardDistSameMaxFreq = T9_WEIGHTS.FUZZY_GUARD_DISTANT_SAME_MAX_FREQ;
+    const wGuardDistShortCost = T9_WEIGHTS.FUZZY_GUARD_DISTANT_SHORT_COST;
+    const wGuardDistShortMaxFreq = T9_WEIGHTS.FUZZY_GUARD_DISTANT_SHORT_MAX_FREQ;
+    const wGuardShrinkTinyMaxFreq = T9_WEIGHTS.FUZZY_GUARD_SHRINK_TINY_MAX_FREQ;
+    const wGuardShortRewriteCost = T9_WEIGHTS.FUZZY_GUARD_SHORT_REWRITE_COST;
+    const wGuardShortRewriteMaxFreq = T9_WEIGHTS.FUZZY_GUARD_SHORT_REWRITE_MAX_FREQ;
+    const wLong12E1MaxCost = T9_WEIGHTS.FUZZY_LONG12_E1_MAX_COST;
+    const wLong12E1MinFreq = T9_WEIGHTS.FUZZY_LONG12_E1_MIN_FREQ;
+    const wLong12E1MinScore = T9_WEIGHTS.FUZZY_LONG12_E1_MIN_SCORE;
+    const wLong10E1MaxCost = T9_WEIGHTS.FUZZY_LONG10_E1_MAX_COST;
+    const wLong10E1MinFreq = T9_WEIGHTS.FUZZY_LONG10_E1_MIN_FREQ;
+    const wLong10E1MinScore = T9_WEIGHTS.FUZZY_LONG10_E1_MIN_SCORE;
+    const wLong12E2MaxCost = T9_WEIGHTS.FUZZY_LONG12_E2_MAX_COST;
+    const wLong12E2MinScore = T9_WEIGHTS.FUZZY_LONG12_E2_MIN_SCORE;
+    const wCtxAutoMaxCost = T9_WEIGHTS.FUZZY_CTX_AUTO_MAX_COST;
+    const wCtxAutoMinFreq = T9_WEIGHTS.FUZZY_CTX_AUTO_MIN_FREQ;
+    const wFirstPenShort = T9_WEIGHTS.FUZZY_FIRST_PENALTY_SHORT;
+    const wFirstPenLong = T9_WEIGHTS.FUZZY_FIRST_PENALTY_LONG;
+    const wRolloverBaseCost = T9_WEIGHTS.FUZZY_ROLLOVER_BASE_COST;
 
     function pushScoredCandidate(word, freq, adjCost, edits, langId, kindFlags, targetNormForPhon, personalTieBonus) {
       const boostVal = learningEnabled ? (userBoosts[word] || 0) : 0;
@@ -3026,78 +3354,78 @@
           candNorm.startsWith(normQuery);
         if (overrideTrailingOnly && !isMissingSingleTrailing) return;
         if (overrideEnStrict) {
-          if (effectiveFreq < 10000) return;
-          if (adjCost > (knownFreq > 45 ? 0.45 : 0.65)) return;
+          if (effectiveFreq < wOvEnMinEffFreq) return;
+          if (adjCost > (knownFreq > wOvEnKnownSplit ? wOvEnCostHighKnown : wOvEnCostLowKnown)) return;
         } else {
-          if (adjCost > 0.65) return;
-          if (normQuery.length >= 6 && kindFlags !== 'phonetic' && !isMissingSingleTrailing && adjCost > 0.55) return;
+          if (adjCost > wOvMaxCost) return;
+          if (normQuery.length >= 6 && kindFlags !== 'phonetic' && !isMissingSingleTrailing && adjCost > wOvLongMaxCost) return;
         }
         if (effectiveFreq < knownFreq * overrideMinRatio) return;
       }
 
       if (normQuery.length === 3 && edits >= 2) {
-        if (adjCost > 0.85 || effectiveFreq < 2500) return;
+        if (adjCost > wLen3E2MaxCost || effectiveFreq < wLen3E2MinFreq) return;
       }
       if (normQuery.length === 4 && edits >= 2 && !kindFlags) {
-        if (adjCost > 0.90 || (effectiveFreq < 3000 && !hasBoost)) return;
+        if (adjCost > wLen4E2MaxCost || (effectiveFreq < wLen4E2MinFreq && !hasBoost)) return;
       }
       if (edits >= 2 && normQuery.length - word.length >= 2 && kindFlags !== 'collapsed') {
-        if (effectiveFreq < 1000 && !hasBoost) return;
+        if (effectiveFreq < wShrink2MinFreq && !hasBoost) return;
       }
       if (word.length <= 2 && normQuery.length > word.length && kindFlags !== 'collapsed') {
         return;
       }
 
       const ctxMatch = ctxLookup ? lookupContextMatch(ctxLookup, word, candNorm, foldCfg) : null;
-      if (isMidSentenceCapitalized && !hasBoost && !ctxMatch && (adjCost > 0.45 || effectiveFreq < 40000)) {
+      if (isMidSentenceCapitalized && !hasBoost && !ctxMatch && (adjCost > wProperMaxCost || effectiveFreq < wProperMinFreq)) {
         return;
       }
       const bgBonus = !ctxMatch
         ? 0
         : ctxMatch.tier === 'user_trigram'
-          ? 3.0
+          ? wBgBonusUserTri
           : ctxMatch.tier === 'starter_trigram'
-            ? 2.65
+            ? wBgBonusStarterTri
             : ctxMatch.tier === 'corpus_trigram'
-              ? 2.4
+              ? wBgBonusCorpusTri
               : ctxMatch.tier === 'user_bigram'
-                ? 2.4
+                ? wBgBonusUserBi
                 : ctxMatch.tier === 'starter_bigram'
-                  ? 1.85
-                  : 1.35;
+                  ? wBgBonusStarterBi
+                  : wBgBonusCorpusBi;
       const contextMult = !ctxMatch
         ? 1
         : ctxMatch.tier === 'user_trigram'
-          ? 40
+          ? wCtxMultUserTri
           : ctxMatch.tier === 'starter_trigram'
-            ? 30
+            ? wCtxMultStarterTri
             : ctxMatch.tier === 'corpus_trigram'
-              ? 25
+              ? wCtxMultCorpusTri
               : ctxMatch.tier === 'user_bigram'
-                ? 25
+                ? wCtxMultUserBi
                 : ctxMatch.tier === 'starter_bigram'
-                  ? 15
-                  : 8;
-      const topicBonus = topicSet && adjCost <= 0.85 && topicSet.has(word) ? 1.1 : 0;
+                  ? wCtxMultStarterBi
+                  : wCtxMultCorpusBi;
+      const topicBonus = topicSet && adjCost <= wFuzzyTopicMaxCost && topicSet.has(word) ? wFuzzyTopicBonus : 0;
 
       let grammarBonus = 0;
       let grammarMult = 1;
       if (prevLower && langId === 'ru') {
         grammarMult = getRuGrammarCaseMultiplier(prev2Lower, prevLower, word);
         if (grammarMult > 1) {
-          grammarBonus = Math.min(1.15, Math.log10(grammarMult) * 1.6);
+          grammarBonus = Math.min(wFuzzyGramPosCap, Math.log10(grammarMult) * wFuzzyGramPosScale);
         } else if (grammarMult < 1) {
-          grammarBonus = Math.max(-1.10, Math.log10(grammarMult) * 1.5);
+          grammarBonus = Math.max(wFuzzyGramNegFloor, Math.log10(grammarMult) * wFuzzyGramNegScale);
         }
       }
 
       const isPhoneticIdentity =
         Boolean(queryPhonKey) &&
-        (edits >= 2 || adjCost >= 0.70) &&
-        effectiveFreq >= 5000 &&
+        (edits >= 2 || adjCost >= wPhonMinCost) &&
+        effectiveFreq >= wPhonMinFreq &&
         targetNormForPhon &&
         ruPhoneticKey(targetNormForPhon) === queryPhonKey;
-      const phoneticBonus = isPhoneticIdentity ? 1.85 : 0;
+      const phoneticBonus = isPhoneticIdentity ? wPhonBonus : 0;
 
       const sameFirst = normQuery[0] === word[0] || normalizeWithFold(normQuery[0], foldCfg) === normalizeWithFold(word[0], foldCfg);
       const firstTwoSwap =
@@ -3105,21 +3433,21 @@
         word.length >= 2 &&
         normQuery[0] === normalizeWithFold(word[1], foldCfg) &&
         normQuery[1] === normalizeWithFold(word[0], foldCfg);
-      const firstBonus = sameFirst ? 0.55 : firstTwoSwap ? 0.25 : 0;
-      const prioBonus = priorityLang !== 'auto' && langId === priorityLang ? 0.65 : 0;
+      const firstBonus = sameFirst ? wFirstSameBonus : firstTwoSwap ? wFirstSwapBonus : 0;
+      const prioBonus = priorityLang !== 'auto' && langId === priorityLang ? wPrioLangBonus : 0;
       const apostropheExactBonus =
         langId === 'en' &&
         edits === 1 &&
         candNorm.length === normQuery.length + 1 &&
         candNorm.indexOf("'") !== -1 &&
         candNorm.replace("'", '') === normQuery &&
-        effectiveFreq >= 5000
-          ? 0.85
+        effectiveFreq >= wEnAposMinFreq
+          ? wEnAposBonus
           : 0;
       const tieBonus = Number(personalTieBonus) || 0;
 
       const costLimit =
-        effectiveFreq >= 20000 || ctxMatch ? thresholds.highFreqMaxCost : thresholds.maxCost;
+        effectiveFreq >= wHighFreqCostThresh || ctxMatch ? thresholds.highFreqMaxCost : thresholds.maxCost;
       if (adjCost > costLimit && !hasBoost) return;
 
       const score =
@@ -3132,7 +3460,7 @@
         phoneticBonus +
         apostropheExactBonus +
         tieBonus -
-        adjCost * 2.45;
+        adjCost * wScoreCostSlope;
       if (!hasBoost && !ctxMatch && score < thresholds.extraMinScore) return;
 
       const protectSlangOpt =
@@ -3146,12 +3474,12 @@
         ((candNorm.length === normQuery.length &&
           normQuery.length >= 4 &&
           normQuery.length <= 6 &&
-          adjCost >= 1.15 &&
-          effectiveFreq < 250000) ||
+          adjCost >= wGuardDistSameCost &&
+          effectiveFreq < wGuardDistSameMaxFreq) ||
           (normQuery.length <= 5 &&
             candNorm.length < normQuery.length &&
-            adjCost >= 0.85 &&
-            effectiveFreq < 50000));
+            adjCost >= wGuardDistShortCost &&
+            effectiveFreq < wGuardDistShortMaxFreq));
       const isAggressiveShrinkToTiny =
         protectSlangOpt &&
         aggressiveness !== 'strict' &&
@@ -3161,7 +3489,7 @@
         normQuery.length - candNorm.length >= 2 &&
         candNorm.length <= 3 &&
         kindFlags !== 'collapsed' &&
-        effectiveFreq < 250000;
+        effectiveFreq < wGuardShrinkTinyMaxFreq;
       const isOverAggressiveShortRewrite =
         protectSlangOpt &&
         aggressiveness !== 'strict' &&
@@ -3169,20 +3497,20 @@
         !ctxMatch &&
         normQuery.length <= 4 &&
         edits >= 2 &&
-        (kindFlags === 'phonetic' || adjCost >= 0.65) &&
-        effectiveFreq < 50000;
+        (kindFlags === 'phonetic' || adjCost >= wGuardShortRewriteCost) &&
+        effectiveFreq < wGuardShortRewriteMaxFreq;
 
       let effectiveMinFreq = thresholds.minFreq;
       let effectiveAutoMinScore = thresholds.autoMinScore;
       if (normQuery.length >= 10 && aggressiveness !== 'soft') {
-        if (normQuery.length >= 12 && edits === 1 && adjCost <= 0.45) {
-          effectiveMinFreq = Math.min(effectiveMinFreq, 2);
-          effectiveAutoMinScore = Math.min(effectiveAutoMinScore, -0.80);
-        } else if (edits === 1 && adjCost <= 0.50) {
-          effectiveMinFreq = Math.min(effectiveMinFreq, 8);
-          effectiveAutoMinScore = Math.min(effectiveAutoMinScore, -0.35);
-        } else if (edits >= 2 && normQuery.length >= 12 && adjCost <= 1.15) {
-          effectiveAutoMinScore = Math.min(effectiveAutoMinScore, -0.25);
+        if (normQuery.length >= 12 && edits === 1 && adjCost <= wLong12E1MaxCost) {
+          effectiveMinFreq = Math.min(effectiveMinFreq, wLong12E1MinFreq);
+          effectiveAutoMinScore = Math.min(effectiveAutoMinScore, wLong12E1MinScore);
+        } else if (edits === 1 && adjCost <= wLong10E1MaxCost) {
+          effectiveMinFreq = Math.min(effectiveMinFreq, wLong10E1MinFreq);
+          effectiveAutoMinScore = Math.min(effectiveAutoMinScore, wLong10E1MinScore);
+        } else if (edits >= 2 && normQuery.length >= 12 && adjCost <= wLong12E2MaxCost) {
+          effectiveAutoMinScore = Math.min(effectiveAutoMinScore, wLong12E2MinScore);
         }
       }
 
@@ -3191,7 +3519,7 @@
         !isAggressiveShrinkToTiny &&
         !isOverAggressiveShortRewrite &&
         (hasBoost ||
-          Boolean(ctxMatch && adjCost <= 1.25 && effectiveFreq >= 100) ||
+          Boolean(ctxMatch && adjCost <= wCtxAutoMaxCost && effectiveFreq >= wCtxAutoMinFreq) ||
           (effectiveFreq >= effectiveMinFreq && score >= effectiveAutoMinScore));
 
       fuzzyCandidates.push({
@@ -3227,11 +3555,11 @@
         targetNorm.length >= 2 &&
         normQuery[0] === targetNorm[1] &&
         normQuery[1] === targetNorm[0];
-      const firstPenalty = sameFirst || firstTwoSwap ? 0 : normQuery.length <= 4 ? 0.15 : 0.25;
+      const firstPenalty = sameFirst || firstTwoSwap ? 0 : normQuery.length <= 4 ? wFirstPenShort : wFirstPenLong;
       let adjCost = dl.cost + firstPenalty;
       let effKindFlags = sourceKind || '';
       if (dl.edits === 2 && isOneCharShift2(normQuery, targetNorm)) {
-        adjCost = 0.55 + firstPenalty;
+        adjCost = wRolloverBaseCost + firstPenalty;
         effKindFlags = effKindFlags || 'rollover';
       }
 
@@ -3320,10 +3648,11 @@
 
       // A) Сжатие залипших букв (3+ подряд -> 1 и 2 буквы).
       if (/(.)\1{2,}/.test(normQuery)) {
+        const wCollapsedCost = T9_WEIGHTS.FUZZY_COLLAPSED_REPEAT_COST;
         const col1 = normQuery.replace(/(.)\1{2,}/g, '$1');
         const col2 = normQuery.replace(/(.)\1{2,}/g, '$1$1');
         if (col1.length >= 2) {
-          probeExactString(col1, 0.25);
+          probeExactString(col1, wCollapsedCost);
           if (col1.length > SYMSPELL_PREFIX_LEN) {
             probeDelHash(hashSliceSkip(col1, SYMSPELL_PREFIX_LEN, -1, -1));
           } else if (col1.length >= 3) {
@@ -3333,7 +3662,7 @@
           }
         }
         if (col2 !== col1 && col2.length >= 3) {
-          probeExactString(col2, 0.25);
+          probeExactString(col2, wCollapsedCost);
         }
       }
 
@@ -3390,9 +3719,9 @@
             evaluateIndex(idx, '');
           }
         };
-        scanLongPrefixRange(normQuery.slice(0, 7), 160);
+        scanLongPrefixRange(normQuery.slice(0, 7), T9_WEIGHTS.FUZZY_LONG_TAIL_SCAN7_MAX_SPAN);
         if (normQuery.length >= 9) {
-          scanLongPrefixRange(normQuery.slice(0, 6), 96);
+          scanLongPrefixRange(normQuery.slice(0, 6), T9_WEIGHTS.FUZZY_LONG_TAIL_SCAN6_MAX_SPAN);
         }
       }
 
@@ -3412,7 +3741,7 @@
       }
 
       // D) Разделение слипшихся слов (space-splitting) для длины >= 5 (и 4-буквенных склеек с биграммой/морфо-слотом при normal/strict).
-      const allowShort4Split = aggressiveness !== 'soft' && knownFreq <= 25 && normQuery.length === 4;
+      const allowShort4Split = aggressiveness !== 'soft' && knownFreq <= T9_WEIGHTS.FUZZY_SPLIT_SHORT4_MAX_KNOWN && normQuery.length === 4;
       if ((!overrideMode && !isMidSentenceCapitalized && normQuery.length >= 5) || (!isMidSentenceCapitalized && allowShort4Split)) {
         const splitCtx = {
           bigramsByPrev: context.bigramsByPrev,
@@ -3426,6 +3755,22 @@
           hyphenSupport,
           yoMode
         };
+        const wSplitS4KnownMinPair = T9_WEIGHTS.FUZZY_SPLIT_SHORT4_KNOWN_MIN_PAIR;
+        const wSplitS4KnownRatio = T9_WEIGHTS.FUZZY_SPLIT_SHORT4_KNOWN_RATIO;
+        const wSplitS4K1F1Min = T9_WEIGHTS.FUZZY_SPLIT_SHORT4_K1_F1_MIN;
+        const wSplitS4K1F2Min = T9_WEIGHTS.FUZZY_SPLIT_SHORT4_K1_F2_MIN;
+        const wSplitS4K2Min = T9_WEIGHTS.FUZZY_SPLIT_SHORT4_K2_MIN;
+        const wSplitSingleTailF1Min = T9_WEIGHTS.FUZZY_SPLIT_SINGLE_TAIL_F1_MIN;
+        const wSplitHeadBonus = T9_WEIGHTS.FUZZY_SPLIT_HEAD_BONUS;
+        const wSplitPrevCtxBonus = T9_WEIGHTS.FUZZY_SPLIT_PREV_CTX_BONUS;
+        const wSplitBaseBonus = T9_WEIGHTS.FUZZY_SPLIT_BASE_BONUS;
+        const wSplitPenStrong = T9_WEIGHTS.FUZZY_SPLIT_PENALTY_STRONG;
+        const wSplitPenSingleHead = T9_WEIGHTS.FUZZY_SPLIT_PENALTY_SINGLE_HEAD;
+        const wSplitPenPlain = T9_WEIGHTS.FUZZY_SPLIT_PENALTY_PLAIN;
+        const wSplitCompeteE1Cost = T9_WEIGHTS.FUZZY_SPLIT_COMPETE_E1_MAX_COST;
+        const wSplitCompeteE1Freq = T9_WEIGHTS.FUZZY_SPLIT_COMPETE_E1_MIN_FREQ;
+        const wSplitCtxMultBg = T9_WEIGHTS.FUZZY_SPLIT_CTX_MULT_BG;
+        const wSplitCtxMultPlain = T9_WEIGHTS.FUZZY_SPLIT_CTX_MULT_PLAIN;
         let bestSplit = null;
         for (let k = 1; k <= normQuery.length - 1; k += 1) {
           const rawLeft = normQuery.slice(0, k);
@@ -3446,15 +3791,15 @@
           if (allowShort4Split) {
             const okShortSignal = Boolean(pair.bgType || (k === 1 && pair.morphConfirmed));
             if (!okShortSignal) continue;
-            if (knownFreq > 0 && (!pair.bgType || Math.min(pair.f1, pair.f2) < Math.max(100000, knownFreq * 5000))) {
+            if (knownFreq > 0 && (!pair.bgType || Math.min(pair.f1, pair.f2) < Math.max(wSplitS4KnownMinPair, knownFreq * wSplitS4KnownRatio))) {
               continue;
             }
-            if (k === 1 ? (pair.f1 < 50000 || pair.f2 < 15000) : Math.min(pair.f1, pair.f2) < 10000) continue;
+            if (k === 1 ? (pair.f1 < wSplitS4K1F1Min || pair.f2 < wSplitS4K1F2Min) : Math.min(pair.f1, pair.f2) < wSplitS4K2Min) continue;
           }
           if (isSingleCharTail) {
             if (
               !pair.bgType ||
-              pair.f1 < 15000 ||
+              pair.f1 < wSplitSingleTailF1Min ||
               (pair.bgType !== 'user' && pair.bgType !== 'starter' && !COMMON_TRAILING_PREP_HEADS.has(pair.w1))
             ) {
               continue;
@@ -3463,10 +3808,10 @@
 
           const hasStrongSignal = Boolean(pair.bgType || pair.morphConfirmed);
           const isUnbigrammedSingleCharHead = k === 1 && !hasStrongSignal;
-          const headBonus = !isUnbigrammedSingleCharHead && COMMON_SPLIT_HEADS.has(pair.w1) ? 0.65 : 0;
-          const prevCtxBonus = prevLower && getBigramMatchType(prevLower, pair.w1, normalizeWithFold(pair.w1, foldCfg), context, foldCfg) ? 1.15 : 0;
-          const splitPenalty = hasStrongSignal ? 0.25 : isUnbigrammedSingleCharHead ? 0.90 : 0.50;
-          const splitScore = pair.rankVal + 0.55 + headBonus + prevCtxBonus - splitPenalty * 2.45;
+          const headBonus = !isUnbigrammedSingleCharHead && COMMON_SPLIT_HEADS.has(pair.w1) ? wSplitHeadBonus : 0;
+          const prevCtxBonus = prevLower && getBigramMatchType(prevLower, pair.w1, normalizeWithFold(pair.w1, foldCfg), context, foldCfg) ? wSplitPrevCtxBonus : 0;
+          const splitPenalty = hasStrongSignal ? wSplitPenStrong : isUnbigrammedSingleCharHead ? wSplitPenSingleHead : wSplitPenPlain;
+          const splitScore = pair.rankVal + wSplitBaseBonus + headBonus + prevCtxBonus - splitPenalty * wScoreCostSlope;
           if (!bestSplit || splitScore > bestSplit.score) {
             bestSplit = {
               word: `${pair.w1} ${pair.w2}`,
@@ -3481,7 +3826,7 @@
         if (bestSplit && !bestSplit.hasBigram) {
           for (let f = 0; f < fuzzyCandidates.length; f += 1) {
             const fc = fuzzyCandidates[f];
-            if (fc.canAutocorrect && fc.edits === 1 && fc.adjCost <= 0.55 && fc.freq >= 20000) {
+            if (fc.canAutocorrect && fc.edits === 1 && fc.adjCost <= wSplitCompeteE1Cost && fc.freq >= wSplitCompeteE1Freq) {
               hasStrongSingleEdit = true;
               break;
             }
@@ -3491,7 +3836,7 @@
           fuzzyCandidates.push({
             word: bestSplit.word,
             freq: bestSplit.freq,
-            contextFreq: bestSplit.freq * (bestSplit.hasBigram ? 20 : 2),
+            contextFreq: bestSplit.freq * (bestSplit.hasBigram ? wSplitCtxMultBg : wSplitCtxMultPlain),
             hasBigram: bestSplit.hasBigram,
             score: bestSplit.score,
             canAutocorrect: bestSplit.canAutocorrect
@@ -3509,13 +3854,14 @@
           normQuery.length <= 24 &&
           (activeMatch.id === 'ru' || activeMatch.id === 'en')
         ) {
+          const wSmCompeteE1Cost = T9_WEIGHTS.FUZZY_SPACEMISS_COMPETE_E1_COST;
           let hasOneEditWord = false;
           for (let f = 0; f < fuzzyCandidates.length; f += 1) {
             const fc = fuzzyCandidates[f];
             if (
               fc.canAutocorrect &&
               fc.edits === 1 &&
-              fc.adjCost <= 0.90 &&
+              fc.adjCost <= wSmCompeteE1Cost &&
               !Object.prototype.hasOwnProperty.call(CURATED_FUSED_SMART_SPLITS, fc.word.toLowerCase())
             ) {
               hasOneEditWord = true;
@@ -3523,6 +3869,21 @@
             }
           }
           if (!hasOneEditWord) {
+            const wSmMorphK1F1 = T9_WEIGHTS.FUZZY_SPACEMISS_MORPH_K1_F1_MIN;
+            const wSmMorphK1F2 = T9_WEIGHTS.FUZZY_SPACEMISS_MORPH_K1_F2_MIN;
+            const wSmMorphK2F1 = T9_WEIGHTS.FUZZY_SPACEMISS_MORPH_K2_F1_MIN;
+            const wSmMorphK2F2 = T9_WEIGHTS.FUZZY_SPACEMISS_MORPH_K2_F2_MIN;
+            const wSmK1F1 = T9_WEIGHTS.FUZZY_SPACEMISS_K1_F1_MIN;
+            const wSmK1F2Strong = T9_WEIGHTS.FUZZY_SPACEMISS_K1_F2_STRONG;
+            const wSmK1F2Plain = T9_WEIGHTS.FUZZY_SPACEMISS_K1_F2_PLAIN;
+            const wSmK2MinStrong = T9_WEIGHTS.FUZZY_SPACEMISS_K2_MIN_STRONG;
+            const wSmK2MinMorph = T9_WEIGHTS.FUZZY_SPACEMISS_K2_MIN_MORPH;
+            const wSmK2MinPlain = T9_WEIGHTS.FUZZY_SPACEMISS_K2_MIN_PLAIN;
+            const wSmCuratedBonus = T9_WEIGHTS.FUZZY_SPACEMISS_CURATED_BONUS;
+            const wSmBaseBonus = T9_WEIGHTS.FUZZY_SPACEMISS_BASE_BONUS;
+            const wSmPenalty = T9_WEIGHTS.FUZZY_SPACEMISS_PENALTY;
+            const wSmCtxMult = T9_WEIGHTS.FUZZY_SPACEMISS_CTX_MULT;
+
             const missSet = activeMatch.id === 'ru' ? RU_SPACEBAR_MISS_CHARS : EN_SPACEBAR_MISS_CHARS;
             let bestSpaceMiss = null;
             for (let k = 1; k <= normQuery.length - 3; k += 1) {
@@ -3550,23 +3911,23 @@
                   !pair.bgType &&
                   pair.morphConfirmed &&
                   activeMatch.id === 'ru' &&
-                  (k === 1 ? pair.f1 >= 50000 && pair.f2 >= 10000 : pair.f1 >= 15000 && pair.f2 >= 5000)
+                  (k === 1 ? pair.f1 >= wSmMorphK1F1 && pair.f2 >= wSmMorphK1F2 : pair.f1 >= wSmMorphK2F1 && pair.f2 >= wSmMorphK2F2)
               );
               if (!pair || (!pair.bgType && !isCuratedFused && !isMorphSpaceMiss)) continue;
               const minF = Math.min(pair.f1, pair.f2);
               const isStrongBg = pair.bgType === 'user' || pair.bgType === 'starter' || isCuratedFused;
               if (k === 1) {
-                if (pair.f1 < 50000 || pair.f2 < (isStrongBg || isMorphSpaceMiss ? 10000 : 30000)) continue;
+                if (pair.f1 < wSmK1F1 || pair.f2 < (isStrongBg || isMorphSpaceMiss ? wSmK1F2Strong : wSmK1F2Plain)) continue;
               } else {
-                if (minF < (isStrongBg ? 500 : isMorphSpaceMiss ? 5000 : 2500)) continue;
+                if (minF < (isStrongBg ? wSmK2MinStrong : isMorphSpaceMiss ? wSmK2MinMorph : wSmK2MinPlain)) continue;
               }
-              const headBonus = COMMON_SPLIT_HEADS.has(pair.w1) ? 0.65 : 0;
+              const headBonus = COMMON_SPLIT_HEADS.has(pair.w1) ? wSplitHeadBonus : 0;
               const prevCtxBonus =
                 prevLower && getBigramMatchType(prevLower, pair.w1, normalizeWithFold(pair.w1, foldCfg), context, foldCfg)
-                  ? 1.15
+                  ? wSplitPrevCtxBonus
                   : 0;
-              const curatedBonus = isCuratedFused ? 2.5 : 0;
-              const splitScore = pair.rankVal + 0.45 + headBonus + prevCtxBonus + curatedBonus - 0.55 * 2.45;
+              const curatedBonus = isCuratedFused ? wSmCuratedBonus : 0;
+              const splitScore = pair.rankVal + wSmBaseBonus + headBonus + prevCtxBonus + curatedBonus - wSmPenalty * wScoreCostSlope;
               if (!bestSpaceMiss || splitScore > bestSpaceMiss.score) {
                 bestSpaceMiss = {
                   word: isCuratedFused ? CURATED_FUSED_SMART_SPLITS[fusedWithoutMiss] : `${pair.w1} ${pair.w2}`,
@@ -3581,7 +3942,7 @@
               fuzzyCandidates.push({
                 word: bestSpaceMiss.word,
                 freq: bestSpaceMiss.freq,
-                contextFreq: bestSpaceMiss.freq * 20,
+                contextFreq: bestSpaceMiss.freq * wSmCtxMult,
                 hasBigram: true,
                 score: bestSpaceMiss.score,
                 canAutocorrect: true
@@ -3602,6 +3963,10 @@
         }
       }
       if (!overrideMode && sessionWordsList.length > 0 && normQuery.length >= 5) {
+        const wSessTypoMaxCost = T9_WEIGHTS.FUZZY_SESSION_TYPO_MAX_COST;
+        const wSessTypoFreq = T9_WEIGHTS.FUZZY_SESSION_TYPO_FREQ;
+        const wSessTypoCtxFreq = T9_WEIGHTS.FUZZY_SESSION_TYPO_CTX_FREQ;
+        const wSessTypoBonus = T9_WEIGHTS.FUZZY_SESSION_TYPO_BONUS;
         for (let i = 0; i < sessionWordsList.length && i < 24; i += 1) {
           const it = sessionWordsList[i];
           const sw = typeof it === 'string' ? it.trim() : (it && it.word ? String(it.word).trim() : '');
@@ -3611,15 +3976,15 @@
           if (Math.abs(swNorm.length - normQuery.length) > 1) continue;
           if (!activeMatch.singleLangLowerRe.test(swNorm)) continue;
           const dl = computeWeightedDamerauLevenshtein(normQuery, swNorm, activeMatch, keyboardProximity, 1, personalKeyDiscounts);
-          if (dl.edits === 1 && dl.cost <= 0.65 && !isIgnored(swLower, ignoredWordsSet)) {
+          if (dl.edits === 1 && dl.cost <= wSessTypoMaxCost && !isIgnored(swLower, ignoredWordsSet)) {
             fuzzyCandidates.push({
               word: sw,
-              freq: 180000,
-              contextFreq: 360000,
+              freq: wSessTypoFreq,
+              contextFreq: wSessTypoCtxFreq,
               hasBigram: false,
               edits: 1,
               adjCost: dl.cost,
-              score: Math.log10(180001) + 0.85 - dl.cost * 2.45,
+              score: Math.log10(wSessTypoFreq + 1) + wSessTypoBonus - dl.cost * wScoreCostSlope,
               canAutocorrect: aggressiveness !== 'soft'
             });
           }
@@ -3633,7 +3998,7 @@
     const bestFuzzy = fuzzyCandidates[0] || null;
 
     if (layoutWord) {
-      if (!bestFuzzy || layoutWord.freq >= bestFuzzy.freq * 0.25) {
+      if (!bestFuzzy || layoutWord.freq >= bestFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_VS_FUZZY_RATIO) {
         autocorrect = { word: layoutWord.word, reason: 'layout', freq: layoutWord.freq };
       }
     }
@@ -3647,9 +4012,9 @@
         normQuery.length >= 4 &&
         bfNorm.length === normQuery.length + 1 &&
         bfNorm.startsWith(normQuery) &&
-        bestFuzzy.freq >= 10000;
+        bestFuzzy.freq >= T9_WEIGHTS.FUZZY_MISSING_LAST_MIN_FREQ;
       const effectiveDomFactor = isMissingSingleLastChar
-        ? (bestFuzzy.freq >= 30000 ? 1.35 : 2.5)
+        ? (bestFuzzy.freq >= T9_WEIGHTS.FUZZY_MISSING_LAST_HIGH_FREQ ? T9_WEIGHTS.FUZZY_MISSING_LAST_DOM_HIGH : T9_WEIGHTS.FUZZY_MISSING_LAST_DOM_MID)
         : thresholds.prefixDominanceFactor;
       if (
         competingPrefixFreq === 0 ||

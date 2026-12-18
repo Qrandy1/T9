@@ -21,6 +21,7 @@ const DIST_DIR = path.join(ROOT, 'dist');
 const BUNDLES = {
   'engine.js': [
     'src/engine/01_constants_and_utils.js',
+    'src/engine/01b_weights.js',
     'src/engine/02_index_and_symspell.js',
     'src/engine/03_cache_and_distance.js',
     'src/engine/04_grammar_and_phrases.js',

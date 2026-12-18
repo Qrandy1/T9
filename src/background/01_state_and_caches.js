@@ -13,6 +13,7 @@ if (typeof globalThis.T9_ENGINE === 'undefined' && typeof importScripts === 'fun
 const REGISTRY = globalThis.T9_LANGUAGE_REGISTRY;
 const SETTINGS_MOD = globalThis.T9_SETTINGS;
 const ENGINE = globalThis.T9_ENGINE;
+const T9_WEIGHTS = ENGINE.T9_WEIGHTS;
 const COMBINED_PATTERNS = REGISTRY.buildCombinedPatterns(REGISTRY.languages);
 const FOLD_CFG = ENGINE.buildFoldConfig(REGISTRY);
 
@@ -227,7 +228,7 @@ function isLearnableWord(word, allowDigits) {
   return PURE_LEARNABLE_RE.test(word);
 }
 
-function getEngineContext() {
+function getEngineContext(nowMs) {
   return {
     registry: REGISTRY,
     foldCfg: FOLD_CFG,
@@ -259,7 +260,8 @@ function getEngineContext() {
     semanticEmbeddings,
     ruMorph,
     neuralLm,
-    queryCache
+    queryCache,
+    nowMs: Number.isFinite(nowMs) ? nowMs : undefined
   };
 }
 

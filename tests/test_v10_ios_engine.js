@@ -12,7 +12,15 @@ assert.strictEqual(fxManifest.browser_specific_settings.gecko.strict_min_version
 assert(fs.existsSync(path.join(ROOT, '.gitignore')));
 const gitignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
 assert(gitignore.includes('temp/'));
-assert(!fs.existsSync(path.join(ROOT, 'temp')), 'temp/ must be cleaned up');
+const tempDir = path.join(ROOT, 'temp');
+if (fs.existsSync(tempDir)) {
+  const disallowedTemp = fs.readdirSync(tempDir).filter((name) => !/^rankings_[\w.-]+\.json$/.test(name));
+  assert.strictEqual(
+    disallowedTemp.length,
+    0,
+    `temp/ must be cleaned up (only gitignored rankings_*.json snapshots allowed, found: ${disallowedTemp.join(', ')})`
+  );
+}
 assert(!fs.existsSync(path.join(ROOT, 'data', 'ru_50k.txt')), 'legacy ru_50k.txt must be deleted');
 assert(!fs.existsSync(path.join(ROOT, 'data', 'en_50k.txt')), 'legacy en_50k.txt must be deleted');
 assert(fs.existsSync(path.join(ROOT, 'data', 'ru_dict.txt.gz')));
@@ -26,6 +34,8 @@ execFileSync(process.execPath, [path.join(ROOT, 'build.js'), 'all'], { stdio: 'p
 assert(fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'data', 'ru_dict.txt.gz')));
 assert(fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'data', 'bigrams.json')));
 assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'data', 'ru_50k.txt')));
+assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'temp')), 'temp/ must not be packaged in dist/firefox');
+assert(!fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'temp')), 'temp/ must not be packaged in dist/chrome');
 fs.rmSync(path.join(ROOT, 'dist'), { recursive: true, force: true });
 console.log('✓ Hygiene, manifest strict_min_version=113.0, .gz assets and build output verified');
 

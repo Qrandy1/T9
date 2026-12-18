@@ -150,9 +150,9 @@
   const SMART_PUNCT_WITH_SPACE = new Set([',', '.', '!', '?', ':', ';']);
   const SMART_PUNCT_NO_SPACE = new Set([')', ']', '»']);
   const SENSITIVE_NAME_ID_RE =
-    /(captcha|otp|cvv|cvc|one[-_]?time[-_]?code|cc[-_]?(?:num|number|exp|csc|cvv|cvc)|card[-_]?num(?:ber)?|pass(?:word|wd|code))/i;
+    /(captcha|otp|cvv|cvc|one[-_]?time[-_]?code|cc[-_]?(?:num|number|exp|csc|cvv|cvc)|card[-_]?num(?:ber)?|pass(?:word|wd|code)|(?:^|[^a-z])(?:user[-_]?)?(?:login|username|user[-_]name|e[-_]?mail)(?:$|[^a-z]|address|addr|input|field|box|id|name)(?![-_]?(?:body|message|msg|subject|content|compose)(?:$|[^a-z])))/i;
   const SENSITIVE_AUTOCOMPLETE_RE =
-    /^(?:cc-.+|one-time-code|current-password|new-password)$/i;
+    /^(?:cc-.+|one-time-code|current-password|new-password|username|email)$/i;
   const INLINE_VOID_TAGS = new Set([
     'IMG', 'SVG', 'VIDEO', 'AUDIO', 'CANVAS', 'IFRAME', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'HR'
   ]);

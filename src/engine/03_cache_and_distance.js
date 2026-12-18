@@ -60,7 +60,7 @@
     };
   }
 
-  function buildCacheKey(kind, lowerOrRaw, prevWord, limit, opts, settings, index, personalKeyVersion) {
+  function buildCacheKey(kind, lowerOrRaw, prevWord, limit, opts, settings, index, personalKeyVersion, nowMs) {
     const agg = opts.aggressiveness || settings.autocorrectAggressiveness || 'normal';
     const yo = opts.yoMode || settings.yoMode || 'force';
     const langsKey = index && index.activeLangIds ? index.activeLangIds.join(',') : '';
@@ -136,7 +136,8 @@
         : '';
     const leftCtxTag = leftCtxHash !== 0 ? `|l${leftCtxHash >>> 0}` : '';
     const sessTag = sessionHash !== 0 ? `|s${sessionHash >>> 0}` : '';
-    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${leftCtxTag}${sessTag}`;
+    const nowTag = Number.isFinite(nowMs) ? `|n${nowMs}` : '';
+    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${leftCtxTag}${sessTag}${nowTag}`;
   }
 
   function isRussianSilentInsert(target, pos) {
@@ -356,7 +357,7 @@
 
   function computeRecencyDecay(updatedAt, halfLifeDays, floor, nowMs) {
     if (!updatedAt || updatedAt <= 0) return 1;
-    const now = nowMs || Date.now();
+    const now = Number.isFinite(nowMs) && nowMs > 0 ? nowMs : Date.now();
     const ageDays = Math.max(0, (now - updatedAt) / 86400000);
     if (ageDays <= 0.01) return 1;
     return floor + (1 - floor) * Math.pow(0.5, ageDays / halfLifeDays);

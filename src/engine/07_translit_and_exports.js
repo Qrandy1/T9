@@ -433,6 +433,7 @@
   }
 
   const exported = {
+    T9_WEIGHTS,
     DEFAULT_LIMIT,
     MAX_LIMIT,
     SHORT_BUCKET_CAP,
@@ -524,6 +525,7 @@
   };
 
   root.T9_ENGINE = exported;
+  root.T9_WEIGHTS = T9_WEIGHTS;
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = exported;
   }

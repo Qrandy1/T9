@@ -439,7 +439,11 @@ async function runBenchmark() {
   }
 }
 
-runBenchmark().catch((err) => {
-  console.error('BENCHMARK ERROR:', err);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  runBenchmark().catch((err) => {
+    console.error('BENCHMARK ERROR:', err);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { TYPO_CASES, CONTEXT_PREFIX_CASES, VALID_WORDS };

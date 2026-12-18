@@ -275,7 +275,7 @@ async function run() {
   doc._execHandler = null;
   assert.strictEqual(sl.textContent, 'a@b.c ');
 
-  // Privacy & code editors (15 fields)
+  // Privacy & code editors (including autocorrect/spellcheck/data-gramm/login/username/email)
   const blocked = [
     (() => { const e = doc.createElement('input'); e.type = 'password'; return e; })(),
     (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('inputmode', 'numeric'); return e; })(),
@@ -285,6 +285,21 @@ async function run() {
     (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('autocomplete', 'cc-number'); return e; })(),
     (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('autocomplete', 'current-password'); return e; })(),
     (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('autocomplete', 'new-password'); return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('autocomplete', 'username'); return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('autocomplete', 'email'); return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('autocomplete', 'section-auth username'); return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('autocorrect', 'off'); return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('spellcheck', 'false'); return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('data-gramm', 'false'); return e; })(),
+    (() => { const e = doc.createElement('textarea'); e.setAttribute('spellcheck', 'false'); return e; })(),
+    (() => { const e = doc.createElement('div'); e.setAttribute('contenteditable', 'true'); e.setAttribute('data-gramm', 'false'); return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('name', 'login'); return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.id = 'userLogin'; return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('name', 'username'); return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.id = 'user_name'; return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('name', 'email'); return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.id = 'emailAddress'; return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('name', 'e-mail'); return e; })(),
     (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('name', 'card_cvv'); return e; })(),
     (() => { const e = doc.createElement('input'); e.type = 'text'; e.id = 'captcha'; return e; })(),
     (() => { const w = doc.createElement('div'); w.className = 'monaco-editor'; const t = doc.createElement('textarea'); t.className = 'inputarea'; w.appendChild(t); doc.body.appendChild(w); return t; })(),
@@ -301,7 +316,41 @@ async function run() {
     await tick(35);
     assert(!getPopup() || !getPopup().classList.contains('is-open'), 'Privacy blocked field #' + i + ' must remain closed');
   }
-  console.log('✓ Regression checks (mid-word, Slate beforeinput, 15 privacy/editor fields) passed');
+  // Ensure Space autocorrect also stays inactive inside login/email/autocorrect=off fields
+  for (const attrs of [{ name: 'login' }, { autocomplete: 'email' }, { autocorrect: 'off' }, { spellcheck: 'false' }, { 'data-gramm': 'false' }]) {
+    const sf = doc.createElement('input');
+    sf.type = 'text';
+    for (const [k, v] of Object.entries(attrs)) sf.setAttribute(k, v);
+    doc.body.appendChild(sf);
+    sf.focus();
+    sf.value = 'првиет';
+    sf.setSelectionRange(6, 6);
+    sf.dispatchEvent(new MockEvent('input', { bubbles: true }));
+    await tick(25);
+    sf.value = 'првиет ';
+    sf.setSelectionRange(7, 7);
+    sf.dispatchEvent(new MockEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    sf.dispatchEvent(new MockEvent('input', { bubbles: true, data: ' ', inputType: 'insertText' }));
+    await tick(35);
+    assert.strictEqual(sf.value, 'првиет ', `Sensitive field ${JSON.stringify(attrs)} must not autocorrect`);
+  }
+  // Negative control: normal fields (autocomplete="off", dialogInput, email-body, spellcheck="true") MUST activate
+  const allowedFields = [
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('autocomplete', 'off'); return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.id = 'dialogInput'; return e; })(),
+    (() => { const e = doc.createElement('textarea'); e.id = 'email-body'; return e; })(),
+    (() => { const e = doc.createElement('input'); e.type = 'text'; e.setAttribute('spellcheck', 'true'); e.setAttribute('autocorrect', 'on'); e.setAttribute('data-gramm', 'true'); return e; })()
+  ];
+  for (let i = 0; i < allowedFields.length; i++) {
+    const af = allowedFields[i];
+    doc.body.appendChild(af);
+    af.focus();
+    af.value = 'прив';
+    af.setSelectionRange(4, 4);
+    af.dispatchEvent(new MockEvent('input', { bubbles: true }));
+    assert(await waitShown(), 'Allowed non-sensitive field #' + i + ' must open popup');
+  }
+  console.log(`✓ Regression checks (mid-word, Slate beforeinput, ${blocked.length} privacy/editor fields + ${allowedFields.length} allowed controls) passed`);
 
   // Mirror-div style caching + DOM node reuse + Race condition rejection (v0.96)
   const perfIn = doc.createElement('input');

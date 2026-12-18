@@ -189,17 +189,40 @@ async function runTests() {
   const ctxQ = await send({ type: 'T9_QUERY', prefix: 'г', prev2Word: 'в', prevWord: 'новом', limit: 5 });
   assert(ctxQ.suggestions.slice(0, 3).includes('году'), `Expected 'году' in top-3 after 'в новом', got ${ctxQ.suggestions}`);
 
-  // 2. Grammar helper sanity check directly on engine
+  // 2. Grammar helper & T9_WEIGHTS frozen sanity check directly on engine
   const eng = env.bgCtx.T9_ENGINE;
+  assert(eng.T9_WEIGHTS && Object.isFrozen(eng.T9_WEIGHTS), 'T9_ENGINE.T9_WEIGHTS must be a frozen weights registry');
+  assert(env.bgCtx.T9_WEIGHTS === eng.T9_WEIGHTS, 'globalThis.T9_WEIGHTS must match T9_ENGINE.T9_WEIGHTS');
+  assert(Object.keys(eng.T9_WEIGHTS).length >= 300, 'T9_WEIGHTS must contain centralized scoring weights');
   assert(eng.getRuGrammarCaseMultiplier('', 'хочу', 'сделать') > 2.0, 'Modal infinitive trigger must boost сделать');
   const datProj = eng.getRuGrammarCaseMultiplier('', 'по', 'проекту');
   const nomProj = eng.getRuGrammarCaseMultiplier('', 'по', 'проект');
   assert(datProj > nomProj, `Expected dative 'по проекту' (${datProj}) > 'по проект' (${nomProj})`);
 
-  // 3. Sublinear boost + recency decay check
-  const decayNow = eng.computeRecencyDecay(Date.now(), 30, 0.35, Date.now());
-  const decayOld = eng.computeRecencyDecay(Date.now() - 180 * 86400000, 30, 0.35, Date.now());
+  // 3. Sublinear boost + recency decay check (deterministic via ctx.nowMs)
+  const fixedNow = 1700000000000;
+  const decayNow = eng.computeRecencyDecay(fixedNow, 30, 0.35, fixedNow);
+  const decayOld = eng.computeRecencyDecay(fixedNow - 180 * 86400000, 30, 0.35, fixedNow);
   assert(decayNow > 0.99 && decayOld < 0.40, `Expected recency decay drop: now=${decayNow}, old=${decayOld}`);
+
+  // Verify ctx.nowMs controls recency scoring deterministically inside collectPrefixMatches
+  const baseIdx = vm.runInContext('searchIndex', env.bgCtx);
+  const baseCtx = vm.runInContext('getEngineContext()', env.bgCtx);
+  const tsBoost = sharedStorage.userBoostTimestamps['проблемочка'];
+  const getWordScore = (res, w) => {
+    const idxW = res.words.indexOf(w);
+    return idxW >= 0 ? res.scores[idxW] : 0;
+  };
+  const freshRes = eng.collectPrefixMatches(baseIdx, 'проблем', 'проблем', 10, {}, { ...baseCtx, nowMs: tsBoost });
+  const staleRes = eng.collectPrefixMatches(baseIdx, 'проблем', 'проблем', 10, {}, { ...baseCtx, nowMs: tsBoost + 180 * 86400000 });
+  const freshRes2 = eng.collectPrefixMatches(baseIdx, 'проблем', 'проблем', 10, {}, { ...baseCtx, nowMs: tsBoost });
+  const freshBoostScore = getWordScore(freshRes, 'проблемочка');
+  const staleBoostScore = getWordScore(staleRes, 'проблемочка');
+  const freshBoostScore2 = getWordScore(freshRes2, 'проблемочка');
+  assert(
+    freshBoostScore > staleBoostScore && freshBoostScore === freshBoostScore2,
+    `ctx.nowMs must deterministically control boost recency: fresh=${freshBoostScore}, stale=${staleBoostScore}, repeat=${freshBoostScore2}`
+  );
 
   // Stale boost (6 hits, 180 days ago) should NOT beat high-frequency case-matched 'проблем' after 'без'
   assert.notStrictEqual(genQ.suggestions[0], 'проблемочка', 'Stale boost should decay and not overpower "без проблем"');
