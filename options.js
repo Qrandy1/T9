@@ -200,6 +200,7 @@
   const expSnippetsEl = document.getElementById('exp-snippets');
   const expSitesEl = document.getElementById('exp-sites');
   const expKeyModelEl = document.getElementById('exp-key-model');
+  const expUsageMetricsEl = document.getElementById('exp-usage-metrics');
   const btnExportJsonEl = document.getElementById('btn-export-json');
   const btnImportJsonEl = document.getElementById('btn-import-json');
   const inputImportJsonEl = document.getElementById('input-import-json');
@@ -217,6 +218,8 @@
   const diagAvgPingEl = document.getElementById('diag-avg-ping');
   const diagCacheStatsEl = document.getElementById('diag-cache-stats');
   const diagAutocorrectSummaryEl = document.getElementById('diag-autocorrect-summary');
+  const diagUsageEl = document.getElementById('diag-usage');
+  const diagUsageSubEl = document.getElementById('diag-usage-sub');
   const btnRefreshDiagEl = document.getElementById('btn-refresh-diag');
   const filterUndoneOnlyEl = document.getElementById('filter-undone-only');
   const btnCopyUndoneJsonEl = document.getElementById('btn-copy-undone-json');
@@ -254,6 +257,7 @@
   let currentLangCounts = {};
   let currentAutocorrectLog = [];
   let currentTypingStats = null;
+  let currentUsageMetrics = null;
   let lastDiagStats = null;
   let activeHeatmapLayout = 'ru';
   let symSpellPollTimer = null;
@@ -1242,6 +1246,75 @@
     diagNeuralEl.textContent = `${sizeNote}${vocab.toLocaleString('ru-RU')} слов · ${dimNote}${srcNote}`;
   }
 
+  function renderUsageMetricsDiag(metrics) {
+    if (!diagUsageEl) return;
+    if (!metrics || typeof metrics !== 'object') {
+      diagUsageEl.textContent = 'Accept: — · Revert BS: — · BS + поздн. (≤10 с): —';
+      if (diagUsageSubEl) {
+        diagUsageSubEl.textContent = 'пока нет данных (счётчики не накапливаются в инкогнито)';
+      }
+      return;
+    }
+
+    const sug = metrics.suggestions || {};
+    const shown = Number(sug.shown) || 0;
+    const rank1 = Number(sug.acceptedRank1) || 0;
+    const rank2 = Number(sug.acceptedRank2) || 0;
+    const rank3p = Number(sug.acceptedRank3Plus) || 0;
+    const accepted = Number(sug.acceptedTotal) || (rank1 + rank2 + rank3p);
+    const dismissed = Number(sug.dismissed) || 0;
+
+    const acTotals = metrics.autocorrectTotals || {};
+    const applied = Number(acTotals.applied) || 0;
+    const undone = Number(acTotals.undone) || 0;
+    const lateEdited = Number(acTotals.lateEdited) || 0;
+
+    const acceptStr = shown > 0 ? `${((accepted / shown) * 100).toFixed(1)}% (${accepted}/${shown})` : '—';
+    const revertStr = applied > 0 ? `${((undone / applied) * 100).toFixed(1)}% (${undone}/${applied})` : '—';
+    const editCombined = undone + lateEdited;
+    const editStr = applied > 0 ? `${((editCombined / applied) * 100).toFixed(1)}% (${editCombined}/${applied})` : '—';
+
+    diagUsageEl.textContent = `Accept: ${acceptStr} · Revert BS: ${revertStr} · BS + поздн. (≤10 с): ${editStr}`;
+
+    if (diagUsageSubEl) {
+      const parts = [];
+      parts.push(`ранги ${rank1}/${rank2}/${rank3p} · закрыто ${dismissed}`);
+
+      const src = metrics.sources || {};
+      const srcParts = [];
+      for (const k of ['neural', 'ngram', 'morph', 'userDict', 'session']) {
+        const v = Number(src[k]) || 0;
+        if (v > 0) srcParts.push(`${k}:${v}`);
+      }
+      if (srcParts.length > 0) {
+        parts.push(`источники ${srcParts.join(', ')}`);
+      }
+
+      const byType = metrics.autocorrect || {};
+      const typeParts = [];
+      for (const t of ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet']) {
+        const row = byType[t];
+        if (!row) continue;
+        const a = Number(row.applied) || 0;
+        const u = Number(row.undone) || 0;
+        const le = Number(row.lateEdited) || 0;
+        if (a > 0 || u > 0 || le > 0) {
+          typeParts.push(le > 0 ? `${t} ${u}/${a} (поздн. ${le})` : `${t} ${u}/${a}`);
+        }
+      }
+      if (typeParts.length > 0) {
+        parts.push(`типы: ${typeParts.join(', ')}`);
+      }
+
+      const lat = metrics.latency || {};
+      if ((Number(lat.count) || 0) > 0) {
+        parts.push(`задержка p50 ${lat.p50Label || '—'} / p95 ${lat.p95Label || '—'}`);
+      }
+
+      diagUsageSubEl.textContent = parts.join(' · ');
+    }
+  }
+
   function renderDiagnostics(res) {
     if (!res || !res.ok) return;
     lastDiagStats = res;
@@ -1302,8 +1375,12 @@
     if (isPlainObject(res.typingStats)) {
       currentTypingStats = res.typingStats;
     }
+    if (isPlainObject(res.usageMetrics)) {
+      currentUsageMetrics = res.usageMetrics;
+    }
     renderAutocorrectLog();
     renderTypingStats(currentTypingStats);
+    renderUsageMetricsDiag(currentUsageMetrics);
   }
 
   const HEATMAP_LAYOUTS = {
@@ -1765,6 +1842,72 @@
     return out;
   }
 
+  const BACKUP_USAGE_AC_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet'];
+  const BACKUP_USAGE_SOURCES = ['neural', 'ngram', 'morph', 'userDict', 'session'];
+  const BACKUP_USAGE_LATENCY_BUCKETS = 10;
+
+  function sanitizeUsageMetrics(raw) {
+    const safeInt = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? Math.min(1000000000, Math.floor(n)) : 0;
+    };
+    const suggestions = {
+      shown: 0,
+      acceptedRank1: 0,
+      acceptedRank2: 0,
+      acceptedRank3Plus: 0,
+      dismissed: 0
+    };
+    const sources = {};
+    for (const s of BACKUP_USAGE_SOURCES) sources[s] = 0;
+    const autocorrect = {};
+    for (const t of BACKUP_USAGE_AC_TYPES) autocorrect[t] = { applied: 0, undone: 0, lateEdited: 0 };
+    const latency = {
+      buckets: new Array(BACKUP_USAGE_LATENCY_BUCKETS).fill(0),
+      count: 0,
+      sumMs: 0
+    };
+
+    if (!isPlainObject(raw)) {
+      return { version: 1, suggestions, sources, autocorrect, latency };
+    }
+    if (isPlainObject(raw.suggestions)) {
+      suggestions.shown = safeInt(raw.suggestions.shown);
+      suggestions.acceptedRank1 = safeInt(raw.suggestions.acceptedRank1);
+      suggestions.acceptedRank2 = safeInt(raw.suggestions.acceptedRank2);
+      suggestions.acceptedRank3Plus = safeInt(raw.suggestions.acceptedRank3Plus);
+      suggestions.dismissed = safeInt(raw.suggestions.dismissed);
+    }
+    if (isPlainObject(raw.sources)) {
+      for (const s of BACKUP_USAGE_SOURCES) sources[s] = safeInt(raw.sources[s]);
+    }
+    if (isPlainObject(raw.autocorrect)) {
+      for (const t of BACKUP_USAGE_AC_TYPES) {
+        if (isPlainObject(raw.autocorrect[t])) {
+          autocorrect[t] = {
+            applied: safeInt(raw.autocorrect[t].applied),
+            undone: safeInt(raw.autocorrect[t].undone),
+            lateEdited: safeInt(raw.autocorrect[t].lateEdited)
+          };
+        }
+      }
+    }
+    if (isPlainObject(raw.latency)) {
+      let sumBuckets = 0;
+      if (Array.isArray(raw.latency.buckets)) {
+        for (let i = 0; i < BACKUP_USAGE_LATENCY_BUCKETS; i += 1) {
+          const c = safeInt(raw.latency.buckets[i]);
+          latency.buckets[i] = c;
+          sumBuckets += c;
+        }
+      }
+      latency.count = Math.max(safeInt(raw.latency.count), sumBuckets);
+      const rawSum = Number(raw.latency.sumMs);
+      latency.sumMs = Number.isFinite(rawSum) && rawSum >= 0 ? Math.round(rawSum * 100) / 100 : 0;
+    }
+    return { version: 1, suggestions, sources, autocorrect, latency };
+  }
+
   function parseAndValidateBackup(rawText) {
     let parsed;
     try {
@@ -1803,7 +1946,8 @@
       'userBigrams' in data ||
       'userTrigrams' in data ||
       'userSnippets' in data ||
-      'personalKeyMisses' in data;
+      'personalKeyMisses' in data ||
+      'usageMetrics' in data;
     if (!hasAnyKnownSection) {
       return { ok: false, error: 'В резервной копии нет поддерживаемых разделов данных' };
     }
@@ -1840,6 +1984,9 @@
     }
     if ('personalKeyMisses' in data && !isPlainObject(data.personalKeyMisses)) {
       return { ok: false, error: 'Повреждён раздел personalKeyMisses' };
+    }
+    if ('usageMetrics' in data && !isPlainObject(data.usageMetrics)) {
+      return { ok: false, error: 'Повреждён раздел usageMetrics' };
     }
 
     const patchToSave = {};
@@ -1910,6 +2057,10 @@
     if ('personalKeyMisses' in data) {
       importedKeyMisses = sanitizeKeyMisses(data.personalKeyMisses);
       summaryParts.push(`модель клавиш: ${Object.keys(importedKeyMisses).length}`);
+    }
+    if ('usageMetrics' in data) {
+      patchToSave.usageMetrics = sanitizeUsageMetrics(data.usageMetrics);
+      summaryParts.push('метрики полезности');
     }
 
     return {
@@ -2581,8 +2732,9 @@
     const wantSnippets = !expSnippetsEl || expSnippetsEl.checked;
     const wantSites = !expSitesEl || expSitesEl.checked;
     const wantKeyModel = !expKeyModelEl || expKeyModelEl.checked;
+    const wantUsageMetrics = !expUsageMetricsEl || expUsageMetricsEl.checked;
 
-    if (!wantSettings && !wantDicts && !wantSnippets && !wantSites && !wantKeyModel) {
+    if (!wantSettings && !wantDicts && !wantSnippets && !wantSites && !wantKeyModel && !wantUsageMetrics) {
       setFeedback(backupFeedbackEl, 'Выберите хотя бы один раздел для экспорта', 'error');
       return;
     }
@@ -2597,7 +2749,8 @@
         userBigrams: [],
         userTrigrams: [],
         userSnippets: {},
-        typingStats: null
+        typingStats: null,
+        usageMetrics: null
       },
       (items) => {
         const cleanSettings = normalizeSettings(items);
@@ -2633,6 +2786,9 @@
         if (wantKeyModel) {
           const rawKeyMisses = items && isPlainObject(items.typingStats) ? items.typingStats.keyMisses : {};
           exportData.personalKeyMisses = sanitizeKeyMisses(rawKeyMisses);
+        }
+        if (wantUsageMetrics) {
+          exportData.usageMetrics = sanitizeUsageMetrics(items ? items.usageMetrics : null);
         }
 
         const payload = {
@@ -2780,7 +2936,8 @@
       unknownCounts: {},
       userSnippets: {},
       autocorrectLog: [],
-      typingStats: {}
+      typingStats: {},
+      usageMetrics: {}
     };
 
     chrome.storage.local.set(resetPayload, () => {
@@ -2793,10 +2950,12 @@
       currentSnippets = {};
       currentAutocorrectLog = [];
       currentTypingStats = null;
+      currentUsageMetrics = null;
       resetSnippetEditForm();
       renderAll();
       renderAutocorrectLog();
       renderTypingStats(null);
+      renderUsageMetricsDiag(null);
       chrome.runtime.sendMessage({ type: 'T9_FULL_RESET' }, () => {
         fetchStats(freshSettings.enabledLanguages);
         updateStorageUsage();
@@ -2971,7 +3130,9 @@
           return;
         }
         currentTypingStats = res.typingStats || null;
+        currentUsageMetrics = res.usageMetrics || null;
         renderTypingStats(currentTypingStats);
+        renderUsageMetricsDiag(currentUsageMetrics);
         updateStorageUsage();
         setFeedback(typingStatsFeedbackEl, 'Статистика печати и карта опечаток очищены', 'ok');
       });
@@ -3038,7 +3199,7 @@
             ? changes.suppressedAutocorrects.newValue
             : {};
           logChanged = true;
-        } else if (key === 'typingStats') {
+        } else if (key === 'typingStats' || key === 'usageMetrics') {
           typingStatsChanged = true;
         } else if (SETTING_KEYS.includes(key)) {
           if (key === 'enabledLanguages') languagesChanged = true;

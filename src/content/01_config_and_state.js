@@ -212,6 +212,7 @@
 
   let activeTarget = null; // { kind: 'input' | 'contenteditable', el: HTMLElement }
   let suggestions = [];
+  let suggestionSources = [];
   let selectedIndex = 0;
   let lastRenderedPrefix = '';
   let isOpen = false;
@@ -269,7 +270,12 @@
   let autocorrectLogSeq = 0;
   let pendingLatencySumMs = 0;
   let pendingLatencyCount = 0;
+  let pendingLatencySamples = [];
   let latencyFlushTimer = null;
+  let activeUsagePopup = null; // { sig, el, accepted, dismissed }
+  let pendingLateEditChecks = []; // RAM-only <= 10 s late-edit checks
+  const LATE_EDIT_WINDOW_MS = 10000;
+  const MAX_PENDING_LATE_EDITS = 16;
   let typingBurstChars = 0;
   let typingBurstStartMs = 0;
   let typingBurstLastMs = 0;

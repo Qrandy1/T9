@@ -28,6 +28,13 @@ const MAX_SUGGESTION_DISMISSALS = 300;
 const MAX_TYPING_STATS_DAYS = 30;
 const MAX_TYPO_PAIRS = 100;
 const MAX_SPEED_SAMPLES = 30;
+const USAGE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet'];
+const USAGE_AUTOCORRECT_TYPE_SET = new Set(USAGE_AUTOCORRECT_TYPES);
+const USAGE_SUGGESTION_SOURCES = ['neural', 'ngram', 'morph', 'userDict', 'session'];
+const USAGE_SUGGESTION_SOURCE_SET = new Set(USAGE_SUGGESTION_SOURCES);
+const USAGE_LATENCY_BOUNDS_MS = [0.5, 1, 2, 4, 8, 16, 32, 64, 128];
+const USAGE_LATENCY_BUCKET_COUNT = USAGE_LATENCY_BOUNDS_MS.length + 1;
+const MAX_RECENT_AC_METRIC_IDS = 120;
 const SYMSPELL_CHUNK_SIZE = 2500;
 const INDEX_CACHE_DB_NAME = 't9-index-cache';
 const INDEX_CACHE_STORE_NAME = 'snapshots';
@@ -176,6 +183,8 @@ let slangWordsNormSet = new Set();
 let slangDictPromise = null;
 let autocorrectLog = []; // Кольцевой буфер последних MAX_AUTOCORRECT_LOG автозамен.
 let typingStats = createEmptyTypingStats();
+let usageMetrics = createEmptyUsageMetrics();
+let recentAutocorrectMetricMap = new Map(); // RAM-only dedup: logId -> { type, undone, lateEdited }
 let personalKeyDiscounts = null; // { [typedChar]: { [expectedChar]: discount } } | null
 let personalKeyVersion = 0;
 let personalKeyPairsCount = 0;
@@ -193,6 +202,8 @@ let saveUnknownTimer = null;
 let saveDismissalsTimer = null;
 let saveTypingStatsTimer = null;
 let pendingSelfTypingStatsWrites = 0;
+let saveUsageMetricsTimer = null;
+let pendingSelfUsageMetricsWrites = 0;
 
 function rebuildIgnoredWordsCache() {
   const nextSet = new Set();
@@ -1038,6 +1049,372 @@ function computeTypingStatsSummary() {
     personalKeyPairs: personalKeyActiveList.map((item) => ({ ...item }))
   };
 }
+
+// =========================================================================
+// Локальные агрегатные метрики полезности (usageMetrics — строго без слов)
+// =========================================================================
+function createEmptyUsageMetrics() {
+  const autocorrect = Object.create(null);
+  for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
+    autocorrect[USAGE_AUTOCORRECT_TYPES[i]] = { applied: 0, undone: 0, lateEdited: 0 };
+  }
+  const sources = Object.create(null);
+  for (let i = 0; i < USAGE_SUGGESTION_SOURCES.length; i += 1) {
+    sources[USAGE_SUGGESTION_SOURCES[i]] = 0;
+  }
+  return {
+    version: 1,
+    suggestions: {
+      shown: 0,
+      acceptedRank1: 0,
+      acceptedRank2: 0,
+      acceptedRank3Plus: 0,
+      dismissed: 0
+    },
+    sources,
+    autocorrect,
+    latency: {
+      buckets: new Array(USAGE_LATENCY_BUCKET_COUNT).fill(0),
+      count: 0,
+      sumMs: 0
+    }
+  };
+}
+
+function toSafeCount(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(1000000000, Math.floor(n));
+}
+
+function normalizeUsageMetrics(raw) {
+  const out = createEmptyUsageMetrics();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+
+  if (raw.suggestions && typeof raw.suggestions === 'object' && !Array.isArray(raw.suggestions)) {
+    out.suggestions.shown = toSafeCount(raw.suggestions.shown);
+    out.suggestions.acceptedRank1 = toSafeCount(raw.suggestions.acceptedRank1);
+    out.suggestions.acceptedRank2 = toSafeCount(raw.suggestions.acceptedRank2);
+    out.suggestions.acceptedRank3Plus = toSafeCount(raw.suggestions.acceptedRank3Plus);
+    out.suggestions.dismissed = toSafeCount(raw.suggestions.dismissed);
+  }
+
+  if (raw.sources && typeof raw.sources === 'object' && !Array.isArray(raw.sources)) {
+    for (let i = 0; i < USAGE_SUGGESTION_SOURCES.length; i += 1) {
+      const k = USAGE_SUGGESTION_SOURCES[i];
+      out.sources[k] = toSafeCount(raw.sources[k]);
+    }
+  }
+
+  if (raw.autocorrect && typeof raw.autocorrect === 'object' && !Array.isArray(raw.autocorrect)) {
+    for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
+      const t = USAGE_AUTOCORRECT_TYPES[i];
+      const item = raw.autocorrect[t];
+      if (!item || typeof item !== 'object') continue;
+      out.autocorrect[t] = {
+        applied: toSafeCount(item.applied),
+        undone: toSafeCount(item.undone),
+        lateEdited: toSafeCount(item.lateEdited)
+      };
+    }
+  }
+
+  if (raw.latency && typeof raw.latency === 'object' && !Array.isArray(raw.latency)) {
+    let bucketSum = 0;
+    if (Array.isArray(raw.latency.buckets)) {
+      for (let i = 0; i < USAGE_LATENCY_BUCKET_COUNT; i += 1) {
+        const c = toSafeCount(raw.latency.buckets[i]);
+        out.latency.buckets[i] = c;
+        bucketSum += c;
+      }
+    }
+    const rawCount = toSafeCount(raw.latency.count);
+    out.latency.count = Math.max(rawCount, bucketSum);
+    const rawSum = Number(raw.latency.sumMs);
+    out.latency.sumMs = Number.isFinite(rawSum) && rawSum >= 0 ? Math.round(rawSum * 100) / 100 : 0;
+  }
+
+  return out;
+}
+
+function serializeUsageMetrics() {
+  const autocorrectOut = {};
+  for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
+    const t = USAGE_AUTOCORRECT_TYPES[i];
+    const item = usageMetrics.autocorrect[t] || { applied: 0, undone: 0, lateEdited: 0 };
+    autocorrectOut[t] = {
+      applied: toSafeCount(item.applied),
+      undone: toSafeCount(item.undone),
+      lateEdited: toSafeCount(item.lateEdited)
+    };
+  }
+  const sourcesOut = {};
+  for (let i = 0; i < USAGE_SUGGESTION_SOURCES.length; i += 1) {
+    const s = USAGE_SUGGESTION_SOURCES[i];
+    sourcesOut[s] = toSafeCount(usageMetrics.sources[s]);
+  }
+  return {
+    version: 1,
+    suggestions: {
+      shown: toSafeCount(usageMetrics.suggestions.shown),
+      acceptedRank1: toSafeCount(usageMetrics.suggestions.acceptedRank1),
+      acceptedRank2: toSafeCount(usageMetrics.suggestions.acceptedRank2),
+      acceptedRank3Plus: toSafeCount(usageMetrics.suggestions.acceptedRank3Plus),
+      dismissed: toSafeCount(usageMetrics.suggestions.dismissed)
+    },
+    sources: sourcesOut,
+    autocorrect: autocorrectOut,
+    latency: {
+      buckets: usageMetrics.latency.buckets.slice(0, USAGE_LATENCY_BUCKET_COUNT),
+      count: toSafeCount(usageMetrics.latency.count),
+      sumMs: Number.isFinite(usageMetrics.latency.sumMs) && usageMetrics.latency.sumMs >= 0
+        ? Math.round(usageMetrics.latency.sumMs * 100) / 100
+        : 0
+    }
+  };
+}
+
+function writeUsageMetricsToStorage() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+  pendingSelfUsageMetricsWrites += 1;
+  let decremented = false;
+  const done = () => {
+    if (!decremented) {
+      decremented = true;
+      pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
+    }
+  };
+  try {
+    const maybePromise = chrome.storage.local.set({ usageMetrics: serializeUsageMetrics() }, done);
+    if (maybePromise && typeof maybePromise.then === 'function') {
+      maybePromise.then(done, done);
+    }
+  } catch (_) {
+    done();
+  }
+}
+
+function persistUsageMetricsImmediate() {
+  if (saveUsageMetricsTimer) {
+    clearTimeout(saveUsageMetricsTimer);
+    saveUsageMetricsTimer = null;
+  }
+  writeUsageMetricsToStorage();
+}
+
+function schedulePersistUsageMetrics() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+  if (saveUsageMetricsTimer) clearTimeout(saveUsageMetricsTimer);
+  saveUsageMetricsTimer = setTimeout(() => {
+    saveUsageMetricsTimer = null;
+    writeUsageMetricsToStorage();
+  }, 1200);
+}
+
+function resetUsageMetricsState() {
+  usageMetrics = createEmptyUsageMetrics();
+  recentAutocorrectMetricMap.clear();
+  if (saveUsageMetricsTimer) {
+    clearTimeout(saveUsageMetricsTimer);
+    saveUsageMetricsTimer = null;
+  }
+}
+
+function classifyAutocorrectMetricType(rawReason, isSnippet, original, replaced) {
+  if (isSnippet) return 'snippet';
+  const r = String(rawReason || '').trim().toLowerCase();
+  if (r === 'snippet') return 'snippet';
+  if (r === 'lookback') return 'lookback';
+  if (r === 'layout') return 'layout';
+  if (r === 'split' || r === 'join' || r === 'split/merge') return 'split/merge';
+  if (r === 'ru-morph' || r === 'morph' || r === 'context') return 'ru-morph';
+  if (USAGE_AUTOCORRECT_TYPE_SET.has(r)) return r;
+  if (typeof original === 'string' && typeof replaced === 'string') {
+    const origHasSpace = original.trim().indexOf(' ') !== -1;
+    const replHasSpace = replaced.trim().indexOf(' ') !== -1;
+    if (origHasSpace !== replHasSpace) return 'split/merge';
+  }
+  return 'typo';
+}
+
+function normalizeUsageSource(rawSource) {
+  const s = String(rawSource || '').trim();
+  return USAGE_SUGGESTION_SOURCE_SET.has(s) ? s : '';
+}
+
+function rememberRecentAutocorrectMetric(logId, metricType) {
+  if (!logId) return;
+  recentAutocorrectMetricMap.set(logId, { type: metricType, undone: false, lateEdited: false });
+  if (recentAutocorrectMetricMap.size > MAX_RECENT_AC_METRIC_IDS) {
+    const oldestKey = recentAutocorrectMetricMap.keys().next().value;
+    if (oldestKey !== undefined) recentAutocorrectMetricMap.delete(oldestKey);
+  }
+}
+
+function recordUsageSuggestionShown(rawCount) {
+  const delta = Math.max(1, Math.min(20, Math.round(Number(rawCount) || 1)));
+  usageMetrics.suggestions.shown += delta;
+  schedulePersistUsageMetrics();
+}
+
+function recordUsageSuggestionAccepted(rawRank, rawSource) {
+  const rank = Number(rawRank);
+  if (Number.isFinite(rank) && rank >= 3) {
+    usageMetrics.suggestions.acceptedRank3Plus += 1;
+  } else if (Number.isFinite(rank) && rank === 2) {
+    usageMetrics.suggestions.acceptedRank2 += 1;
+  } else {
+    usageMetrics.suggestions.acceptedRank1 += 1;
+  }
+  const src = normalizeUsageSource(rawSource);
+  if (src) {
+    usageMetrics.sources[src] = (usageMetrics.sources[src] || 0) + 1;
+  }
+  schedulePersistUsageMetrics();
+}
+
+function recordUsageSuggestionDismissed(rawCount) {
+  const delta = Math.max(1, Math.min(20, Math.round(Number(rawCount) || 1)));
+  usageMetrics.suggestions.dismissed += delta;
+  schedulePersistUsageMetrics();
+}
+
+function recordUsageAutocorrectApplied(logId, rawReason, isSnippet, original, replaced) {
+  const metricType = classifyAutocorrectMetricType(rawReason, isSnippet, original, replaced);
+  usageMetrics.autocorrect[metricType].applied += 1;
+  if (logId) {
+    rememberRecentAutocorrectMetric(logId, metricType);
+  }
+  schedulePersistUsageMetrics();
+  return metricType;
+}
+
+function recordUsageAutocorrectUndone(logId, rawReason, isSnippet, original, replaced) {
+  const rec = logId ? recentAutocorrectMetricMap.get(logId) : null;
+  if (rec && rec.undone) return false;
+  const metricType = rec
+    ? rec.type
+    : classifyAutocorrectMetricType(rawReason, isSnippet, original, replaced);
+  usageMetrics.autocorrect[metricType].undone += 1;
+  if (rec) {
+    rec.undone = true;
+  } else if (logId) {
+    recentAutocorrectMetricMap.set(logId, { type: metricType, undone: true, lateEdited: false });
+  }
+  schedulePersistUsageMetrics();
+  return true;
+}
+
+function recordUsageAutocorrectLateEdit(logId, rawReason, original, replaced) {
+  const rec = logId ? recentAutocorrectMetricMap.get(logId) : null;
+  if (rec && (rec.undone || rec.lateEdited)) return false;
+  const metricType = rec
+    ? rec.type
+    : classifyAutocorrectMetricType(rawReason, false, original, replaced);
+  usageMetrics.autocorrect[metricType].lateEdited += 1;
+  if (rec) {
+    rec.lateEdited = true;
+  } else if (logId) {
+    recentAutocorrectMetricMap.set(logId, { type: metricType, undone: false, lateEdited: true });
+  }
+  schedulePersistUsageMetrics();
+  return true;
+}
+
+function recordUsageLatency(ms) {
+  const v = Number(ms);
+  if (!Number.isFinite(v) || v < 0 || v >= 60000) return;
+  let bucketIdx = USAGE_LATENCY_BOUNDS_MS.length;
+  for (let i = 0; i < USAGE_LATENCY_BOUNDS_MS.length; i += 1) {
+    if (v <= USAGE_LATENCY_BOUNDS_MS[i]) {
+      bucketIdx = i;
+      break;
+    }
+  }
+  usageMetrics.latency.buckets[bucketIdx] += 1;
+  usageMetrics.latency.count += 1;
+  usageMetrics.latency.sumMs += v;
+  schedulePersistUsageMetrics();
+}
+
+function computeLatencyPercentileFromHistogram(buckets, totalCount, pct) {
+  if (!totalCount || totalCount <= 0) return { ms: 0, label: '—', overflow: false };
+  const target = Math.max(1, Math.ceil(totalCount * pct));
+  let cum = 0;
+  for (let i = 0; i < USAGE_LATENCY_BOUNDS_MS.length; i += 1) {
+    cum += buckets[i] || 0;
+    if (cum >= target) {
+      const bound = USAGE_LATENCY_BOUNDS_MS[i];
+      return { ms: bound, label: `≤${bound} мс`, overflow: false };
+    }
+  }
+  const topBound = USAGE_LATENCY_BOUNDS_MS[USAGE_LATENCY_BOUNDS_MS.length - 1];
+  return { ms: topBound, label: `>${topBound} мс`, overflow: true };
+}
+
+function computeUsageMetricsSummary() {
+  const snap = serializeUsageMetrics();
+  const s = snap.suggestions;
+  const acceptedTotal = s.acceptedRank1 + s.acceptedRank2 + s.acceptedRank3Plus;
+  const acceptRate = s.shown > 0 ? acceptedTotal / s.shown : 0;
+
+  let appliedTotal = 0;
+  let undoneTotal = 0;
+  let lateEditedTotal = 0;
+  let nonSnippetApplied = 0;
+  let nonSnippetUndone = 0;
+  let nonSnippetLateEdited = 0;
+  for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
+    const t = USAGE_AUTOCORRECT_TYPES[i];
+    const row = snap.autocorrect[t];
+    appliedTotal += row.applied;
+    undoneTotal += row.undone;
+    lateEditedTotal += row.lateEdited;
+    if (t !== 'snippet') {
+      nonSnippetApplied += row.applied;
+      nonSnippetUndone += row.undone;
+      nonSnippetLateEdited += row.lateEdited;
+    }
+  }
+
+  const revertRate = appliedTotal > 0 ? undoneTotal / appliedTotal : 0;
+  const totalEditRate = appliedTotal > 0 ? (undoneTotal + lateEditedTotal) / appliedTotal : 0;
+  const nonSnippetRevertRate = nonSnippetApplied > 0 ? nonSnippetUndone / nonSnippetApplied : 0;
+  const p50 = computeLatencyPercentileFromHistogram(snap.latency.buckets, snap.latency.count, 0.5);
+  const p95 = computeLatencyPercentileFromHistogram(snap.latency.buckets, snap.latency.count, 0.95);
+
+  return {
+    version: 1,
+    suggestions: {
+      ...s,
+      acceptedTotal
+    },
+    acceptRate,
+    sources: { ...snap.sources },
+    autocorrect: snap.autocorrect,
+    autocorrectTotals: {
+      applied: appliedTotal,
+      undone: undoneTotal,
+      lateEdited: lateEditedTotal,
+      nonSnippetApplied,
+      nonSnippetUndone,
+      nonSnippetLateEdited
+    },
+    revertRate,
+    totalEditRate,
+    nonSnippetRevertRate,
+    latency: {
+      boundsMs: USAGE_LATENCY_BOUNDS_MS.slice(),
+      buckets: snap.latency.buckets,
+      count: snap.latency.count,
+      avgMs: snap.latency.count > 0 ? snap.latency.sumMs / snap.latency.count : 0,
+      p50Ms: p50.ms,
+      p50Label: p50.label,
+      p95Ms: p95.ms,
+      p95Label: p95.label
+    }
+  };
+}
 function persistAutocorrectLog() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   chrome.storage.local.set({ autocorrectLog: autocorrectLog.slice() });
@@ -1063,11 +1440,12 @@ function appendAutocorrectLog(entry) {
   persistAutocorrectLog();
   if (!record.undoneByBackspace) {
     recordAutocorrectToStats(record.original, record.replaced, record.timestamp);
+    recordUsageAutocorrectApplied(record.id, entry.reason, false, record.original, record.replaced);
   }
   return record;
 }
 
-function markAutocorrectLogUndone(id, rawOriginal, rawReplaced) {
+function markAutocorrectLogUndone(id, rawOriginal, rawReplaced, rawReason) {
   const targetId = id ? String(id) : '';
   let orig = rawOriginal ? String(rawOriginal).trim() : '';
   let repl = rawReplaced ? String(rawReplaced).trim() : '';
@@ -1104,6 +1482,7 @@ function markAutocorrectLogUndone(id, rawOriginal, rawReplaced) {
   if (updated) {
     persistAutocorrectLog();
     recordAutocorrectUndoToStats(orig, repl, undoTs);
+    recordUsageAutocorrectUndone(targetId, rawReason, false, orig, repl);
   }
   return updated;
 }
@@ -1444,7 +1823,8 @@ function loadUserData() {
         autocorrectLog: [],
         suppressedAutocorrects: {},
         suggestionDismissals: {},
-        typingStats: {}
+        typingStats: {},
+        usageMetrics: {}
       },
       (items) => {
         bgSettings = SETTINGS_MOD.mergeSettings(items);
@@ -1476,6 +1856,7 @@ function loadUserData() {
         suppressedAutocorrects = normalizeSuppressedAutocorrects(items ? items.suppressedAutocorrects : {});
         suggestionDismissals = normalizeSuggestionDismissals(items ? items.suggestionDismissals : {});
         typingStats = normalizeTypingStats(items ? items.typingStats : {});
+        usageMetrics = normalizeUsageMetrics(items ? items.usageMetrics : {});
         rebuildPersonalKeyDiscounts();
         rebuildUserDictCache();
         rebuildUserBoostsCache();
@@ -3558,7 +3939,12 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         limit,
         ignoredWordsSet
       );
-      return { ok: true, suggestions: out, tookMs: performance.now() - startedAt };
+      return {
+        ok: true,
+        suggestions: out,
+        suggestionSources: out.map(() => (isRuClause ? 'morph' : 'ngram')),
+        tookMs: performance.now() - startedAt
+      };
     }
     return { ok: true, suggestions: [], tookMs: performance.now() - startedAt };
   }
@@ -3629,6 +4015,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
 
   // 1. Персональные триграммы (prev2 + prev1 -> next).
   const personalTriSet = new Set();
+  const nextWordSourceMap = new Map();
   if (hasValidPrev2 && trigramsByPair.size > 0) {
     const triBucket = trigramsByPair.get(`${prev2}\t${prev}`);
     if (triBucket) {
@@ -4311,6 +4698,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         const isSingleWordCtx = leftWords.length <= 1;
         const isRichSeqCtx = leftWords.length >= 3;
         const neuralInjectedSet = new Set();
+        const neuralBoostedSet = new Set();
 
         // Нейро-подкачка следующего слова при многословном контексте (2+ слова), без двойного буста:
         // - при 3+ словах в предложении подкачиваем топ-4 кандидата нейросети (IT/деловые/разговорные слова вне Tatoeba)
@@ -4443,20 +4831,47 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
             nextSc = Math.max(origSc, topProtectedNextCap);
           }
           ranked[i][1] = nextSc;
+          if (!isPersonalNext && nextSc > origSc && m >= 1.05) {
+            neuralBoostedSet.add(cand);
+          }
         }
         ranked.sort((a, b) => b[1] - a[1]);
+        for (let i = 0; i < ranked.length; i += 1) {
+          const nw = ranked[i][0];
+          if ((neuralInjectedSet.has(nw) || neuralBoostedSet.has(nw)) && !personalTriSet.has(nw) && !personalBiSet.has(nw)) {
+            nextWordSourceMap.set(nw, 'neural');
+          }
+        }
       }
     }
   }
 
   const suggestions = [];
+  const suggestionSources = [];
   for (let i = 0; i < ranked.length && suggestions.length < limit; i += 1) {
-    suggestions.push(ranked[i][0]);
+    const w = ranked[i][0];
+    suggestions.push(w);
+    const tagged = nextWordSourceMap.get(w);
+    if (tagged) {
+      suggestionSources.push(tagged);
+    } else if (
+      personalTriSet.has(w) ||
+      personalBiSet.has(w) ||
+      starterSet.has(w) ||
+      corpusTriFreqMap.has(w)
+    ) {
+      suggestionSources.push('ngram');
+    } else if (prevLangId === 'ru' && getRuNextGrammarMult(w) > 1.05) {
+      suggestionSources.push('morph');
+    } else {
+      suggestionSources.push('ngram');
+    }
   }
 
   return {
     ok: true,
     suggestions,
+    suggestionSources,
     tookMs: performance.now() - startedAt
   };
 }
@@ -4569,6 +4984,17 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
       rebuildPersonalKeyDiscounts(isEmptyReset ? { resetVersion: true } : undefined);
       invalidateQueryCache();
     }
+    if (changes.usageMetrics && !pendingSelfUsageMetricsWrites) {
+      if (saveUsageMetricsTimer) {
+        clearTimeout(saveUsageMetricsTimer);
+        saveUsageMetricsTimer = null;
+      }
+      const nextUsage = changes.usageMetrics.newValue;
+      usageMetrics = normalizeUsageMetrics(nextUsage);
+      if (!nextUsage || typeof nextUsage !== 'object' || Object.keys(nextUsage).length === 0) {
+        recentAutocorrectMetricMap.clear();
+      }
+    }
     if (changes.enabledLanguages) {
       const nextIds = REGISTRY.normalizeEnabledLanguages(changes.enabledLanguages.newValue);
       if (nextIds.join(',') !== activeLanguageIds.join(',')) {
@@ -4579,10 +5005,15 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
     }
   });
 }
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+function isIncognitoSender(sender) {
+  return Boolean(sender && sender.tab && sender.tab.incognito === true);
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message !== 'object') {
     return false;
   }
+  const incognito = isIncognitoSender(sender);
 
   if (message.type === 'T9_QUERY') {
     ensureReady()
@@ -4620,7 +5051,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
-        recordEngineLatency(res && res.tookMs);
+        if (!incognito) {
+          recordEngineLatency(res && res.tookMs);
+          recordUsageLatency(res && res.tookMs);
+        }
         debugLog('T9_QUERY', message.prefix, '-> suggestions:', res.suggestions, 'autocorrect:', res.autocorrect);
         sendResponse(res);
       })
@@ -4665,7 +5099,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           priorityLanguage: message.priorityLanguage,
           layoutDirection: message.layoutDirection
         });
-        recordEngineLatency(res && res.tookMs);
+        if (!incognito) {
+          recordEngineLatency(res && res.tookMs);
+          recordUsageLatency(res && res.tookMs);
+        }
         debugLog('T9_AUTOCORRECT', message.word, '->', res.autocorrect, res.autocorrectReason);
         sendResponse(res);
       })
@@ -4797,6 +5234,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'T9_LEARN_WORD') {
+    if (incognito) {
+      sendResponse({ ok: false, added: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const res = addWordToUserDict(message.word, message.source || 'undo', !bgSettings.ignoreWordsWithDigits);
@@ -4809,6 +5250,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'T9_RECORD_SELECTION') {
+    if (incognito) {
+      sendResponse({ ok: true, skipped: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const tokens = String(message.word || '').trim().split(/\s+/).filter(Boolean);
@@ -4829,6 +5274,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         if (message.acceptedSuggestion !== false) {
           recordSuggestionAcceptedToStats(message.charsSaved || 0, Date.now());
+          recordUsageSuggestionAccepted(message.rank, message.source);
         }
         sendResponse({ ok: true });
       })
@@ -4839,9 +5285,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'T9_RECORD_DISMISSAL') {
+    if (incognito) {
+      sendResponse({ ok: false, recorded: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
       .then(() => {
         const res = recordSuggestionDismissal(message.prefix, message.word);
+        recordUsageSuggestionDismissed(1);
         sendResponse({ ok: Boolean(res && res.recorded), ...res });
       })
       .catch((err) => {
@@ -4851,6 +5302,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'T9_ROLLBACK_SELECTION') {
+    if (incognito) {
+      sendResponse({ ok: true, skipped: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         rollbackSelectionLearning(message.word, message.prevWord, message.prev2Word);
@@ -4863,6 +5318,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'T9_COMMIT_WORD') {
+    if (incognito) {
+      sendResponse({ ok: true, learned: false, skipped: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then((index) => {
         const res = handleCommittedWord(
@@ -5069,6 +5528,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'T9_LOG_AUTOCORRECT') {
+    if (incognito) {
+      sendResponse({ ok: false, entry: null, skipped: 'incognito' });
+      return false;
+    }
     loadUserData()
       .then(() => {
         const record = appendAutocorrectLog(message);
@@ -5081,9 +5544,22 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'T9_MARK_AUTOCORRECT_UNDO') {
+    if (incognito) {
+      sendResponse({
+        ok: false,
+        adaptive: { suppressedNow: false, undoCount: 0, key: '' },
+        skipped: 'incognito'
+      });
+      return false;
+    }
     loadUserData()
       .then(() => {
-        const updated = markAutocorrectLogUndone(message.id, message.original, message.replaced);
+        const updated = markAutocorrectLogUndone(
+          message.id,
+          message.original,
+          message.replaced,
+          message.reason
+        );
         const adaptive =
           bgSettings.adaptiveAutocorrect !== false
             ? recordAutocorrectUndoAdaptive(message.original, message.replaced)
@@ -5162,27 +5638,79 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'T9_REPORT_LATENCY') {
-    if (Array.isArray(message.samples)) {
-      for (let i = 0; i < message.samples.length; i += 1) {
-        recordE2ELatency(message.samples[i]);
+    if (!incognito) {
+      if (Array.isArray(message.samples)) {
+        for (let i = 0; i < message.samples.length; i += 1) {
+          recordE2ELatency(message.samples[i]);
+          recordUsageLatency(message.samples[i]);
+        }
+      } else if (typeof message.sumMs === 'number' && typeof message.count === 'number' && message.count > 0) {
+        if (Number.isFinite(message.sumMs) && message.sumMs >= 0) {
+          e2eLatencySumMs += message.sumMs;
+          e2eLatencyCount += message.count;
+          recordUsageLatency(message.sumMs / message.count);
+        }
+      } else if (typeof message.ms === 'number') {
+        recordE2ELatency(message.ms);
+        recordUsageLatency(message.ms);
       }
-    } else if (typeof message.sumMs === 'number' && typeof message.count === 'number' && message.count > 0) {
-      if (Number.isFinite(message.sumMs) && message.sumMs >= 0) {
-        e2eLatencySumMs += message.sumMs;
-        e2eLatencyCount += message.count;
-      }
-    } else if (typeof message.ms === 'number') {
-      recordE2ELatency(message.ms);
     }
     sendResponse({
       ok: true,
+      skipped: incognito ? 'incognito' : undefined,
       avgPingMs: e2eLatencyCount > 0 ? e2eLatencySumMs / e2eLatencyCount : 0,
       pingSampleCount: e2eLatencyCount
     });
     return false;
   }
 
+  if (message.type === 'T9_RECORD_USAGE_EVENT') {
+    if (incognito) {
+      sendResponse({ ok: true, skipped: 'incognito' });
+      return false;
+    }
+    loadUserData()
+      .then(() => {
+        const kind = String(message.kind || '');
+        if (kind === 'suggestion_shown') {
+          recordUsageSuggestionShown(message.count || 1);
+        } else if (kind === 'suggestion_accepted') {
+          recordUsageSuggestionAccepted(message.rank, message.source);
+        } else if (kind === 'suggestion_dismissed') {
+          recordUsageSuggestionDismissed(message.count || 1);
+        } else if (kind === 'snippet_applied') {
+          recordUsageAutocorrectApplied(message.id || '', 'snippet', true);
+        } else if (kind === 'snippet_undone') {
+          recordUsageAutocorrectUndone(message.id || '', 'snippet', true);
+        } else if (kind === 'autocorrect_late_edit') {
+          recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '');
+        }
+        sendResponse({ ok: true });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
+  if (message.type === 'T9_CLEAR_USAGE_METRICS') {
+    loadUserData()
+      .then(() => {
+        resetUsageMetricsState();
+        persistUsageMetricsImmediate();
+        sendResponse({ ok: true, usageMetrics: computeUsageMetricsSummary() });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, error: String(err) });
+      });
+    return true;
+  }
+
   if (message.type === 'T9_REPORT_TYPING_STATS') {
+    if (incognito) {
+      sendResponse({ ok: true, skipped: 'incognito' });
+      return false;
+    }
     loadUserData()
       .then(() => {
         if (Array.isArray(message.speedBursts)) {
@@ -5215,9 +5743,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     loadUserData()
       .then(() => {
         typingStats = createEmptyTypingStats();
+        resetUsageMetricsState();
         rebuildPersonalKeyDiscounts({ resetVersion: true });
         persistTypingStatsImmediate();
-        sendResponse({ ok: true, typingStats: computeTypingStatsSummary() });
+        persistUsageMetricsImmediate();
+        sendResponse({
+          ok: true,
+          typingStats: computeTypingStatsSummary(),
+          usageMetrics: computeUsageMetricsSummary()
+        });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });
@@ -5234,7 +5768,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           removed,
           personalKeyVersion,
           personalKeyActivePairs: personalKeyPairsCount,
-          typingStats: computeTypingStatsSummary()
+          typingStats: computeTypingStatsSummary(),
+          usageMetrics: computeUsageMetricsSummary()
         });
       })
       .catch((err) => {
@@ -5262,6 +5797,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         autocorrectLog = [];
         typingStats = createEmptyTypingStats();
+        resetUsageMetricsState();
         rebuildPersonalKeyDiscounts({ resetVersion: true });
         if (saveTypingStatsTimer) {
           clearTimeout(saveTypingStatsTimer);
@@ -5281,7 +5817,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             userTrigrams: [],
             suggestionDismissals: {},
             autocorrectLog: [],
-            typingStats: serializeTypingStats()
+            typingStats: serializeTypingStats(),
+            usageMetrics: serializeUsageMetrics()
           });
         }
         sendResponse({ ok: true });
@@ -5323,6 +5860,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         engineLatencyCount = 0;
         e2eLatencySumMs = 0;
         e2eLatencyCount = 0;
+        resetUsageMetricsState();
         rebuildUserDictCache();
         rebuildIgnoredWordsCache();
         rebuildSuppressedAutocorrectsCache();
@@ -5422,7 +5960,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           dismissalCount: Object.keys(suggestionDismissals).length,
           personalKeyVersion,
           personalKeyActivePairs: personalKeyPairsCount,
-          typingStats: computeTypingStatsSummary()
+          typingStats: computeTypingStatsSummary(),
+          usageMetrics: computeUsageMetricsSummary()
         });
       })
       .catch((err) => {

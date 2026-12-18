@@ -228,6 +228,75 @@
     diagNeuralEl.textContent = `${sizeNote}${vocab.toLocaleString('ru-RU')} слов · ${dimNote}${srcNote}`;
   }
 
+  function renderUsageMetricsDiag(metrics) {
+    if (!diagUsageEl) return;
+    if (!metrics || typeof metrics !== 'object') {
+      diagUsageEl.textContent = 'Accept: — · Revert BS: — · BS + поздн. (≤10 с): —';
+      if (diagUsageSubEl) {
+        diagUsageSubEl.textContent = 'пока нет данных (счётчики не накапливаются в инкогнито)';
+      }
+      return;
+    }
+
+    const sug = metrics.suggestions || {};
+    const shown = Number(sug.shown) || 0;
+    const rank1 = Number(sug.acceptedRank1) || 0;
+    const rank2 = Number(sug.acceptedRank2) || 0;
+    const rank3p = Number(sug.acceptedRank3Plus) || 0;
+    const accepted = Number(sug.acceptedTotal) || (rank1 + rank2 + rank3p);
+    const dismissed = Number(sug.dismissed) || 0;
+
+    const acTotals = metrics.autocorrectTotals || {};
+    const applied = Number(acTotals.applied) || 0;
+    const undone = Number(acTotals.undone) || 0;
+    const lateEdited = Number(acTotals.lateEdited) || 0;
+
+    const acceptStr = shown > 0 ? `${((accepted / shown) * 100).toFixed(1)}% (${accepted}/${shown})` : '—';
+    const revertStr = applied > 0 ? `${((undone / applied) * 100).toFixed(1)}% (${undone}/${applied})` : '—';
+    const editCombined = undone + lateEdited;
+    const editStr = applied > 0 ? `${((editCombined / applied) * 100).toFixed(1)}% (${editCombined}/${applied})` : '—';
+
+    diagUsageEl.textContent = `Accept: ${acceptStr} · Revert BS: ${revertStr} · BS + поздн. (≤10 с): ${editStr}`;
+
+    if (diagUsageSubEl) {
+      const parts = [];
+      parts.push(`ранги ${rank1}/${rank2}/${rank3p} · закрыто ${dismissed}`);
+
+      const src = metrics.sources || {};
+      const srcParts = [];
+      for (const k of ['neural', 'ngram', 'morph', 'userDict', 'session']) {
+        const v = Number(src[k]) || 0;
+        if (v > 0) srcParts.push(`${k}:${v}`);
+      }
+      if (srcParts.length > 0) {
+        parts.push(`источники ${srcParts.join(', ')}`);
+      }
+
+      const byType = metrics.autocorrect || {};
+      const typeParts = [];
+      for (const t of ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet']) {
+        const row = byType[t];
+        if (!row) continue;
+        const a = Number(row.applied) || 0;
+        const u = Number(row.undone) || 0;
+        const le = Number(row.lateEdited) || 0;
+        if (a > 0 || u > 0 || le > 0) {
+          typeParts.push(le > 0 ? `${t} ${u}/${a} (поздн. ${le})` : `${t} ${u}/${a}`);
+        }
+      }
+      if (typeParts.length > 0) {
+        parts.push(`типы: ${typeParts.join(', ')}`);
+      }
+
+      const lat = metrics.latency || {};
+      if ((Number(lat.count) || 0) > 0) {
+        parts.push(`задержка p50 ${lat.p50Label || '—'} / p95 ${lat.p95Label || '—'}`);
+      }
+
+      diagUsageSubEl.textContent = parts.join(' · ');
+    }
+  }
+
   function renderDiagnostics(res) {
     if (!res || !res.ok) return;
     lastDiagStats = res;
@@ -288,8 +357,12 @@
     if (isPlainObject(res.typingStats)) {
       currentTypingStats = res.typingStats;
     }
+    if (isPlainObject(res.usageMetrics)) {
+      currentUsageMetrics = res.usageMetrics;
+    }
     renderAutocorrectLog();
     renderTypingStats(currentTypingStats);
+    renderUsageMetricsDiag(currentUsageMetrics);
   }
 
   const HEATMAP_LAYOUTS = {

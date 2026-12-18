@@ -185,6 +185,72 @@
     return out;
   }
 
+  const BACKUP_USAGE_AC_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet'];
+  const BACKUP_USAGE_SOURCES = ['neural', 'ngram', 'morph', 'userDict', 'session'];
+  const BACKUP_USAGE_LATENCY_BUCKETS = 10;
+
+  function sanitizeUsageMetrics(raw) {
+    const safeInt = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? Math.min(1000000000, Math.floor(n)) : 0;
+    };
+    const suggestions = {
+      shown: 0,
+      acceptedRank1: 0,
+      acceptedRank2: 0,
+      acceptedRank3Plus: 0,
+      dismissed: 0
+    };
+    const sources = {};
+    for (const s of BACKUP_USAGE_SOURCES) sources[s] = 0;
+    const autocorrect = {};
+    for (const t of BACKUP_USAGE_AC_TYPES) autocorrect[t] = { applied: 0, undone: 0, lateEdited: 0 };
+    const latency = {
+      buckets: new Array(BACKUP_USAGE_LATENCY_BUCKETS).fill(0),
+      count: 0,
+      sumMs: 0
+    };
+
+    if (!isPlainObject(raw)) {
+      return { version: 1, suggestions, sources, autocorrect, latency };
+    }
+    if (isPlainObject(raw.suggestions)) {
+      suggestions.shown = safeInt(raw.suggestions.shown);
+      suggestions.acceptedRank1 = safeInt(raw.suggestions.acceptedRank1);
+      suggestions.acceptedRank2 = safeInt(raw.suggestions.acceptedRank2);
+      suggestions.acceptedRank3Plus = safeInt(raw.suggestions.acceptedRank3Plus);
+      suggestions.dismissed = safeInt(raw.suggestions.dismissed);
+    }
+    if (isPlainObject(raw.sources)) {
+      for (const s of BACKUP_USAGE_SOURCES) sources[s] = safeInt(raw.sources[s]);
+    }
+    if (isPlainObject(raw.autocorrect)) {
+      for (const t of BACKUP_USAGE_AC_TYPES) {
+        if (isPlainObject(raw.autocorrect[t])) {
+          autocorrect[t] = {
+            applied: safeInt(raw.autocorrect[t].applied),
+            undone: safeInt(raw.autocorrect[t].undone),
+            lateEdited: safeInt(raw.autocorrect[t].lateEdited)
+          };
+        }
+      }
+    }
+    if (isPlainObject(raw.latency)) {
+      let sumBuckets = 0;
+      if (Array.isArray(raw.latency.buckets)) {
+        for (let i = 0; i < BACKUP_USAGE_LATENCY_BUCKETS; i += 1) {
+          const c = safeInt(raw.latency.buckets[i]);
+          latency.buckets[i] = c;
+          sumBuckets += c;
+        }
+      }
+      latency.count = Math.max(safeInt(raw.latency.count), sumBuckets);
+      const rawSum = Number(raw.latency.sumMs);
+      latency.sumMs = Number.isFinite(rawSum) && rawSum >= 0 ? Math.round(rawSum * 100) / 100 : 0;
+    }
+    return { version: 1, suggestions, sources, autocorrect, latency };
+  }
+
   function parseAndValidateBackup(rawText) {
     let parsed;
     try {
@@ -223,7 +289,8 @@
       'userBigrams' in data ||
       'userTrigrams' in data ||
       'userSnippets' in data ||
-      'personalKeyMisses' in data;
+      'personalKeyMisses' in data ||
+      'usageMetrics' in data;
     if (!hasAnyKnownSection) {
       return { ok: false, error: 'В резервной копии нет поддерживаемых разделов данных' };
     }
@@ -260,6 +327,9 @@
     }
     if ('personalKeyMisses' in data && !isPlainObject(data.personalKeyMisses)) {
       return { ok: false, error: 'Повреждён раздел personalKeyMisses' };
+    }
+    if ('usageMetrics' in data && !isPlainObject(data.usageMetrics)) {
+      return { ok: false, error: 'Повреждён раздел usageMetrics' };
     }
 
     const patchToSave = {};
@@ -330,6 +400,10 @@
     if ('personalKeyMisses' in data) {
       importedKeyMisses = sanitizeKeyMisses(data.personalKeyMisses);
       summaryParts.push(`модель клавиш: ${Object.keys(importedKeyMisses).length}`);
+    }
+    if ('usageMetrics' in data) {
+      patchToSave.usageMetrics = sanitizeUsageMetrics(data.usageMetrics);
+      summaryParts.push('метрики полезности');
     }
 
     return {

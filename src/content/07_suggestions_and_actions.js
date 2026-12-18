@@ -22,18 +22,25 @@
       clearTimeout(latencyFlushTimer);
       latencyFlushTimer = null;
     }
-    if (pendingLatencyCount <= 0) return;
+    if (pendingLatencyCount <= 0 && pendingLatencySamples.length === 0) return;
+    const samples = pendingLatencySamples.slice();
     const sumMs = pendingLatencySumMs;
     const count = pendingLatencyCount;
+    pendingLatencySamples = [];
     pendingLatencySumMs = 0;
     pendingLatencyCount = 0;
-    sendBackgroundMessage({ type: 'T9_REPORT_LATENCY', sumMs, count }, () => {});
+    if (samples.length > 0) {
+      sendBackgroundMessage({ type: 'T9_REPORT_LATENCY', samples }, () => {});
+    } else {
+      sendBackgroundMessage({ type: 'T9_REPORT_LATENCY', sumMs, count }, () => {});
+    }
   }
 
   function reportClientLatency(ms) {
     if (!Number.isFinite(ms) || ms < 0 || ms > 60000) return;
     pendingLatencySumMs += ms;
     pendingLatencyCount += 1;
+    pendingLatencySamples.push(ms);
     if (pendingLatencyCount >= 8) {
       flushClientLatency();
       return;
@@ -43,6 +50,33 @@
         latencyFlushTimer = null;
         flushClientLatency();
       }, 1500);
+    }
+  }
+
+  function markUsagePopupShown(target, wordInfo, mode) {
+    if (!target || !target.el || !wordInfo || isSensitiveField(target.el)) return;
+    const sig =
+      mode === 'next'
+        ? `${target.kind}:${wordInfo.start}:n:${wordInfo.prevWord || wordInfo.prevPunct || ''}`
+        : `${target.kind}:${wordInfo.start}:p`;
+    if (activeUsagePopup && activeUsagePopup.el === target.el && activeUsagePopup.sig === sig) {
+      return;
+    }
+    if (activeUsagePopup && !activeUsagePopup.accepted && !activeUsagePopup.dismissed) {
+      activeUsagePopup.dismissed = true;
+      sendBackgroundMessage({ type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_dismissed' }, () => {});
+    }
+    activeUsagePopup = { sig, el: target.el, accepted: false, dismissed: false };
+    sendBackgroundMessage({ type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_shown' }, () => {});
+  }
+
+  function markUsagePopupClosed() {
+    if (!activeUsagePopup) return;
+    const cur = activeUsagePopup;
+    activeUsagePopup = null;
+    if (!cur.accepted && !cur.dismissed) {
+      cur.dismissed = true;
+      sendBackgroundMessage({ type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_dismissed' }, () => {});
     }
   }
 
@@ -189,6 +223,7 @@
       currentMidWordFix = null;
       currentIsMidWord = false;
       suggestions = resList.slice(0, limit);
+      suggestionSources = [];
       selectedIndex = 0;
       isOpen = true;
 
@@ -278,9 +313,13 @@
             currentAutocorrectReason = null;
             currentTranslitWord = null;
             suggestions = response.suggestions.slice(0, limit);
+            suggestionSources = Array.isArray(response.suggestionSources)
+              ? response.suggestionSources.slice(0, limit)
+              : [];
             selectedIndex = 0;
             isOpen = true;
 
+            markUsagePopupShown(target, currentWordInfo, 'next');
             renderSuggestions('', `${searchMs.toFixed(2)} мс`);
             positionPopup(target, currentWordInfo.wordRange || null);
           }
@@ -495,6 +534,15 @@
           return;
         }
 
+        const rawSugList = Array.isArray(response.suggestions) ? response.suggestions : [];
+        const rawSrcList = Array.isArray(response.suggestionSources) ? response.suggestionSources : [];
+        const sourceByLower = new Map();
+        for (let si = 0; si < rawSugList.length; si += 1) {
+          if (rawSrcList[si]) {
+            sourceByLower.set(String(rawSugList[si]).toLowerCase(), rawSrcList[si]);
+          }
+        }
+
         let nextSuggestions =
           settings.showSuggestions && Array.isArray(response.suggestions)
             ? response.suggestions
@@ -541,6 +589,11 @@
           return;
         }
 
+        const nextSources = nextSuggestions.map((w) => {
+          if (matchedSnippet && w === matchedSnippet) return '';
+          return sourceByLower.get(String(w).toLowerCase()) || '';
+        });
+
         const roundTripMs = performance.now() - queryStartedAt;
         reportClientLatency(roundTripMs);
         const searchMs = typeof response.tookMs === 'number' ? response.tookMs : roundTripMs;
@@ -554,9 +607,13 @@
             ? applyCase(response.translitWord, currentWordInfo.prefix)
             : null;
         suggestions = nextSuggestions;
+        suggestionSources = nextSources;
         selectedIndex = 0;
         isOpen = true;
 
+        if (nextSuggestions.length > 0 && !matchedSnippet) {
+          markUsagePopupShown(target, currentWordInfo, 'prefix');
+        }
         renderSuggestions(currentWordInfo.prefix, timingText);
         positionPopup(target, currentWordInfo.wordRange || null);
       });
@@ -848,6 +905,8 @@
 
     const acceptedTarget = activeTarget;
     const rawCandidate = suggestions[index];
+    const acceptedRank = index + 1;
+    const acceptedSource = suggestionSources[index] || '';
     const wordInfo = getTokenBeforeCursor(acceptedTarget);
     if (!wordInfo) {
       hidePopup();
@@ -948,7 +1007,9 @@
           prevWord: wordInfo.prevWord || null,
           prev2Word: wordInfo.prev2Word || null,
           acceptedSuggestion: !isSensitive,
-          charsSaved: isSensitive ? 0 : charsSaved
+          charsSaved: isSensitive ? 0 : charsSaved,
+          rank: acceptedRank,
+          source: acceptedSource
         },
         () => {}
       );
@@ -957,6 +1018,12 @@
         { type: 'T9_REPORT_TYPING_STATS', suggestionsAccepted: 1, charsSaved },
         () => {}
       );
+      if (!isSnippet) {
+        sendBackgroundMessage(
+          { type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_accepted', rank: acceptedRank, source: acceptedSource },
+          () => {}
+        );
+      }
     }
 
     lastAcceptedSuggestion = {
@@ -978,6 +1045,9 @@
 
     lastCompletedByT9Sig = `${wordInfo.start}:${wordInfo.start + word.length}:${word}`;
     dismissedSignature = null;
+    if (activeUsagePopup) {
+      activeUsagePopup.accepted = true;
+    }
     hidePopup();
 
     // Поточное дописывание (Chained Next-Word) после принятия обычной подсказки с автопробелом.

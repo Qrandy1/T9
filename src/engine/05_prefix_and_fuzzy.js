@@ -201,6 +201,8 @@
     const bigramCtxWords = new Set();
     const personalProtectedWords = new Set();
     const starterTriWords = new Set();
+    const sourceMap = new Map();
+    let lastAppliedSource = '';
 
     function pickDisplayWord(word, normHint) {
       if (strictYoEnabled && (normHint !== undefined ? normHint === word : normalizeWithFold(word, foldCfg) === word)) {
@@ -258,19 +260,26 @@
         score = Math.max(score * 3.5, 45000);
       }
 
+      lastAppliedSource = '';
       if (hasGrammarCtx && (!ctxMatch || ctxMatch.tier === 'corpus_bigram' || ctxMatch.tier === 'starter_bigram')) {
         const gMult =
           (prevIsRu ? getRuGrammarMult(displayWord) : 1) *
           (prevIsEn ? getEnGrammarMultiplier(prev2Lower, prevLower, displayWord) : 1);
         if (!ctxMatch) {
           score *= gMult;
+          if (gMult > 1.05) lastAppliedSource = 'morph';
         } else if (gMult !== 1) {
           if (gMult <= 0.15 || ((prevLower === 'a' || prevLower === 'an') && gMult < 0.35)) {
             score *= gMult;
           } else {
             score *= gMult > 1 ? 1 + (gMult - 1) * 0.45 : Math.max(0.45, gMult);
           }
+          lastAppliedSource = 'ngram';
+        } else {
+          lastAppliedSource = 'ngram';
         }
+      } else if (ctxMatch) {
+        lastAppliedSource = 'ngram';
       } else if (isBOS && !prevLower && !prevPunct && len <= 2 && !ctxMatch && typeof getBosStarterMultiplier === 'function') {
         const bosMult = getBosStarterMultiplier(displayWord);
         if (bosMult > 1) score *= bosMult;
@@ -384,6 +393,12 @@
       const prevScore = scoredMap.get(displayWord) || 0;
       if (score > prevScore) {
         scoredMap.set(displayWord, score);
+        if (lastAppliedSource) {
+          const curSrc = sourceMap.get(displayWord);
+          if (curSrc !== 'userDict' && curSrc !== 'session') {
+            sourceMap.set(displayWord, lastAppliedSource);
+          }
+        }
       }
       return true;
     }
@@ -579,6 +594,12 @@
           const prevScore = scoredMap.get(displayWord) || 0;
           if (nextScore > prevScore) {
             scoredMap.set(displayWord, nextScore);
+            if (lastAppliedSource) {
+              const curSrc = sourceMap.get(displayWord);
+              if (curSrc !== 'userDict' && curSrc !== 'session') {
+                sourceMap.set(displayWord, lastAppliedSource);
+              }
+            }
           }
         }
       } else if (!context.userBoostsByFirstChar) {
@@ -604,6 +625,12 @@
           const prevScore = scoredMap.get(displayWord) || 0;
           if (nextScore > prevScore) {
             scoredMap.set(displayWord, nextScore);
+            if (lastAppliedSource) {
+              const curSrc = sourceMap.get(displayWord);
+              if (curSrc !== 'userDict' && curSrc !== 'session') {
+                sourceMap.set(displayWord, lastAppliedSource);
+              }
+            }
           }
         }
       }
@@ -663,6 +690,7 @@
           if (score > prevScore) {
             scoredMap.set(entry.word, score);
           }
+          sourceMap.set(entry.word, 'userDict');
           personalProtectedWords.add(entry.word);
         }
 
@@ -690,6 +718,7 @@
             if (infScore > prevInfSc) {
               scoredMap.set(infDisplay, infScore);
             }
+            sourceMap.set(infDisplay, 'userDict');
             personalProtectedWords.add(infDisplay);
           }
         }
@@ -878,6 +907,7 @@
             }
             scoredMap.set(candWord, sc);
           }
+          sourceMap.set(candWord, 'session');
           personalProtectedWords.add(candWord);
         };
 
@@ -1461,6 +1491,15 @@
                     nextSc = Math.max(baseSc, protectedCap);
                   }
                   scoredMap.set(w, nextSc);
+                  if (
+                    nextSc > baseSc &&
+                    m >= 1.05 &&
+                    !personalProtectedWords.has(w) &&
+                    sourceMap.get(w) !== 'userDict' &&
+                    sourceMap.get(w) !== 'session'
+                  ) {
+                    sourceMap.set(w, 'neural');
+                  }
                   if (!personalProtectedWords.has(w) && !starterTriWords.has(w) && nextSc > maxUnprotectedNextSc) {
                     maxUnprotectedNextSc = nextSc;
                     postTopIdx = i;
@@ -1493,6 +1532,9 @@
                     const curBestSc = scoredMap.get(bestW) || bestBaseSc;
                     if (floorTarget > curBestSc) {
                       scoredMap.set(bestW, floorTarget);
+                      if (sourceMap.get(bestW) !== 'userDict' && sourceMap.get(bestW) !== 'session') {
+                        sourceMap.set(bestW, 'neural');
+                      }
                     }
                   }
                 }
@@ -1506,15 +1548,18 @@
     const ranked = Array.from(scoredMap.entries()).sort((a, b) => b[1] - a[1]);
     const words = [];
     const scores = [];
+    const sources = [];
     for (let i = 0; i < ranked.length && i < limit; i += 1) {
-      words.push(ranked[i][0]);
+      const rw = ranked[i][0];
+      words.push(rw);
       scores.push(ranked[i][1]);
+      sources.push(sourceMap.get(rw) || '');
     }
 
     const bestFreq = ranked.length > 0 ? ranked[0][1] : 0;
     const bestWord = ranked.length > 0 ? ranked[0][0] : '';
     const secondFreq = ranked.length > 1 ? ranked[1][1] : 0;
-    return { words, scores, bestFreq, bestWord, secondFreq, semanticCtxVec, semanticLangId };
+    return { words, scores, sources, bestFreq, bestWord, secondFreq, semanticCtxVec, semanticLangId };
   }
 
   const FUZZY_PREFIX_KEY_NEIGHBORS = Object.create(null);

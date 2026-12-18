@@ -199,6 +199,7 @@
   const expSnippetsEl = document.getElementById('exp-snippets');
   const expSitesEl = document.getElementById('exp-sites');
   const expKeyModelEl = document.getElementById('exp-key-model');
+  const expUsageMetricsEl = document.getElementById('exp-usage-metrics');
   const btnExportJsonEl = document.getElementById('btn-export-json');
   const btnImportJsonEl = document.getElementById('btn-import-json');
   const inputImportJsonEl = document.getElementById('input-import-json');
@@ -216,6 +217,8 @@
   const diagAvgPingEl = document.getElementById('diag-avg-ping');
   const diagCacheStatsEl = document.getElementById('diag-cache-stats');
   const diagAutocorrectSummaryEl = document.getElementById('diag-autocorrect-summary');
+  const diagUsageEl = document.getElementById('diag-usage');
+  const diagUsageSubEl = document.getElementById('diag-usage-sub');
   const btnRefreshDiagEl = document.getElementById('btn-refresh-diag');
   const filterUndoneOnlyEl = document.getElementById('filter-undone-only');
   const btnCopyUndoneJsonEl = document.getElementById('btn-copy-undone-json');
@@ -253,6 +256,7 @@
   let currentLangCounts = {};
   let currentAutocorrectLog = [];
   let currentTypingStats = null;
+  let currentUsageMetrics = null;
   let lastDiagStats = null;
   let activeHeatmapLayout = 'ru';
   let symSpellPollTimer = null;

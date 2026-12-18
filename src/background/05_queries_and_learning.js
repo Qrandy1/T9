@@ -774,7 +774,12 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         limit,
         ignoredWordsSet
       );
-      return { ok: true, suggestions: out, tookMs: performance.now() - startedAt };
+      return {
+        ok: true,
+        suggestions: out,
+        suggestionSources: out.map(() => (isRuClause ? 'morph' : 'ngram')),
+        tookMs: performance.now() - startedAt
+      };
     }
     return { ok: true, suggestions: [], tookMs: performance.now() - startedAt };
   }
@@ -845,6 +850,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
 
   // 1. Персональные триграммы (prev2 + prev1 -> next).
   const personalTriSet = new Set();
+  const nextWordSourceMap = new Map();
   if (hasValidPrev2 && trigramsByPair.size > 0) {
     const triBucket = trigramsByPair.get(`${prev2}\t${prev}`);
     if (triBucket) {
@@ -1527,6 +1533,7 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
         const isSingleWordCtx = leftWords.length <= 1;
         const isRichSeqCtx = leftWords.length >= 3;
         const neuralInjectedSet = new Set();
+        const neuralBoostedSet = new Set();
 
         // Нейро-подкачка следующего слова при многословном контексте (2+ слова), без двойного буста:
         // - при 3+ словах в предложении подкачиваем топ-4 кандидата нейросети (IT/деловые/разговорные слова вне Tatoeba)
@@ -1659,20 +1666,47 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
             nextSc = Math.max(origSc, topProtectedNextCap);
           }
           ranked[i][1] = nextSc;
+          if (!isPersonalNext && nextSc > origSc && m >= 1.05) {
+            neuralBoostedSet.add(cand);
+          }
         }
         ranked.sort((a, b) => b[1] - a[1]);
+        for (let i = 0; i < ranked.length; i += 1) {
+          const nw = ranked[i][0];
+          if ((neuralInjectedSet.has(nw) || neuralBoostedSet.has(nw)) && !personalTriSet.has(nw) && !personalBiSet.has(nw)) {
+            nextWordSourceMap.set(nw, 'neural');
+          }
+        }
       }
     }
   }
 
   const suggestions = [];
+  const suggestionSources = [];
   for (let i = 0; i < ranked.length && suggestions.length < limit; i += 1) {
-    suggestions.push(ranked[i][0]);
+    const w = ranked[i][0];
+    suggestions.push(w);
+    const tagged = nextWordSourceMap.get(w);
+    if (tagged) {
+      suggestionSources.push(tagged);
+    } else if (
+      personalTriSet.has(w) ||
+      personalBiSet.has(w) ||
+      starterSet.has(w) ||
+      corpusTriFreqMap.has(w)
+    ) {
+      suggestionSources.push('ngram');
+    } else if (prevLangId === 'ru' && getRuNextGrammarMult(w) > 1.05) {
+      suggestionSources.push('morph');
+    } else {
+      suggestionSources.push('ngram');
+    }
   }
 
   return {
     ok: true,
     suggestions,
+    suggestionSources,
     tookMs: performance.now() - startedAt
   };
 }
@@ -1784,6 +1818,17 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
       typingStats = normalizeTypingStats(nextVal);
       rebuildPersonalKeyDiscounts(isEmptyReset ? { resetVersion: true } : undefined);
       invalidateQueryCache();
+    }
+    if (changes.usageMetrics && !pendingSelfUsageMetricsWrites) {
+      if (saveUsageMetricsTimer) {
+        clearTimeout(saveUsageMetricsTimer);
+        saveUsageMetricsTimer = null;
+      }
+      const nextUsage = changes.usageMetrics.newValue;
+      usageMetrics = normalizeUsageMetrics(nextUsage);
+      if (!nextUsage || typeof nextUsage !== 'object' || Object.keys(nextUsage).length === 0) {
+        recentAutocorrectMetricMap.clear();
+      }
     }
     if (changes.enabledLanguages) {
       const nextIds = REGISTRY.normalizeEnabledLanguages(changes.enabledLanguages.newValue);

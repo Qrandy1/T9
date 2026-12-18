@@ -668,6 +668,7 @@
         return {
           ok: true,
           suggestions: hit.suggestions.slice(),
+          suggestionSources: Array.isArray(hit.suggestionSources) ? hit.suggestionSources.slice() : [],
           autocorrect: hit.autocorrect,
           autocorrectReason: hit.autocorrectReason,
           translitWord: hit.translitWord || null,
@@ -1096,9 +1097,24 @@
       }
     }
 
+    const prefixSourceByWord = new Map();
+    if (Array.isArray(prefixRes.sources)) {
+      for (let i = 0; i < prefixRes.words.length; i += 1) {
+        if (prefixRes.sources[i]) {
+          prefixSourceByWord.set(prefixRes.words[i], prefixRes.sources[i]);
+        }
+      }
+    }
+    const suggestionSources = merged.map((w) => {
+      if (prefixSourceByWord.has(w)) return prefixSourceByWord.get(w);
+      if (autocorrect && w === autocorrect.word && autocorrect.reason === 'context') return 'morph';
+      return '';
+    });
+
     if (canCache) {
       queryCache.set(cacheKey, {
         suggestions: merged.slice(),
+        suggestionSources: suggestionSources.slice(),
         autocorrect: autocorrectWord,
         autocorrectReason,
         translitWord
@@ -1109,6 +1125,7 @@
     return {
       ok: true,
       suggestions: merged,
+      suggestionSources,
       autocorrect: autocorrectWord,
       autocorrectReason,
       translitWord,

@@ -590,3 +590,369 @@ function computeTypingStatsSummary() {
   };
 }
 
+// =========================================================================
+// Локальные агрегатные метрики полезности (usageMetrics — строго без слов)
+// =========================================================================
+function createEmptyUsageMetrics() {
+  const autocorrect = Object.create(null);
+  for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
+    autocorrect[USAGE_AUTOCORRECT_TYPES[i]] = { applied: 0, undone: 0, lateEdited: 0 };
+  }
+  const sources = Object.create(null);
+  for (let i = 0; i < USAGE_SUGGESTION_SOURCES.length; i += 1) {
+    sources[USAGE_SUGGESTION_SOURCES[i]] = 0;
+  }
+  return {
+    version: 1,
+    suggestions: {
+      shown: 0,
+      acceptedRank1: 0,
+      acceptedRank2: 0,
+      acceptedRank3Plus: 0,
+      dismissed: 0
+    },
+    sources,
+    autocorrect,
+    latency: {
+      buckets: new Array(USAGE_LATENCY_BUCKET_COUNT).fill(0),
+      count: 0,
+      sumMs: 0
+    }
+  };
+}
+
+function toSafeCount(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(1000000000, Math.floor(n));
+}
+
+function normalizeUsageMetrics(raw) {
+  const out = createEmptyUsageMetrics();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+
+  if (raw.suggestions && typeof raw.suggestions === 'object' && !Array.isArray(raw.suggestions)) {
+    out.suggestions.shown = toSafeCount(raw.suggestions.shown);
+    out.suggestions.acceptedRank1 = toSafeCount(raw.suggestions.acceptedRank1);
+    out.suggestions.acceptedRank2 = toSafeCount(raw.suggestions.acceptedRank2);
+    out.suggestions.acceptedRank3Plus = toSafeCount(raw.suggestions.acceptedRank3Plus);
+    out.suggestions.dismissed = toSafeCount(raw.suggestions.dismissed);
+  }
+
+  if (raw.sources && typeof raw.sources === 'object' && !Array.isArray(raw.sources)) {
+    for (let i = 0; i < USAGE_SUGGESTION_SOURCES.length; i += 1) {
+      const k = USAGE_SUGGESTION_SOURCES[i];
+      out.sources[k] = toSafeCount(raw.sources[k]);
+    }
+  }
+
+  if (raw.autocorrect && typeof raw.autocorrect === 'object' && !Array.isArray(raw.autocorrect)) {
+    for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
+      const t = USAGE_AUTOCORRECT_TYPES[i];
+      const item = raw.autocorrect[t];
+      if (!item || typeof item !== 'object') continue;
+      out.autocorrect[t] = {
+        applied: toSafeCount(item.applied),
+        undone: toSafeCount(item.undone),
+        lateEdited: toSafeCount(item.lateEdited)
+      };
+    }
+  }
+
+  if (raw.latency && typeof raw.latency === 'object' && !Array.isArray(raw.latency)) {
+    let bucketSum = 0;
+    if (Array.isArray(raw.latency.buckets)) {
+      for (let i = 0; i < USAGE_LATENCY_BUCKET_COUNT; i += 1) {
+        const c = toSafeCount(raw.latency.buckets[i]);
+        out.latency.buckets[i] = c;
+        bucketSum += c;
+      }
+    }
+    const rawCount = toSafeCount(raw.latency.count);
+    out.latency.count = Math.max(rawCount, bucketSum);
+    const rawSum = Number(raw.latency.sumMs);
+    out.latency.sumMs = Number.isFinite(rawSum) && rawSum >= 0 ? Math.round(rawSum * 100) / 100 : 0;
+  }
+
+  return out;
+}
+
+function serializeUsageMetrics() {
+  const autocorrectOut = {};
+  for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
+    const t = USAGE_AUTOCORRECT_TYPES[i];
+    const item = usageMetrics.autocorrect[t] || { applied: 0, undone: 0, lateEdited: 0 };
+    autocorrectOut[t] = {
+      applied: toSafeCount(item.applied),
+      undone: toSafeCount(item.undone),
+      lateEdited: toSafeCount(item.lateEdited)
+    };
+  }
+  const sourcesOut = {};
+  for (let i = 0; i < USAGE_SUGGESTION_SOURCES.length; i += 1) {
+    const s = USAGE_SUGGESTION_SOURCES[i];
+    sourcesOut[s] = toSafeCount(usageMetrics.sources[s]);
+  }
+  return {
+    version: 1,
+    suggestions: {
+      shown: toSafeCount(usageMetrics.suggestions.shown),
+      acceptedRank1: toSafeCount(usageMetrics.suggestions.acceptedRank1),
+      acceptedRank2: toSafeCount(usageMetrics.suggestions.acceptedRank2),
+      acceptedRank3Plus: toSafeCount(usageMetrics.suggestions.acceptedRank3Plus),
+      dismissed: toSafeCount(usageMetrics.suggestions.dismissed)
+    },
+    sources: sourcesOut,
+    autocorrect: autocorrectOut,
+    latency: {
+      buckets: usageMetrics.latency.buckets.slice(0, USAGE_LATENCY_BUCKET_COUNT),
+      count: toSafeCount(usageMetrics.latency.count),
+      sumMs: Number.isFinite(usageMetrics.latency.sumMs) && usageMetrics.latency.sumMs >= 0
+        ? Math.round(usageMetrics.latency.sumMs * 100) / 100
+        : 0
+    }
+  };
+}
+
+function writeUsageMetricsToStorage() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+  pendingSelfUsageMetricsWrites += 1;
+  let decremented = false;
+  const done = () => {
+    if (!decremented) {
+      decremented = true;
+      pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
+    }
+  };
+  try {
+    const maybePromise = chrome.storage.local.set({ usageMetrics: serializeUsageMetrics() }, done);
+    if (maybePromise && typeof maybePromise.then === 'function') {
+      maybePromise.then(done, done);
+    }
+  } catch (_) {
+    done();
+  }
+}
+
+function persistUsageMetricsImmediate() {
+  if (saveUsageMetricsTimer) {
+    clearTimeout(saveUsageMetricsTimer);
+    saveUsageMetricsTimer = null;
+  }
+  writeUsageMetricsToStorage();
+}
+
+function schedulePersistUsageMetrics() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+  if (saveUsageMetricsTimer) clearTimeout(saveUsageMetricsTimer);
+  saveUsageMetricsTimer = setTimeout(() => {
+    saveUsageMetricsTimer = null;
+    writeUsageMetricsToStorage();
+  }, 1200);
+}
+
+function resetUsageMetricsState() {
+  usageMetrics = createEmptyUsageMetrics();
+  recentAutocorrectMetricMap.clear();
+  if (saveUsageMetricsTimer) {
+    clearTimeout(saveUsageMetricsTimer);
+    saveUsageMetricsTimer = null;
+  }
+}
+
+function classifyAutocorrectMetricType(rawReason, isSnippet, original, replaced) {
+  if (isSnippet) return 'snippet';
+  const r = String(rawReason || '').trim().toLowerCase();
+  if (r === 'snippet') return 'snippet';
+  if (r === 'lookback') return 'lookback';
+  if (r === 'layout') return 'layout';
+  if (r === 'split' || r === 'join' || r === 'split/merge') return 'split/merge';
+  if (r === 'ru-morph' || r === 'morph' || r === 'context') return 'ru-morph';
+  if (USAGE_AUTOCORRECT_TYPE_SET.has(r)) return r;
+  if (typeof original === 'string' && typeof replaced === 'string') {
+    const origHasSpace = original.trim().indexOf(' ') !== -1;
+    const replHasSpace = replaced.trim().indexOf(' ') !== -1;
+    if (origHasSpace !== replHasSpace) return 'split/merge';
+  }
+  return 'typo';
+}
+
+function normalizeUsageSource(rawSource) {
+  const s = String(rawSource || '').trim();
+  return USAGE_SUGGESTION_SOURCE_SET.has(s) ? s : '';
+}
+
+function rememberRecentAutocorrectMetric(logId, metricType) {
+  if (!logId) return;
+  recentAutocorrectMetricMap.set(logId, { type: metricType, undone: false, lateEdited: false });
+  if (recentAutocorrectMetricMap.size > MAX_RECENT_AC_METRIC_IDS) {
+    const oldestKey = recentAutocorrectMetricMap.keys().next().value;
+    if (oldestKey !== undefined) recentAutocorrectMetricMap.delete(oldestKey);
+  }
+}
+
+function recordUsageSuggestionShown(rawCount) {
+  const delta = Math.max(1, Math.min(20, Math.round(Number(rawCount) || 1)));
+  usageMetrics.suggestions.shown += delta;
+  schedulePersistUsageMetrics();
+}
+
+function recordUsageSuggestionAccepted(rawRank, rawSource) {
+  const rank = Number(rawRank);
+  if (Number.isFinite(rank) && rank >= 3) {
+    usageMetrics.suggestions.acceptedRank3Plus += 1;
+  } else if (Number.isFinite(rank) && rank === 2) {
+    usageMetrics.suggestions.acceptedRank2 += 1;
+  } else {
+    usageMetrics.suggestions.acceptedRank1 += 1;
+  }
+  const src = normalizeUsageSource(rawSource);
+  if (src) {
+    usageMetrics.sources[src] = (usageMetrics.sources[src] || 0) + 1;
+  }
+  schedulePersistUsageMetrics();
+}
+
+function recordUsageSuggestionDismissed(rawCount) {
+  const delta = Math.max(1, Math.min(20, Math.round(Number(rawCount) || 1)));
+  usageMetrics.suggestions.dismissed += delta;
+  schedulePersistUsageMetrics();
+}
+
+function recordUsageAutocorrectApplied(logId, rawReason, isSnippet, original, replaced) {
+  const metricType = classifyAutocorrectMetricType(rawReason, isSnippet, original, replaced);
+  usageMetrics.autocorrect[metricType].applied += 1;
+  if (logId) {
+    rememberRecentAutocorrectMetric(logId, metricType);
+  }
+  schedulePersistUsageMetrics();
+  return metricType;
+}
+
+function recordUsageAutocorrectUndone(logId, rawReason, isSnippet, original, replaced) {
+  const rec = logId ? recentAutocorrectMetricMap.get(logId) : null;
+  if (rec && rec.undone) return false;
+  const metricType = rec
+    ? rec.type
+    : classifyAutocorrectMetricType(rawReason, isSnippet, original, replaced);
+  usageMetrics.autocorrect[metricType].undone += 1;
+  if (rec) {
+    rec.undone = true;
+  } else if (logId) {
+    recentAutocorrectMetricMap.set(logId, { type: metricType, undone: true, lateEdited: false });
+  }
+  schedulePersistUsageMetrics();
+  return true;
+}
+
+function recordUsageAutocorrectLateEdit(logId, rawReason, original, replaced) {
+  const rec = logId ? recentAutocorrectMetricMap.get(logId) : null;
+  if (rec && (rec.undone || rec.lateEdited)) return false;
+  const metricType = rec
+    ? rec.type
+    : classifyAutocorrectMetricType(rawReason, false, original, replaced);
+  usageMetrics.autocorrect[metricType].lateEdited += 1;
+  if (rec) {
+    rec.lateEdited = true;
+  } else if (logId) {
+    recentAutocorrectMetricMap.set(logId, { type: metricType, undone: false, lateEdited: true });
+  }
+  schedulePersistUsageMetrics();
+  return true;
+}
+
+function recordUsageLatency(ms) {
+  const v = Number(ms);
+  if (!Number.isFinite(v) || v < 0 || v >= 60000) return;
+  let bucketIdx = USAGE_LATENCY_BOUNDS_MS.length;
+  for (let i = 0; i < USAGE_LATENCY_BOUNDS_MS.length; i += 1) {
+    if (v <= USAGE_LATENCY_BOUNDS_MS[i]) {
+      bucketIdx = i;
+      break;
+    }
+  }
+  usageMetrics.latency.buckets[bucketIdx] += 1;
+  usageMetrics.latency.count += 1;
+  usageMetrics.latency.sumMs += v;
+  schedulePersistUsageMetrics();
+}
+
+function computeLatencyPercentileFromHistogram(buckets, totalCount, pct) {
+  if (!totalCount || totalCount <= 0) return { ms: 0, label: '—', overflow: false };
+  const target = Math.max(1, Math.ceil(totalCount * pct));
+  let cum = 0;
+  for (let i = 0; i < USAGE_LATENCY_BOUNDS_MS.length; i += 1) {
+    cum += buckets[i] || 0;
+    if (cum >= target) {
+      const bound = USAGE_LATENCY_BOUNDS_MS[i];
+      return { ms: bound, label: `≤${bound} мс`, overflow: false };
+    }
+  }
+  const topBound = USAGE_LATENCY_BOUNDS_MS[USAGE_LATENCY_BOUNDS_MS.length - 1];
+  return { ms: topBound, label: `>${topBound} мс`, overflow: true };
+}
+
+function computeUsageMetricsSummary() {
+  const snap = serializeUsageMetrics();
+  const s = snap.suggestions;
+  const acceptedTotal = s.acceptedRank1 + s.acceptedRank2 + s.acceptedRank3Plus;
+  const acceptRate = s.shown > 0 ? acceptedTotal / s.shown : 0;
+
+  let appliedTotal = 0;
+  let undoneTotal = 0;
+  let lateEditedTotal = 0;
+  let nonSnippetApplied = 0;
+  let nonSnippetUndone = 0;
+  let nonSnippetLateEdited = 0;
+  for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
+    const t = USAGE_AUTOCORRECT_TYPES[i];
+    const row = snap.autocorrect[t];
+    appliedTotal += row.applied;
+    undoneTotal += row.undone;
+    lateEditedTotal += row.lateEdited;
+    if (t !== 'snippet') {
+      nonSnippetApplied += row.applied;
+      nonSnippetUndone += row.undone;
+      nonSnippetLateEdited += row.lateEdited;
+    }
+  }
+
+  const revertRate = appliedTotal > 0 ? undoneTotal / appliedTotal : 0;
+  const totalEditRate = appliedTotal > 0 ? (undoneTotal + lateEditedTotal) / appliedTotal : 0;
+  const nonSnippetRevertRate = nonSnippetApplied > 0 ? nonSnippetUndone / nonSnippetApplied : 0;
+  const p50 = computeLatencyPercentileFromHistogram(snap.latency.buckets, snap.latency.count, 0.5);
+  const p95 = computeLatencyPercentileFromHistogram(snap.latency.buckets, snap.latency.count, 0.95);
+
+  return {
+    version: 1,
+    suggestions: {
+      ...s,
+      acceptedTotal
+    },
+    acceptRate,
+    sources: { ...snap.sources },
+    autocorrect: snap.autocorrect,
+    autocorrectTotals: {
+      applied: appliedTotal,
+      undone: undoneTotal,
+      lateEdited: lateEditedTotal,
+      nonSnippetApplied,
+      nonSnippetUndone,
+      nonSnippetLateEdited
+    },
+    revertRate,
+    totalEditRate,
+    nonSnippetRevertRate,
+    latency: {
+      boundsMs: USAGE_LATENCY_BOUNDS_MS.slice(),
+      buckets: snap.latency.buckets,
+      count: snap.latency.count,
+      avgMs: snap.latency.count > 0 ? snap.latency.sumMs / snap.latency.count : 0,
+      p50Ms: p50.ms,
+      p50Label: p50.label,
+      p95Ms: p95.ms,
+      p95Label: p95.label
+    }
+  };
+}
+

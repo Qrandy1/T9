@@ -1733,6 +1733,7 @@
     isOpen = false;
     lastRenderedKey = '';
     suggestions = [];
+    suggestionSources = [];
     selectedIndex = 0;
     currentMode = 'prefix';
     currentEmoji = null;
@@ -1741,6 +1742,9 @@
     currentTranslitWord = null;
     currentMidWordFix = null;
     currentIsMidWord = false;
+    if (typeof markUsagePopupClosed === 'function') {
+      markUsagePopupClosed();
+    }
     if (popupEl) {
       if (immediate) {
         popupEl.style.transition = 'none';

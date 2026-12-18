@@ -604,8 +604,9 @@
     const wantSnippets = !expSnippetsEl || expSnippetsEl.checked;
     const wantSites = !expSitesEl || expSitesEl.checked;
     const wantKeyModel = !expKeyModelEl || expKeyModelEl.checked;
+    const wantUsageMetrics = !expUsageMetricsEl || expUsageMetricsEl.checked;
 
-    if (!wantSettings && !wantDicts && !wantSnippets && !wantSites && !wantKeyModel) {
+    if (!wantSettings && !wantDicts && !wantSnippets && !wantSites && !wantKeyModel && !wantUsageMetrics) {
       setFeedback(backupFeedbackEl, 'Выберите хотя бы один раздел для экспорта', 'error');
       return;
     }
@@ -620,7 +621,8 @@
         userBigrams: [],
         userTrigrams: [],
         userSnippets: {},
-        typingStats: null
+        typingStats: null,
+        usageMetrics: null
       },
       (items) => {
         const cleanSettings = normalizeSettings(items);
@@ -656,6 +658,9 @@
         if (wantKeyModel) {
           const rawKeyMisses = items && isPlainObject(items.typingStats) ? items.typingStats.keyMisses : {};
           exportData.personalKeyMisses = sanitizeKeyMisses(rawKeyMisses);
+        }
+        if (wantUsageMetrics) {
+          exportData.usageMetrics = sanitizeUsageMetrics(items ? items.usageMetrics : null);
         }
 
         const payload = {
@@ -803,7 +808,8 @@
       unknownCounts: {},
       userSnippets: {},
       autocorrectLog: [],
-      typingStats: {}
+      typingStats: {},
+      usageMetrics: {}
     };
 
     chrome.storage.local.set(resetPayload, () => {
@@ -816,10 +822,12 @@
       currentSnippets = {};
       currentAutocorrectLog = [];
       currentTypingStats = null;
+      currentUsageMetrics = null;
       resetSnippetEditForm();
       renderAll();
       renderAutocorrectLog();
       renderTypingStats(null);
+      renderUsageMetricsDiag(null);
       chrome.runtime.sendMessage({ type: 'T9_FULL_RESET' }, () => {
         fetchStats(freshSettings.enabledLanguages);
         updateStorageUsage();
@@ -994,7 +1002,9 @@
           return;
         }
         currentTypingStats = res.typingStats || null;
+        currentUsageMetrics = res.usageMetrics || null;
         renderTypingStats(currentTypingStats);
+        renderUsageMetricsDiag(currentUsageMetrics);
         updateStorageUsage();
         setFeedback(typingStatsFeedbackEl, 'Статистика печати и карта опечаток очищены', 'ok');
       });
@@ -1061,7 +1071,7 @@
             ? changes.suppressedAutocorrects.newValue
             : {};
           logChanged = true;
-        } else if (key === 'typingStats') {
+        } else if (key === 'typingStats' || key === 'usageMetrics') {
           typingStatsChanged = true;
         } else if (SETTING_KEYS.includes(key)) {
           if (key === 'enabledLanguages') languagesChanged = true;

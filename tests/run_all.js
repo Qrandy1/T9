@@ -30,7 +30,8 @@ const ORDERED_TESTS = [
   'test_semantic_embeddings.js',
   'test_ru_morphology.js',
   'test_mobile_t9_sprint.js',
-  'test_neural_reranker.js'
+  'test_neural_reranker.js',
+  'test_usage_metrics.js'
 ];
 
 // Suites that explicitly test neural_lm.bin.gz loading/caching or rely on neural reranker output.
@@ -41,7 +42,8 @@ const NEURAL_TESTS = new Set([
   'test_semantic_embeddings.js',
   'test_ru_morphology.js',
   'test_mobile_t9_sprint.js',
-  'test_neural_reranker.js'
+  'test_neural_reranker.js',
+  'test_usage_metrics.js'
 ]);
 
 // Suites that invoke `build.js all` and remove `dist/`; never run two of them concurrently in --parallel mode.
@@ -55,6 +57,7 @@ const PARALLEL_PRIORITY_ORDER = [
   'test_v098_context.js',
   'test_semantic_embeddings.js',
   'test_neural_reranker.js',
+  'test_usage_metrics.js',
   'test_v10_ios_engine.js',
   'test_ru_morphology.js',
   'test_v097_polish.js',

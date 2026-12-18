@@ -1,6 +1,82 @@
-  function recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet) {
-    const canLog = !isSnippet && target && target.el && !isSensitiveField(target.el);
+  function recordPendingLateEdit(target, logId, replacedWord, reason, startPos) {
+    if (!logId || !target || !target.el || !replacedWord || isSensitiveField(target.el)) return;
+    const now = Date.now();
+    const rec = {
+      id: logId,
+      kind: target.kind,
+      el: target.el,
+      replacedWord,
+      reason: reason || 'typo',
+      start: typeof startPos === 'number' ? startPos : -1,
+      beforeCtx:
+        target.kind === 'input' && typeof startPos === 'number' && startPos >= 0
+          ? (target.el.value || '').slice(Math.max(0, startPos - 12), startPos)
+          : '',
+      at: now
+    };
+    pendingLateEditChecks.push(rec);
+    if (pendingLateEditChecks.length > MAX_PENDING_LATE_EDITS) {
+      pendingLateEditChecks = pendingLateEditChecks.slice(pendingLateEditChecks.length - MAX_PENDING_LATE_EDITS);
+    }
+  }
+
+  function cancelPendingLateEdit(logId) {
+    if (!logId || pendingLateEditChecks.length === 0) return;
+    pendingLateEditChecks = pendingLateEditChecks.filter((item) => item.id !== logId);
+  }
+
+  function checkPendingLateEdits(target) {
+    if (!target || !target.el || pendingLateEditChecks.length === 0) return;
+    const now = Date.now();
+    const kept = [];
+    for (let i = 0; i < pendingLateEditChecks.length; i += 1) {
+      const rec = pendingLateEditChecks[i];
+      if (!rec || now - rec.at > LATE_EDIT_WINDOW_MS || !rec.el || rec.el.isConnected === false) {
+        continue;
+      }
+      if (rec.el !== target.el || rec.kind !== target.kind) {
+        kept.push(rec);
+        continue;
+      }
+      let edited = false;
+      if (rec.kind === 'input') {
+        const val = rec.el.value || '';
+        const wLen = rec.replacedWord.length;
+        if (rec.start >= 0 && val.slice(rec.start, rec.start + wLen) === rec.replacedWord) {
+          edited = false;
+        } else if (rec.beforeCtx) {
+          const idx = val.indexOf(rec.beforeCtx + rec.replacedWord);
+          if (idx !== -1) {
+            rec.start = idx + rec.beforeCtx.length;
+            edited = false;
+          } else {
+            edited = true;
+          }
+        } else {
+          edited = val.indexOf(rec.replacedWord) === -1;
+        }
+      } else {
+        const ceText = (rec.el.textContent || '').replace(/\u00A0/g, ' ');
+        edited = ceText.indexOf(rec.replacedWord) === -1;
+      }
+      if (edited) {
+        sendBackgroundMessage(
+          { type: 'T9_RECORD_USAGE_EVENT', kind: 'autocorrect_late_edit', id: rec.id, reason: rec.reason },
+          () => {}
+        );
+      } else {
+        kept.push(rec);
+      }
+    }
+    pendingLateEditChecks = kept;
+  }
+
+  function recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet, reason) {
+    const canTrack = Boolean(target && target.el && !isSensitiveField(target.el));
+    const canLog = !isSnippet && canTrack;
+    const effectiveReason = isSnippet ? 'snippet' : String(reason || 'typo');
     const logId = canLog ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
+    const snippetMetricId = isSnippet && canTrack ? `sn-${Date.now()}-${++autocorrectLogSeq}` : null;
     if (logId) {
       sendBackgroundMessage(
         {
@@ -9,8 +85,15 @@
           original: wordInfo.prefix,
           replaced: replacement,
           prevWord: wordInfo.prevWord || '',
+          reason: effectiveReason,
           timestamp: Date.now()
         },
+        () => {}
+      );
+      recordPendingLateEdit(target, logId, replacement, effectiveReason, wordInfo.start);
+    } else if (snippetMetricId) {
+      sendBackgroundMessage(
+        { type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_applied', id: snippetMetricId },
         () => {}
       );
     }
@@ -18,6 +101,8 @@
     if (target.kind === 'input') {
       lastAutocorrect = {
         logId,
+        snippetMetricId,
+        reason: effectiveReason,
         kind: 'input',
         el: target.el,
         originalWord: wordInfo.prefix,
@@ -33,6 +118,8 @@
 
     lastAutocorrect = {
       logId,
+      snippetMetricId,
+      reason: effectiveReason,
       kind: 'contenteditable',
       el: target.el,
       originalWord: wordInfo.prefix,
@@ -43,7 +130,7 @@
     };
   }
 
-  function applyAutocorrectNow(target, wordInfo, replacement, triggerChar, isSnippet) {
+  function applyAutocorrectNow(target, wordInfo, replacement, triggerChar, isSnippet, reason) {
     latestRequestId += 1;
     latestAutocorrectRequestId += 1;
     pendingAutoTrigger = null;
@@ -77,7 +164,7 @@
     }
 
     debugLog(isSnippet ? 'Раскрыт сниппет:' : 'Автозамена:', wordInfo.prefix, '→', replacement);
-    recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet);
+    recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet, reason);
     dismissedSignature = null;
     undoneSignature = null;
     hidePopup(true);
@@ -252,7 +339,9 @@
             target,
             replacePrevWord ? { ...wordInfo, start: replaceStart, prefix: originalSpan } : wordInfo,
             finalReplacement,
-            triggerChar
+            triggerChar,
+            false,
+            response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo')
           );
           showAutocorrectToast(target, originalSpan, finalReplacement);
           if (typedAfterLen === 0) {
@@ -335,7 +424,9 @@
             target,
             replacePrevWord ? { ...wordInfo, prefix: originalSpan } : wordInfo,
             finalReplacement,
-            triggerChar
+            triggerChar,
+            false,
+            response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo')
           );
           hidePopup(true);
         } else if (settings.showSuggestions) {
@@ -487,6 +578,8 @@
       const originalWord = lastAutocorrect.originalWord;
       const replacedWord = lastAutocorrect.replacedWord;
       const undoLogId = lastAutocorrect.logId;
+      const undoSnippetId = lastAutocorrect.snippetMetricId;
+      const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
@@ -497,13 +590,19 @@
       lastAutocorrect = null;
       latestAutocorrectRequestId += 1;
       pendingAutoTrigger = null;
+      cancelPendingLateEdit(undoLogId);
       hidePopup();
       hideAutocorrectToast(true);
       debugLog(isComma ? 'Отмена умной запятой (Backspace):' : 'Отмена автозамены (Backspace):', originalWord);
 
-      if (!wasSnippet && !isComma) {
+      if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
-          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord },
+          { type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_undone', id: undoSnippetId },
+          () => {}
+        );
+      } else if (!wasSnippet && !isComma) {
+        sendBackgroundMessage(
+          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord, reason: undoReason },
           (res) => {
             if (
               !options.skipAdaptiveToast &&
@@ -566,6 +665,8 @@
       const originalWord = lastAutocorrect.originalWord;
       const replacedWord = lastAutocorrect.replacedWord;
       const undoLogId = lastAutocorrect.logId;
+      const undoSnippetId = lastAutocorrect.snippetMetricId;
+      const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
@@ -576,13 +677,19 @@
       lastAutocorrect = null;
       latestAutocorrectRequestId += 1;
       pendingAutoTrigger = null;
+      cancelPendingLateEdit(undoLogId);
       hidePopup();
       hideAutocorrectToast(true);
       debugLog(isComma ? 'Отмена умной запятой CE (Backspace):' : 'Отмена автозамены CE (Backspace):', originalWord);
 
-      if (!wasSnippet && !isComma) {
+      if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
-          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord },
+          { type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_undone', id: undoSnippetId },
+          () => {}
+        );
+      } else if (!wasSnippet && !isComma) {
+        sendBackgroundMessage(
+          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord, reason: undoReason },
           (res) => {
             if (
               !options.skipAdaptiveToast &&
@@ -630,6 +737,7 @@
       event.inputType === 'historyRedo' ||
       event.inputType === 'insertFromPaste'
     ) {
+      checkPendingLateEdits(target);
       latestRequestId += 1;
       latestAutocorrectRequestId += 1;
       pendingAutoTrigger = null;
@@ -714,6 +822,7 @@
     undoneSignature = null;
     lastCommittedTokenSig = null;
     lastCompletedByT9Sig = null;
+    checkPendingLateEdits(target);
     recordTypingBurstActivity(target, event);
     updateForTarget(target, { ignoreDismissed: true });
   }
@@ -1071,7 +1180,8 @@
             wordInfo,
             currentAutocorrect.word,
             event.key,
-            currentAutocorrect.reason === 'snippet'
+            currentAutocorrect.reason === 'snippet',
+            currentAutocorrect.reason
           );
           return;
         }
@@ -1296,6 +1406,7 @@
       ) {
         const dismissedWord = suggestions[selectedIndex] || suggestions[0];
         if (dismissedWord) {
+          if (activeUsagePopup) activeUsagePopup.dismissed = true;
           sendBackgroundMessage(
             { type: 'T9_RECORD_DISMISSAL', prefix: wordInfo.prefix, word: dismissedWord },
             () => {}

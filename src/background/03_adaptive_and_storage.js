@@ -23,11 +23,12 @@ function appendAutocorrectLog(entry) {
   persistAutocorrectLog();
   if (!record.undoneByBackspace) {
     recordAutocorrectToStats(record.original, record.replaced, record.timestamp);
+    recordUsageAutocorrectApplied(record.id, entry.reason, false, record.original, record.replaced);
   }
   return record;
 }
 
-function markAutocorrectLogUndone(id, rawOriginal, rawReplaced) {
+function markAutocorrectLogUndone(id, rawOriginal, rawReplaced, rawReason) {
   const targetId = id ? String(id) : '';
   let orig = rawOriginal ? String(rawOriginal).trim() : '';
   let repl = rawReplaced ? String(rawReplaced).trim() : '';
@@ -64,6 +65,7 @@ function markAutocorrectLogUndone(id, rawOriginal, rawReplaced) {
   if (updated) {
     persistAutocorrectLog();
     recordAutocorrectUndoToStats(orig, repl, undoTs);
+    recordUsageAutocorrectUndone(targetId, rawReason, false, orig, repl);
   }
   return updated;
 }
@@ -404,7 +406,8 @@ function loadUserData() {
         autocorrectLog: [],
         suppressedAutocorrects: {},
         suggestionDismissals: {},
-        typingStats: {}
+        typingStats: {},
+        usageMetrics: {}
       },
       (items) => {
         bgSettings = SETTINGS_MOD.mergeSettings(items);
@@ -436,6 +439,7 @@ function loadUserData() {
         suppressedAutocorrects = normalizeSuppressedAutocorrects(items ? items.suppressedAutocorrects : {});
         suggestionDismissals = normalizeSuggestionDismissals(items ? items.suggestionDismissals : {});
         typingStats = normalizeTypingStats(items ? items.typingStats : {});
+        usageMetrics = normalizeUsageMetrics(items ? items.usageMetrics : {});
         rebuildPersonalKeyDiscounts();
         rebuildUserDictCache();
         rebuildUserBoostsCache();
