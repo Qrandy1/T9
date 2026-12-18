@@ -277,12 +277,16 @@ async function runTests() {
   const coldAvgMs = coldTotalMs / N_COLD;
   coldSamples.sort((a, b) => a - b);
   const coldP50Ms = coldSamples[N_COLD >> 1];
+  const parallelPerfScale = process.env.T9_TEST_PARALLEL === '1' ? 4 : 1;
+  const maxColdP50Ms = 5.0 * parallelPerfScale;
+  const maxColdAvgMs = 6.5 * parallelPerfScale;
+  const maxWarmAvgMs = 0.25 * parallelPerfScale;
   // Номинальная цель <= 3.5 мс (p50); запас до 5.0 мс учитывает троттлинг CPU в конце полного прогона 20 сьютов
   assert(
-    coldP50Ms <= 5.0,
-    `Expected cold 6-8 word neural inference p50 <= 5.0 ms, got ${coldP50Ms.toFixed(3)} ms (avg=${coldAvgMs.toFixed(3)} ms)`
+    coldP50Ms <= maxColdP50Ms,
+    `Expected cold 6-8 word neural inference p50 <= ${maxColdP50Ms} ms, got ${coldP50Ms.toFixed(3)} ms (avg=${coldAvgMs.toFixed(3)} ms)`
   );
-  assert(coldAvgMs <= 6.5, `Expected cold 6-8 word neural inference avg <= 6.5 ms, got ${coldAvgMs.toFixed(3)} ms`);
+  assert(coldAvgMs <= maxColdAvgMs, `Expected cold 6-8 word neural inference avg <= ${maxColdAvgMs} ms, got ${coldAvgMs.toFixed(3)} ms`);
 
   // Warm cached context latency
   ENG.clearNeuralContextCache(model);
@@ -295,7 +299,7 @@ async function runTests() {
     ENG.scoreNeuralCandidates(model, qv, b0.cands, b0.lang, ruMorph);
   }
   const warmAvgMs = (performance.now() - tWarm0) / 100;
-  assert(warmAvgMs < 0.25, `Expected warm cached neural scoring < 0.25 ms, got ${warmAvgMs.toFixed(3)} ms`);
+  assert(warmAvgMs < maxWarmAvgMs, `Expected warm cached neural scoring < ${maxWarmAvgMs} ms, got ${warmAvgMs.toFixed(3)} ms`);
   console.log(
     `✓ Sequence sensitivity, RU/EN disambiguation & latency verified (cold p50=${coldP50Ms.toFixed(3)} ms, avg=${coldAvgMs.toFixed(3)} ms, cached=${warmAvgMs.toFixed(4)} ms)`
   );
@@ -331,7 +335,8 @@ async function runTests() {
   assert.strictEqual(st2.neuralVocabSize, model.vocabSize);
   assert.strictEqual(st2.neuralLoadedFromCache, true, 'Second boot must restore neural LM from IndexedDB');
   assert.strictEqual(fc2.neuralGzCount, 0, 'Second boot must not re-fetch neural_lm.bin.gz');
-  assert(st2.neuralLoadMs <= 120, `Expected fast IDB wakeup, got ${st2.neuralLoadMs.toFixed(1)} ms`);
+  const maxNeuralWakeupMs = 120 * parallelPerfScale;
+  assert(st2.neuralLoadMs <= maxNeuralWakeupMs, `Expected fast IDB wakeup <= ${maxNeuralWakeupMs} ms, got ${st2.neuralLoadMs.toFixed(1)} ms`);
   console.log(`✓ IndexedDB snapshot caching verified (wakeup=${st2.neuralLoadMs.toFixed(1)} ms, gzFetch=${fc2.neuralGzCount})`);
 
   // 4. Unconditional priority of userDict, userTrigrams & Session Vocabulary

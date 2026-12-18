@@ -305,7 +305,8 @@ async function run() {
 
   // 5. Binary-search prefix autocomplete
   const q1 = await query('п');
-  assert(q1.suggestions.length === 5 && q1.tookMs < 25, `1-char prefix failed: ${JSON.stringify(q1)}`);
+  const maxOneCharMs = process.env.T9_TEST_PARALLEL === '1' ? 125 : 25;
+  assert(q1.suggestions.length === 5 && q1.tookMs < maxOneCharMs, `1-char prefix failed: ${JSON.stringify(q1)}`);
   const qPri = await query('при');
   assert.strictEqual(qPri.suggestions[0], 'привет');
   const qVa = await query('вай');

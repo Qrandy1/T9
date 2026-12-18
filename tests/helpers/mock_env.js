@@ -427,6 +427,15 @@ function tick(ms = 25) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function waitUntil(predicate, timeoutMs = 800, stepMs = 15) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await tick(stepMs);
+  }
+  return Boolean(predicate());
+}
+
 function loadSourcesAndCheck(rootDir, files) {
   const sources = {};
   for (const f of files) {
@@ -660,6 +669,7 @@ function createRuntimeHarness(rootDir, opts = {}) {
 module.exports = {
   clone,
   tick,
+  waitUntil,
   loadSourcesAndCheck,
   MockEvent,
   MockNode,

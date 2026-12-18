@@ -323,6 +323,14 @@ async function run() {
     vm.createContext(ctObj)
   );
   const tick = (ms = 25) => new Promise((r) => setTimeout(r, ms));
+  const waitUntil = async (pred, timeoutMs = 800, stepMs = 15) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (pred()) return true;
+      await tick(stepMs);
+    }
+    return Boolean(pred());
+  };
   await tick(40);
 
   const inp = doc.createElement('input');
@@ -441,7 +449,7 @@ async function run() {
   assert.strictEqual(inp.value, 'пожалуйст при');
   assert.strictEqual(inp.selectionStart, 13);
 
-  await tick(85);
+  await waitUntil(() => inp.value === 'пожалуйста при', 800);
   assert.strictEqual(inp.value, 'пожалуйста при', 'Delayed async autocorrect must patch previous word while preserving fast-typed suffix');
   assert.strictEqual(inp.selectionStart, 14, 'Caret must stay at end of fast-typed suffix');
 
@@ -458,7 +466,7 @@ async function run() {
   for (const ch of 'пожалуйст') typeCharSync(inp, ch);
   typeCharSync(inp, ' ');
   for (const ch of 'при') typeCharSync(inp, ch);
-  await tick(85);
+  await waitUntil(() => inp.value === 'пожалуйста при', 800);
   assert.strictEqual(inp.value, 'пожалуйста при');
   assert.strictEqual(inp.selectionStart, 14);
 
@@ -481,7 +489,7 @@ async function run() {
   pressBackspaceSync(inp);
   assert.strictEqual(inp.value, 'пожалуйст');
   assert.strictEqual(inp.selectionStart, 9);
-  await tick(85);
+  await tick(120);
   assert.strictEqual(inp.value, 'пожалуйст', 'Deleting trigger space before async response must cancel delayed autocorrect');
 
   // 4. Fast typing async autocorrect resilience in contenteditable
@@ -511,7 +519,7 @@ async function run() {
   for (const ch of 'как') typeCeCharSync(ch);
   assert.strictEqual(ce.textContent, 'првиет как');
 
-  await tick(85);
+  await waitUntil(() => ce.textContent === 'привет как', 800);
   assert.strictEqual(ce.textContent, 'привет как', 'Fast typing in contenteditable must preserve typed suffix after async autocorrect');
   console.log('✓ Fast-typing async autocorrect resilience (<input> + Toast Undo + cancel + contenteditable) passed');
 }

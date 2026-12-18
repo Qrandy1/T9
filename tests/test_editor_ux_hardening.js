@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
-const { loadSourcesAndCheck, tick, clone } = require('./helpers/mock_env');
+const { loadSourcesAndCheck, tick, waitUntil, clone } = require('./helpers/mock_env');
 
 const ROOT = process.argv[2] || path.resolve(__dirname, '..');
 
@@ -721,13 +721,11 @@ async function run() {
   );
 
   // Warm up engine dictionaries cleanly before assertions.
+  await ctObj.chrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
   const ta = doc.createElement('textarea');
   doc.body.appendChild(ta);
   ta.focus();
-  ta.value = 'први';
-  ta.setSelectionRange(4, 4);
-  ta.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'и' }));
-  await tick(900);
+  await tick(25);
 
   const getShadow = () => {
     const host = doc.getElementById('ru-t9-extension-host');
@@ -736,6 +734,14 @@ async function run() {
   const getPopup = () => {
     const sr = getShadow();
     return sr ? sr.querySelector('.t9-popup') : null;
+  };
+  const isPopupOpen = () => {
+    const p = getPopup();
+    return Boolean(p && p.classList.contains('is-open'));
+  };
+  const getWords = () => {
+    const sr = getShadow();
+    return sr ? Array.from(sr.querySelectorAll('.t9-word')).map((el) => el.textContent) : [];
   };
   const getToast = () => {
     const sr = getShadow();
@@ -752,8 +758,8 @@ async function run() {
     ta.value = 'прив';
     ta.setSelectionRange(4, 4);
     ta.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'в' }));
-    await tick(60);
-    assert(getPopup().classList.contains('is-open'), 'Popup must open before internal scroll test');
+    await waitUntil(() => isPopupOpen() && getWords().some((w) => w.startsWith('прив')), 800);
+    assert(getPopup() && getPopup().classList.contains('is-open'), 'Popup must open before internal scroll test');
 
     // Simulate fast typing: change value from "прив" -> "првиет" and immediately press Space
     // before T9_QUERY resolves so Space uses the async pendingAutoTrigger path.
@@ -777,7 +783,7 @@ async function run() {
         composedPath: [ta, doc.body, doc.documentElement, doc, win]
       })
     );
-    await tick(85);
+    await waitUntil(() => ta.value === 'привет ', 800);
     assert.strictEqual(
       ta.value,
       'привет ',
@@ -788,7 +794,7 @@ async function run() {
     ta.value = 'прогр';
     ta.setSelectionRange(5, 5);
     ta.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'р' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().some((w) => w.startsWith('прогр')), 800);
     assert(getPopup().classList.contains('is-open'), 'Popup must be open before internal scroll check');
     win.dispatchWindowEvent(
       new UxEvent('scroll', {
@@ -809,7 +815,7 @@ async function run() {
     ta.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: ' ' }));
     win.dispatchWindowEvent(new UxEvent('scroll', { target: doc, composedPath: [doc, win] }));
     assert(!getPopup().classList.contains('is-open'), 'External scroll must close popup');
-    await tick(85);
+    await waitUntil(() => ta.value === 'привет ', 800);
     assert.strictEqual(
       ta.value,
       'привет ',
@@ -846,7 +852,7 @@ async function run() {
     });
 
     ceLex.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'в' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().some((w) => w.startsWith('прив')), 800);
     assert(getPopup().classList.contains('is-open'), 'Popup must open in Lexical CE');
     ceLex.dispatchEvent(new UxEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     assert(insertReplacementSeen, 'execCommand no-op true must fall through to beforeinput');
@@ -877,7 +883,7 @@ async function run() {
     ceZw.focus();
     doc.getSelection().collapse(s3Text, s3Text.data.length);
     ceZw.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'е' }));
-    await tick(60);
+    await waitUntil(() => Array.from(getShadow().querySelectorAll('.t9-word')).some((el) => el.textContent === 'деле'), 800);
     // "на самом деде" -> trigram context should suggest "деле" even with \u200B separators!
     const itemsText = Array.from(getShadow().querySelectorAll('.t9-word')).map((el) => el.textContent);
     assert(
@@ -894,7 +900,7 @@ async function run() {
     ceNbsp.focus();
     doc.getSelection().collapse(nbspTn, nbspTn.data.length);
     ceNbsp.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'к' }));
-    await tick(60);
+    await waitUntil(() => Array.from(getShadow().querySelectorAll('.t9-word')).some((el) => el.textContent === 'как'), 800);
     const nbspItems = Array.from(getShadow().querySelectorAll('.t9-word')).map((el) => el.textContent);
     assert(
       nbspItems.includes('как'),
@@ -913,7 +919,7 @@ async function run() {
     ceUndo.focus();
     doc.getSelection().collapse(uTn, uTn.data.length);
     ceUndo.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'т' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().includes('привет'), 800);
 
     const kdSp = new UxEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
     ceUndo.dispatchEvent(kdSp);
@@ -922,7 +928,7 @@ async function run() {
       doc.getSelection().collapse(uTn, uTn.data.length);
       ceUndo.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: ' ' }));
     }
-    await tick(60);
+    await waitUntil(() => uTn.data === 'привет ', 800);
     assert.strictEqual(uTn.data, 'привет ', `Expected CE autocorrect "привет ", got "${uTn.data}"`);
 
     // User keeps typing "мир" right after autocorrect, then clicks Toast Undo
@@ -954,7 +960,7 @@ async function run() {
     assert(!getPopup().classList.contains('is-open'), 'Composing input must not open popup prematurely');
 
     inpIme.dispatchEvent(new UxEvent('compositionend', { bubbles: true, data: 'прогр' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().some((w) => w.startsWith('прогр')), 800);
     assert(getPopup().classList.contains('is-open'), 'compositionend must refresh and open popup');
     console.log('✓ IME compositionend popup trigger passed');
   }
@@ -986,7 +992,7 @@ async function run() {
     ceInSr.focus();
     customSr.getSelection().collapse(h2Text, h2Text.data.length);
     ceInSr.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'в' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().some((w) => w.startsWith('прив')), 800);
 
     const popup = getPopup();
     assert(popup.classList.contains('is-open'), 'Shadow DOM CE must open popup');
@@ -1007,7 +1013,7 @@ async function run() {
     inpGhost.value = 'прогр';
     inpGhost.setSelectionRange(5, 5);
     inpGhost.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'р' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().some((w) => w.startsWith('прогр')), 800);
 
     const popup = getPopup();
     assert(popup.classList.contains('is-open'));
@@ -1033,7 +1039,7 @@ async function run() {
     inpGhost.value = 'прогр дальше';
     inpGhost.setSelectionRange(5, 5);
     inpGhost.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'р' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().some((w) => w.startsWith('прогр')), 800);
     assert(popup.classList.contains('is-open'));
     assert.strictEqual(popup.getAttribute('data-ghost-mode'), 'chip', 'Text after caret on line forces chip mode');
     const kdRightMid = new UxEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
@@ -1053,7 +1059,7 @@ async function run() {
     doc.getSelection().collapse(pTn, pTn.data.length);
 
     cePhrase.dispatchEvent(new UxEvent('keydown', { key: 'r', altKey: true, bubbles: true, cancelable: true }));
-    await tick(70);
+    await waitUntil(() => pTn.data !== 'ghbdtn rfr ltkf xnj yjdjuj', 800);
     assert.strictEqual(
       pTn.data,
       'привет как дела что нового',
@@ -1068,7 +1074,7 @@ async function run() {
     inpSel.value = 'ghbdtn vbh';
     inpSel.setSelectionRange(0, inpSel.value.length);
     doc.body.dispatchEvent(new UxEvent('mouseup', { bubbles: true }));
-    await tick(30);
+    await waitUntil(() => Boolean(getSelToolbar() && getSelToolbar().classList.contains('is-open')), 800);
     assert(
       getSelToolbar().classList.contains('is-open'),
       'Drag-select mouseup on document.body while <input> has active selection must open Selection Toolbar'

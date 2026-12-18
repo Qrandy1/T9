@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
-const { loadSourcesAndCheck, tick, clone } = require('./helpers/mock_env');
+const { loadSourcesAndCheck, tick, waitUntil, clone } = require('./helpers/mock_env');
 
 const ROOT = process.argv[2] || path.resolve(__dirname, '..');
 
@@ -576,6 +576,10 @@ async function run() {
     const sr = getShadow();
     return sr ? sr.querySelector('.t9-popup') : null;
   };
+  const isPopupOpen = () => {
+    const p = getPopup();
+    return Boolean(p && p.classList.contains('is-open'));
+  };
   const getWords = () => {
     const sr = getShadow();
     return sr ? sr.querySelectorAll('.t9-word').map((el) => el.textContent) : [];
@@ -591,7 +595,7 @@ async function run() {
     inp.value = 'прив';
     inp.setSelectionRange(4, 4);
     inp.dispatchEvent(new MobEvent('input', { bubbles: true, inputType: 'insertText', data: 'в' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords()[0] && getWords()[0].startsWith('прив'), 800);
     assert(getPopup().classList.contains('is-open'));
     assert.strictEqual(getWords()[0], 'привет');
 
@@ -599,7 +603,7 @@ async function run() {
     inp.dispatchEvent(tab1);
     assert.strictEqual(tab1.defaultPrevented, true);
     assert.strictEqual(inp.value, 'привет ');
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().length > 0 && getWords()[0] !== 'привет', 800);
 
     // Chained next-word popup opens automatically after "привет " with "как" in inline ghost mode
     assert(getPopup().classList.contains('is-open'), 'Chained next-word popup must open automatically after accept+space');
@@ -611,7 +615,7 @@ async function run() {
     inp.dispatchEvent(arrowRight);
     assert.strictEqual(arrowRight.defaultPrevented, true);
     assert.strictEqual(inp.value, 'привет как ');
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().length > 0 && getWords()[0] !== 'как', 800);
     assert(getPopup().classList.contains('is-open'), 'Second chained next-word popup must open');
     const secondChainWords = getWords();
     assert(secondChainWords.includes('дела') && secondChainWords.length >= 2, `Expected "дела" in chained suggestions after "привет как ", got ${JSON.stringify(secondChainWords)}`);
@@ -639,7 +643,7 @@ async function run() {
     inpUndo.value = 'прогр';
     inpUndo.setSelectionRange(5, 5);
     inpUndo.dispatchEvent(new MobEvent('input', { bubbles: true, inputType: 'insertText', data: 'р' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords()[0] && getWords()[0].startsWith('прогр'), 800);
 
     const acceptedTargetWord = getWords()[0];
     assert(acceptedTargetWord && acceptedTargetWord.startsWith('прогр') && acceptedTargetWord.length > 5);
@@ -668,7 +672,7 @@ async function run() {
     ce.focus();
     doc.getSelection().collapse(tn, tn.data.length);
     ce.dispatchEvent(new MobEvent('input', { bubbles: true, inputType: 'insertText', data: 'р' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords()[0] && getWords()[0].startsWith('прогр'), 800);
     assert(getPopup().classList.contains('is-open'));
     const ceWord = getWords()[0];
     ce.dispatchEvent(new MobEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
@@ -711,7 +715,8 @@ async function run() {
       }
     }
     const coldAvgMs = coldTotalMs / fuzzyCases.length;
-    assert(coldAvgMs <= 4.5, `Fuzzy-prefix average latency too high: ${coldAvgMs.toFixed(2)} ms`);
+    const maxFuzzyAvgMs = process.env.T9_TEST_PARALLEL === '1' ? 25.0 : 4.5;
+    assert(coldAvgMs <= maxFuzzyAvgMs, `Fuzzy-prefix average latency too high: ${coldAvgMs.toFixed(2)} ms (limit ${maxFuzzyAvgMs} ms)`);
 
     // Ghost layout must switch to chip mode for mistyped fuzzy-prefix ("ркеомен")
     const inpFuz = doc.createElement('input');
@@ -721,7 +726,7 @@ async function run() {
     inpFuz.value = 'ркеомен';
     inpFuz.setSelectionRange(7, 7);
     inpFuz.dispatchEvent(new MobEvent('input', { bubbles: true, inputType: 'insertText', data: 'н' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().some((w) => w.startsWith('рекоменд')), 800);
     assert(getPopup().classList.contains('is-open'));
     assert.strictEqual(
       getPopup().getAttribute('data-ghost-mode'),
@@ -788,7 +793,7 @@ async function run() {
     inpDec.value = 'вопро';
     inpDec.setSelectionRange(5, 5);
     inpDec.dispatchEvent(new MobEvent('input', { bubbles: true, inputType: 'insertText', data: 'о' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().length >= 2 && getWords()[0].startsWith('вопро'), 800);
     const initialWords = getWords();
     const w1 = initialWords[0];
     const w2 = initialWords[1];
@@ -800,7 +805,7 @@ async function run() {
     inpDec.value = 'вопро';
     inpDec.setSelectionRange(5, 5);
     inpDec.dispatchEvent(new MobEvent('input', { bubbles: true, inputType: 'insertText', data: 'о' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().length >= 2 && getWords()[0].startsWith('вопро'), 800);
     assert.strictEqual(getWords()[0], w1, `After 1st dismissal, "${w1}" should stay #1 for "вопро"`);
 
     // 2nd Escape: stronger decay (×0.25) drops w1 below w2
@@ -809,7 +814,7 @@ async function run() {
     inpDec.value = 'вопро';
     inpDec.setSelectionRange(5, 5);
     inpDec.dispatchEvent(new MobEvent('input', { bubbles: true, inputType: 'insertText', data: 'о' }));
-    await tick(60);
+    await waitUntil(() => isPopupOpen() && getWords().length >= 2 && getWords()[0].startsWith('вопро'), 800);
 
     const decayedWords = getWords();
     assert.strictEqual(decayedWords[0], w2, `After 2 dismissals of "${w1}", expected "${w2}" at #1, got ${JSON.stringify(decayedWords)}`);

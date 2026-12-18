@@ -10,6 +10,8 @@
     "build:firefox": "node build.js firefox",
     "build:chrome": "node build.js chrome",
     "test": "node tests/run_all.js",
+    "test:parallel": "node tests/run_all.js --parallel",
+    "test:quick": "node tests/run_all.js --parallel --quick",
     "bench": "node scripts/benchmark.js"
   }
 }

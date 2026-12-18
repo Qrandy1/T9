@@ -84,6 +84,18 @@ const SENTENCES = [
   { group: 'en_tech', text: 'the client needs to sign the contract and pay the invoice' },
   { group: 'en_tech', text: 'please make sure the backup completed without any error' },
 
+  // 5b. Живой смешанный текст RU+EN (code-switching) (10)
+  { group: 'ru_en_mix', text: 'надо задеплоить новый билд на прод и проверить логи' },
+  { group: 'ru_en_mix', text: 'я сделал commit и отправил pull request на ревью' },
+  { group: 'ru_en_mix', text: 'нужно обновить server перед релизом в пятницу' },
+  { group: 'ru_en_mix', text: 'please проверь отчёт и отправь клиенту до вечера' },
+  { group: 'ru_en_mix', text: 'вчера на митинге обсудили новый deadline по проекту' },
+  { group: 'ru_en_mix', text: 'завтра созвон по задаче, я пришлю link заранее' },
+  { group: 'ru_en_mix', text: 'тесты упали, надо посмотреть что с database' },
+  { group: 'ru_en_mix', text: 'let me know когда будет готов новый отчёт' },
+  { group: 'ru_en_mix', text: 'мне нужен доступ к репозиторию и новый token' },
+  { group: 'ru_en_mix', text: 'давай обсудим это на встрече в понедельник' },
+
   // 6. Термины и имена текущей вкладки (Session Vocabulary) (8)
   {
     group: 'session_vocab',
