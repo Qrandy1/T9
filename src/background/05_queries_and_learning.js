@@ -1135,24 +1135,18 @@ function generateNextWordBaseCandidates(state) {
       }
     }
   }
-  if (hasValidPrev2 && corpusTrigramsByPair.size > 0) {
-    const pairKey = `${prev2}\t${prev}`;
-    let cTri = corpusTrigramsByPair.get(pairKey);
-    if ((!cTri || cTri.length === 0) && bgSettings.yoMode !== 'off' && corpusTrigramsByNorm.size > 0) {
-      const normPairKey = `${normPrev2}\t${normPrev}`;
-      cTri = corpusTrigramsByPair.get(normPairKey) || corpusTrigramsByNorm.get(normPairKey);
-    }
-    if (cTri) {
-      for (let i = 0; i < cTri.length; i += 1) {
-        const e = cTri[i];
-        const freq = Number(e.freq) || 1;
-        addNextScore(e.word, wNextCorpusTriBase + Math.min(wNextCorpusTriCap, Math.log10(freq + 1) * wNextCorpusTriLog10), e.lang);
-        if (canSuggestNext(e.word, e.lang)) {
-          const prevF = state.corpusTriFreqMap.get(e.word) || 0;
-          if (freq > prevF) state.corpusTriFreqMap.set(e.word, freq);
+  if (hasValidPrev2 && corpusNgrams && typeof ENGINE.forEachCorpusTrigram === 'function') {
+    ENGINE.forEachCorpusTrigram(
+      corpusNgrams, prev2, normPrev2, prev, normPrev, bgSettings.yoMode !== 'off', activeLangSet,
+      (word, freq, lang) => {
+        const f = Number(freq) || 1;
+        addNextScore(word, wNextCorpusTriBase + Math.min(wNextCorpusTriCap, Math.log10(f + 1) * wNextCorpusTriLog10), lang);
+        if (canSuggestNext(word, lang)) {
+          const prevF = state.corpusTriFreqMap.get(word) || 0;
+          if (f > prevF) state.corpusTriFreqMap.set(word, f);
         }
       }
-    }
+    );
   }
 
   const uBucket = bigramsByPrev.get(prev);
@@ -1182,36 +1176,32 @@ function generateNextWordBaseCandidates(state) {
       }
     }
   }
-  if (corpusBigramsByPrev.size > 0) {
-    let cBi = corpusBigramsByPrev.get(prev);
-    if ((!cBi || cBi.length === 0) && bgSettings.yoMode !== 'off' && corpusBigramsByNorm.size > 0) {
-      cBi = corpusBigramsByPrev.get(normPrev) || corpusBigramsByNorm.get(normPrev);
-    }
-    if (cBi) {
-      for (let i = 0; i < cBi.length; i += 1) {
-        const e = cBi[i];
-        const f = Number(e.freq) || 1;
-        if (canSuggestNext(e.word, e.lang)) {
+  if (corpusNgrams && typeof ENGINE.forEachCorpusBigram === 'function') {
+    ENGINE.forEachCorpusBigram(
+      corpusNgrams, prev, normPrev, bgSettings.yoMode !== 'off', activeLangSet,
+      (word, freq, lang) => {
+        const f = Number(freq) || 1;
+        if (canSuggestNext(word, lang)) {
           state.corpusBiTotalFreq += f;
           if (f > state.corpusBiTop1Freq) {
             state.corpusBiTop2Freq = state.corpusBiTop1Freq;
             state.corpusBiTop1Freq = f;
-            state.corpusBiTop1Word = e.word;
+            state.corpusBiTop1Word = word;
           } else if (f > state.corpusBiTop2Freq) {
             state.corpusBiTop2Freq = f;
           }
         }
         const s = wNextCorpusBiBase + Math.min(wNextCorpusBiCap, Math.log10(f + 1) * wNextCorpusBiLog10);
-        if (state.starterSet.has(e.word)) {
-          const cur = candScores.get(e.word) || 0;
-          if (canSuggestNext(e.word, e.lang)) {
-            candScores.set(e.word, Math.max(cur, s) + Math.min(cur, s) * wNextCorpusBiStarterBlend);
+        if (state.starterSet.has(word)) {
+          const cur = candScores.get(word) || 0;
+          if (canSuggestNext(word, lang)) {
+            candScores.set(word, Math.max(cur, s) + Math.min(cur, s) * wNextCorpusBiStarterBlend);
           }
         } else {
-          addNextScore(e.word, s, e.lang);
+          addNextScore(word, s, lang);
         }
       }
-    }
+    );
   }
 
   state.isPrev2RuVerb = Boolean(
@@ -1259,7 +1249,7 @@ function injectNextWordSkipAndSemanticCandidates(state) {
     ((prevLangId === 'en' && EN_NEXT_SKIP_MODIFIERS.has(prev)) ||
       (prevLangId === 'ru' &&
         ruTargetSlot &&
-        (ruTargetSlot.prevIsAdj || ruTargetSlot.source === 'det' || ruTargetSlot.source === 'intersect')));
+        (ruTargetSlot.prevIsAdj || ruTargetSlot.source === 'det' || ruTargetSlot.source === 'num' || ruTargetSlot.source === 'intersect')));
   if (state.isSkipModifierPrev) {
     const addSkipWord = (w) => {
       if (!w || w.length < 3 || EN_SKIP_IGNORE_TARGETS.has(w)) return;
@@ -1269,8 +1259,20 @@ function injectNextWordSkipAndSemanticCandidates(state) {
     if (p2UserBi) for (let i = 0; i < p2UserBi.length; i += 1) addSkipWord(p2UserBi[i].next);
     const p2StarterBi = starterBigramsByPrev.get(prev2) || (bgSettings.yoMode !== 'off' ? starterBigramsByNorm.get(normPrev2) : null);
     if (p2StarterBi) for (let i = 0; i < p2StarterBi.length; i += 1) addSkipWord(p2StarterBi[i]);
-    const p2CorpusBi = corpusBigramsByPrev.get(prev2) || (bgSettings.yoMode !== 'off' ? corpusBigramsByNorm.get(normPrev2) : null);
-    if (p2CorpusBi) for (let i = 0; i < p2CorpusBi.length; i += 1) addSkipWord(p2CorpusBi[i].word);
+    if (corpusNgrams && typeof ENGINE.forEachCorpusBigram === 'function') {
+      ENGINE.forEachCorpusBigram(corpusNgrams, prev2, normPrev2, bgSettings.yoMode !== 'off', state.activeLangSet, (w) => {
+        addSkipWord(w);
+      });
+      if (typeof ENGINE.forEachCorpusVerbObject === 'function') {
+        const minVoStrength = T9_WEIGHTS.NEXT_VO_SKIP_MIN_STRENGTH;
+        ENGINE.forEachCorpusVerbObject(
+          corpusNgrams, prev2, normPrev2, bgSettings.yoMode !== 'off', state.activeLangSet,
+          (objW, strength) => {
+            if (strength >= minVoStrength) addSkipWord(objW);
+          }
+        );
+      }
+    }
   }
 
   if (ENGINE.isScorerDisabled(state.disabledScorers, 'next.semantic_inject')) return;
@@ -1283,7 +1285,7 @@ function injectNextWordSkipAndSemanticCandidates(state) {
     state.skipPrev2Set.size > 0 &&
     state.semanticCtxVec &&
     state.hasDistinctTopicWord &&
-    prevLangId === 'en' &&
+    (prevLangId === 'en' || (prevLangId === 'ru' && ruTargetSlot && ruMorph && ruTargetSlot.readings && ruTargetSlot.readings.length > 0 && typeof ENGINE.inflectRuToSlot === 'function')) &&
     state.isOpenSemanticPrev
   ) {
     const wSkipEnGramMin = T9_WEIGHTS.NEXT_SKIP_EN_GRAMMAR_MIN;
@@ -1291,14 +1293,35 @@ function injectNextWordSkipAndSemanticCandidates(state) {
     const wSkipEnScoreBase = T9_WEIGHTS.NEXT_SKIP_EN_SCORE_BASE;
     const wSkipEnScoreSlope = T9_WEIGHTS.NEXT_SKIP_EN_SCORE_SLOPE;
     const wSkipEnScoreCap = T9_WEIGHTS.NEXT_SKIP_EN_SCORE_CAP;
+    const skipEngineCtx = prevLangId === 'ru' ? getEngineContext() : null;
+    const skipInfOpts = prevLangId === 'ru'
+      ? { yoMode: bgSettings.yoMode, hyphenSupport: bgSettings.hyphenSupport, allowInflectedInput: true }
+      : null;
+    const skipRuAdded = prevLangId === 'ru' ? [] : null;
     for (const sw of state.skipPrev2Set) {
-      if (candScores.has(sw) || !canSuggestNext(sw, 'en')) continue;
-      if (state.enGrammarFn && state.enGrammarFn(effectivePrev2, prev, sw) < wSkipEnGramMin) continue;
-      const sm = state.computeNextSemMult(sw);
-      if (sm >= wSkipEnSemMin) {
-        addNextScore(sw, Math.round(wSkipEnScoreBase + Math.min(wSkipEnScoreCap, (sm - wSkipEnSemMin) * wSkipEnScoreSlope)), 'en');
-        state.semMultCache.set(sw, sm);
+      if (prevLangId === 'en') {
+        if (candScores.has(sw) || !canSuggestNext(sw, 'en')) continue;
+        if (state.enGrammarFn && state.enGrammarFn(effectivePrev2, prev, sw) < wSkipEnGramMin) continue;
+        const sm = state.computeNextSemMult(sw);
+        if (sm >= wSkipEnSemMin) {
+          addNextScore(sw, Math.round(wSkipEnScoreBase + Math.min(wSkipEnScoreCap, (sm - wSkipEnSemMin) * wSkipEnScoreSlope)), 'en');
+          state.semMultCache.set(sw, sm);
+        }
+      } else {
+        const sm = state.computeNextSemMult(sw);
+        if (sm < wSkipEnSemMin) continue;
+        const inflected = ENGINE.inflectRuToSlot(sw, ruTargetSlot, ruMorph, searchIndex, FOLD_CFG, skipInfOpts, skipEngineCtx);
+        if (inflected.length === 0) continue;
+        const targetForm = inflected[0];
+        if (!targetForm || candScores.has(targetForm) || !canSuggestNext(targetForm, 'ru')) continue;
+        if (state.getRuNextGrammarMult(targetForm) < wRuGramInjectMin) continue;
+        addNextScore(targetForm, Math.round(wSkipEnScoreBase + Math.min(wSkipEnScoreCap, (sm - wSkipEnSemMin) * wSkipEnScoreSlope)), 'ru');
+        skipRuAdded.push(targetForm);
+        state.semMultCache.set(targetForm, Math.max(state.computeNextSemMult(targetForm), sm));
       }
+    }
+    if (skipRuAdded) {
+      for (let i = 0; i < skipRuAdded.length; i += 1) state.skipPrev2Set.add(skipRuAdded[i]);
     }
   }
 
@@ -1363,15 +1386,18 @@ function injectNextWordSkipAndSemanticCandidates(state) {
       ? T9_WEIGHTS.NEXT_SEM_SCAN_RU_DEEP
       : T9_WEIGHTS.NEXT_SEM_SCAN_DEFAULT;
   let semNextCands = ENGINE.findSemanticNextWordCandidates(
-    state.semanticCtxVec, semanticEmbeddings, prevLangId, semNextLimit, excludeSet, semNextScan
+    state.semanticCtxVec, semanticEmbeddings, prevLangId, semNextLimit, excludeSet, semNextScan,
+    prevLangId === 'ru' ? ruMorph : null, prevLangId === 'ru' ? ruTargetSlot : null
   );
-  if (prevLangId === 'en' && semNextCands.length > 1) {
-    const wSemEnFreqPrior = T9_WEIGHTS.NEXT_SEM_EN_FREQ_PRIOR;
-    semNextCands.sort((a, b) => {
-      const scoreA = a.cosSim + (a.rowIdx !== undefined ? (1 - a.rowIdx / semNextScan) * wSemEnFreqPrior : 0);
-      const scoreB = b.cosSim + (b.rowIdx !== undefined ? (1 - b.rowIdx / semNextScan) * wSemEnFreqPrior : 0);
-      return scoreB - scoreA;
-    });
+  if ((prevLangId === 'en' || prevLangId === 'ru') && semNextCands.length > 1) {
+    const wSemFreqPrior = prevLangId === 'en' ? T9_WEIGHTS.NEXT_SEM_EN_FREQ_PRIOR : T9_WEIGHTS.NEXT_SEM_RU_FREQ_PRIOR;
+    if (wSemFreqPrior > 0) {
+      semNextCands.sort((a, b) => {
+        const scoreA = a.cosSim + (a.rowIdx !== undefined ? (1 - a.rowIdx / semNextScan) * wSemFreqPrior : 0);
+        const scoreB = b.cosSim + (b.rowIdx !== undefined ? (1 - b.rowIdx / semNextScan) * wSemFreqPrior : 0);
+        return scoreB - scoreA;
+      });
+    }
   }
 
   const engineCtxForInflect = prevLangId === 'ru' && ruTargetSlot ? getEngineContext() : null;
@@ -1467,7 +1493,8 @@ function injectNextWordSkipAndSemanticCandidates(state) {
     (ruTargetSlot.source === 'intersect' || ruTargetSlot.source === 'adj' || ruTargetSlot.source === 'prep')
   ) {
     semNextCands = ENGINE.findSemanticNextWordCandidates(
-      state.semanticCtxVec, semanticEmbeddings, prevLangId, semNextLimit, excludeSet, T9_WEIGHTS.NEXT_SEM_SCAN_RU_RETRY
+      state.semanticCtxVec, semanticEmbeddings, prevLangId, semNextLimit, excludeSet, T9_WEIGHTS.NEXT_SEM_SCAN_RU_RETRY,
+      prevLangId === 'ru' ? ruMorph : null, prevLangId === 'ru' ? ruTargetSlot : null
     );
     tryInjectFromList(semNextCands);
   }
@@ -1508,7 +1535,9 @@ function scoreNextWordCandidates(state) {
         if (sm === undefined) sm = state.computeNextSemMult(word);
         cand.semMult = sm;
       } else if (typeof ENGINE.computePhraseSemanticBoost === 'function') {
-        cand.phraseSemMult = ENGINE.computePhraseSemanticBoost(state.semanticCtxVec, word, semanticEmbeddings, state.prevLangId);
+        cand.phraseSemMult = ENGINE.computePhraseSemanticBoost(
+          state.semanticCtxVec, word, semanticEmbeddings, state.prevLangId, state.prevLangId === 'ru' ? ruMorph : null
+        );
       }
     }
     const finalScore = ENGINE.runScorerPipeline(NEXT_WORD_SCORERS, cand, state, state.disabledScorers);

@@ -13,7 +13,24 @@
 
 const fs = require('fs');
 const path = require('path');
+const v8 = require('v8');
 const vm = require('vm');
+
+function triggerBenchmarkGC() {
+  try {
+    if (typeof global.gc !== 'function') {
+      v8.setFlagsFromString('--expose_gc');
+      const gcFn = vm.runInNewContext('gc');
+      if (typeof gcFn === 'function') {
+        gcFn();
+        gcFn();
+      }
+    } else {
+      global.gc();
+      global.gc();
+    }
+  } catch (_) {}
+}
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -268,6 +285,111 @@ function applyCaseSimple(word, original) {
   return word;
 }
 
+function measureContentInitBudget() {
+  const contentPath = path.join(ROOT, 'content.js');
+  const contentBytes = fs.statSync(contentPath).size;
+  const contentCode = fs.readFileSync(contentPath, 'utf8');
+  const langCode = fs.readFileSync(path.join(ROOT, 'languages.js'), 'utf8');
+  const settingsCode = fs.readFileSync(path.join(ROOT, 'settings.js'), 'utf8');
+  const emojiCode = fs.readFileSync(path.join(ROOT, 'emoji.js'), 'utf8');
+
+  const langScript = new vm.Script(langCode, { filename: 'languages.js' });
+  const settingsScript = new vm.Script(settingsCode, { filename: 'settings.js' });
+  const emojiScript = new vm.Script(emojiCode, { filename: 'emoji.js' });
+  const contentScript = new vm.Script(contentCode, { filename: 'content.js' });
+
+  function runOneFrame(isTinySubframe) {
+    const listeners = Object.create(null);
+    const doc = {
+      nodeType: 9,
+      activeElement: null,
+      referrer: '',
+      hidden: false,
+      documentElement: { nodeType: 1, tagName: 'HTML' },
+      body: { nodeType: 1, tagName: 'BODY' },
+      addEventListener(type, fn) {
+        if (!listeners[type]) listeners[type] = [];
+        listeners[type].push(fn);
+      },
+      removeEventListener() {},
+      getElementById() { return null; }
+    };
+    const topObj = {};
+    const win = {
+      location: { href: 'https://example.com/', hostname: 'example.com', protocol: 'https:' },
+      innerWidth: isTinySubframe ? 10 : 1280,
+      innerHeight: isTinySubframe ? 10 : 800,
+      scrollX: 0,
+      scrollY: 0,
+      addEventListener() {},
+      matchMedia: () => ({ matches: false })
+    };
+    win.self = win;
+    win.top = isTinySubframe ? topObj : win;
+
+    const frameSandbox = {
+      console, setTimeout, clearTimeout, performance: globalThis.performance, URL,
+      Date, Math, Map, Set, RegExp, Array, Object, JSON, Promise, Number, String, Boolean, Error,
+      requestAnimationFrame: (fn) => fn(),
+      document: doc,
+      window: win,
+      Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 },
+      chrome: {
+        runtime: { lastError: null, sendMessage() {} },
+        storage: {
+          local: { get(d, cb) { if (cb) cb(d); return Promise.resolve(d); }, set(i, cb) { if (cb) cb(); return Promise.resolve(); } },
+          onChanged: { addListener() {} }
+        }
+      }
+    };
+    frameSandbox.globalThis = frameSandbox;
+    frameSandbox.self = frameSandbox;
+    const frameCtx = vm.createContext(frameSandbox);
+    langScript.runInContext(frameCtx);
+    settingsScript.runInContext(frameCtx);
+    emojiScript.runInContext(frameCtx);
+
+    const t0 = performance.now();
+    contentScript.runInContext(frameCtx);
+    const dt = performance.now() - t0;
+    return {
+      dt,
+      skipped: Boolean(frameSandbox.__RU_T9_SKIPPED_SUBFRAME__),
+      focusinCount: (listeners.focusin || []).length,
+      keydownCount: (listeners.keydown || []).length
+    };
+  }
+
+  // Прогрев JIT (3 прогона)
+  for (let i = 0; i < 3; i += 1) {
+    runOneFrame(false);
+    runOneFrame(true);
+  }
+
+  const RUNS = 20;
+  let normalSum = 0;
+  let tinySum = 0;
+  let tinyAllSkipped = true;
+  let normalLazyOk = true;
+  for (let i = 0; i < RUNS; i += 1) {
+    const rNorm = runOneFrame(false);
+    normalSum += rNorm.dt;
+    if (rNorm.focusinCount !== 1 || rNorm.keydownCount !== 0) normalLazyOk = false;
+    const rTiny = runOneFrame(true);
+    tinySum += rTiny.dt;
+    if (!rTiny.skipped || rTiny.focusinCount !== 0) tinyAllSkipped = false;
+  }
+
+  return {
+    contentBytes,
+    contentKb: contentBytes / 1024,
+    normalAvgMs: normalSum / RUNS,
+    tinyAvgMs: tinySum / RUNS,
+    tinyAllSkipped,
+    normalLazyOk
+  };
+}
+
 async function runBenchmark() {
   const { send } = createRuntimeEnv();
   const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
@@ -392,7 +514,14 @@ async function runBenchmark() {
   }
 
   const afterStats = await send({ type: 'T9_STATS' });
+  triggerBenchmarkGC();
   const mem = process.memoryUsage();
+  const heapMb = mem.heapUsed / 1048576;
+  const contentBudget = measureContentInitBudget();
+
+  const BUDGET_MAX_HEAP_MB = 85.0;
+  const BUDGET_MAX_CONTENT_KB = 320.0;
+  const BUDGET_MAX_INIT_MS = 3.0;
 
   console.log('=== ГРУППЫ ОПЕЧАТОК ===');
   for (const [grp, g] of Object.entries(groupStats)) {
@@ -410,7 +539,21 @@ async function runBenchmark() {
   console.log(`Контекст-префикс (v98): ${ctxPrefixHits}/${CONTEXT_PREFIX_CASES.length}`);
   console.log(`Ложные срабатывания  : ${fpCount}/${VALID_WORDS.length} (${fpRate.toFixed(1)}%) [цель <= 5.0%]`);
   console.log(
-    `Производительность   : cold avg ${(queryElapsedSumMs / Math.max(1, queryCount)).toFixed(3)} мс, warm LRU avg ${warmAvgMs.toFixed(3)} мс, SymSpell CPU ${(afterStats.symSpellCpuMs || 0).toFixed(1)} мс (wall ${(afterStats.symSpellWallMs || 0).toFixed(1)} мс), delKeys=${afterStats.del1Keys}, corpusTriKeys=${afterStats.corpusTrigramKeys || 0}, heap=${(mem.heapUsed / 1048576).toFixed(1)} МБ, cacheHitRate=${Number((afterStats.cacheStats && afterStats.cacheStats.hitRate) || 0).toFixed(1)}% (${(afterStats.cacheStats && afterStats.cacheStats.size) || 0}/${(afterStats.cacheStats && afterStats.cacheStats.capacity) || 1500})`
+    `Производительность   : cold avg ${(queryElapsedSumMs / Math.max(1, queryCount)).toFixed(3)} мс, warm LRU avg ${warmAvgMs.toFixed(3)} мс, SymSpell CPU ${(afterStats.symSpellCpuMs || 0).toFixed(1)} мс (wall ${(afterStats.symSpellWallMs || 0).toFixed(1)} мс), delKeys=${afterStats.del1Keys}, corpusTriKeys=${afterStats.corpusTrigramKeys || 0}, corpusVoKeys=${afterStats.corpusVerbObjKeys || 0}, heap=${heapMb.toFixed(1)} МБ, cacheHitRate=${Number((afterStats.cacheStats && afterStats.cacheStats.hitRate) || 0).toFixed(1)}% (${(afterStats.cacheStats && afterStats.cacheStats.size) || 0}/${(afterStats.cacheStats && afterStats.cacheStats.capacity) || 1500})`
+  );
+
+  const heapOk = heapMb <= BUDGET_MAX_HEAP_MB;
+  const sizeOk = contentBudget.contentKb <= BUDGET_MAX_CONTENT_KB;
+  const initOk = contentBudget.normalAvgMs <= BUDGET_MAX_INIT_MS;
+  console.log('\n=== БЮДЖЕТ РЕСУРСОВ ===');
+  console.log(
+    `Размер content.js    : ${contentBudget.contentKb.toFixed(1)} КБ (${contentBudget.contentBytes} Б) [порог <= ${BUDGET_MAX_CONTENT_KB.toFixed(1)} КБ] ${sizeOk ? 'OK' : 'EXCEEDED'}`
+  );
+  console.log(
+    `Content init/фрейм   : ${contentBudget.normalAvgMs.toFixed(3)} мс (tiny iframe ${contentBudget.tinyAvgMs.toFixed(3)} мс, skipped=${contentBudget.tinyAllSkipped}, lazy=${contentBudget.normalLazyOk}) [порог <= ${BUDGET_MAX_INIT_MS.toFixed(1)} мс] ${initOk ? 'OK' : 'EXCEEDED'}`
+  );
+  console.log(
+    `Фоновый heap (bg)    : ${heapMb.toFixed(1)} МБ [порог <= ${BUDGET_MAX_HEAP_MB.toFixed(1)} МБ] ${heapOk ? 'OK' : 'EXCEEDED'}`
   );
 
   if (ctxPrefixFails.length > 0) {
@@ -434,7 +577,16 @@ async function runBenchmark() {
     }
   }
 
-  if (typoAcc < 90 || fpRate > 5 || ctxPrefixHits < CONTEXT_PREFIX_CASES.length) {
+  if (
+    typoAcc < 90 ||
+    fpRate > 5 ||
+    ctxPrefixHits < CONTEXT_PREFIX_CASES.length ||
+    !heapOk ||
+    !sizeOk ||
+    !initOk ||
+    !contentBudget.tinyAllSkipped ||
+    !contentBudget.normalLazyOk
+  ) {
     process.exitCode = 1;
   }
 }

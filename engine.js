@@ -359,7 +359,7 @@
     PREFIX_TOPIC_DIRECT_MULT: 3.5, // Множитель прямого совпадения кандидата со словом из текущей темы
     PREFIX_TOPIC_DIRECT_FLOOR: 45000, // Нижний порог (floor) кандидата из текущей темы
     PREFIX_MORPH_SOURCE_MIN_MULT: 1.05, // Порог грамматического множителя для пометки источника 'morph'
-    PREFIX_GRAMMAR_HARD_PENALTY_MAX: 0.15, // Порог жёсткого грамматического штрафа, действующего даже поверх биграммы
+    PREFIX_GRAMMAR_HARD_PENALTY_MAX: 0.25, // Порог жёсткого грамматического штрафа (POS и сильный падежный конфликт), действующего поверх биграммы
     PREFIX_GRAMMAR_EN_ART_PENALTY_MAX: 0.35, // Порог штрафа несогласованного артикля a/an поверх биграммы
     PREFIX_GRAMMAR_WITH_BI_POS_DAMP: 0.45, // Смягчение положительного грамматического множителя при наличии биграммы
     PREFIX_GRAMMAR_WITH_BI_NEG_FLOOR: 0.45, // Нижний ограничитель грамматического штрафа при наличии биграммы
@@ -407,20 +407,20 @@
     PREFIX_SEM_FLOOR_A1_GRAMMAR_WRONG: 0.7, // Порог слабой грамматики лидера #1, позволяющий обойти его по семантике
     PREFIX_SEM_FLOOR_STRONG_MARGIN_TOPICS: 3, // Мин. число отличимых слов темы для режима strongSemMargin
     PREFIX_SEM_FLOOR_STRONG_MARGIN_FREQ: 300, // Мин. частота кандидата для режима strongSemMargin
-    PREFIX_SEM_FLOOR_STRONG_MARGIN_COS: 0.56, // Мин. эффективный косинус для режима strongSemMargin
+    PREFIX_SEM_FLOOR_STRONG_MARGIN_COS: 0.50, // Мин. эффективный косинус для режима strongSemMargin (калибровано под neural_lm)
     PREFIX_SEM_FLOOR_STRONG_MARGIN_DELTA: 0.16, // Мин. отрыв по косинусу от лидера #1 для режима strongSemMargin
     PREFIX_SEM_FLOOR_A1_SEM_WEAK_MAX: 1.15, // Порог слабого семантического буста лидера #1 в semantic floor
-    PREFIX_SEM_FLOOR_L2_HIGH_COS: 0.58, // Порог высокого косинуса (len==2, открытый лидер)
+    PREFIX_SEM_FLOOR_L2_HIGH_COS: 0.52, // Порог высокого косинуса (len==2, открытый лидер)
     PREFIX_SEM_FLOOR_L2_HIGH_SPAN: 0.18, // Диапазон интерполяции высокого косинуса (len==2)
     PREFIX_SEM_FLOOR_L2_HIGH_LO: 1.00, // Нижняя доля a1 при высоком косинусе (len==2)
     PREFIX_SEM_FLOOR_L2_HIGH_HI: 1.24, // Верхняя доля a1 при высоком косинусе (len==2)
-    PREFIX_SEM_FLOOR_L2_MID_COS: 0.48, // Порог среднего косинуса (len==2, открытый лидер)
+    PREFIX_SEM_FLOOR_L2_MID_COS: 0.44, // Порог среднего косинуса (len==2, открытый лидер)
     PREFIX_SEM_FLOOR_L2_MID_SPAN: 0.10, // Диапазон интерполяции среднего косинуса (len==2)
     PREFIX_SEM_FLOOR_L2_MID_A2_RATIO: 1.15, // Доля a2 для верхней границы среднего косинуса (len==2)
     PREFIX_SEM_FLOOR_L2_MID_A1_RATIO: 0.96, // Доля a1 для верхней границы среднего косинуса (len==2)
     PREFIX_SEM_FLOOR_L2_A3_RATIO: 1.05, // Доля a3 для нижней/средней границы semantic floor
-    PREFIX_SEM_FLOOR_L2_LOW_COS: 0.36, // Нижняя граница косинуса в semantic floor (len==2)
-    PREFIX_SEM_FLOOR_L2_LOW_SPAN: 0.12, // Диапазон интерполяции низкого косинуса (len==2)
+    PREFIX_SEM_FLOOR_L2_LOW_COS: 0.34, // Нижняя граница косинуса в semantic floor (len==2)
+    PREFIX_SEM_FLOOR_L2_LOW_SPAN: 0.10, // Диапазон интерполяции низкого косинуса (len==2)
     PREFIX_SEM_FLOOR_L2_A4_RATIO: 0.85, // Доля a4 для нижней границы semantic floor (len==2)
     PREFIX_SEM_FLOOR_L2_MARGIN_SPAN: 0.22, // Диапазон интерполяции для ветки strongSemMargin (len==2)
     PREFIX_SEM_FLOOR_L2_MARGIN_LO: 1.02, // Нижняя доля a1 для ветки strongSemMargin (len==2)
@@ -429,10 +429,10 @@
     PREFIX_SEM_FLOOR_L2_GUARDED_A1_CAP: 0.94, // Потолок доли a1 при защищённом/биграммном лидере (len==2)
     PREFIX_SEM_FLOOR_L2_BI_A2_RATIO: 1.18, // Доля a2 при биграммном лидере со слабой семантикой (len==2)
     PREFIX_SEM_FLOOR_L2_OTHER_A2_RATIO: 1.15, // Доля a2 в прочих защищённых случаях (len==2)
-    PREFIX_SEM_FLOOR_STATIC_COS_BASE: 0.34, // Базовый косинус для абсолютного (статического) semantic floor (len==2)
+    PREFIX_SEM_FLOOR_STATIC_COS_BASE: 0.32, // Базовый косинус для абсолютного (статического) semantic floor (len==2)
     PREFIX_SEM_FLOOR_STATIC_SCALE_EN: 120000, // Масштаб статического semantic floor для EN
     PREFIX_SEM_FLOOR_STATIC_SCALE_RU: 45000, // Масштаб статического semantic floor для RU
-    PREFIX_SEM_FLOOR_L1_COS_BASE: 0.46, // Базовый косинус для semantic floor на 1-буквенном префиксе
+    PREFIX_SEM_FLOOR_L1_COS_BASE: 0.44, // Базовый косинус для semantic floor на 1-буквенном префиксе
     PREFIX_SEM_FLOOR_L1_COS_SPAN: 0.28, // Диапазон интерполяции косинуса на 1-буквенном префиксе
     PREFIX_SEM_FLOOR_L1_A4_RATIO: 0.75, // Доля a4 для нижней границы semantic floor (len==1)
     PREFIX_SEM_FLOOR_L1_A3_RATIO: 1.05, // Доля a3 для верхней границы semantic floor (len==1)
@@ -779,7 +779,7 @@
     NEXT_RECENCY_FLOOR: 0.45, // Нижняя граница свежести пользовательских N-грамм в next-word
     NEXT_USER_TRI_BASE: 1250, // Базовый вес пользовательской триграммы в next-word
     NEXT_USER_TRI_LOG2: 320, // Коэффициент log2(count+1) пользовательской триграммы в next-word
-    NEXT_PAIR_PHRASE_BASE: 1420, // Базовый вес устойчивой фразы по 2 предыдущим словам
+    NEXT_PAIR_PHRASE_BASE: 1600, // Базовый вес устойчивой фразы по 2 предыдущим словам (выше суммы tri+bi фрагмента)
     NEXT_PAIR_PHRASE_STEP: 35, // Шаг убывания веса по рангу устойчивой фразы (pairPhrases)
     NEXT_PAIR_PHRASE_FLOOR: 900, // Нижний предел веса устойчивой фразы (pairPhrases)
     NEXT_STARTER_TRI_BASE: 960, // Базовый вес стартовой триграммы в next-word
@@ -789,25 +789,25 @@
     NEXT_CORPUS_TRI_LOG10: 285, // Коэффициент log10(freq+1) корпусной триграммы в next-word
     NEXT_CORPUS_TRI_CAP: 600, // Потолок добавки корпусной триграммы от частоты
     NEXT_USER_BI_REPEAT_BASE: 780, // Базовый вес повторяющейся (>=2) пользовательской биграммы в next-word
-    NEXT_USER_BI_SINGLE_BASE: 520, // Базовый вес однократной пользовательской биграммы в next-word
+    NEXT_USER_BI_SINGLE_BASE: 585, // Базовый вес однократной пользовательской биграммы в next-word (выше starter+corpus, при stale ниже фразы)
     NEXT_USER_BI_LOG2: 210, // Коэффициент log2(cnt+1) пользовательской биграммы в next-word
     NEXT_USER_BI_STRONG_RECENCY: 0.6, // Мин. свежесть повторяющейся пользовательской биграммы для защиты от переранжирования
-    NEXT_PREV_PHRASE_BASE: 780, // Базовый вес фразового продолжения после 1-го слова (prevPhrases)
+    NEXT_PREV_PHRASE_BASE: 950, // Базовый вес фразового продолжения после 1-го слова (prevPhrases, выше corpus_bi*morph, ниже starter_tri и repeat user_bi)
     NEXT_PREV_PHRASE_STEP: 30, // Шаг убывания веса prevPhrases по позиции
     NEXT_PREV_PHRASE_FLOOR: 540, // Нижний предел веса prevPhrases
-    NEXT_STARTER_BI_BASE: 690, // Базовый вес стартовой биграммы в next-word
+    NEXT_STARTER_BI_BASE: 720, // Базовый вес стартовой биграммы в next-word
     NEXT_STARTER_BI_STEP: 25, // Шаг убывания веса стартовой биграммы по позиции
     NEXT_STARTER_BI_FLOOR: 420, // Нижний предел веса стартовой биграммы в next-word
     NEXT_CORPUS_BI_BASE: 420, // Базовый вес корпусной биграммы в next-word
     NEXT_CORPUS_BI_LOG10: 90, // Коэффициент log10(freq+1) корпусной биграммы в next-word
-    NEXT_CORPUS_BI_CAP: 285, // Потолок добавки корпусной биграммы от частоты
+    NEXT_CORPUS_BI_CAP: 230, // Потолок добавки корпусной биграммы от частоты (ниже #1 стартовой биграммы)
     NEXT_CORPUS_BI_STARTER_BLEND: 0.12, // Доля совмещения корпусной биграммы со стартовой биграммой
     NEXT_SEM_COS_MIN: 0.22, // Мин. косинусная близость для семантического множителя next-word
-    NEXT_SEM_COS_KNEE: 0.80, // Точка перелома кусочно-линейного семантического множителя next-word
-    NEXT_SEM_MID_GAIN: 0.9, // Прирост множителя на основном участке [0.22..0.80]
-    NEXT_SEM_MID_SPAN: 0.58, // Ширина основного участка (0.80 - 0.22)
-    NEXT_SEM_HIGH_BASE: 1.9, // База множителя выше точки перелома 0.80
-    NEXT_SEM_HIGH_SLOPE: 1.4, // Наклон множителя выше точки перелома 0.80
+    NEXT_SEM_COS_KNEE: 0.78, // Точка перелома кусочно-линейного семантического множителя next-word
+    NEXT_SEM_MID_GAIN: 0.9, // Прирост множителя на основном участке [0.22..0.78]
+    NEXT_SEM_MID_SPAN: 0.56, // Ширина основного участка (0.78 - 0.22)
+    NEXT_SEM_HIGH_BASE: 1.9, // База множителя выше точки перелома 0.78
+    NEXT_SEM_HIGH_SLOPE: 1.4, // Наклон множителя выше точки перелома 0.78
     NEXT_SKIP_EN_GRAMMAR_MIN: 0.5, // Мин. EN-грамматика для подкачки skip-биграммы от prev2
     NEXT_SKIP_EN_SEM_MIN: 1.28, // Мин. семантический множитель для подкачки EN skip-биграммы
     NEXT_SKIP_EN_SCORE_BASE: 440, // Базовый вес подкачанной EN skip-биграммы
@@ -821,18 +821,19 @@
     NEXT_SEM_ATTESTED_TRACK_MIN: 1.36, // Мин. семантический множитель для учёта в потолке minAttestedSemFinal
     NEXT_SEM_LIMIT_RU_SLOT: 32, // Лимит семантических next-word кандидатов для русского слота
     NEXT_SEM_LIMIT_DEFAULT: 20, // Лимит семантических next-word кандидатов по умолчанию
-    NEXT_SEM_SCAN_RU_DEEP: 16000, // Глубина скана эмбеддингов для RU intersect / verb+prep
-    NEXT_SEM_SCAN_DEFAULT: 3000, // Стандартная глубина скана эмбеддингов в next-word
-    NEXT_SEM_SCAN_RU_RETRY: 8000, // Повторная глубина скана эмбеддингов при пустой RU-подкачке
+    NEXT_SEM_SCAN_RU_DEEP: 7500, // Глубина скана канонических RU-лемм neural_lm для intersect / verb+prep (~22к сырых строк)
+    NEXT_SEM_SCAN_DEFAULT: 3500, // Стандартная глубина скана эмбеддингов в next-word (канонические RU-леммы / EN)
+    NEXT_SEM_SCAN_RU_RETRY: 12000, // Повторная глубина скана канонических RU-лемм при пустой RU-подкачке
     NEXT_SEM_EN_FREQ_PRIOR: 0.045, // Вес частотного априори по номеру строки при сортировке EN-кандидатов
-    NEXT_SEM_INJECT_COS_OFFSET: 0.46, // Базовый сдвиг косинуса при расчёте веса подкачанных слов
+    NEXT_SEM_RU_FREQ_PRIOR: 0.04, // Вес частотного априори по рангу канонической леммы при сортировке RU-кандидатов
+    NEXT_SEM_INJECT_COS_OFFSET: 0.44, // Базовый сдвиг косинуса при расчёте веса подкачанных слов
     NEXT_SEM_INJECT_STRONG_BASE: 410, // Базовый вес просклонённой RU-подкачки в сильном слоте
     NEXT_SEM_INJECT_STRONG_SLOPE: 740, // Наклон косинуса для просклонённой RU-подкачки в сильном слоте
     NEXT_SEM_INJECT_STRONG_CAP: 265, // Потолок добавки просклонённой RU-подкачки в сильном слоте
     NEXT_SEM_INJECT_SOFT_BASE: 350, // Базовый вес просклонённой RU-подкачки в обычном слоте
     NEXT_SEM_INJECT_SOFT_SLOPE: 420, // Наклон косинуса для просклонённой RU-подкачки в обычном слоте
     NEXT_SEM_INJECT_SOFT_CAP: 150, // Потолок добавки просклонённой RU-подкачки в обычном слоте
-    NEXT_SEM_INJECT_OPEN_RU_COS: 0.72, // Порог высокого косинуса для открытой RU-позиции без слота
+    NEXT_SEM_INJECT_OPEN_RU_COS: 0.70, // Порог высокого косинуса для открытой RU-позиции без слота
     NEXT_SEM_INJECT_OPEN_RU_BASE: 420, // Базовый вес прямой RU-подкачки при высоком косинусе
     NEXT_SEM_INJECT_OPEN_RU_SLOPE: 720, // Наклон косинуса прямой RU-подкачки при высоком косинусе
     NEXT_SEM_INJECT_OPEN_RU_CAP: 250, // Потолок добавки прямой RU-подкачки при высоком косинусе
@@ -907,7 +908,22 @@
     NEXT_NEURAL_SEM_PEN_FLOOR_STRONG: 0.96, // Нижний предел нейро-штрафа при очень сильной семантике (>=1.65)
     NEXT_NEURAL_SEM_PEN_FLOOR_NORMAL: 0.90, // Нижний предел нейро-штрафа при сильной семантике (>=1.40)
     NEXT_NEURAL_SOURCE_MIN_MULT: 1.05, // Порог нейромножителя для пометки источника 'neural' в next-word
-    NEXT_MORPH_SOURCE_MIN_MULT: 1.05 // Порог русской морфологии для пометки источника 'morph' в next-word
+    NEXT_MORPH_SOURCE_MIN_MULT: 1.05, // Порог русской морфологии для пометки источника 'morph' в next-word
+
+    // === 8. Унифицированный тематический канал (поверх neural_lm) и Verb->Object skip-биграммы ===
+    SEMANTIC_COS_THRESHOLD: 0.22, // Порог косинуса для включения тематического буста
+    SEMANTIC_COS_SPAN: 0.56, // Диапазон косинуса от порога до потолка тематического буста
+    SEMANTIC_MAX_BOOST: 1.9, // Максимальный множитель тематического буста
+    SEMANTIC_MAX_CONTEXT_WORDS: 20, // Макс. число тематических слов для построения контекстного вектора
+    SEMANTIC_PHRASE_BOOST_DAMP: 0.85, // Смягчение фразового тематического буста
+    SEMANTIC_PREFIX1_MIN_COS: 0.44, // Мин. косинус для семантических кандидатов 1-буквенного префикса
+    SEMANTIC_PREFIX2_MIN_COS: 0.34, // Мин. косинус для семантических кандидатов 2-буквенного префикса
+    SEMANTIC_PREFIX1_MAX_SCAN: 140, // Макс. глубина скана бакета 1-буквенного семантического поиска
+    SEMANTIC_PREFIX2_MAX_SCAN: 384, // Макс. глубина скана бакета 2-буквенного семантического поиска
+    SEMANTIC_NEXT_MIN_COS: 0.44, // Мин. косинус для семантической подкачки следующего слова
+    PREFIX_VO_SKIP_MIN_STRENGTH: 0.28, // Мин. PMI-сила Verb->Object skip-биграммы для прямого допуска без семантики
+    PREFIX_VO_SKIP_BONUS_SCALE: 0.25, // Добавка к множителю prefix.skip_governor пропорционально PMI-силе Verb->Object
+    NEXT_VO_SKIP_MIN_STRENGTH: 0.20 // Мин. PMI-сила Verb->Object skip-биграммы для добавления в skipPrev2Set next-word
   });
   function createFlatDelMap(initialPow2, initialPoolCap) {
     let cap = 1 << (initialPow2 || 19);
@@ -3309,7 +3325,8 @@
           semanticCtxVec,
           phrase,
           ctx.semanticEmbeddings,
-          semanticLangId
+          semanticLangId,
+          semanticLangId === 'ru' ? ctx.ruMorph : null
         );
         if (pMult > 1) score *= pMult;
       }
@@ -3377,47 +3394,65 @@
             chainIsUser = true;
           }
         }
-        if (!chainW2 && i === 0 && ctx.corpusTrigramsByPair) {
-          const cTri =
-            ctx.corpusTrigramsByPair.get(pairKey) ||
-            (foldEquivalence && ctx.corpusTrigramsByNorm ? ctx.corpusTrigramsByNorm.get(pairNorm) : null);
-          if (cTri && cTri.length > 0) {
-            let bestEntry = null;
-            let bestScore = -1;
-            let bestSemMult = 1;
-            let totalFreq = 0;
-            for (let j = 0; j < cTri.length; j += 1) {
-              const e = cTri[j];
-              if (activeLangSet && e.lang && !activeLangSet.has(e.lang)) continue;
-              const f = Number(e.freq) || 0;
-              totalFreq += f;
-              if (f < 20) continue;
-              if (e.word && RU_GEO_PROPER_PHRASE_TAILS.has(e.word) && (!topicLowerSet || !topicLowerSet.has(e.word))) {
-                continue;
-              }
-              let s = f;
-              let semMult = 1;
-              if (semanticCtxVec && ctx.semanticEmbeddings && e.word) {
-                semMult = computePhraseSemanticBoost(
-                  semanticCtxVec,
-                  e.word,
-                  ctx.semanticEmbeddings,
-                  semanticLangId
-                );
-                if (semMult > 1) s *= semMult;
-              }
-              if (s > bestScore) {
-                bestScore = s;
-                bestEntry = e;
-                bestSemMult = semMult;
+        if (!chainW2 && i === 0 && (ctx.corpusNgrams || ctx.corpusTrigramsByPair)) {
+          let bestEntry = null;
+          let bestScore = -1;
+          let bestSemMult = 1;
+          let totalFreq = 0;
+          const evalCorpusTriEntry = (word, freq, lang) => {
+            if (activeLangSet && lang && !activeLangSet.has(lang)) return;
+            const f = Number(freq) || 0;
+            totalFreq += f;
+            if (f < 20) return;
+            if (word && RU_GEO_PROPER_PHRASE_TAILS.has(word) && (!topicLowerSet || !topicLowerSet.has(word))) {
+              return;
+            }
+            let s = f;
+            let semMult = 1;
+            if (semanticCtxVec && ctx.semanticEmbeddings && word) {
+              semMult = computePhraseSemanticBoost(
+                semanticCtxVec,
+                word,
+                ctx.semanticEmbeddings,
+                semanticLangId,
+                semanticLangId === 'ru' ? ctx.ruMorph : null
+              );
+              if (semMult > 1) s *= semMult;
+            }
+            if (s > bestScore) {
+              bestScore = s;
+              bestEntry = { word, freq: f };
+              bestSemMult = semMult;
+            }
+          };
+
+          if (ctx.corpusNgrams && typeof forEachCorpusTrigram === 'function') {
+            forEachCorpusTrigram(
+              ctx.corpusNgrams,
+              prevLower,
+              prevNorm,
+              w1Lower,
+              w1Norm,
+              foldEquivalence,
+              activeLangSet,
+              evalCorpusTriEntry
+            );
+          } else if (ctx.corpusTrigramsByPair) {
+            const cTri =
+              ctx.corpusTrigramsByPair.get(pairKey) ||
+              (foldEquivalence && ctx.corpusTrigramsByNorm ? ctx.corpusTrigramsByNorm.get(pairNorm) : null);
+            if (cTri && cTri.length > 0) {
+              for (let j = 0; j < cTri.length; j += 1) {
+                const e = cTri[j];
+                evalCorpusTriEntry(e.word, e.freq, e.lang);
               }
             }
-            const bestFreq = bestEntry ? Number(bestEntry.freq) || 0 : 0;
-            const minFreq = bestSemMult >= 1.42 ? 20 : 35;
-            const minRatio = bestSemMult >= 1.42 ? 0.38 : 0.55;
-            if (bestEntry && totalFreq > 0 && bestFreq >= minFreq && bestFreq / totalFreq >= minRatio) {
-              chainW2 = bestEntry.word;
-            }
+          }
+          const bestFreq = bestEntry ? Number(bestEntry.freq) || 0 : 0;
+          const minFreq = bestSemMult >= 1.42 ? 20 : 35;
+          const minRatio = bestSemMult >= 1.42 ? 0.38 : 0.55;
+          if (bestEntry && totalFreq > 0 && bestFreq >= minFreq && bestFreq / totalFreq >= minRatio) {
+            chainW2 = bestEntry.word;
           }
         }
         if (chainW2) {
@@ -3660,7 +3695,23 @@
           addBucket(ctx.starterTrigramsByNorm.get(pairNorm), 'starter_trigram', false);
         }
       }
-      if (ctx.corpusTrigramsByPair) {
+      if (ctx.corpusNgrams && typeof forEachCorpusTrigram === 'function') {
+        forEachCorpusTrigram(
+          ctx.corpusNgrams,
+          prev2Lower,
+          prev2Norm,
+          prevLower,
+          prevNorm,
+          true,
+          activeLangSet,
+          (w, freq) => {
+            const wNorm = normalizeWithFold(w, foldCfg);
+            if (!byNorm.has(wNorm)) {
+              byNorm.set(wNorm, { tier: 'corpus_trigram', freq: Number(freq) || 1, updatedAt: 0 });
+            }
+          }
+        );
+      } else if (ctx.corpusTrigramsByPair) {
         addBucket(ctx.corpusTrigramsByPair.get(pairKey), 'corpus_trigram', true);
         if (ctx.corpusTrigramsByNorm && pairNorm !== pairKey) {
           addBucket(ctx.corpusTrigramsByNorm.get(pairNorm), 'corpus_trigram', true);
@@ -3682,7 +3733,14 @@
         addBucket(ctx.starterBigramsByNorm.get(prevNorm), 'starter_bigram', false);
       }
     }
-    if (ctx.corpusBigramsByPrev) {
+    if (ctx.corpusNgrams && typeof forEachCorpusBigram === 'function') {
+      forEachCorpusBigram(ctx.corpusNgrams, prevLower, prevNorm, true, activeLangSet, (w, freq) => {
+        const wNorm = normalizeWithFold(w, foldCfg);
+        if (!byNorm.has(wNorm)) {
+          byNorm.set(wNorm, { tier: 'corpus_bigram', freq: Number(freq) || 1, updatedAt: 0 });
+        }
+      });
+    } else if (ctx.corpusBigramsByPrev) {
       addBucket(ctx.corpusBigramsByPrev.get(prevLower), 'corpus_bigram', true);
       if (ctx.corpusBigramsByNorm) {
         addBucket(ctx.corpusBigramsByNorm.get(prevNorm), 'corpus_bigram', true);
@@ -3741,7 +3799,12 @@
         if (hit) return { tier: 'starter_trigram', freq: 60, updatedAt: 0 };
       }
 
-      if (ctx.corpusTrigramsByPair) {
+      if (ctx.corpusNgrams && typeof lookupCorpusTrigramMatch === 'function') {
+        const hit = lookupCorpusTrigramMatch(
+          ctx.corpusNgrams, prev2Lower, prev2Norm, prevLower, prevNorm, candLower, candNorm, true, activeLangSet
+        );
+        if (hit) return { tier: 'corpus_trigram', freq: hit.freq, updatedAt: 0 };
+      } else if (ctx.corpusTrigramsByPair) {
         const cTri =
           ctx.corpusTrigramsByPair.get(pairKey) ||
           (ctx.corpusTrigramsByNorm ? ctx.corpusTrigramsByNorm.get(pairNorm) : null);
@@ -3764,7 +3827,12 @@
       if (hit) return { tier: 'starter_bigram', freq: 50, updatedAt: 0 };
     }
 
-    if (ctx.corpusBigramsByPrev) {
+    if (ctx.corpusNgrams && typeof lookupCorpusBigramMatch === 'function') {
+      const hit = lookupCorpusBigramMatch(
+        ctx.corpusNgrams, prevLower, prevNorm, candLower, candNorm, true, activeLangSet
+      );
+      if (hit) return { tier: 'corpus_bigram', freq: hit.freq, updatedAt: 0 };
+    } else if (ctx.corpusBigramsByPrev) {
       const cBucket =
         ctx.corpusBigramsByPrev.get(prevLower) ||
         (ctx.corpusBigramsByNorm ? ctx.corpusBigramsByNorm.get(prevNorm) : null);
@@ -3793,7 +3861,11 @@
       if (findWordEntryInList(sBucket, candLower, candNorm, foldCfg, null)) return 'starter';
     }
 
-    if (ctx.corpusBigramsByPrev) {
+    if (ctx.corpusNgrams && typeof lookupCorpusBigramMatch === 'function') {
+      if (lookupCorpusBigramMatch(ctx.corpusNgrams, prevLower, prevNorm, candLower, candNorm, true, activeLangSet)) {
+        return 'corpus';
+      }
+    } else if (ctx.corpusBigramsByPrev) {
       const cBucket =
         ctx.corpusBigramsByPrev.get(prevLower) ||
         (ctx.corpusBigramsByNorm ? ctx.corpusBigramsByNorm.get(prevNorm) : null);
@@ -3853,9 +3925,16 @@
     return index.freqs[indices[0]];
   }
 
-  const SEMANTIC_COS_THRESHOLD = 0.22;
-  const SEMANTIC_MAX_BOOST = 1.9;
-  const SEMANTIC_MAX_CONTEXT_WORDS = 20;
+  const SEMANTIC_COS_THRESHOLD = T9_WEIGHTS.SEMANTIC_COS_THRESHOLD;
+  const SEMANTIC_COS_SPAN = T9_WEIGHTS.SEMANTIC_COS_SPAN;
+  const SEMANTIC_MAX_BOOST = T9_WEIGHTS.SEMANTIC_MAX_BOOST;
+  const SEMANTIC_MAX_CONTEXT_WORDS = T9_WEIGHTS.SEMANTIC_MAX_CONTEXT_WORDS;
+  const SEMANTIC_PHRASE_BOOST_DAMP = T9_WEIGHTS.SEMANTIC_PHRASE_BOOST_DAMP;
+  const SEMANTIC_PREFIX1_MIN_COS = T9_WEIGHTS.SEMANTIC_PREFIX1_MIN_COS;
+  const SEMANTIC_PREFIX2_MIN_COS = T9_WEIGHTS.SEMANTIC_PREFIX2_MIN_COS;
+  const SEMANTIC_PREFIX1_MAX_SCAN = T9_WEIGHTS.SEMANTIC_PREFIX1_MAX_SCAN;
+  const SEMANTIC_PREFIX2_MAX_SCAN = T9_WEIGHTS.SEMANTIC_PREFIX2_MAX_SCAN;
+  const SEMANTIC_NEXT_MIN_COS = T9_WEIGHTS.SEMANTIC_NEXT_MIN_COS;
 
   const SEMANTIC_CTX_STOPWORDS = new Set([
     'the', 'a', 'an', 'this', 'that', 'these', 'those', 'my', 'your', 'our', 'their', 'his', 'her', 'its',
@@ -3883,8 +3962,6 @@
     const lower = String(rawWord).trim().toLowerCase();
     if (!lower) return -1;
     const key = langId === 'ru' && lower.indexOf('ё') !== -1 ? lower.replace(/ё/g, 'е') : lower;
-    let row = map.get(key);
-    if (row !== undefined) return row;
 
     let rowCache = null;
     let rowCacheKey = key;
@@ -3911,6 +3988,60 @@
       }
       return val;
     }
+
+    // В нейро-пространстве словоформ (neuralLm) канонизируем RU существительные/прилагательные к лемме,
+    // чтобы косвенные падежи (столе/чашки/большом) сравнивались по чистой теме без смещения падежной оси.
+    if (embeddings.isNeuralView && langId === 'ru' && ruMorph && typeof analyzeRuNominalWord === 'function') {
+      const analyses = analyzeRuNominalWord(lower, key, ruMorph);
+      if (analyses && analyses.length > 0) {
+        let adjRow = -1;
+        let hasUnindexedAdj = false;
+        for (let i = 0; i < analyses.length; i += 1) {
+          const an = analyses[i];
+          if (an.pos === 'noun' && an.lemmaIdx >= 0) {
+            const lem = ruMorph.nounLemmas[an.lemmaIdx];
+            const lemRow = lem ? map.get(lem) : undefined;
+            if (lemRow !== undefined) return storeAndReturn(lemRow);
+          } else if (adjRow === -1 && an.pos === 'adj') {
+            if (an.lemmaIdx >= 0) {
+              const lem = ruMorph.adjLemmas[an.lemmaIdx];
+              const lemRow = lem ? map.get(lem) : undefined;
+              if (lemRow !== undefined) adjRow = lemRow;
+            } else {
+              hasUnindexedAdj = true;
+            }
+          }
+        }
+        if (adjRow !== -1) return storeAndReturn(adjRow);
+        if (hasUnindexedAdj && key.length >= 6) {
+          let adjStem = '';
+          const t3 = key.length >= 7 ? key.slice(-3) : '';
+          if (t3 === 'ого' || t3 === 'его' || t3 === 'ому' || t3 === 'ему' || t3 === 'ыми' || t3 === 'ими') {
+            adjStem = key.slice(0, -3);
+          } else {
+            const t2 = key.slice(-2);
+            if (
+              t2 === 'ом' || t2 === 'ем' || t2 === 'ой' || t2 === 'ей' ||
+              t2 === 'ым' || t2 === 'им' || t2 === 'ых' || t2 === 'их' ||
+              t2 === 'ую' || t2 === 'юю' || t2 === 'ая' || t2 === 'яя' ||
+              t2 === 'ое' || t2 === 'ее' || t2 === 'ые' || t2 === 'ие'
+            ) {
+              adjStem = key.slice(0, -2);
+            }
+          }
+          if (adjStem.length >= 4) {
+            const adjSufs = ['ый', 'ий', 'ой'];
+            for (let s = 0; s < adjSufs.length; s += 1) {
+              const hit = map.get(adjStem + adjSufs[s]);
+              if (hit !== undefined) return storeAndReturn(hit);
+            }
+          }
+        }
+      }
+    }
+
+    let row = map.get(key);
+    if (row !== undefined) return storeAndReturn(row);
 
     function trySuffixList(base, suffixes) {
       if (!base || base.length < 4) return -1;
@@ -4027,6 +4158,28 @@
       }
     }
 
+    // Если RU-лемма отсутствует в словаре neuralLm (напр. «розетка», но есть «розетку»/«розетки»),
+    // пробуем её базовые косвенные словоформы для сохранения семантического охвата лексемы.
+    if (embeddings.isNeuralView && langId === 'ru' && key.length >= 5) {
+      const last = key[key.length - 1];
+      if (last === 'а') {
+        const hit = trySuffixList(key.slice(0, -1), ['у', 'и', 'ы', 'е', 'ой']);
+        if (hit !== -1) return storeAndReturn(hit);
+      } else if (last === 'я') {
+        const hit = trySuffixList(key.slice(0, -1), ['ю', 'и', 'е', 'ей']);
+        if (hit !== -1) return storeAndReturn(hit);
+      } else if (last === 'о' || last === 'е') {
+        const hit = trySuffixList(key.slice(0, -1), ['а', 'у', 'е', 'ом', 'я', 'ю']);
+        if (hit !== -1) return storeAndReturn(hit);
+      } else if (last === 'ь') {
+        const hit = trySuffixList(key.slice(0, -1), ['и', 'я', 'ю', 'е', 'ем', 'ью']);
+        if (hit !== -1) return storeAndReturn(hit);
+      } else {
+        const hit = trySuffixList(key, ['а', 'у', 'е', 'ом', 'ы', 'и', 'ов']);
+        if (hit !== -1) return storeAndReturn(hit);
+      }
+    }
+
     return storeAndReturn(-1);
   }
 
@@ -4036,8 +4189,13 @@
 
     const dim = embeddings.dim;
     const vecs = embeddings.vectors;
+    const isNeural = Boolean(embeddings.isNeuralView && typeof ensureNeuralSemanticIso === 'function');
+    const iso = isNeural ? ensureNeuralSemanticIso(embeddings, langId) : null;
+    if (isNeural && !iso) return null;
+
     const acc = new Float32Array(dim);
     const seen = new Set();
+    const lim4 = dim - 3;
     let hitCount = 0;
 
     function addContextWord(rawWord, weight) {
@@ -4051,8 +4209,33 @@
       if (row < 0) return false;
       const offset = row * dim;
       if (offset + dim > vecs.length) return false;
-      for (let d = 0; d < dim; d += 1) {
-        acc[d] += vecs[offset + d] * weight;
+      if (iso) {
+        const idx = row - iso.start;
+        if (idx < 0 || idx >= iso.count) return false;
+        const ir = iso.invRaw[idx];
+        const wScaled = iso.invCen[idx] * weight;
+        const mean = iso.mean;
+        let d = 0;
+        for (; d < lim4; d += 4) {
+          acc[d] += (vecs[offset + d] * ir - mean[d]) * wScaled;
+          acc[d + 1] += (vecs[offset + d + 1] * ir - mean[d + 1]) * wScaled;
+          acc[d + 2] += (vecs[offset + d + 2] * ir - mean[d + 2]) * wScaled;
+          acc[d + 3] += (vecs[offset + d + 3] * ir - mean[d + 3]) * wScaled;
+        }
+        for (; d < dim; d += 1) {
+          acc[d] += (vecs[offset + d] * ir - mean[d]) * wScaled;
+        }
+      } else {
+        let d = 0;
+        for (; d < lim4; d += 4) {
+          acc[d] += vecs[offset + d] * weight;
+          acc[d + 1] += vecs[offset + d + 1] * weight;
+          acc[d + 2] += vecs[offset + d + 2] * weight;
+          acc[d + 3] += vecs[offset + d + 3] * weight;
+        }
+        for (; d < dim; d += 1) {
+          acc[d] += vecs[offset + d] * weight;
+        }
       }
       hitCount += 1;
       return true;
@@ -4100,6 +4283,13 @@
     for (let d = 0; d < dim; d += 1) {
       acc[d] *= invNorm;
     }
+    if (iso) {
+      let qm = 0;
+      const mean = iso.mean;
+      for (let d = 0; d < dim; d += 1) qm += acc[d] * mean[d];
+      acc._meanDot = qm;
+      acc._langId = langId;
+    }
     return acc;
   }
 
@@ -4115,19 +4305,42 @@
     const offB = candRow * dim;
     if (offA + dim > vecs.length || offB + dim > vecs.length) return 0;
 
-    let dot = 0;
-    if (dim === 32) {
-      for (let d = 0; d < 32; d += 4) {
+    const lim4 = dim - 3;
+    if (embeddings.isNeuralView && typeof ensureNeuralSemanticIso === 'function') {
+      const iso = ensureNeuralSemanticIso(embeddings, langId);
+      if (!iso) return 0;
+      const idxA = headRow - iso.start;
+      const idxB = candRow - iso.start;
+      if (idxA < 0 || idxA >= iso.count || idxB < 0 || idxB >= iso.count) return 0;
+      const irA = iso.invRaw[idxA];
+      const irB = iso.invRaw[idxB];
+      const mean = iso.mean;
+      let dot = 0;
+      let d = 0;
+      for (; d < lim4; d += 4) {
         dot +=
-          vecs[offA + d] * vecs[offB + d] +
-          vecs[offA + d + 1] * vecs[offB + d + 1] +
-          vecs[offA + d + 2] * vecs[offB + d + 2] +
-          vecs[offA + d + 3] * vecs[offB + d + 3];
+          (vecs[offA + d] * irA - mean[d]) * (vecs[offB + d] * irB - mean[d]) +
+          (vecs[offA + d + 1] * irA - mean[d + 1]) * (vecs[offB + d + 1] * irB - mean[d + 1]) +
+          (vecs[offA + d + 2] * irA - mean[d + 2]) * (vecs[offB + d + 2] * irB - mean[d + 2]) +
+          (vecs[offA + d + 3] * irA - mean[d + 3]) * (vecs[offB + d + 3] * irB - mean[d + 3]);
       }
-    } else {
-      for (let d = 0; d < dim; d += 1) {
-        dot += vecs[offA + d] * vecs[offB + d];
+      for (; d < dim; d += 1) {
+        dot += (vecs[offA + d] * irA - mean[d]) * (vecs[offB + d] * irB - mean[d]);
       }
+      return dot * iso.invCen[idxA] * iso.invCen[idxB];
+    }
+
+    let dot = 0;
+    let d = 0;
+    for (; d < lim4; d += 4) {
+      dot +=
+        vecs[offA + d] * vecs[offB + d] +
+        vecs[offA + d + 1] * vecs[offB + d + 1] +
+        vecs[offA + d + 2] * vecs[offB + d + 2] +
+        vecs[offA + d + 3] * vecs[offB + d + 3];
+    }
+    for (; d < dim; d += 1) {
+      dot += vecs[offA + d] * vecs[offB + d];
     }
     return dot / (127 * 127);
   }
@@ -4144,19 +4357,33 @@
     if (offset + dim > vecs.length || ctxVec.length !== dim) return 0;
 
     let dot = 0;
-    if (dim === 32) {
-      for (let d = 0; d < 32; d += 4) {
-        dot +=
-          ctxVec[d] * vecs[offset + d] +
-          ctxVec[d + 1] * vecs[offset + d + 1] +
-          ctxVec[d + 2] * vecs[offset + d + 2] +
-          ctxVec[d + 3] * vecs[offset + d + 3];
-      }
-    } else {
-      for (let d = 0; d < dim; d += 1) {
-        dot += ctxVec[d] * vecs[offset + d];
-      }
+    const lim4 = dim - 3;
+    let d = 0;
+    for (; d < lim4; d += 4) {
+      dot +=
+        ctxVec[d] * vecs[offset + d] +
+        ctxVec[d + 1] * vecs[offset + d + 1] +
+        ctxVec[d + 2] * vecs[offset + d + 2] +
+        ctxVec[d + 3] * vecs[offset + d + 3];
     }
+    for (; d < dim; d += 1) {
+      dot += ctxVec[d] * vecs[offset + d];
+    }
+
+    if (embeddings.isNeuralView && typeof ensureNeuralSemanticIso === 'function') {
+      const iso = ensureNeuralSemanticIso(embeddings, langId);
+      if (!iso) return 0;
+      const idx = row - iso.start;
+      if (idx < 0 || idx >= iso.count) return 0;
+      let qm = ctxVec._langId === langId && ctxVec._meanDot !== undefined ? ctxVec._meanDot : NaN;
+      if (!Number.isFinite(qm)) {
+        qm = 0;
+        const mean = iso.mean;
+        for (let k = 0; k < dim; k += 1) qm += ctxVec[k] * mean[k];
+      }
+      return iso.invCen[idx] * (dot * iso.invRaw[idx] - qm);
+    }
+
     return dot / 127;
   }
 
@@ -4165,11 +4392,11 @@
     if (!(cosSim > SEMANTIC_COS_THRESHOLD)) {
       return 1;
     }
-    const t = Math.min(1, (cosSim - SEMANTIC_COS_THRESHOLD) / 0.58);
+    const t = Math.min(1, (cosSim - SEMANTIC_COS_THRESHOLD) / SEMANTIC_COS_SPAN);
     return 1 + (SEMANTIC_MAX_BOOST - 1) * t;
   }
 
-  function computePhraseSemanticBoost(ctxVec, phrase, embeddings, langId) {
+  function computePhraseSemanticBoost(ctxVec, phrase, embeddings, langId, ruMorph) {
     if (!ctxVec || !phrase || !embeddings || !embeddings.vectors) return 1;
     const str = String(phrase);
     let pos = 0;
@@ -4181,24 +4408,93 @@
       let end = str.indexOf(' ', pos);
       if (end === -1) end = len;
       if (end - pos >= 3) {
-        const b = computeSemanticBoost(ctxVec, str.slice(pos, end), embeddings, langId);
+        const b = computeSemanticBoost(ctxVec, str.slice(pos, end), embeddings, langId, ruMorph);
         if (b > bestBoost) bestBoost = b;
       }
       pos = end + 1;
     }
-    return bestBoost > 1 ? 1 + (bestBoost - 1) * 0.85 : 1;
+    return bestBoost > 1 ? 1 + (bestBoost - 1) * SEMANTIC_PHRASE_BOOST_DAMP : 1;
   }
 
-  function findSemanticPrefixCandidates(ctxVec, normPrefix, embeddings, langId, maxResults) {
+  function isCanonicalRuNeuralSemanticWord(iso, idx, word, ruMorph) {
+    if (!iso || !ruMorph || !word || typeof analyzeRuNominalWord !== 'function') return true;
+    let mask = iso.ruCanonicalMask;
+    if (!mask) {
+      mask = new Int8Array(iso.count);
+      iso.ruCanonicalMask = mask;
+    }
+    const cached = mask[idx];
+    if (cached !== 0) return cached === 1;
+
+    const analyses = analyzeRuNominalWord(word, word, ruMorph);
+    if (!analyses || analyses.length === 0) {
+      mask[idx] = 1;
+      return true;
+    }
+    let hasKnownLemma = false;
+    for (let i = 0; i < analyses.length; i += 1) {
+      const an = analyses[i];
+      if (an.pos === 'noun' && an.lemmaIdx >= 0) {
+        hasKnownLemma = true;
+        if (ruMorph.nounLemmas[an.lemmaIdx] === word) {
+          mask[idx] = 1;
+          return true;
+        }
+      } else if (an.pos === 'adj' && an.lemmaIdx >= 0) {
+        hasKnownLemma = true;
+        if (ruMorph.adjLemmas[an.lemmaIdx] === word) {
+          mask[idx] = 1;
+          return true;
+        }
+      }
+    }
+    mask[idx] = hasKnownLemma ? -1 : 1;
+    return !hasKnownLemma;
+  }
+
+  function ensureRuCanonicalRows(iso, words, ruMorph) {
+    if (iso.canonicalRows && iso.canonicalRowsMorph === ruMorph) {
+      return iso.canonicalRows;
+    }
+    const start = iso.start;
+    const count = iso.count;
+    const tmp = [];
+    for (let idx = 0; idx < count; idx += 1) {
+      const w = words[start + idx];
+      if (!w || w.length < 3) continue;
+      if (isCanonicalRuNeuralSemanticWord(iso, idx, w, ruMorph)) {
+        tmp.push(start + idx);
+      }
+    }
+    const out = new Int32Array(tmp.length);
+    for (let i = 0; i < tmp.length; i += 1) out[i] = tmp[i];
+    iso.canonicalRows = out;
+    iso.canonicalRowsMorph = ruMorph;
+    return out;
+  }
+
+  function findSemanticPrefixCandidates(ctxVec, normPrefix, embeddings, langId, maxResults, ruMorph) {
     if (!ctxVec || !normPrefix || !embeddings || !embeddings.vectors || !embeddings.words) return [];
     if (langId !== 'ru' && langId !== 'en') return [];
     const pLen = normPrefix.length;
     if (pLen !== 1 && pLen !== 2) return [];
 
-    const byPrefix =
-      langId === 'ru'
-        ? (pLen === 1 ? embeddings.ruByPrefix1 : embeddings.ruByPrefix2)
-        : (pLen === 1 ? embeddings.enByPrefix1 : embeddings.enByPrefix2);
+    let byPrefix = null;
+    if (embeddings.isNeuralView && embeddings.model && typeof neuralBuildPrefixBucketsForLang === 'function') {
+      const m = embeddings.model;
+      if (langId === 'ru') {
+        if (!m.ruByPrefix1) neuralBuildPrefixBucketsForLang(m, 'ru');
+        byPrefix = pLen === 1 ? m.ruByPrefix1 : m.ruByPrefix2;
+      } else {
+        if (!m.enByPrefix1) neuralBuildPrefixBucketsForLang(m, 'en');
+        byPrefix = pLen === 1 ? m.enByPrefix1 : m.enByPrefix2;
+      }
+    } else {
+      byPrefix =
+        langId === 'ru'
+          ? (pLen === 1 ? embeddings.ruByPrefix1 : embeddings.ruByPrefix2)
+          : (pLen === 1 ? embeddings.enByPrefix1 : embeddings.enByPrefix2);
+    }
     if (!byPrefix || byPrefix.size === 0) return [];
 
     const cleanPrefix = langId === 'ru' && normPrefix.indexOf('ё') !== -1 ? normPrefix.replace(/ё/g, 'е') : normPrefix;
@@ -4210,36 +4506,55 @@
     const words = embeddings.words;
     if (!(dim > 0) || ctxVec.length !== dim) return [];
 
-    const minCos = pLen === 1 ? 0.46 : 0.36;
+    const isNeural = Boolean(embeddings.isNeuralView && typeof ensureNeuralSemanticIso === 'function');
+    const iso = isNeural ? ensureNeuralSemanticIso(embeddings, langId) : null;
+    if (isNeural && !iso) return [];
+    let qm = 0;
+    if (iso) {
+      if (ctxVec._langId === langId && ctxVec._meanDot !== undefined) {
+        qm = ctxVec._meanDot;
+      } else {
+        const mean = iso.mean;
+        for (let d = 0; d < dim; d += 1) qm += ctxVec[d] * mean[d];
+      }
+    }
+
+    const minCos = pLen === 1 ? SEMANTIC_PREFIX1_MIN_COS : SEMANTIC_PREFIX2_MIN_COS;
+    const maxScan = Math.min(bucket.length, pLen === 1 ? SEMANTIC_PREFIX1_MAX_SCAN : SEMANTIC_PREFIX2_MAX_SCAN);
     const cap = Math.max(1, Math.min(Number(maxResults) || 4, 8));
+    const lim4 = dim - 3;
     const top = [];
 
-    for (let i = 0; i < bucket.length; i += 1) {
+    for (let i = 0; i < maxScan; i += 1) {
       const rowIdx = bucket[i];
       const word = words[rowIdx];
       if (!word || word.length <= pLen) continue;
       const offset = rowIdx * dim;
       if (offset + dim > vecs.length) continue;
       let dot = 0;
-      if (dim === 32) {
-        for (let d = 0; d < 32; d += 8) {
-          dot +=
-            ctxVec[d] * vecs[offset + d] +
-            ctxVec[d + 1] * vecs[offset + d + 1] +
-            ctxVec[d + 2] * vecs[offset + d + 2] +
-            ctxVec[d + 3] * vecs[offset + d + 3] +
-            ctxVec[d + 4] * vecs[offset + d + 4] +
-            ctxVec[d + 5] * vecs[offset + d + 5] +
-            ctxVec[d + 6] * vecs[offset + d + 6] +
-            ctxVec[d + 7] * vecs[offset + d + 7];
-        }
-      } else {
-        for (let d = 0; d < dim; d += 1) {
-          dot += ctxVec[d] * vecs[offset + d];
-        }
+      let d = 0;
+      for (; d < lim4; d += 4) {
+        dot +=
+          ctxVec[d] * vecs[offset + d] +
+          ctxVec[d + 1] * vecs[offset + d + 1] +
+          ctxVec[d + 2] * vecs[offset + d + 2] +
+          ctxVec[d + 3] * vecs[offset + d + 3];
       }
-      const cosSim = dot / 127;
+      for (; d < dim; d += 1) {
+        dot += ctxVec[d] * vecs[offset + d];
+      }
+      let cosSim;
+      if (iso) {
+        const idx = rowIdx - iso.start;
+        if (idx < 0 || idx >= iso.count) continue;
+        cosSim = iso.invCen[idx] * (dot * iso.invRaw[idx] - qm);
+      } else {
+        cosSim = dot / 127;
+      }
       if (!(cosSim >= minCos)) continue;
+      if (iso && langId === 'ru' && ruMorph && !isCanonicalRuNeuralSemanticWord(iso, rowIdx - iso.start, word, ruMorph)) {
+        continue;
+      }
 
       if (top.length < cap) {
         top.push({ word, cosSim });
@@ -4260,7 +4575,7 @@
     return top;
   }
 
-  function findSemanticNextWordCandidates(ctxVec, embeddings, langId, maxResults, excludeSet, maxScan) {
+  function findSemanticNextWordCandidates(ctxVec, embeddings, langId, maxResults, excludeSet, maxScan, ruMorph, ruTargetSlot) {
     if (!ctxVec || !embeddings || !embeddings.vectors || !embeddings.words) return [];
     if (langId !== 'ru' && langId !== 'en') return [];
 
@@ -4269,15 +4584,93 @@
     const words = embeddings.words;
     if (!(dim > 0) || ctxVec.length !== dim) return [];
 
-    const start = langId === 'ru' ? 0 : embeddings.ruCount;
+    const isNeural = Boolean(embeddings.isNeuralView && typeof ensureNeuralSemanticIso === 'function');
+    const iso = isNeural ? ensureNeuralSemanticIso(embeddings, langId) : null;
+    if (isNeural && !iso) return [];
+
+    const start = isNeural
+      ? iso.start
+      : (langId === 'ru' ? (embeddings.ruStart || 0) : (embeddings.enStart !== undefined ? embeddings.enStart : embeddings.ruCount));
     const langTotal = langId === 'ru' ? embeddings.ruCount : embeddings.enCount;
-    if (!(langTotal > 0) || start < 0 || start >= embeddings.totalCount) return [];
+    if (!(langTotal > 0) || start < 0 || start >= words.length) return [];
+
+    let qm = 0;
+    if (iso) {
+      if (ctxVec._langId === langId && ctxVec._meanDot !== undefined) {
+        qm = ctxVec._meanDot;
+      } else {
+        const mean = iso.mean;
+        for (let d = 0; d < dim; d += 1) qm += ctxVec[d] * mean[d];
+      }
+    }
+
+    const minCos = SEMANTIC_NEXT_MIN_COS;
+    const cap = Math.max(1, Math.min(Number(maxResults) || 6, 36));
+    const lim4 = dim - 3;
+    const top = [];
+
+    if (iso && langId === 'ru' && ruMorph) {
+      const canonicalRows = ensureRuCanonicalRows(iso, words, ruMorph);
+      const scanLen = Math.min(canonicalRows.length, Math.max(200, Number(maxScan) || 2500));
+      let reqGenderMask = 0;
+      if (ruTargetSlot && ruTargetSlot.readings && ruTargetSlot.readings.length > 0 && ruMorph.nounMap && ruMorph.nounMeta) {
+        let numUnion = 0;
+        let genUnion = 0;
+        for (let r = 0; r < ruTargetSlot.readings.length; r += 1) {
+          numUnion |= ruTargetSlot.readings[r].numberMask || 0;
+          genUnion |= ruTargetSlot.readings[r].genderMask || 0;
+        }
+        if (numUnion === 1 && genUnion > 0 && genUnion < 7) {
+          reqGenderMask = genUnion;
+        }
+      }
+      for (let i = 0; i < scanLen; i += 1) {
+        const rowIdx = canonicalRows[i];
+        const word = words[rowIdx];
+        if (excludeSet && excludeSet.has(word)) continue;
+        const offset = rowIdx * dim;
+        if (offset + dim > vecs.length) continue;
+
+        let dot = 0;
+        let d = 0;
+        for (; d < lim4; d += 4) {
+          dot +=
+            ctxVec[d] * vecs[offset + d] +
+            ctxVec[d + 1] * vecs[offset + d + 1] +
+            ctxVec[d + 2] * vecs[offset + d + 2] +
+            ctxVec[d + 3] * vecs[offset + d + 3];
+        }
+        for (; d < dim; d += 1) {
+          dot += ctxVec[d] * vecs[offset + d];
+        }
+        const rel = rowIdx - start;
+        const cosSim = iso.invCen[rel] * (dot * iso.invRaw[rel] - qm);
+        if (!(cosSim >= minCos)) continue;
+        if (reqGenderMask !== 0) {
+          const nIdx = ruMorph.nounMap.get(word);
+          if (nIdx === undefined || ((ruMorph.nounMeta[nIdx] & 7) & reqGenderMask) === 0) continue;
+        }
+
+        if (top.length < cap) {
+          top.push({ word, cosSim, rowIdx: i });
+          if (top.length === cap) top.sort((a, b) => b.cosSim - a.cosSim);
+        } else if (cosSim > top[cap - 1].cosSim) {
+          top[cap - 1] = { word, cosSim, rowIdx: i };
+          for (let k = cap - 1; k > 0 && top[k].cosSim > top[k - 1].cosSim; k -= 1) {
+            const tmp = top[k - 1];
+            top[k - 1] = top[k];
+            top[k] = tmp;
+          }
+        }
+      }
+      if (top.length > 1 && top.length < cap) {
+        top.sort((a, b) => b.cosSim - a.cosSim);
+      }
+      return top;
+    }
 
     const scanCount = Math.min(langTotal, Math.max(200, Math.min(Number(maxScan) || 2500, langTotal)));
     const end = start + scanCount;
-    const minCos = 0.46;
-    const cap = Math.max(1, Math.min(Number(maxResults) || 6, 36));
-    const top = [];
 
     for (let rowIdx = start; rowIdx < end; rowIdx += 1) {
       const word = words[rowIdx];
@@ -4288,24 +4681,20 @@
       if (offset + dim > vecs.length) continue;
 
       let dot = 0;
-      if (dim === 32) {
-        for (let d = 0; d < 32; d += 8) {
-          dot +=
-            ctxVec[d] * vecs[offset + d] +
-            ctxVec[d + 1] * vecs[offset + d + 1] +
-            ctxVec[d + 2] * vecs[offset + d + 2] +
-            ctxVec[d + 3] * vecs[offset + d + 3] +
-            ctxVec[d + 4] * vecs[offset + d + 4] +
-            ctxVec[d + 5] * vecs[offset + d + 5] +
-            ctxVec[d + 6] * vecs[offset + d + 6] +
-            ctxVec[d + 7] * vecs[offset + d + 7];
-        }
-      } else {
-        for (let d = 0; d < dim; d += 1) {
-          dot += ctxVec[d] * vecs[offset + d];
-        }
+      let d = 0;
+      for (; d < lim4; d += 4) {
+        dot +=
+          ctxVec[d] * vecs[offset + d] +
+          ctxVec[d + 1] * vecs[offset + d + 1] +
+          ctxVec[d + 2] * vecs[offset + d + 2] +
+          ctxVec[d + 3] * vecs[offset + d + 3];
       }
-      const cosSim = dot / 127;
+      for (; d < dim; d += 1) {
+        dot += ctxVec[d] * vecs[offset + d];
+      }
+      const cosSim = iso
+        ? iso.invCen[rowIdx - start] * (dot * iso.invRaw[rowIdx - start] - qm)
+        : dot / 127;
       if (!(cosSim >= minCos)) continue;
 
       if (top.length < cap) {
@@ -8144,6 +8533,108 @@
     }
     return mults;
   }
+
+  function ensureNeuralSemanticIso(view, langId) {
+    if (!view || !view.isNeuralView || !view.model) return null;
+    const isRu = langId === 'ru';
+    if (!isRu && langId !== 'en') return null;
+    const existing = isRu ? view._ruIso : view._enIso;
+    if (existing) return existing;
+
+    const model = view.model;
+    const dim = model.dim;
+    const embQ = model.embQ;
+    const start = isRu ? model.specialCount : model.specialCount + model.ruCount;
+    const count = isRu ? model.ruCount : model.enCount;
+    if (!(count > 0) || !(dim > 0)) return null;
+
+    const invRaw = new Float32Array(count);
+    const mean = new Float32Array(dim);
+    const lim4 = dim - 3;
+
+    for (let idx = 0; idx < count; idx += 1) {
+      const o = (start + idx) * dim;
+      let ns = 0.0;
+      let d = 0;
+      for (; d < lim4; d += 4) {
+        const a = embQ[o + d];
+        const b = embQ[o + d + 1];
+        const c = embQ[o + d + 2];
+        const e = embQ[o + d + 3];
+        ns += a * a + b * b + c * c + e * e;
+      }
+      for (; d < dim; d += 1) {
+        const a = embQ[o + d];
+        ns += a * a;
+      }
+      const ir = 1.0 / Math.sqrt(ns > 1e-9 ? ns : 1.0);
+      invRaw[idx] = ir;
+      d = 0;
+      for (; d < lim4; d += 4) {
+        mean[d] += embQ[o + d] * ir;
+        mean[d + 1] += embQ[o + d + 1] * ir;
+        mean[d + 2] += embQ[o + d + 2] * ir;
+        mean[d + 3] += embQ[o + d + 3] * ir;
+      }
+      for (; d < dim; d += 1) {
+        mean[d] += embQ[o + d] * ir;
+      }
+    }
+
+    const invCount = 1.0 / count;
+    for (let d = 0; d < dim; d += 1) {
+      mean[d] *= invCount;
+    }
+
+    const invCen = new Float32Array(count);
+    for (let idx = 0; idx < count; idx += 1) {
+      const o = (start + idx) * dim;
+      const ir = invRaw[idx];
+      let ns = 0.0;
+      let d = 0;
+      for (; d < lim4; d += 4) {
+        const a = embQ[o + d] * ir - mean[d];
+        const b = embQ[o + d + 1] * ir - mean[d + 1];
+        const c = embQ[o + d + 2] * ir - mean[d + 2];
+        const e = embQ[o + d + 3] * ir - mean[d + 3];
+        ns += a * a + b * b + c * c + e * e;
+      }
+      for (; d < dim; d += 1) {
+        const a = embQ[o + d] * ir - mean[d];
+        ns += a * a;
+      }
+      invCen[idx] = 1.0 / Math.sqrt(ns > 1e-8 ? ns : 1e-8);
+    }
+
+    const iso = { start, count, invRaw, invCen, mean };
+    if (isRu) view._ruIso = iso;
+    else view._enIso = iso;
+    return iso;
+  }
+
+  function createSemanticViewFromNeuralLm(model) {
+    if (!model || !model.embQ || !(model.dim > 0)) return null;
+    return {
+      isNeuralView: true,
+      source: 'neural_lm',
+      version: model.version,
+      dim: model.dim,
+      specialCount: model.specialCount,
+      ruStart: model.specialCount,
+      enStart: model.specialCount + model.ruCount,
+      ruCount: model.ruCount,
+      enCount: model.enCount,
+      totalCount: model.ruCount + model.enCount,
+      words: model.words,
+      ruIndexMap: model.ruIndexMap,
+      enIndexMap: model.enIndexMap,
+      vectors: model.embQ,
+      model,
+      _ruIso: null,
+      _enIso: null,
+      _rowCache: null
+    };
+  }
   /**
    * Конвейер именованных скореров ядра T9.
    * Каждый скорер — объект `{ id, pipeline, stage, score(cand, ctx) -> delta }`,
@@ -8222,6 +8713,488 @@
     }
     return cand.score;
   }
+  // === Бинарная корпусная языковая модель T9NG v2 (плоские Int32Array + Uint8Array) ===
+  const NGRAM_BIN_MAGIC_0 = 84; // 'T'
+  const NGRAM_BIN_MAGIC_1 = 57; // '9'
+  const NGRAM_BIN_MAGIC_2 = 78; // 'N'
+  const NGRAM_BIN_MAGIC_3 = 71; // 'G'
+  const NGRAM_BIN_VERSION = 2;
+  const NGRAM_BIN_HEADER_SIZE = 56;
+
+  const NGRAM_IS_LITTLE_ENDIAN = (function () {
+    const buf = new ArrayBuffer(2);
+    new DataView(buf).setInt16(0, 256, true);
+    return new Int16Array(buf)[0] === 256;
+  })();
+
+  function ngramPad4(n) {
+    return (n + 3) & ~3;
+  }
+
+  function ngramReadIdsToInt32(dv, ab, baseOffset, offset, count, useU16) {
+    const out = new Int32Array(count);
+    const byteOff = baseOffset + offset;
+    if (useU16) {
+      if (NGRAM_IS_LITTLE_ENDIAN && (byteOff & 1) === 0) {
+        const view = new Uint16Array(ab, byteOff, count);
+        for (let i = 0; i < count; i += 1) out[i] = view[i];
+      } else {
+        for (let i = 0; i < count; i += 1) out[i] = dv.getUint16(offset + i * 2, true);
+      }
+      return { arr: out, nextOffset: offset + ngramPad4(count * 2) };
+    }
+    if (NGRAM_IS_LITTLE_ENDIAN && (byteOff & 3) === 0) {
+      out.set(new Int32Array(ab, byteOff, count));
+    } else {
+      for (let i = 0; i < count; i += 1) out[i] = dv.getInt32(offset + i * 4, true);
+    }
+    return { arr: out, nextOffset: offset + count * 4 };
+  }
+
+  function ngramReadCountsToOffsets(ab, baseOffset, offset, keyCount, expectedEntries) {
+    const countsView = new Uint8Array(ab, baseOffset + offset, keyCount);
+    const offsets = new Int32Array(keyCount + 1);
+    let acc = 0;
+    for (let i = 0; i < keyCount; i += 1) {
+      offsets[i] = acc;
+      acc += countsView[i];
+    }
+    offsets[keyCount] = acc;
+    if (acc !== expectedEntries) return null;
+    return { offsets, nextOffset: offset + ngramPad4(keyCount) };
+  }
+
+  function ngramReadUint8Copy(ab, baseOffset, offset, count) {
+    const out = new Uint8Array(count);
+    out.set(new Uint8Array(ab, baseOffset + offset, count));
+    return { arr: out, nextOffset: offset + ngramPad4(count) };
+  }
+
+  function parseCorpusNgramsBuffer(rawBuf) {
+    if (!rawBuf || typeof rawBuf.byteLength !== 'number') return null;
+    const hasBacking = rawBuf.buffer && typeof rawBuf.byteOffset === 'number';
+    const ab = hasBacking ? rawBuf.buffer : rawBuf;
+    const baseOffset = hasBacking ? rawBuf.byteOffset : 0;
+    const byteLength = rawBuf.byteLength;
+    if (byteLength < NGRAM_BIN_HEADER_SIZE) return null;
+
+    const dv = new DataView(ab, baseOffset, byteLength);
+    if (
+      dv.getUint8(0) !== NGRAM_BIN_MAGIC_0 ||
+      dv.getUint8(1) !== NGRAM_BIN_MAGIC_1 ||
+      dv.getUint8(2) !== NGRAM_BIN_MAGIC_2 ||
+      dv.getUint8(3) !== NGRAM_BIN_MAGIC_3
+    ) {
+      return null;
+    }
+
+    const version = dv.getUint16(4, true);
+    const flags = dv.getUint16(6, true);
+    const ruWordCount = dv.getInt32(8, true);
+    const enWordCount = dv.getInt32(12, true);
+    const wordsByteLen = dv.getInt32(16, true);
+    const wordsPaddedLen = dv.getInt32(20, true);
+    const biKeyCount = dv.getInt32(24, true);
+    const biEntryCount = dv.getInt32(28, true);
+    const triKeyCount = dv.getInt32(32, true);
+    const triEntryCount = dv.getInt32(36, true);
+    const voKeyCount = dv.getInt32(40, true);
+    const voEntryCount = dv.getInt32(44, true);
+    const maxFreqLog = dv.getFloat32(48, true);
+
+    const vocabSize = ruWordCount + enWordCount;
+    const useU16 = (flags & 1) === 0;
+    const idBytes = useU16 ? 2 : 4;
+
+    if (
+      version !== NGRAM_BIN_VERSION ||
+      ruWordCount < 0 ||
+      enWordCount < 0 ||
+      vocabSize <= 0 ||
+      (useU16 && vocabSize > 65535) ||
+      wordsByteLen <= 0 ||
+      wordsPaddedLen < wordsByteLen ||
+      biKeyCount < 0 ||
+      biEntryCount < 0 ||
+      triKeyCount < 0 ||
+      triEntryCount < 0 ||
+      voKeyCount < 0 ||
+      voEntryCount < 0 ||
+      !Number.isFinite(maxFreqLog) ||
+      maxFreqLog <= 0
+    ) {
+      return null;
+    }
+
+    const expectedBytes =
+      NGRAM_BIN_HEADER_SIZE +
+      wordsPaddedLen +
+      ngramPad4(biKeyCount * idBytes) +
+      ngramPad4(biKeyCount) +
+      ngramPad4(biEntryCount * idBytes) +
+      ngramPad4(biEntryCount) +
+      ngramPad4(triKeyCount * idBytes) +
+      ngramPad4(triKeyCount * idBytes) +
+      ngramPad4(triKeyCount) +
+      ngramPad4(triEntryCount * idBytes) +
+      ngramPad4(triEntryCount) +
+      ngramPad4(voKeyCount * idBytes) +
+      ngramPad4(voKeyCount) +
+      ngramPad4(voEntryCount * idBytes) +
+      ngramPad4(voEntryCount);
+    if (expectedBytes !== byteLength) return null;
+
+    let offset = NGRAM_BIN_HEADER_SIZE;
+    const wordsText = decodeMorphUtf8Bytes(new Uint8Array(ab, baseOffset + offset, wordsByteLen));
+    offset += wordsPaddedLen;
+
+    const words = wordsText.split('\n');
+    if (words.length !== vocabSize) return null;
+
+    // Индексируем только RU-слова, содержащие 'ё' (~1.5–2.5k записей) для быстрого е/ё-фолдинга
+    const yoNormToIds = new Map();
+    for (let id = 0; id < ruWordCount; id += 1) {
+      const w = words[id];
+      if (w && w.indexOf('ё') !== -1) {
+        const folded = foldRuYo(w);
+        let list = yoNormToIds.get(folded);
+        if (!list) {
+          yoNormToIds.set(folded, [id]);
+        } else {
+          list.push(id);
+        }
+      }
+    }
+
+    let r = ngramReadIdsToInt32(dv, ab, baseOffset, offset, biKeyCount, useU16);
+    const biKeyWordIds = r.arr;
+    offset = r.nextOffset;
+    const biOffRes = ngramReadCountsToOffsets(ab, baseOffset, offset, biKeyCount, biEntryCount);
+    if (!biOffRes) return null;
+    const biOffsets = biOffRes.offsets;
+    offset = biOffRes.nextOffset;
+    r = ngramReadIdsToInt32(dv, ab, baseOffset, offset, biEntryCount, useU16);
+    const biNextWordIds = r.arr;
+    offset = r.nextOffset;
+    let wRes = ngramReadUint8Copy(ab, baseOffset, offset, biEntryCount);
+    const biWeights = wRes.arr;
+    offset = wRes.nextOffset;
+
+    r = ngramReadIdsToInt32(dv, ab, baseOffset, offset, triKeyCount, useU16);
+    const triKeyW1 = r.arr;
+    offset = r.nextOffset;
+    r = ngramReadIdsToInt32(dv, ab, baseOffset, offset, triKeyCount, useU16);
+    const triKeyW2 = r.arr;
+    offset = r.nextOffset;
+    const triOffRes = ngramReadCountsToOffsets(ab, baseOffset, offset, triKeyCount, triEntryCount);
+    if (!triOffRes) return null;
+    const triOffsets = triOffRes.offsets;
+    offset = triOffRes.nextOffset;
+    r = ngramReadIdsToInt32(dv, ab, baseOffset, offset, triEntryCount, useU16);
+    const triNextWordIds = r.arr;
+    offset = r.nextOffset;
+    wRes = ngramReadUint8Copy(ab, baseOffset, offset, triEntryCount);
+    const triWeights = wRes.arr;
+    offset = wRes.nextOffset;
+
+    r = ngramReadIdsToInt32(dv, ab, baseOffset, offset, voKeyCount, useU16);
+    const voKeyWordIds = r.arr;
+    offset = r.nextOffset;
+    const voOffRes = ngramReadCountsToOffsets(ab, baseOffset, offset, voKeyCount, voEntryCount);
+    if (!voOffRes) return null;
+    const voOffsets = voOffRes.offsets;
+    offset = voOffRes.nextOffset;
+    r = ngramReadIdsToInt32(dv, ab, baseOffset, offset, voEntryCount, useU16);
+    const voObjWordIds = r.arr;
+    offset = r.nextOffset;
+    wRes = ngramReadUint8Copy(ab, baseOffset, offset, voEntryCount);
+    const voWeights = wRes.arr;
+    offset = wRes.nextOffset;
+
+    if (offset !== byteLength) return null;
+
+    const weightLut = new Float32Array(256);
+    weightLut[0] = 0;
+    for (let q = 1; q < 256; q += 1) {
+      weightLut[q] = Math.exp((q / 255) * maxFreqLog) - 1;
+    }
+
+    return {
+      version,
+      ruWordCount,
+      enWordCount,
+      vocabSize,
+      words,
+      yoNormToIds,
+      weightLut,
+      biKeyCount,
+      biEntryCount,
+      biKeyWordIds,
+      biOffsets,
+      biNextWordIds,
+      biWeights,
+      triKeyCount,
+      triEntryCount,
+      triKeyW1,
+      triKeyW2,
+      triOffsets,
+      triNextWordIds,
+      triWeights,
+      voKeyCount,
+      voEntryCount,
+      voKeyWordIds,
+      voOffsets,
+      voObjWordIds,
+      voWeights
+    };
+  }
+
+  function lookupNgramWordId(ngrams, lowerWord) {
+    if (!ngrams || !lowerWord) return -1;
+    const c0 = lowerWord.charCodeAt(0);
+    const isRu = c0 >= 1040;
+    let lo = isRu ? 0 : ngrams.ruWordCount;
+    let hi = isRu ? ngrams.ruWordCount - 1 : ngrams.vocabSize - 1;
+    const words = ngrams.words;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const w = words[mid];
+      if (w === lowerWord) return mid;
+      if (w < lowerWord) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    return -1;
+  }
+
+  function findNgramKeyIndex(keyIds, count, targetId) {
+    let lo = 0;
+    let hi = count - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const k = keyIds[mid];
+      if (k === targetId) return mid;
+      if (k < targetId) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    return -1;
+  }
+
+  function findNgramTrigramKeyIndex(w1Ids, w2Ids, count, targetW1, targetW2) {
+    let lo = 0;
+    let hi = count - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const k1 = w1Ids[mid];
+      if (k1 !== targetW1) {
+        if (k1 < targetW1) lo = mid + 1;
+        else hi = mid - 1;
+      } else {
+        const k2 = w2Ids[mid];
+        if (k2 === targetW2) return mid;
+        if (k2 < targetW2) lo = mid + 1;
+        else hi = mid - 1;
+      }
+    }
+    return -1;
+  }
+
+  function resolveNgramVariantIds(ngrams, lowerWord, normWord, foldYo) {
+    const exactId = lookupNgramWordId(ngrams, lowerWord);
+    if (!foldYo || !lowerWord || lowerWord.charCodeAt(0) < 1040) {
+      return exactId !== -1 ? exactId : -1;
+    }
+    const norm = normWord || foldRuYo(lowerWord);
+    const yoList = ngrams.yoNormToIds && ngrams.yoNormToIds.get(norm);
+    const hasDiffNorm = norm !== lowerWord;
+    if (!hasDiffNorm && !yoList) {
+      return exactId !== -1 ? exactId : -1;
+    }
+    const ids = [];
+    if (exactId !== -1) ids.push(exactId);
+    if (hasDiffNorm) {
+      const normId = lookupNgramWordId(ngrams, norm);
+      if (normId !== -1 && normId !== exactId) ids.push(normId);
+    }
+    if (yoList) {
+      for (let i = 0; i < yoList.length; i += 1) {
+        const yid = yoList[i];
+        if (yid !== exactId && ids.indexOf(yid) === -1) ids.push(yid);
+      }
+    }
+    if (ids.length === 0) return -1;
+    return ids.length === 1 ? ids[0] : ids;
+  }
+
+  function forEachCorpusBigram(ngrams, prevLower, prevNorm, foldYo, activeLangSet, cb) {
+    if (!ngrams || !prevLower || ngrams.biKeyCount === 0) return;
+    const isRu = prevLower.charCodeAt(0) >= 1040;
+    const langId = isRu ? 'ru' : 'en';
+    if (activeLangSet && !activeLangSet.has(langId)) return;
+
+    const resolved = resolveNgramVariantIds(ngrams, prevLower, prevNorm, foldYo);
+    if (resolved === -1) return;
+
+    const words = ngrams.words;
+    const lut = ngrams.weightLut;
+    const keyIds = ngrams.biKeyWordIds;
+    const keyCount = ngrams.biKeyCount;
+    const offsets = ngrams.biOffsets;
+    const nextIds = ngrams.biNextWordIds;
+    const weights = ngrams.biWeights;
+
+    if (typeof resolved === 'number') {
+      const kIdx = findNgramKeyIndex(keyIds, keyCount, resolved);
+      if (kIdx === -1) return;
+      const start = offsets[kIdx];
+      const end = offsets[kIdx + 1];
+      for (let i = start; i < end; i += 1) {
+        const q = weights[i];
+        cb(words[nextIds[i]], lut[q], langId, q);
+      }
+      return;
+    }
+
+    const seen = new Set();
+    for (let v = 0; v < resolved.length; v += 1) {
+      const kIdx = findNgramKeyIndex(keyIds, keyCount, resolved[v]);
+      if (kIdx === -1) continue;
+      const start = offsets[kIdx];
+      const end = offsets[kIdx + 1];
+      for (let i = start; i < end; i += 1) {
+        const nid = nextIds[i];
+        if (seen.has(nid)) continue;
+        seen.add(nid);
+        const q = weights[i];
+        cb(words[nid], lut[q], langId, q);
+      }
+    }
+  }
+
+  function forEachCorpusTrigram(ngrams, prev2Lower, prev2Norm, prevLower, prevNorm, foldYo, activeLangSet, cb) {
+    if (!ngrams || !prev2Lower || !prevLower || ngrams.triKeyCount === 0) return;
+    const isRu = prevLower.charCodeAt(0) >= 1040;
+    const langId = isRu ? 'ru' : 'en';
+    if (activeLangSet && !activeLangSet.has(langId)) return;
+
+    const r1 = resolveNgramVariantIds(ngrams, prev2Lower, prev2Norm, foldYo);
+    if (r1 === -1) return;
+    const r2 = resolveNgramVariantIds(ngrams, prevLower, prevNorm, foldYo);
+    if (r2 === -1) return;
+
+    const words = ngrams.words;
+    const lut = ngrams.weightLut;
+    const w1Ids = ngrams.triKeyW1;
+    const w2Ids = ngrams.triKeyW2;
+    const keyCount = ngrams.triKeyCount;
+    const offsets = ngrams.triOffsets;
+    const nextIds = ngrams.triNextWordIds;
+    const weights = ngrams.triWeights;
+
+    if (typeof r1 === 'number' && typeof r2 === 'number') {
+      const kIdx = findNgramTrigramKeyIndex(w1Ids, w2Ids, keyCount, r1, r2);
+      if (kIdx === -1) return;
+      const start = offsets[kIdx];
+      const end = offsets[kIdx + 1];
+      for (let i = start; i < end; i += 1) {
+        const q = weights[i];
+        cb(words[nextIds[i]], lut[q], langId, q);
+      }
+      return;
+    }
+
+    const list1 = typeof r1 === 'number' ? [r1] : r1;
+    const list2 = typeof r2 === 'number' ? [r2] : r2;
+    const seen = new Set();
+    for (let a = 0; a < list1.length; a += 1) {
+      for (let b = 0; b < list2.length; b += 1) {
+        const kIdx = findNgramTrigramKeyIndex(w1Ids, w2Ids, keyCount, list1[a], list2[b]);
+        if (kIdx === -1) continue;
+        const start = offsets[kIdx];
+        const end = offsets[kIdx + 1];
+        for (let i = start; i < end; i += 1) {
+          const nid = nextIds[i];
+          if (seen.has(nid)) continue;
+          seen.add(nid);
+          const q = weights[i];
+          cb(words[nid], lut[q], langId, q);
+        }
+      }
+    }
+  }
+
+  function forEachCorpusVerbObject(ngrams, verbLower, verbNorm, foldYo, activeLangSet, cb) {
+    if (!ngrams || !verbLower || ngrams.voKeyCount === 0) return;
+    const isRu = verbLower.charCodeAt(0) >= 1040;
+    const langId = isRu ? 'ru' : 'en';
+    if (activeLangSet && !activeLangSet.has(langId)) return;
+
+    const resolved = resolveNgramVariantIds(ngrams, verbLower, verbNorm, foldYo);
+    if (resolved === -1) return;
+
+    const words = ngrams.words;
+    const keyIds = ngrams.voKeyWordIds;
+    const keyCount = ngrams.voKeyCount;
+    const offsets = ngrams.voOffsets;
+    const objIds = ngrams.voObjWordIds;
+    const weights = ngrams.voWeights;
+
+    if (typeof resolved === 'number') {
+      const kIdx = findNgramKeyIndex(keyIds, keyCount, resolved);
+      if (kIdx === -1) return;
+      const start = offsets[kIdx];
+      const end = offsets[kIdx + 1];
+      for (let i = start; i < end; i += 1) {
+        const q = weights[i];
+        cb(words[objIds[i]], q / 255, langId, q);
+      }
+      return;
+    }
+
+    const seen = new Set();
+    for (let v = 0; v < resolved.length; v += 1) {
+      const kIdx = findNgramKeyIndex(keyIds, keyCount, resolved[v]);
+      if (kIdx === -1) continue;
+      const start = offsets[kIdx];
+      const end = offsets[kIdx + 1];
+      for (let i = start; i < end; i += 1) {
+        const oid = objIds[i];
+        if (seen.has(oid)) continue;
+        seen.add(oid);
+        const q = weights[i];
+        cb(words[oid], q / 255, langId, q);
+      }
+    }
+  }
+
+  function lookupCorpusBigramMatch(ngrams, prevLower, prevNorm, candLower, candNorm, foldYo, activeLangSet) {
+    if (!ngrams || !prevLower || !candLower || ngrams.biKeyCount === 0) return null;
+    let foundWord = '';
+    let foundFreq = 0;
+    const targetNorm = candNorm || (foldYo ? foldRuYo(candLower) : candLower);
+    forEachCorpusBigram(ngrams, prevLower, prevNorm, foldYo, activeLangSet, (w, freq) => {
+      if (foundFreq > 0) return;
+      if (w === candLower || (foldYo && foldRuYo(w) === targetNorm)) {
+        foundWord = w;
+        foundFreq = freq;
+      }
+    });
+    return foundFreq > 0 ? { word: foundWord, freq: foundFreq } : null;
+  }
+
+  function lookupCorpusTrigramMatch(ngrams, prev2Lower, prev2Norm, prevLower, prevNorm, candLower, candNorm, foldYo, activeLangSet) {
+    if (!ngrams || !prev2Lower || !prevLower || !candLower || ngrams.triKeyCount === 0) return null;
+    let foundWord = '';
+    let foundFreq = 0;
+    const targetNorm = candNorm || (foldYo ? foldRuYo(candLower) : candLower);
+    forEachCorpusTrigram(ngrams, prev2Lower, prev2Norm, prevLower, prevNorm, foldYo, activeLangSet, (w, freq) => {
+      if (foundFreq > 0) return;
+      if (w === candLower || (foldYo && foldRuYo(w) === targetNorm)) {
+        foundWord = w;
+        foundFreq = freq;
+      }
+    });
+    return foundFreq > 0 ? { word: foundWord, freq: foundFreq } : null;
+  }
   // === Конвейер скореров префиксного автодополнения (collectPrefixMatches) ===
   const PREFIX_W_TOPIC_MAX_WORDS = T9_WEIGHTS.PREFIX_TOPIC_MAX_WORDS;
   const PREFIX_W_RECENCY_HALF_LIFE = T9_WEIGHTS.PREFIX_RECENCY_HALF_LIFE_DAYS;
@@ -8258,6 +9231,8 @@
   const PREFIX_W_SKIP_GOV_MIN_SEM_MULT = T9_WEIGHTS.PREFIX_SKIP_GOV_MIN_SEM_MULT;
   const PREFIX_W_SKIP_GOV_WITH_CTX_MULT = T9_WEIGHTS.PREFIX_SKIP_GOV_WITH_CTX_MULT;
   const PREFIX_W_SKIP_GOV_NO_CTX_MULT = T9_WEIGHTS.PREFIX_SKIP_GOV_NO_CTX_MULT;
+  const PREFIX_W_VO_SKIP_MIN_STRENGTH = T9_WEIGHTS.PREFIX_VO_SKIP_MIN_STRENGTH;
+  const PREFIX_W_VO_SKIP_BONUS_SCALE = T9_WEIGHTS.PREFIX_VO_SKIP_BONUS_SCALE;
   const PREFIX_W_STRONG_TRI_SEM_DAMP = T9_WEIGHTS.PREFIX_STRONG_TRI_SEM_DAMP;
 
   const PREFIX_SCORERS = registerPipelineScorers('prefix', [
@@ -8343,15 +9318,20 @@
       id: 'prefix.skip_governor',
       pipeline: 'prefix',
       stage: 'scoring',
-      description: 'Skip-биграмма от управляющего глагола/слова через модификатор',
+      description: 'Skip-биграмма и Verb->Object от управляющего глагола/слова через модификатор',
       score(cand, state) {
         if (!cand.isSkipGov) return 0;
         const ctxMatch = cand.ctxMatch;
         const isStrongTriGov =
           ctxMatch && (ctxMatch.tier === 'user_trigram' || ctxMatch.tier === 'starter_trigram' || ctxMatch.tier === 'corpus_trigram');
-        const semAlignedOrNoSem = !state.semanticCtxVec || cand.semMult >= PREFIX_W_SKIP_GOV_MIN_SEM_MULT;
-        if (isStrongTriGov || !semAlignedOrNoSem) return 0;
-        const mult = ctxMatch ? PREFIX_W_SKIP_GOV_WITH_CTX_MULT : PREFIX_W_SKIP_GOV_NO_CTX_MULT;
+        const voStrength = cand.voStrength || 0;
+        const semAlignedOrStrongVo =
+          !state.semanticCtxVec ||
+          cand.semMult >= PREFIX_W_SKIP_GOV_MIN_SEM_MULT ||
+          voStrength >= PREFIX_W_VO_SKIP_MIN_STRENGTH;
+        if (isStrongTriGov || !semAlignedOrStrongVo) return 0;
+        const baseMult = ctxMatch ? PREFIX_W_SKIP_GOV_WITH_CTX_MULT : PREFIX_W_SKIP_GOV_NO_CTX_MULT;
+        const mult = voStrength > 0 ? baseMult * (1 + voStrength * PREFIX_W_VO_SKIP_BONUS_SCALE) : baseMult;
         return cand.score * mult - cand.score;
       }
     },
@@ -8418,6 +9398,7 @@
             (ruTargetSlot.prevIsAdj ||
               ruTargetSlot.source === 'prep' ||
               ruTargetSlot.source === 'det' ||
+              ruTargetSlot.source === 'num' ||
               ruTargetSlot.source === 'intersect')))
     );
     let headGovWord = '';
@@ -8427,6 +9408,7 @@
         const candGovFold = prevIsRu && candGov.indexOf('ё') !== -1 ? candGov.replace(/ё/g, 'е') : candGov;
         if (
           SEMANTIC_CTX_STOPWORDS.has(candGovFold) ||
+          SEMANTIC_CTX_GENERIC_MODS.has(candGovFold) ||
           (prevIsRu && typeof RU_SKIP_INTENSIFIERS !== 'undefined' && RU_SKIP_INTENSIFIERS.has(candGovFold)) ||
           (prevIsEn && (EN_DETERMINERS.has(candGov) || EN_ATTRIBUTIVE_ADJS.has(candGov)))
         ) {
@@ -8442,6 +9424,7 @@
     }
 
     let skipGovWords = null;
+    let skipVerbObjMap = null;
     if (headGovWord) {
       const govNorm = normalizeWithFold(headGovWord, foldCfg);
       const addSkipGov = (w) => {
@@ -8453,6 +9436,20 @@
         const wn = normalizeWithFold(wl, foldCfg);
         if (wn && wn !== wl) skipGovWords.add(wn);
       };
+      const addSkipVo = (w, strength) => {
+        if (!w || w.length < 3 || !(strength > 0)) return;
+        const wl = String(w).trim().toLowerCase();
+        if (!wl || SEMANTIC_CTX_STOPWORDS.has(wl)) return;
+        addSkipGov(wl);
+        if (!skipVerbObjMap) skipVerbObjMap = new Map();
+        const prevS = skipVerbObjMap.get(wl) || 0;
+        if (strength > prevS) skipVerbObjMap.set(wl, strength);
+        const wn = normalizeWithFold(wl, foldCfg);
+        if (wn && wn !== wl) {
+          const prevSn = skipVerbObjMap.get(wn) || 0;
+          if (strength > prevSn) skipVerbObjMap.set(wn, strength);
+        }
+      };
       const gUBi = context.bigramsByPrev && (context.bigramsByPrev.get(headGovWord) || (govNorm !== headGovWord ? context.bigramsByPrev.get(govNorm) : null));
       if (gUBi) {
         for (let i = 0; i < gUBi.length; i += 1) addSkipGov(gUBi[i].next);
@@ -8461,16 +9458,27 @@
       if (gSBi) {
         for (let i = 0; i < gSBi.length; i += 1) addSkipGov(gSBi[i]);
       }
-      const gCBi = context.corpusBigramsByPrev && (context.corpusBigramsByPrev.get(headGovWord) || (context.corpusBigramsByNorm ? context.corpusBigramsByNorm.get(govNorm) : null));
-      if (gCBi) {
-        for (let i = 0; i < gCBi.length; i += 1) {
-          if (!activeLangSet || !gCBi[i].lang || activeLangSet.has(gCBi[i].lang)) {
-            addSkipGov(gCBi[i].word);
+      if (context.corpusNgrams && typeof forEachCorpusBigram === 'function') {
+        forEachCorpusBigram(context.corpusNgrams, headGovWord, govNorm, true, activeLangSet, (w) => {
+          addSkipGov(w);
+        });
+        if (typeof forEachCorpusVerbObject === 'function') {
+          forEachCorpusVerbObject(context.corpusNgrams, headGovWord, govNorm, true, activeLangSet, (objW, strength) => {
+            addSkipVo(objW, strength);
+          });
+        }
+      } else {
+        const gCBi = context.corpusBigramsByPrev && (context.corpusBigramsByPrev.get(headGovWord) || (context.corpusBigramsByNorm ? context.corpusBigramsByNorm.get(govNorm) : null));
+        if (gCBi) {
+          for (let i = 0; i < gCBi.length; i += 1) {
+            if (!activeLangSet || !gCBi[i].lang || activeLangSet.has(gCBi[i].lang)) {
+              addSkipGov(gCBi[i].word);
+            }
           }
         }
       }
     }
-    return { headGovWord, skipGovWords };
+    return { headGovWord, skipGovWords, skipVerbObjMap };
   }
 
   function buildPrefixContext(index, normPrefix, lowerPrefix, limit, options, ctx) {
@@ -8546,7 +9554,7 @@
           ? false
           : settings.neuralRerank !== false);
 
-    const { headGovWord, skipGovWords } = resolvePrefixHeadGovernor(
+    const { headGovWord, skipGovWords, skipVerbObjMap } = resolvePrefixHeadGovernor(
       prevLower, prev2Lower, prev3Lower, prevIsRu, prevIsEn, ruTargetSlot, context, foldCfg, activeLangSet
     );
 
@@ -8633,6 +9641,7 @@
       headGovWord,
       headGovRow,
       skipGovWords,
+      skipVerbObjMap,
       semanticCtxVec,
       semanticLangId,
       dismissalBucket,
@@ -8655,6 +9664,7 @@
         gMult: 1,
         semMult: 1,
         isSkipGov: false,
+        voStrength: 0,
         appliedSource: ''
       }
     };
@@ -8736,6 +9746,10 @@
     cand.isSkipGov = Boolean(
       state.skipGovWords && (state.skipGovWords.has(displayWord) || (candNormHint && state.skipGovWords.has(candNormHint)))
     );
+    cand.voStrength =
+      cand.isSkipGov && state.skipVerbObjMap
+        ? (state.skipVerbObjMap.get(displayWord) || (candNormHint ? state.skipVerbObjMap.get(candNormHint) : 0) || 0)
+        : 0;
 
     const score = runScorerPipeline(PREFIX_SCORERS, cand, state, state.disabledScorers);
     state.lastAppliedSource = cand.appliedSource;
@@ -9220,11 +10234,26 @@
         if (sTri) {
           for (let i = 0; i < sTri.length; i += 1) injectPrefixContextWord(state, sTri[i], false);
         }
-        const cTri = context.corpusTrigramsByPair && (context.corpusTrigramsByPair.get(pairKey) || (context.corpusTrigramsByNorm ? context.corpusTrigramsByNorm.get(pairNorm) : null));
-        if (cTri) {
-          for (let i = 0; i < cTri.length; i += 1) {
-            if (!activeLangSet || !cTri[i].lang || activeLangSet.has(cTri[i].lang)) {
-              injectPrefixContextWord(state, cTri[i].word, false);
+        if (context.corpusNgrams && typeof forEachCorpusTrigram === 'function') {
+          forEachCorpusTrigram(
+            context.corpusNgrams,
+            state.prev2Lower,
+            prev2Norm,
+            state.prevLower,
+            prevNorm,
+            state.foldEquivalence,
+            activeLangSet,
+            (w) => {
+              injectPrefixContextWord(state, w, false);
+            }
+          );
+        } else {
+          const cTri = context.corpusTrigramsByPair && (context.corpusTrigramsByPair.get(pairKey) || (context.corpusTrigramsByNorm ? context.corpusTrigramsByNorm.get(pairNorm) : null));
+          if (cTri) {
+            for (let i = 0; i < cTri.length; i += 1) {
+              if (!activeLangSet || !cTri[i].lang || activeLangSet.has(cTri[i].lang)) {
+                injectPrefixContextWord(state, cTri[i].word, false);
+              }
             }
           }
         }
@@ -9237,11 +10266,24 @@
       if (sBi) {
         for (let i = 0; i < sBi.length; i += 1) injectPrefixContextWord(state, sBi[i], false);
       }
-      const cBi = context.corpusBigramsByPrev && (context.corpusBigramsByPrev.get(state.prevLower) || (context.corpusBigramsByNorm ? context.corpusBigramsByNorm.get(prevNorm) : null));
-      if (cBi) {
-        for (let i = 0; i < cBi.length; i += 1) {
-          if (!activeLangSet || !cBi[i].lang || activeLangSet.has(cBi[i].lang)) {
-            injectPrefixContextWord(state, cBi[i].word, false);
+      if (context.corpusNgrams && typeof forEachCorpusBigram === 'function') {
+        forEachCorpusBigram(
+          context.corpusNgrams,
+          state.prevLower,
+          prevNorm,
+          state.foldEquivalence,
+          activeLangSet,
+          (w) => {
+            injectPrefixContextWord(state, w, false);
+          }
+        );
+      } else {
+        const cBi = context.corpusBigramsByPrev && (context.corpusBigramsByPrev.get(state.prevLower) || (context.corpusBigramsByNorm ? context.corpusBigramsByNorm.get(prevNorm) : null));
+        if (cBi) {
+          for (let i = 0; i < cBi.length; i += 1) {
+            if (!activeLangSet || !cBi[i].lang || activeLangSet.has(cBi[i].lang)) {
+              injectPrefixContextWord(state, cBi[i].word, false);
+            }
           }
         }
       }
@@ -9445,7 +10487,8 @@
       state.normPrefix,
       state.context.semanticEmbeddings,
       state.semanticLangId,
-      semCandCap
+      semCandCap,
+      state.semanticLangId === 'ru' ? state.ruMorph : null
     );
     const prioMult = resolveWordLangPriorityWeight(state.semanticLangId, state.priorityLang);
     const wSfVerbCosMin = T9_WEIGHTS.PREFIX_SEM_FLOOR_VERB_COS_MIN;
@@ -9617,6 +10660,7 @@
       let rawFloor = 0;
       if (state.len === 2) {
         let relFloor = 0;
+        let canOvertakeA1 = false;
         const a1GrammarProtected = a1GrammarMult >= wSfA1GrammarStrong && gMult < a1GrammarMult * wSfA1GrammarRatio;
         const a1WrongGrammar = a1GrammarMult < wSfA1GrammarWrong && gMult >= wSfA1GrammarStrong;
         const strongSemMargin =
@@ -9627,9 +10671,11 @@
           effCos >= a1EffCos + wSfStrongMarginDelta;
         if ((!a1HasBigram && !a1GrammarProtected && a1SemBoost < wSfA1SemWeakMax) || a1WrongGrammar) {
           if (effCos >= wSfL2HighCos) {
+            canOvertakeA1 = true;
             const t = Math.min(1, (effCos - wSfL2HighCos) / wSfL2HighSpan);
             relFloor = a1 * wSfL2HighLo + (a1 * wSfL2HighHi - a1 * wSfL2HighLo) * t;
           } else if (effCos >= wSfL2MidCos) {
+            if (a1WrongGrammar) canOvertakeA1 = true;
             const t = (effCos - wSfL2MidCos) / wSfL2MidSpan;
             const midHi = Math.max(a2 * wSfL2MidA2Ratio, a1 * wSfL2MidA1Ratio);
             relFloor = a3 * wSfL2A3Ratio + (midHi - a3 * wSfL2A3Ratio) * t;
@@ -9638,6 +10684,7 @@
             relFloor = a4 * wSfL2A4Ratio + (a3 * wSfL2A3Ratio - a4 * wSfL2A4Ratio) * t;
           }
         } else if (!a1GrammarProtected && strongSemMargin) {
+          canOvertakeA1 = true;
           const t = Math.min(1, (effCos - wSfStrongMarginCos) / wSfL2MarginSpan);
           relFloor = a1 * wSfL2MarginLo + (a1 * wSfL2MarginHi - a1 * wSfL2MarginLo) * t;
         } else if (a1HasBigram && !a1GrammarProtected && a1SemBoost < wSfA1SemWeakMax) {
@@ -9651,6 +10698,9 @@
         }
         const staticFloor = Math.round((effCos - wSfStaticCosBase) * (state.semanticLangId === 'en' ? wSfStaticScaleEn : wSfStaticScaleRu));
         rawFloor = Math.round(Math.max(relFloor, staticFloor) * prioMult * gMultEff * freqFactor);
+        if (!canOvertakeA1 && a1 > 0 && rawFloor >= a1) {
+          rawFloor = Math.floor(a1 * wSfL2GuardedA1Cap);
+        }
       } else {
         const t = Math.max(0, Math.min(1, (candCosSim - wSfL1CosBase) / wSfL1CosSpan));
         const relFloor = a4 * wSfL1A4Ratio + (a3 * wSfL1A3Ratio - a4 * wSfL1A4Ratio) * t;
@@ -11150,10 +12200,22 @@
         if (sTri) {
           for (let i = 0; i < sTri.length && i < wRwStarterTriCap; i += 1) pushExpect(sTri[i], false, 1, true, true);
         }
-        const cTri = context.corpusTrigramsByPair && (context.corpusTrigramsByPair.get(pairKey) || (context.corpusTrigramsByNorm ? context.corpusTrigramsByNorm.get(pairNorm) : null));
-        if (cTri) {
-          for (let i = 0; i < cTri.length && i < wRwCorpusTriCap; i += 1) {
-            if (!state.activeLangSet || !cTri[i].lang || state.activeLangSet.has(cTri[i].lang)) pushExpect(cTri[i].word, false, 1, true, false);
+        if (context.corpusNgrams && typeof forEachCorpusTrigram === 'function') {
+          let addedTri = 0;
+          forEachCorpusTrigram(
+            context.corpusNgrams, prev2Lower, prev2Norm, prevLower, prevNorm, true, state.activeLangSet,
+            (w) => {
+              if (addedTri >= wRwCorpusTriCap) return;
+              pushExpect(w, false, 1, true, false);
+              addedTri += 1;
+            }
+          );
+        } else {
+          const cTri = context.corpusTrigramsByPair && (context.corpusTrigramsByPair.get(pairKey) || (context.corpusTrigramsByNorm ? context.corpusTrigramsByNorm.get(pairNorm) : null));
+          if (cTri) {
+            for (let i = 0; i < cTri.length && i < wRwCorpusTriCap; i += 1) {
+              if (!state.activeLangSet || !cTri[i].lang || state.activeLangSet.has(cTri[i].lang)) pushExpect(cTri[i].word, false, 1, true, false);
+            }
           }
         }
       }
@@ -11167,13 +12229,25 @@
       if (starterBg) {
         for (let i = 0; i < starterBg.length; i += 1) pushExpect(starterBg[i], false, 1, false, true);
       }
-      const corpusBg =
-        context.corpusBigramsByPrev &&
-        (context.corpusBigramsByPrev.get(prevLower) ||
-          (state.yoMode !== 'off' && context.corpusBigramsByNorm && context.corpusBigramsByNorm.get(prevNorm)));
-      if (corpusBg) {
-        for (let i = 0; i < corpusBg.length && i < wRwCorpusBiCap; i += 1) {
-          if (!state.activeLangSet || !corpusBg[i].lang || state.activeLangSet.has(corpusBg[i].lang)) pushExpect(corpusBg[i].word, false, 1, false, false);
+      if (context.corpusNgrams && typeof forEachCorpusBigram === 'function') {
+        let addedBi = 0;
+        forEachCorpusBigram(
+          context.corpusNgrams, prevLower, prevNorm, state.yoMode !== 'off', state.activeLangSet,
+          (w) => {
+            if (addedBi >= wRwCorpusBiCap) return;
+            pushExpect(w, false, 1, false, false);
+            addedBi += 1;
+          }
+        );
+      } else {
+        const corpusBg =
+          context.corpusBigramsByPrev &&
+          (context.corpusBigramsByPrev.get(prevLower) ||
+            (state.yoMode !== 'off' && context.corpusBigramsByNorm && context.corpusBigramsByNorm.get(prevNorm)));
+        if (corpusBg) {
+          for (let i = 0; i < corpusBg.length && i < wRwCorpusBiCap; i += 1) {
+            if (!state.activeLangSet || !corpusBg[i].lang || state.activeLangSet.has(corpusBg[i].lang)) pushExpect(corpusBg[i].word, false, 1, false, false);
+          }
         }
       }
 
@@ -11298,6 +12372,7 @@
         bigramsByPrev: context.bigramsByPrev,
         starterBigramsByPrev: context.starterBigramsByPrev,
         starterBigramsByNorm: context.starterBigramsByNorm,
+        corpusNgrams: context.corpusNgrams,
         corpusBigramsByPrev: context.corpusBigramsByPrev,
         corpusBigramsByNorm: context.corpusBigramsByNorm,
         ignoredWordsSet,
@@ -11841,6 +12916,7 @@
         bigramsByPrev: context.bigramsByPrev,
         starterBigramsByPrev: context.starterBigramsByPrev,
         starterBigramsByNorm: context.starterBigramsByNorm,
+        corpusNgrams: context.corpusNgrams,
         corpusBigramsByPrev: context.corpusBigramsByPrev,
         corpusBigramsByNorm: context.corpusBigramsByNorm,
         ruMorph: state.aggressiveness !== 'soft' ? context.ruMorph || null : null,
@@ -14112,6 +15188,14 @@
     findNeuralPrefixCandidates,
     findNeuralNextWordCandidates,
     computeNeuralRerankMultipliers,
+    createSemanticViewFromNeuralLm,
+    parseCorpusNgramsBuffer,
+    lookupNgramWordId,
+    forEachCorpusBigram,
+    forEachCorpusTrigram,
+    forEachCorpusVerbObject,
+    lookupCorpusBigramMatch,
+    lookupCorpusTrigramMatch,
     computeRecencyDecay,
     computeDismissalMultiplier,
     normalizeDisabledScorers,

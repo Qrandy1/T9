@@ -23,8 +23,11 @@ if (fs.existsSync(tempDir)) {
 }
 assert(!fs.existsSync(path.join(ROOT, 'data', 'ru_50k.txt')), 'legacy ru_50k.txt must be deleted');
 assert(!fs.existsSync(path.join(ROOT, 'data', 'en_50k.txt')), 'legacy en_50k.txt must be deleted');
+assert(!fs.existsSync(path.join(ROOT, 'data', 'ngrams.txt.gz')), 'legacy text ngrams.txt.gz must be replaced by ngrams.bin.gz');
+assert(!fs.existsSync(path.join(ROOT, 'data', 'embeddings.bin.gz')), 'legacy duplicate embeddings.bin.gz must be removed after unification onto neural_lm');
 assert(fs.existsSync(path.join(ROOT, 'data', 'ru_dict.txt.gz')));
 assert(fs.existsSync(path.join(ROOT, 'data', 'en_dict.txt.gz')));
+assert(fs.existsSync(path.join(ROOT, 'data', 'ngrams.bin.gz')));
 assert(fs.existsSync(path.join(ROOT, 'data', 'bigrams.json')));
 
 const bigramsJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'bigrams.json'), 'utf8'));
@@ -32,8 +35,14 @@ assert(Object.keys(bigramsJson).length >= 600, 'Expected >= 600 starter bigram t
 
 execFileSync(process.execPath, [path.join(ROOT, 'build.js'), 'all'], { stdio: 'pipe' });
 assert(fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'data', 'ru_dict.txt.gz')));
+assert(fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'data', 'ngrams.bin.gz')));
 assert(fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'data', 'bigrams.json')));
+assert(fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'data', 'ngrams.bin.gz')));
 assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'data', 'ru_50k.txt')));
+assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'data', 'ngrams.txt.gz')));
+assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'data', 'embeddings.bin.gz')));
+assert(!fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'data', 'ngrams.txt.gz')));
+assert(!fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'data', 'embeddings.bin.gz')));
 assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'temp')), 'temp/ must not be packaged in dist/firefox');
 assert(!fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'temp')), 'temp/ must not be packaged in dist/chrome');
 assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'node_modules')), 'node_modules/ must not be packaged in dist/firefox');
@@ -336,9 +345,10 @@ async function run() {
   assert.strictEqual(yoOff.autocorrect, null);
   console.log('✓ yoMode force/off checks passed');
 
-  // 7. Starter bigrams + personal userBigrams priority + disabled language filtering
+  // 7. Starter bigrams + corpus dialogue blend + personal userBigrams priority + disabled language filtering
   const bHi = await nextW('привет');
-  assert.deepStrictEqual(bHi.suggestions.slice(0, 3), ['как', 'что', 'ты']);
+  assert.deepStrictEqual(bHi.suggestions.slice(0, 3), ['как', 'что', 'всем']);
+  assert(bHi.suggestions.slice(0, 4).includes('ты'), `Expected starter "ты" in top-4, got ${JSON.stringify(bHi.suggestions)}`);
   const bHow = await nextW('how');
   assert(bHow.suggestions.includes('are'));
   await bg.runtime.sendMessage({ type: 'T9_COMMIT_WORD', word: 'братишка', prevWord: 'привет', learningEnabled: true });

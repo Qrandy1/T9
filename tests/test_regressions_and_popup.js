@@ -391,5 +391,104 @@ async function run() {
   const wordsAfterStale = [...hostShadow.querySelectorAll('.t9-word')].map((e) => e.textContent);
   assert.deepStrictEqual(wordsAfterStale, wordsNow, 'Stale out-of-order T9_QUERY response must never overwrite newer suggestions');
   console.log('✓ Mirror-div style cache, DOM node reuse, Lazy Init & race condition protection passed');
+
+  // Tiny & hidden iframe early-exit + deferred storage sync before focusin (Stage 16)
+  const testFrameInit = (winOverrides) => {
+    const fDoc = new MockDocument();
+    let storageGets = 0;
+    const fChrome = {
+      runtime: { lastError: null, sendMessage() {} },
+      storage: {
+        local: {
+          get(d, cb) { storageGets += 1; if (cb) cb(d); return Promise.resolve(d); },
+          set(i, cb) { if (cb) cb(); return Promise.resolve(); }
+        },
+        onChanged: { addListener() {} }
+      }
+    };
+    const topStub = {};
+    const fWin = {
+      location: { hostname: 'chat.example.com', href: 'https://chat.example.com/', protocol: 'https:' },
+      innerWidth: 1280,
+      innerHeight: 800,
+      scrollX: 0,
+      scrollY: 0,
+      getSelection: () => fDoc.getSelection(),
+      getComputedStyle: () => ({}),
+      addEventListener() {},
+      matchMedia: () => ({ matches: false }),
+      ...winOverrides
+    };
+    fWin.self = fWin;
+    if (winOverrides && winOverrides.isSubframe) {
+      fWin.top = topStub;
+    } else if (!('top' in (winOverrides || {}))) {
+      fWin.top = fWin;
+    }
+    const fObj = {
+      console, Date, Math, Array, Object, JSON, Promise, Set, Map, RegExp, parseFloat, parseInt, isNaN, URL,
+      performance: globalThis.performance, setTimeout, clearTimeout, requestAnimationFrame: (f) => f(),
+      navigator: { userAgent: 'Firefox' },
+      window: fWin,
+      document: fDoc,
+      Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 },
+      Element: MockElement,
+      HTMLElement: MockElement,
+      HTMLInputElement: MockInput,
+      HTMLTextAreaElement: MockTA,
+      Event: MockEvent,
+      CustomEvent: MockEvent,
+      KeyboardEvent: MockEvent,
+      Range: MockRange,
+      chrome: fChrome
+    };
+    fObj.globalThis = fObj;
+    const fCtx = vm.createContext(fObj);
+    vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'], fCtx);
+    return {
+      skipped: Boolean(fObj.__RU_T9_SKIPPED_SUBFRAME__),
+      initialized: Boolean(fObj.__RU_T9_INITIALIZED__),
+      focusinCount: (fDoc._listeners.focusin || []).length,
+      keydownCount: (fDoc._listeners.keydown || []).length,
+      getStorageGets: () => storageGets,
+      doc: fDoc
+    };
+  };
+
+  const tinyFrame = testFrameInit({ isSubframe: true, innerWidth: 30, innerHeight: 15 });
+  assert.strictEqual(tinyFrame.skipped, true, 'Tiny iframe (<50x20) must be skipped immediately');
+  assert.strictEqual(tinyFrame.initialized, false, 'Tiny iframe must not initialize content runtime');
+  assert.strictEqual(tinyFrame.focusinCount, 0, 'Tiny iframe must attach 0 listeners');
+  assert.strictEqual(tinyFrame.getStorageGets(), 0, 'Tiny iframe must make 0 storage calls');
+
+  const hiddenFrame = testFrameInit({
+    isSubframe: true,
+    innerWidth: 300,
+    innerHeight: 200,
+    frameElement: { hidden: true, style: {}, getAttribute: () => null }
+  });
+  assert.strictEqual(hiddenFrame.skipped, true, 'Hidden frameElement iframe must be skipped');
+  assert.strictEqual(hiddenFrame.focusinCount, 0, 'Hidden iframe must attach 0 listeners');
+
+  const displayNoneFrame = testFrameInit({
+    isSubframe: true,
+    innerWidth: 300,
+    innerHeight: 200,
+    frameElement: { hidden: false, style: { display: 'none' }, getAttribute: () => null }
+  });
+  assert.strictEqual(displayNoneFrame.skipped, true, 'display:none iframe must be skipped');
+
+  const usableFrame = testFrameInit({ isSubframe: true, innerWidth: 400, innerHeight: 300 });
+  assert.strictEqual(usableFrame.skipped, false, 'Usable editor iframe (400x300) must not be skipped');
+  assert.strictEqual(usableFrame.initialized, true);
+  assert.strictEqual(usableFrame.focusinCount, 1, 'Usable iframe must attach lazy focusin listener');
+  assert.strictEqual(usableFrame.keydownCount, 0, 'Usable iframe must not attach keydown before focus');
+  assert.strictEqual(usableFrame.getStorageGets(), 0, 'Settings sync must be deferred until first editable focus');
+  const frameInput = usableFrame.doc.createElement('textarea');
+  usableFrame.doc.body.appendChild(frameInput);
+  frameInput.focus();
+  assert.strictEqual(usableFrame.getStorageGets(), 1, 'First editable focus must trigger deferred settings sync');
+  assert.strictEqual((usableFrame.doc._listeners.keydown || []).length, 1, 'First editable focus must attach runtime listeners');
+  console.log('✓ Tiny/hidden iframe early-exit (<50x20, hidden, display:none) & deferred settings sync verified');
 }
 run().catch((e) => { console.error(e); process.exit(1); });

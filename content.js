@@ -5,6 +5,56 @@
   if (globalThis.__RU_T9_INITIALIZED__) {
     return;
   }
+
+  // Пропускаем скрытые и слишком маленькие iframe (< 50x20 px) до любых аллокаций и слушателей
+  function isTinyOrHiddenSubframe() {
+    if (typeof window === 'undefined') return false;
+    let isSubframe = false;
+    try {
+      if (window.top && window.self && window.self !== window.top) {
+        isSubframe = true;
+      } else if (window.top && window !== window.top) {
+        isSubframe = true;
+      } else if (window.frameElement) {
+        isSubframe = true;
+      }
+    } catch (_) {
+      isSubframe = true;
+    }
+    if (!isSubframe) return false;
+
+    const MIN_IFRAME_W = 50;
+    const MIN_IFRAME_H = 20;
+    const iw = Number(window.innerWidth);
+    const ih = Number(window.innerHeight);
+    if (Number.isFinite(iw) && Number.isFinite(ih) && (iw < MIN_IFRAME_W || ih < MIN_IFRAME_H)) {
+      return true;
+    }
+    try {
+      const fe = window.frameElement;
+      if (fe) {
+        if (fe.hidden || (typeof fe.getAttribute === 'function' && fe.getAttribute('aria-hidden') === 'true')) {
+          return true;
+        }
+        if (fe.style && (fe.style.display === 'none' || fe.style.visibility === 'hidden')) {
+          return true;
+        }
+        if (typeof fe.getBoundingClientRect === 'function') {
+          const rect = fe.getBoundingClientRect();
+          if (rect && (rect.width < MIN_IFRAME_W || rect.height < MIN_IFRAME_H)) {
+            return true;
+          }
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  if (isTinyOrHiddenSubframe()) {
+    globalThis.__RU_T9_SKIPPED_SUBFRAME__ = true;
+    return;
+  }
+
   globalThis.__RU_T9_INITIALIZED__ = true;
 
   const MAX_LIMIT = 8;
@@ -232,7 +282,7 @@
   let lastCommittedTokenSig = null;
   let sessionTopicWords = []; // Только в RAM: недавние слова текущей переписки (>= 4 букв)
   let topicCacheState = { el: null, len: -1, contextKey: '', at: 0, words: [] };
-  let sessionVocabMap = new Map(); // Только в RAM вкладки (cap <= 160): norm -> { word, norm, count, isProper, lastSeenAt }
+  let sessionVocabMap = null; // Только в RAM вкладки (создаётся лениво, cap <= 160): norm -> { word, norm, count, isProper, lastSeenAt }
   let sessionVocabScanState = { at: 0, el: null, fieldLen: -1 };
   const SESSION_VOCAB_SKIP_TAGS = new Set([
     'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'MATH', 'CANVAS', 'IFRAME',
@@ -283,6 +333,7 @@
   let pendingSpeedBursts = [];
   let typingStatsFlushTimer = null;
   let runtimeActivated = false;
+  let settingsSyncInitialized = false;
   let ignoreScrollUntil = 0;
   let scrollRepositionRaf = 0;
   let isProgrammaticEdit = false;
@@ -446,6 +497,8 @@
   }
 
   function initSettingsSync() {
+    if (settingsSyncInitialized) return;
+    settingsSyncInitialized = true;
     if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) {
       return;
     }
@@ -1208,7 +1261,7 @@
 
   function scanPageSessionVocabulary(target) {
     if (settings.sessionVocabulary === false) {
-      if (sessionVocabMap.size > 0) sessionVocabMap.clear();
+      if (sessionVocabMap && sessionVocabMap.size > 0) sessionVocabMap.clear();
       return;
     }
     if (!target || !target.el || isSensitiveField(target.el)) return;
@@ -1292,7 +1345,7 @@
     if (settings.sessionVocabulary === false) return [];
     if (!target || !target.el || isSensitiveField(target.el)) return [];
     scanPageSessionVocabulary(target);
-    if (sessionVocabMap.size === 0) return [];
+    if (!sessionVocabMap || sessionVocabMap.size === 0) return [];
 
     const out = [];
     const qLower = queryToken ? String(queryToken).trim().toLowerCase() : '';
@@ -7659,6 +7712,10 @@
   function activateRuntime() {
     if (runtimeActivated) return;
     runtimeActivated = true;
+    initSettingsSync();
+    if (typeof document.removeEventListener === 'function') {
+      document.removeEventListener('focusin', handleFocusInBootstrap, true);
+    }
     document.addEventListener('input', handleInput, true);
     document.addEventListener('compositionend', handleCompositionEnd, true);
     document.addEventListener('keydown', handleKeyDown, true);
@@ -7685,7 +7742,7 @@
       mirrorStyleCache = null;
       handleImmediateDismiss();
     }, { passive: true });
-    debugLog('Ленивая инициализация: обработчики ввода активированы при первом фокусе');
+    debugLog('Ленивая инициализация: настройки и обработчики ввода активированы при первом фокусе');
   }
 
   function handleFocusInBootstrap(event) {
@@ -7697,7 +7754,6 @@
     activateRuntime();
   }
 
-  initSettingsSync();
   document.addEventListener('focusin', handleFocusInBootstrap, true);
 
   const initialFocusedEl = getDeepActiveElement();

@@ -1157,3 +1157,105 @@
     }
     return mults;
   }
+
+  function ensureNeuralSemanticIso(view, langId) {
+    if (!view || !view.isNeuralView || !view.model) return null;
+    const isRu = langId === 'ru';
+    if (!isRu && langId !== 'en') return null;
+    const existing = isRu ? view._ruIso : view._enIso;
+    if (existing) return existing;
+
+    const model = view.model;
+    const dim = model.dim;
+    const embQ = model.embQ;
+    const start = isRu ? model.specialCount : model.specialCount + model.ruCount;
+    const count = isRu ? model.ruCount : model.enCount;
+    if (!(count > 0) || !(dim > 0)) return null;
+
+    const invRaw = new Float32Array(count);
+    const mean = new Float32Array(dim);
+    const lim4 = dim - 3;
+
+    for (let idx = 0; idx < count; idx += 1) {
+      const o = (start + idx) * dim;
+      let ns = 0.0;
+      let d = 0;
+      for (; d < lim4; d += 4) {
+        const a = embQ[o + d];
+        const b = embQ[o + d + 1];
+        const c = embQ[o + d + 2];
+        const e = embQ[o + d + 3];
+        ns += a * a + b * b + c * c + e * e;
+      }
+      for (; d < dim; d += 1) {
+        const a = embQ[o + d];
+        ns += a * a;
+      }
+      const ir = 1.0 / Math.sqrt(ns > 1e-9 ? ns : 1.0);
+      invRaw[idx] = ir;
+      d = 0;
+      for (; d < lim4; d += 4) {
+        mean[d] += embQ[o + d] * ir;
+        mean[d + 1] += embQ[o + d + 1] * ir;
+        mean[d + 2] += embQ[o + d + 2] * ir;
+        mean[d + 3] += embQ[o + d + 3] * ir;
+      }
+      for (; d < dim; d += 1) {
+        mean[d] += embQ[o + d] * ir;
+      }
+    }
+
+    const invCount = 1.0 / count;
+    for (let d = 0; d < dim; d += 1) {
+      mean[d] *= invCount;
+    }
+
+    const invCen = new Float32Array(count);
+    for (let idx = 0; idx < count; idx += 1) {
+      const o = (start + idx) * dim;
+      const ir = invRaw[idx];
+      let ns = 0.0;
+      let d = 0;
+      for (; d < lim4; d += 4) {
+        const a = embQ[o + d] * ir - mean[d];
+        const b = embQ[o + d + 1] * ir - mean[d + 1];
+        const c = embQ[o + d + 2] * ir - mean[d + 2];
+        const e = embQ[o + d + 3] * ir - mean[d + 3];
+        ns += a * a + b * b + c * c + e * e;
+      }
+      for (; d < dim; d += 1) {
+        const a = embQ[o + d] * ir - mean[d];
+        ns += a * a;
+      }
+      invCen[idx] = 1.0 / Math.sqrt(ns > 1e-8 ? ns : 1e-8);
+    }
+
+    const iso = { start, count, invRaw, invCen, mean };
+    if (isRu) view._ruIso = iso;
+    else view._enIso = iso;
+    return iso;
+  }
+
+  function createSemanticViewFromNeuralLm(model) {
+    if (!model || !model.embQ || !(model.dim > 0)) return null;
+    return {
+      isNeuralView: true,
+      source: 'neural_lm',
+      version: model.version,
+      dim: model.dim,
+      specialCount: model.specialCount,
+      ruStart: model.specialCount,
+      enStart: model.specialCount + model.ruCount,
+      ruCount: model.ruCount,
+      enCount: model.enCount,
+      totalCount: model.ruCount + model.enCount,
+      words: model.words,
+      ruIndexMap: model.ruIndexMap,
+      enIndexMap: model.enIndexMap,
+      vectors: model.embQ,
+      model,
+      _ruIso: null,
+      _enIso: null,
+      _rowCache: null
+    };
+  }

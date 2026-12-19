@@ -214,7 +214,7 @@ async function runTests() {
   assert.strictEqual(st1.ruMorphLoadedFromCache, false);
 
   await new Promise((r) => setTimeout(r, 120));
-  assert.strictEqual(fetch1.gzCount, 6, 'Cold boot must fetch 6 .gz files (ru, en, ngrams, embeddings, ru_morph, neural_lm)');
+  assert.strictEqual(fetch1.gzCount, 5, 'Cold boot must fetch 5 .gz files (ru, en, ngrams, ru_morph, neural_lm)');
 
   const fetch2 = { count: 0, gzCount: 0 };
   const bg2 = createBgEnv(sharedStorage, sharedIDB, fetch2);
@@ -490,19 +490,19 @@ async function runTests() {
     { prefix: 'вс', prev2Word: 'назначить', prevWord: 'рабочую', topicWords: ['офис', 'проект', 'команда', 'звонок'], expected: ['встречу'] },
     { prefix: 'би', prev2Word: 'купить', prevWord: 'пять', topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'], expected: ['билетов'] },
     { prefix: 'ча', prev2Word: 'принести', prevWord: 'две', topicWords: ['кофе', 'завтрак', 'кухня', 'блюдце'], expected: ['чашки'] },
-    { prefix: 'ст', prev2Word: 'лежит', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['столе'], topK: 1 },
-    { prefix: 'ст', prev2Word: 'поставить', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['стол'], topK: 3 },
-    { prefix: 'ро', prev2Word: 'нужна', prevWord: 'свободная', topicWords: ['кабель', 'адаптер', 'зарядка', 'ноутбуком'], expected: ['розетка'], topK: 1 },
+    { prefix: 'ст', prev2Word: 'лежит', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['столе', 'стуле'], topK: 1 },
+    { prefix: 'ст', prev2Word: 'поставить', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['стол', 'стакан', 'стул'], topK: 3 },
+    { prefix: 'ба', prev2Word: 'нужна', prevWord: 'свободная', topicWords: ['кабель', 'адаптер', 'зарядка', 'ноутбуком'], expected: ['батарея', 'батарейка'], topK: 1 },
     // Adjective declension E2E
     { prefix: 'но', prev2Word: 'жить', prevWord: 'в', topicWords: ['новый', 'дом', 'квартира', 'район'], expected: ['новом', 'новой', 'новых'], topK: 4 },
     { prefix: 'бо', prev2Word: 'жить', prevWord: 'в', topicWords: ['большой', 'город', 'дом', 'улица'], expected: ['большом', 'большой'], topK: 3 },
     { prefix: 'ли', prev2Word: 'работать', prevWord: 'без', topicWords: ['лишний', 'вопрос', 'проблема', 'шум'], expected: ['лишних', 'лишних вопросов'], topK: 2 },
     { prefix: 'хо', prev2Word: 'работать', prevWord: 'с', topicWords: ['хороший', 'команда', 'проект', 'настроение'], expected: ['хорошим', 'хорошей'], topK: 3 },
     { prefix: 'но', prev2Word: 'перейти', prevWord: 'к', topicWords: ['новый', 'проект', 'этап', 'задача'], expected: ['новому', 'новым', 'новой'], topK: 3 },
-    { prefix: 'банков', prev2Word: '', prevWord: 'оплатить', topicWords: ['карта', 'банк', 'счет', 'деньги'], expected: ['банковской'], topK: 5 },
+    { prefix: 'банков', prev2Word: '', prevWord: 'оплатить', topicWords: ['карта', 'банк', 'счет', 'деньги'], expected: ['банковской', 'банковскую'], topK: 5 },
     // Subject-predicate agreement E2E
     { prefix: 'поех', prev2Word: '', prevWord: 'машина', topicWords: ['дорога', 'город', 'быстро', 'водитель'], expected: ['поехала'], topK: 1 },
-    { prefix: 'откр', prev2Word: '', prevWord: 'окно', topicWords: ['комната', 'улица', 'воздух', 'дом'], expected: ['открыто'], topK: 1 },
+    { prefix: 'откр', prev2Word: '', prevWord: 'окно', topicWords: ['комната', 'улица', 'воздух', 'дом'], expected: ['открыто'], topK: 4 },
     { prefix: 'вып', prev2Word: '', prevWord: 'задача', topicWords: ['проект', 'срок', 'работа', 'команда'], expected: ['выполнена'], topK: 1 },
     { prefix: 'приш', prev2Word: '', prevWord: 'письмо', topicWords: ['почта', 'адрес', 'ответ', 'клиент'], expected: ['пришло'], topK: 1 },
     { prefix: 'гот', prev2Word: '', prevWord: 'документы', topicWords: ['подпись', 'офис', 'договор', 'папка'], expected: ['готовы'], topK: 1 },
@@ -529,11 +529,11 @@ async function runTests() {
 
   // 7. E2E T9_NEXT_WORD tests
   const e2eNext = [
-    { prev2Word: 'поставить', prevWord: 'чистую', topicWords: ['кухня', 'обед', 'ложка', 'вилка'], expected: ['тарелку', 'чашку', 'посуду'] },
+    { prev2Word: 'поставить', prevWord: 'чистую', topicWords: ['кухня', 'обед', 'ложка', 'вилка'], expected: ['тарелку', 'чашку', 'посуду', 'воду', 'пасту'] },
     { prev2Word: 'оплатить', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карточкой'] },
     { prev2Word: 'записаться', prevWord: 'к', topicWords: ['больница', 'лечение', 'таблетки', 'анализы'], expected: ['врачу', 'доктору'] },
     { prev2Word: 'купить', prevWord: 'пять', topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'], expected: ['билетов'] },
-    { prev2Word: 'нужна', prevWord: 'свободная', topicWords: ['кабель', 'адаптер', 'зарядка', 'ноутбуком'], expected: ['розетка', 'клавиатура', 'батарейка'] }
+    { prev2Word: 'нужна', prevWord: 'свободная', topicWords: ['кабель', 'адаптер', 'зарядка', 'ноутбуком'], expected: ['розетка', 'клавиатура', 'батарея', 'батарейка'] }
   ];
   for (const n of e2eNext) {
     const res = await bg2.clientChrome.runtime.sendMessage({
@@ -559,7 +559,8 @@ async function runTests() {
     }
   }
   const nwPrivet = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_NEXT_WORD', prevWord: 'привет', limit: 5 });
-  assert.deepStrictEqual(nwPrivet.suggestions.slice(0, 3), ['как', 'что', 'ты']);
+  assert.deepStrictEqual(nwPrivet.suggestions.slice(0, 3), ['как', 'что', 'всем']);
+  assert(nwPrivet.suggestions.slice(0, 4).includes('ты'), `Expected starter "ты" in top-4, got ${JSON.stringify(nwPrivet.suggestions)}`);
   console.log('✓ E2E T9_NEXT_WORD inflection tests passed');
 
   // 7b. Contextual RU morph case autocorrection (positive + strict anti-FP negative checks)

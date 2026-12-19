@@ -25,6 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, 'data')
 RU_DICT_PATH = os.path.join(DATA_DIR, 'ru_dict.txt.gz')
 MODERN_DICT_PATH = os.path.join(DATA_DIR, 'modern_dict.json')
+NEURAL_LM_PATH = os.path.join(DATA_DIR, 'neural_lm.bin.gz')
 EMBEDDINGS_PATH = os.path.join(DATA_DIR, 'embeddings.bin.gz')
 OUT_PATH = os.path.join(DATA_DIR, 'ru_morph.bin.gz')
 
@@ -499,6 +500,17 @@ def load_ru_dict():
 
 def load_ru_embedding_words():
     words = set()
+    if os.path.exists(NEURAL_LM_PATH):
+        with gzip.open(NEURAL_LM_PATH, 'rb') as f:
+            raw = f.read()
+        if len(raw) >= 48 and raw[:4] == b'T9NL':
+            special_count, ru_count, _en_count, words_byte_len = struct.unpack_from('<iiii', raw, 20)
+            all_words = raw[48:48 + words_byte_len].decode('utf-8').split('\n')
+            for w in all_words[special_count:special_count + ru_count]:
+                wf = fold_yo(w.strip().lower())
+                if wf and RU_WORD_RE.match(wf):
+                    words.add(wf)
+            return words
     if not os.path.exists(EMBEDDINGS_PATH):
         return words
     with gzip.open(EMBEDDINGS_PATH, 'rb') as f:

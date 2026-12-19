@@ -647,7 +647,7 @@
 
   function scanPageSessionVocabulary(target) {
     if (settings.sessionVocabulary === false) {
-      if (sessionVocabMap.size > 0) sessionVocabMap.clear();
+      if (sessionVocabMap && sessionVocabMap.size > 0) sessionVocabMap.clear();
       return;
     }
     if (!target || !target.el || isSensitiveField(target.el)) return;
@@ -731,7 +731,7 @@
     if (settings.sessionVocabulary === false) return [];
     if (!target || !target.el || isSensitiveField(target.el)) return [];
     scanPageSessionVocabulary(target);
-    if (sessionVocabMap.size === 0) return [];
+    if (!sessionVocabMap || sessionVocabMap.size === 0) return [];
 
     const out = [];
     const qLower = queryToken ? String(queryToken).trim().toLowerCase() : '';

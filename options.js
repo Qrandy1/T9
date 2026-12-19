@@ -1196,10 +1196,13 @@
     }
     const ruV = Number(res.semanticRuVectors) || 0;
     const enV = Number(res.semanticEnVectors) || 0;
+    const semDim = Number(res.semanticDim) || 0;
     const semBytes = Number(res.semanticBytes) || 0;
     const sizeNote = semBytes > 0 ? `${formatDiagBytes(semBytes)} · ` : '';
+    const dimNote = semDim > 0 ? `, dim=${semDim}` : '';
+    const modelNote = res.semanticSource === 'neural_lm' ? ' · neural_lm' : '';
     const srcNote = res.semanticLoadedFromCache ? 'IDB' : 'gz';
-    diagSemanticEl.textContent = `${sizeNote}${vecs.toLocaleString('ru-RU')} вект. (RU ${ruV.toLocaleString('ru-RU')} / EN ${enV.toLocaleString('ru-RU')}) · ${srcNote}`;
+    diagSemanticEl.textContent = `${sizeNote}${vecs.toLocaleString('ru-RU')} вект. (RU ${ruV.toLocaleString('ru-RU')} / EN ${enV.toLocaleString('ru-RU')}${dimNote})${modelNote} · ${srcNote}`;
   }
 
   function renderRuMorphDiagStatus(res) {

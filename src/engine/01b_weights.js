@@ -33,7 +33,7 @@
     PREFIX_TOPIC_DIRECT_MULT: 3.5, // Множитель прямого совпадения кандидата со словом из текущей темы
     PREFIX_TOPIC_DIRECT_FLOOR: 45000, // Нижний порог (floor) кандидата из текущей темы
     PREFIX_MORPH_SOURCE_MIN_MULT: 1.05, // Порог грамматического множителя для пометки источника 'morph'
-    PREFIX_GRAMMAR_HARD_PENALTY_MAX: 0.15, // Порог жёсткого грамматического штрафа, действующего даже поверх биграммы
+    PREFIX_GRAMMAR_HARD_PENALTY_MAX: 0.25, // Порог жёсткого грамматического штрафа (POS и сильный падежный конфликт), действующего поверх биграммы
     PREFIX_GRAMMAR_EN_ART_PENALTY_MAX: 0.35, // Порог штрафа несогласованного артикля a/an поверх биграммы
     PREFIX_GRAMMAR_WITH_BI_POS_DAMP: 0.45, // Смягчение положительного грамматического множителя при наличии биграммы
     PREFIX_GRAMMAR_WITH_BI_NEG_FLOOR: 0.45, // Нижний ограничитель грамматического штрафа при наличии биграммы
@@ -81,20 +81,20 @@
     PREFIX_SEM_FLOOR_A1_GRAMMAR_WRONG: 0.7, // Порог слабой грамматики лидера #1, позволяющий обойти его по семантике
     PREFIX_SEM_FLOOR_STRONG_MARGIN_TOPICS: 3, // Мин. число отличимых слов темы для режима strongSemMargin
     PREFIX_SEM_FLOOR_STRONG_MARGIN_FREQ: 300, // Мин. частота кандидата для режима strongSemMargin
-    PREFIX_SEM_FLOOR_STRONG_MARGIN_COS: 0.56, // Мин. эффективный косинус для режима strongSemMargin
+    PREFIX_SEM_FLOOR_STRONG_MARGIN_COS: 0.50, // Мин. эффективный косинус для режима strongSemMargin (калибровано под neural_lm)
     PREFIX_SEM_FLOOR_STRONG_MARGIN_DELTA: 0.16, // Мин. отрыв по косинусу от лидера #1 для режима strongSemMargin
     PREFIX_SEM_FLOOR_A1_SEM_WEAK_MAX: 1.15, // Порог слабого семантического буста лидера #1 в semantic floor
-    PREFIX_SEM_FLOOR_L2_HIGH_COS: 0.58, // Порог высокого косинуса (len==2, открытый лидер)
+    PREFIX_SEM_FLOOR_L2_HIGH_COS: 0.52, // Порог высокого косинуса (len==2, открытый лидер)
     PREFIX_SEM_FLOOR_L2_HIGH_SPAN: 0.18, // Диапазон интерполяции высокого косинуса (len==2)
     PREFIX_SEM_FLOOR_L2_HIGH_LO: 1.00, // Нижняя доля a1 при высоком косинусе (len==2)
     PREFIX_SEM_FLOOR_L2_HIGH_HI: 1.24, // Верхняя доля a1 при высоком косинусе (len==2)
-    PREFIX_SEM_FLOOR_L2_MID_COS: 0.48, // Порог среднего косинуса (len==2, открытый лидер)
+    PREFIX_SEM_FLOOR_L2_MID_COS: 0.44, // Порог среднего косинуса (len==2, открытый лидер)
     PREFIX_SEM_FLOOR_L2_MID_SPAN: 0.10, // Диапазон интерполяции среднего косинуса (len==2)
     PREFIX_SEM_FLOOR_L2_MID_A2_RATIO: 1.15, // Доля a2 для верхней границы среднего косинуса (len==2)
     PREFIX_SEM_FLOOR_L2_MID_A1_RATIO: 0.96, // Доля a1 для верхней границы среднего косинуса (len==2)
     PREFIX_SEM_FLOOR_L2_A3_RATIO: 1.05, // Доля a3 для нижней/средней границы semantic floor
-    PREFIX_SEM_FLOOR_L2_LOW_COS: 0.36, // Нижняя граница косинуса в semantic floor (len==2)
-    PREFIX_SEM_FLOOR_L2_LOW_SPAN: 0.12, // Диапазон интерполяции низкого косинуса (len==2)
+    PREFIX_SEM_FLOOR_L2_LOW_COS: 0.34, // Нижняя граница косинуса в semantic floor (len==2)
+    PREFIX_SEM_FLOOR_L2_LOW_SPAN: 0.10, // Диапазон интерполяции низкого косинуса (len==2)
     PREFIX_SEM_FLOOR_L2_A4_RATIO: 0.85, // Доля a4 для нижней границы semantic floor (len==2)
     PREFIX_SEM_FLOOR_L2_MARGIN_SPAN: 0.22, // Диапазон интерполяции для ветки strongSemMargin (len==2)
     PREFIX_SEM_FLOOR_L2_MARGIN_LO: 1.02, // Нижняя доля a1 для ветки strongSemMargin (len==2)
@@ -103,10 +103,10 @@
     PREFIX_SEM_FLOOR_L2_GUARDED_A1_CAP: 0.94, // Потолок доли a1 при защищённом/биграммном лидере (len==2)
     PREFIX_SEM_FLOOR_L2_BI_A2_RATIO: 1.18, // Доля a2 при биграммном лидере со слабой семантикой (len==2)
     PREFIX_SEM_FLOOR_L2_OTHER_A2_RATIO: 1.15, // Доля a2 в прочих защищённых случаях (len==2)
-    PREFIX_SEM_FLOOR_STATIC_COS_BASE: 0.34, // Базовый косинус для абсолютного (статического) semantic floor (len==2)
+    PREFIX_SEM_FLOOR_STATIC_COS_BASE: 0.32, // Базовый косинус для абсолютного (статического) semantic floor (len==2)
     PREFIX_SEM_FLOOR_STATIC_SCALE_EN: 120000, // Масштаб статического semantic floor для EN
     PREFIX_SEM_FLOOR_STATIC_SCALE_RU: 45000, // Масштаб статического semantic floor для RU
-    PREFIX_SEM_FLOOR_L1_COS_BASE: 0.46, // Базовый косинус для semantic floor на 1-буквенном префиксе
+    PREFIX_SEM_FLOOR_L1_COS_BASE: 0.44, // Базовый косинус для semantic floor на 1-буквенном префиксе
     PREFIX_SEM_FLOOR_L1_COS_SPAN: 0.28, // Диапазон интерполяции косинуса на 1-буквенном префиксе
     PREFIX_SEM_FLOOR_L1_A4_RATIO: 0.75, // Доля a4 для нижней границы semantic floor (len==1)
     PREFIX_SEM_FLOOR_L1_A3_RATIO: 1.05, // Доля a3 для верхней границы semantic floor (len==1)
@@ -453,7 +453,7 @@
     NEXT_RECENCY_FLOOR: 0.45, // Нижняя граница свежести пользовательских N-грамм в next-word
     NEXT_USER_TRI_BASE: 1250, // Базовый вес пользовательской триграммы в next-word
     NEXT_USER_TRI_LOG2: 320, // Коэффициент log2(count+1) пользовательской триграммы в next-word
-    NEXT_PAIR_PHRASE_BASE: 1420, // Базовый вес устойчивой фразы по 2 предыдущим словам
+    NEXT_PAIR_PHRASE_BASE: 1600, // Базовый вес устойчивой фразы по 2 предыдущим словам (выше суммы tri+bi фрагмента)
     NEXT_PAIR_PHRASE_STEP: 35, // Шаг убывания веса по рангу устойчивой фразы (pairPhrases)
     NEXT_PAIR_PHRASE_FLOOR: 900, // Нижний предел веса устойчивой фразы (pairPhrases)
     NEXT_STARTER_TRI_BASE: 960, // Базовый вес стартовой триграммы в next-word
@@ -463,25 +463,25 @@
     NEXT_CORPUS_TRI_LOG10: 285, // Коэффициент log10(freq+1) корпусной триграммы в next-word
     NEXT_CORPUS_TRI_CAP: 600, // Потолок добавки корпусной триграммы от частоты
     NEXT_USER_BI_REPEAT_BASE: 780, // Базовый вес повторяющейся (>=2) пользовательской биграммы в next-word
-    NEXT_USER_BI_SINGLE_BASE: 520, // Базовый вес однократной пользовательской биграммы в next-word
+    NEXT_USER_BI_SINGLE_BASE: 585, // Базовый вес однократной пользовательской биграммы в next-word (выше starter+corpus, при stale ниже фразы)
     NEXT_USER_BI_LOG2: 210, // Коэффициент log2(cnt+1) пользовательской биграммы в next-word
     NEXT_USER_BI_STRONG_RECENCY: 0.6, // Мин. свежесть повторяющейся пользовательской биграммы для защиты от переранжирования
-    NEXT_PREV_PHRASE_BASE: 780, // Базовый вес фразового продолжения после 1-го слова (prevPhrases)
+    NEXT_PREV_PHRASE_BASE: 950, // Базовый вес фразового продолжения после 1-го слова (prevPhrases, выше corpus_bi*morph, ниже starter_tri и repeat user_bi)
     NEXT_PREV_PHRASE_STEP: 30, // Шаг убывания веса prevPhrases по позиции
     NEXT_PREV_PHRASE_FLOOR: 540, // Нижний предел веса prevPhrases
-    NEXT_STARTER_BI_BASE: 690, // Базовый вес стартовой биграммы в next-word
+    NEXT_STARTER_BI_BASE: 720, // Базовый вес стартовой биграммы в next-word
     NEXT_STARTER_BI_STEP: 25, // Шаг убывания веса стартовой биграммы по позиции
     NEXT_STARTER_BI_FLOOR: 420, // Нижний предел веса стартовой биграммы в next-word
     NEXT_CORPUS_BI_BASE: 420, // Базовый вес корпусной биграммы в next-word
     NEXT_CORPUS_BI_LOG10: 90, // Коэффициент log10(freq+1) корпусной биграммы в next-word
-    NEXT_CORPUS_BI_CAP: 285, // Потолок добавки корпусной биграммы от частоты
+    NEXT_CORPUS_BI_CAP: 230, // Потолок добавки корпусной биграммы от частоты (ниже #1 стартовой биграммы)
     NEXT_CORPUS_BI_STARTER_BLEND: 0.12, // Доля совмещения корпусной биграммы со стартовой биграммой
     NEXT_SEM_COS_MIN: 0.22, // Мин. косинусная близость для семантического множителя next-word
-    NEXT_SEM_COS_KNEE: 0.80, // Точка перелома кусочно-линейного семантического множителя next-word
-    NEXT_SEM_MID_GAIN: 0.9, // Прирост множителя на основном участке [0.22..0.80]
-    NEXT_SEM_MID_SPAN: 0.58, // Ширина основного участка (0.80 - 0.22)
-    NEXT_SEM_HIGH_BASE: 1.9, // База множителя выше точки перелома 0.80
-    NEXT_SEM_HIGH_SLOPE: 1.4, // Наклон множителя выше точки перелома 0.80
+    NEXT_SEM_COS_KNEE: 0.78, // Точка перелома кусочно-линейного семантического множителя next-word
+    NEXT_SEM_MID_GAIN: 0.9, // Прирост множителя на основном участке [0.22..0.78]
+    NEXT_SEM_MID_SPAN: 0.56, // Ширина основного участка (0.78 - 0.22)
+    NEXT_SEM_HIGH_BASE: 1.9, // База множителя выше точки перелома 0.78
+    NEXT_SEM_HIGH_SLOPE: 1.4, // Наклон множителя выше точки перелома 0.78
     NEXT_SKIP_EN_GRAMMAR_MIN: 0.5, // Мин. EN-грамматика для подкачки skip-биграммы от prev2
     NEXT_SKIP_EN_SEM_MIN: 1.28, // Мин. семантический множитель для подкачки EN skip-биграммы
     NEXT_SKIP_EN_SCORE_BASE: 440, // Базовый вес подкачанной EN skip-биграммы
@@ -495,18 +495,19 @@
     NEXT_SEM_ATTESTED_TRACK_MIN: 1.36, // Мин. семантический множитель для учёта в потолке minAttestedSemFinal
     NEXT_SEM_LIMIT_RU_SLOT: 32, // Лимит семантических next-word кандидатов для русского слота
     NEXT_SEM_LIMIT_DEFAULT: 20, // Лимит семантических next-word кандидатов по умолчанию
-    NEXT_SEM_SCAN_RU_DEEP: 16000, // Глубина скана эмбеддингов для RU intersect / verb+prep
-    NEXT_SEM_SCAN_DEFAULT: 3000, // Стандартная глубина скана эмбеддингов в next-word
-    NEXT_SEM_SCAN_RU_RETRY: 8000, // Повторная глубина скана эмбеддингов при пустой RU-подкачке
+    NEXT_SEM_SCAN_RU_DEEP: 7500, // Глубина скана канонических RU-лемм neural_lm для intersect / verb+prep (~22к сырых строк)
+    NEXT_SEM_SCAN_DEFAULT: 3500, // Стандартная глубина скана эмбеддингов в next-word (канонические RU-леммы / EN)
+    NEXT_SEM_SCAN_RU_RETRY: 12000, // Повторная глубина скана канонических RU-лемм при пустой RU-подкачке
     NEXT_SEM_EN_FREQ_PRIOR: 0.045, // Вес частотного априори по номеру строки при сортировке EN-кандидатов
-    NEXT_SEM_INJECT_COS_OFFSET: 0.46, // Базовый сдвиг косинуса при расчёте веса подкачанных слов
+    NEXT_SEM_RU_FREQ_PRIOR: 0.04, // Вес частотного априори по рангу канонической леммы при сортировке RU-кандидатов
+    NEXT_SEM_INJECT_COS_OFFSET: 0.44, // Базовый сдвиг косинуса при расчёте веса подкачанных слов
     NEXT_SEM_INJECT_STRONG_BASE: 410, // Базовый вес просклонённой RU-подкачки в сильном слоте
     NEXT_SEM_INJECT_STRONG_SLOPE: 740, // Наклон косинуса для просклонённой RU-подкачки в сильном слоте
     NEXT_SEM_INJECT_STRONG_CAP: 265, // Потолок добавки просклонённой RU-подкачки в сильном слоте
     NEXT_SEM_INJECT_SOFT_BASE: 350, // Базовый вес просклонённой RU-подкачки в обычном слоте
     NEXT_SEM_INJECT_SOFT_SLOPE: 420, // Наклон косинуса для просклонённой RU-подкачки в обычном слоте
     NEXT_SEM_INJECT_SOFT_CAP: 150, // Потолок добавки просклонённой RU-подкачки в обычном слоте
-    NEXT_SEM_INJECT_OPEN_RU_COS: 0.72, // Порог высокого косинуса для открытой RU-позиции без слота
+    NEXT_SEM_INJECT_OPEN_RU_COS: 0.70, // Порог высокого косинуса для открытой RU-позиции без слота
     NEXT_SEM_INJECT_OPEN_RU_BASE: 420, // Базовый вес прямой RU-подкачки при высоком косинусе
     NEXT_SEM_INJECT_OPEN_RU_SLOPE: 720, // Наклон косинуса прямой RU-подкачки при высоком косинусе
     NEXT_SEM_INJECT_OPEN_RU_CAP: 250, // Потолок добавки прямой RU-подкачки при высоком косинусе
@@ -581,5 +582,20 @@
     NEXT_NEURAL_SEM_PEN_FLOOR_STRONG: 0.96, // Нижний предел нейро-штрафа при очень сильной семантике (>=1.65)
     NEXT_NEURAL_SEM_PEN_FLOOR_NORMAL: 0.90, // Нижний предел нейро-штрафа при сильной семантике (>=1.40)
     NEXT_NEURAL_SOURCE_MIN_MULT: 1.05, // Порог нейромножителя для пометки источника 'neural' в next-word
-    NEXT_MORPH_SOURCE_MIN_MULT: 1.05 // Порог русской морфологии для пометки источника 'morph' в next-word
+    NEXT_MORPH_SOURCE_MIN_MULT: 1.05, // Порог русской морфологии для пометки источника 'morph' в next-word
+
+    // === 8. Унифицированный тематический канал (поверх neural_lm) и Verb->Object skip-биграммы ===
+    SEMANTIC_COS_THRESHOLD: 0.22, // Порог косинуса для включения тематического буста
+    SEMANTIC_COS_SPAN: 0.56, // Диапазон косинуса от порога до потолка тематического буста
+    SEMANTIC_MAX_BOOST: 1.9, // Максимальный множитель тематического буста
+    SEMANTIC_MAX_CONTEXT_WORDS: 20, // Макс. число тематических слов для построения контекстного вектора
+    SEMANTIC_PHRASE_BOOST_DAMP: 0.85, // Смягчение фразового тематического буста
+    SEMANTIC_PREFIX1_MIN_COS: 0.44, // Мин. косинус для семантических кандидатов 1-буквенного префикса
+    SEMANTIC_PREFIX2_MIN_COS: 0.34, // Мин. косинус для семантических кандидатов 2-буквенного префикса
+    SEMANTIC_PREFIX1_MAX_SCAN: 140, // Макс. глубина скана бакета 1-буквенного семантического поиска
+    SEMANTIC_PREFIX2_MAX_SCAN: 384, // Макс. глубина скана бакета 2-буквенного семантического поиска
+    SEMANTIC_NEXT_MIN_COS: 0.44, // Мин. косинус для семантической подкачки следующего слова
+    PREFIX_VO_SKIP_MIN_STRENGTH: 0.28, // Мин. PMI-сила Verb->Object skip-биграммы для прямого допуска без семантики
+    PREFIX_VO_SKIP_BONUS_SCALE: 0.25, // Добавка к множителю prefix.skip_governor пропорционально PMI-силе Verb->Object
+    NEXT_VO_SKIP_MIN_STRENGTH: 0.20 // Мин. PMI-сила Verb->Object skip-биграммы для добавления в skipPrev2Set next-word
   });

@@ -708,10 +708,22 @@
         if (sTri) {
           for (let i = 0; i < sTri.length && i < wRwStarterTriCap; i += 1) pushExpect(sTri[i], false, 1, true, true);
         }
-        const cTri = context.corpusTrigramsByPair && (context.corpusTrigramsByPair.get(pairKey) || (context.corpusTrigramsByNorm ? context.corpusTrigramsByNorm.get(pairNorm) : null));
-        if (cTri) {
-          for (let i = 0; i < cTri.length && i < wRwCorpusTriCap; i += 1) {
-            if (!state.activeLangSet || !cTri[i].lang || state.activeLangSet.has(cTri[i].lang)) pushExpect(cTri[i].word, false, 1, true, false);
+        if (context.corpusNgrams && typeof forEachCorpusTrigram === 'function') {
+          let addedTri = 0;
+          forEachCorpusTrigram(
+            context.corpusNgrams, prev2Lower, prev2Norm, prevLower, prevNorm, true, state.activeLangSet,
+            (w) => {
+              if (addedTri >= wRwCorpusTriCap) return;
+              pushExpect(w, false, 1, true, false);
+              addedTri += 1;
+            }
+          );
+        } else {
+          const cTri = context.corpusTrigramsByPair && (context.corpusTrigramsByPair.get(pairKey) || (context.corpusTrigramsByNorm ? context.corpusTrigramsByNorm.get(pairNorm) : null));
+          if (cTri) {
+            for (let i = 0; i < cTri.length && i < wRwCorpusTriCap; i += 1) {
+              if (!state.activeLangSet || !cTri[i].lang || state.activeLangSet.has(cTri[i].lang)) pushExpect(cTri[i].word, false, 1, true, false);
+            }
           }
         }
       }
@@ -725,13 +737,25 @@
       if (starterBg) {
         for (let i = 0; i < starterBg.length; i += 1) pushExpect(starterBg[i], false, 1, false, true);
       }
-      const corpusBg =
-        context.corpusBigramsByPrev &&
-        (context.corpusBigramsByPrev.get(prevLower) ||
-          (state.yoMode !== 'off' && context.corpusBigramsByNorm && context.corpusBigramsByNorm.get(prevNorm)));
-      if (corpusBg) {
-        for (let i = 0; i < corpusBg.length && i < wRwCorpusBiCap; i += 1) {
-          if (!state.activeLangSet || !corpusBg[i].lang || state.activeLangSet.has(corpusBg[i].lang)) pushExpect(corpusBg[i].word, false, 1, false, false);
+      if (context.corpusNgrams && typeof forEachCorpusBigram === 'function') {
+        let addedBi = 0;
+        forEachCorpusBigram(
+          context.corpusNgrams, prevLower, prevNorm, state.yoMode !== 'off', state.activeLangSet,
+          (w) => {
+            if (addedBi >= wRwCorpusBiCap) return;
+            pushExpect(w, false, 1, false, false);
+            addedBi += 1;
+          }
+        );
+      } else {
+        const corpusBg =
+          context.corpusBigramsByPrev &&
+          (context.corpusBigramsByPrev.get(prevLower) ||
+            (state.yoMode !== 'off' && context.corpusBigramsByNorm && context.corpusBigramsByNorm.get(prevNorm)));
+        if (corpusBg) {
+          for (let i = 0; i < corpusBg.length && i < wRwCorpusBiCap; i += 1) {
+            if (!state.activeLangSet || !corpusBg[i].lang || state.activeLangSet.has(corpusBg[i].lang)) pushExpect(corpusBg[i].word, false, 1, false, false);
+          }
         }
       }
 
@@ -856,6 +880,7 @@
         bigramsByPrev: context.bigramsByPrev,
         starterBigramsByPrev: context.starterBigramsByPrev,
         starterBigramsByNorm: context.starterBigramsByNorm,
+        corpusNgrams: context.corpusNgrams,
         corpusBigramsByPrev: context.corpusBigramsByPrev,
         corpusBigramsByNorm: context.corpusBigramsByNorm,
         ignoredWordsSet,
@@ -1399,6 +1424,7 @@
         bigramsByPrev: context.bigramsByPrev,
         starterBigramsByPrev: context.starterBigramsByPrev,
         starterBigramsByNorm: context.starterBigramsByNorm,
+        corpusNgrams: context.corpusNgrams,
         corpusBigramsByPrev: context.corpusBigramsByPrev,
         corpusBigramsByNorm: context.corpusBigramsByNorm,
         ruMorph: state.aggressiveness !== 'soft' ? context.ruMorph || null : null,

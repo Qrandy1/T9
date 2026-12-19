@@ -34,6 +34,8 @@
   const PREFIX_W_SKIP_GOV_MIN_SEM_MULT = T9_WEIGHTS.PREFIX_SKIP_GOV_MIN_SEM_MULT;
   const PREFIX_W_SKIP_GOV_WITH_CTX_MULT = T9_WEIGHTS.PREFIX_SKIP_GOV_WITH_CTX_MULT;
   const PREFIX_W_SKIP_GOV_NO_CTX_MULT = T9_WEIGHTS.PREFIX_SKIP_GOV_NO_CTX_MULT;
+  const PREFIX_W_VO_SKIP_MIN_STRENGTH = T9_WEIGHTS.PREFIX_VO_SKIP_MIN_STRENGTH;
+  const PREFIX_W_VO_SKIP_BONUS_SCALE = T9_WEIGHTS.PREFIX_VO_SKIP_BONUS_SCALE;
   const PREFIX_W_STRONG_TRI_SEM_DAMP = T9_WEIGHTS.PREFIX_STRONG_TRI_SEM_DAMP;
 
   const PREFIX_SCORERS = registerPipelineScorers('prefix', [
@@ -119,15 +121,20 @@
       id: 'prefix.skip_governor',
       pipeline: 'prefix',
       stage: 'scoring',
-      description: 'Skip-биграмма от управляющего глагола/слова через модификатор',
+      description: 'Skip-биграмма и Verb->Object от управляющего глагола/слова через модификатор',
       score(cand, state) {
         if (!cand.isSkipGov) return 0;
         const ctxMatch = cand.ctxMatch;
         const isStrongTriGov =
           ctxMatch && (ctxMatch.tier === 'user_trigram' || ctxMatch.tier === 'starter_trigram' || ctxMatch.tier === 'corpus_trigram');
-        const semAlignedOrNoSem = !state.semanticCtxVec || cand.semMult >= PREFIX_W_SKIP_GOV_MIN_SEM_MULT;
-        if (isStrongTriGov || !semAlignedOrNoSem) return 0;
-        const mult = ctxMatch ? PREFIX_W_SKIP_GOV_WITH_CTX_MULT : PREFIX_W_SKIP_GOV_NO_CTX_MULT;
+        const voStrength = cand.voStrength || 0;
+        const semAlignedOrStrongVo =
+          !state.semanticCtxVec ||
+          cand.semMult >= PREFIX_W_SKIP_GOV_MIN_SEM_MULT ||
+          voStrength >= PREFIX_W_VO_SKIP_MIN_STRENGTH;
+        if (isStrongTriGov || !semAlignedOrStrongVo) return 0;
+        const baseMult = ctxMatch ? PREFIX_W_SKIP_GOV_WITH_CTX_MULT : PREFIX_W_SKIP_GOV_NO_CTX_MULT;
+        const mult = voStrength > 0 ? baseMult * (1 + voStrength * PREFIX_W_VO_SKIP_BONUS_SCALE) : baseMult;
         return cand.score * mult - cand.score;
       }
     },
@@ -194,6 +201,7 @@
             (ruTargetSlot.prevIsAdj ||
               ruTargetSlot.source === 'prep' ||
               ruTargetSlot.source === 'det' ||
+              ruTargetSlot.source === 'num' ||
               ruTargetSlot.source === 'intersect')))
     );
     let headGovWord = '';
@@ -203,6 +211,7 @@
         const candGovFold = prevIsRu && candGov.indexOf('ё') !== -1 ? candGov.replace(/ё/g, 'е') : candGov;
         if (
           SEMANTIC_CTX_STOPWORDS.has(candGovFold) ||
+          SEMANTIC_CTX_GENERIC_MODS.has(candGovFold) ||
           (prevIsRu && typeof RU_SKIP_INTENSIFIERS !== 'undefined' && RU_SKIP_INTENSIFIERS.has(candGovFold)) ||
           (prevIsEn && (EN_DETERMINERS.has(candGov) || EN_ATTRIBUTIVE_ADJS.has(candGov)))
         ) {
@@ -218,6 +227,7 @@
     }
 
     let skipGovWords = null;
+    let skipVerbObjMap = null;
     if (headGovWord) {
       const govNorm = normalizeWithFold(headGovWord, foldCfg);
       const addSkipGov = (w) => {
@@ -229,6 +239,20 @@
         const wn = normalizeWithFold(wl, foldCfg);
         if (wn && wn !== wl) skipGovWords.add(wn);
       };
+      const addSkipVo = (w, strength) => {
+        if (!w || w.length < 3 || !(strength > 0)) return;
+        const wl = String(w).trim().toLowerCase();
+        if (!wl || SEMANTIC_CTX_STOPWORDS.has(wl)) return;
+        addSkipGov(wl);
+        if (!skipVerbObjMap) skipVerbObjMap = new Map();
+        const prevS = skipVerbObjMap.get(wl) || 0;
+        if (strength > prevS) skipVerbObjMap.set(wl, strength);
+        const wn = normalizeWithFold(wl, foldCfg);
+        if (wn && wn !== wl) {
+          const prevSn = skipVerbObjMap.get(wn) || 0;
+          if (strength > prevSn) skipVerbObjMap.set(wn, strength);
+        }
+      };
       const gUBi = context.bigramsByPrev && (context.bigramsByPrev.get(headGovWord) || (govNorm !== headGovWord ? context.bigramsByPrev.get(govNorm) : null));
       if (gUBi) {
         for (let i = 0; i < gUBi.length; i += 1) addSkipGov(gUBi[i].next);
@@ -237,16 +261,27 @@
       if (gSBi) {
         for (let i = 0; i < gSBi.length; i += 1) addSkipGov(gSBi[i]);
       }
-      const gCBi = context.corpusBigramsByPrev && (context.corpusBigramsByPrev.get(headGovWord) || (context.corpusBigramsByNorm ? context.corpusBigramsByNorm.get(govNorm) : null));
-      if (gCBi) {
-        for (let i = 0; i < gCBi.length; i += 1) {
-          if (!activeLangSet || !gCBi[i].lang || activeLangSet.has(gCBi[i].lang)) {
-            addSkipGov(gCBi[i].word);
+      if (context.corpusNgrams && typeof forEachCorpusBigram === 'function') {
+        forEachCorpusBigram(context.corpusNgrams, headGovWord, govNorm, true, activeLangSet, (w) => {
+          addSkipGov(w);
+        });
+        if (typeof forEachCorpusVerbObject === 'function') {
+          forEachCorpusVerbObject(context.corpusNgrams, headGovWord, govNorm, true, activeLangSet, (objW, strength) => {
+            addSkipVo(objW, strength);
+          });
+        }
+      } else {
+        const gCBi = context.corpusBigramsByPrev && (context.corpusBigramsByPrev.get(headGovWord) || (context.corpusBigramsByNorm ? context.corpusBigramsByNorm.get(govNorm) : null));
+        if (gCBi) {
+          for (let i = 0; i < gCBi.length; i += 1) {
+            if (!activeLangSet || !gCBi[i].lang || activeLangSet.has(gCBi[i].lang)) {
+              addSkipGov(gCBi[i].word);
+            }
           }
         }
       }
     }
-    return { headGovWord, skipGovWords };
+    return { headGovWord, skipGovWords, skipVerbObjMap };
   }
 
   function buildPrefixContext(index, normPrefix, lowerPrefix, limit, options, ctx) {
@@ -322,7 +357,7 @@
           ? false
           : settings.neuralRerank !== false);
 
-    const { headGovWord, skipGovWords } = resolvePrefixHeadGovernor(
+    const { headGovWord, skipGovWords, skipVerbObjMap } = resolvePrefixHeadGovernor(
       prevLower, prev2Lower, prev3Lower, prevIsRu, prevIsEn, ruTargetSlot, context, foldCfg, activeLangSet
     );
 
@@ -409,6 +444,7 @@
       headGovWord,
       headGovRow,
       skipGovWords,
+      skipVerbObjMap,
       semanticCtxVec,
       semanticLangId,
       dismissalBucket,
@@ -431,6 +467,7 @@
         gMult: 1,
         semMult: 1,
         isSkipGov: false,
+        voStrength: 0,
         appliedSource: ''
       }
     };
@@ -512,6 +549,10 @@
     cand.isSkipGov = Boolean(
       state.skipGovWords && (state.skipGovWords.has(displayWord) || (candNormHint && state.skipGovWords.has(candNormHint)))
     );
+    cand.voStrength =
+      cand.isSkipGov && state.skipVerbObjMap
+        ? (state.skipVerbObjMap.get(displayWord) || (candNormHint ? state.skipVerbObjMap.get(candNormHint) : 0) || 0)
+        : 0;
 
     const score = runScorerPipeline(PREFIX_SCORERS, cand, state, state.disabledScorers);
     state.lastAppliedSource = cand.appliedSource;
@@ -996,11 +1037,26 @@
         if (sTri) {
           for (let i = 0; i < sTri.length; i += 1) injectPrefixContextWord(state, sTri[i], false);
         }
-        const cTri = context.corpusTrigramsByPair && (context.corpusTrigramsByPair.get(pairKey) || (context.corpusTrigramsByNorm ? context.corpusTrigramsByNorm.get(pairNorm) : null));
-        if (cTri) {
-          for (let i = 0; i < cTri.length; i += 1) {
-            if (!activeLangSet || !cTri[i].lang || activeLangSet.has(cTri[i].lang)) {
-              injectPrefixContextWord(state, cTri[i].word, false);
+        if (context.corpusNgrams && typeof forEachCorpusTrigram === 'function') {
+          forEachCorpusTrigram(
+            context.corpusNgrams,
+            state.prev2Lower,
+            prev2Norm,
+            state.prevLower,
+            prevNorm,
+            state.foldEquivalence,
+            activeLangSet,
+            (w) => {
+              injectPrefixContextWord(state, w, false);
+            }
+          );
+        } else {
+          const cTri = context.corpusTrigramsByPair && (context.corpusTrigramsByPair.get(pairKey) || (context.corpusTrigramsByNorm ? context.corpusTrigramsByNorm.get(pairNorm) : null));
+          if (cTri) {
+            for (let i = 0; i < cTri.length; i += 1) {
+              if (!activeLangSet || !cTri[i].lang || activeLangSet.has(cTri[i].lang)) {
+                injectPrefixContextWord(state, cTri[i].word, false);
+              }
             }
           }
         }
@@ -1013,11 +1069,24 @@
       if (sBi) {
         for (let i = 0; i < sBi.length; i += 1) injectPrefixContextWord(state, sBi[i], false);
       }
-      const cBi = context.corpusBigramsByPrev && (context.corpusBigramsByPrev.get(state.prevLower) || (context.corpusBigramsByNorm ? context.corpusBigramsByNorm.get(prevNorm) : null));
-      if (cBi) {
-        for (let i = 0; i < cBi.length; i += 1) {
-          if (!activeLangSet || !cBi[i].lang || activeLangSet.has(cBi[i].lang)) {
-            injectPrefixContextWord(state, cBi[i].word, false);
+      if (context.corpusNgrams && typeof forEachCorpusBigram === 'function') {
+        forEachCorpusBigram(
+          context.corpusNgrams,
+          state.prevLower,
+          prevNorm,
+          state.foldEquivalence,
+          activeLangSet,
+          (w) => {
+            injectPrefixContextWord(state, w, false);
+          }
+        );
+      } else {
+        const cBi = context.corpusBigramsByPrev && (context.corpusBigramsByPrev.get(state.prevLower) || (context.corpusBigramsByNorm ? context.corpusBigramsByNorm.get(prevNorm) : null));
+        if (cBi) {
+          for (let i = 0; i < cBi.length; i += 1) {
+            if (!activeLangSet || !cBi[i].lang || activeLangSet.has(cBi[i].lang)) {
+              injectPrefixContextWord(state, cBi[i].word, false);
+            }
           }
         }
       }
@@ -1221,7 +1290,8 @@
       state.normPrefix,
       state.context.semanticEmbeddings,
       state.semanticLangId,
-      semCandCap
+      semCandCap,
+      state.semanticLangId === 'ru' ? state.ruMorph : null
     );
     const prioMult = resolveWordLangPriorityWeight(state.semanticLangId, state.priorityLang);
     const wSfVerbCosMin = T9_WEIGHTS.PREFIX_SEM_FLOOR_VERB_COS_MIN;
@@ -1393,6 +1463,7 @@
       let rawFloor = 0;
       if (state.len === 2) {
         let relFloor = 0;
+        let canOvertakeA1 = false;
         const a1GrammarProtected = a1GrammarMult >= wSfA1GrammarStrong && gMult < a1GrammarMult * wSfA1GrammarRatio;
         const a1WrongGrammar = a1GrammarMult < wSfA1GrammarWrong && gMult >= wSfA1GrammarStrong;
         const strongSemMargin =
@@ -1403,9 +1474,11 @@
           effCos >= a1EffCos + wSfStrongMarginDelta;
         if ((!a1HasBigram && !a1GrammarProtected && a1SemBoost < wSfA1SemWeakMax) || a1WrongGrammar) {
           if (effCos >= wSfL2HighCos) {
+            canOvertakeA1 = true;
             const t = Math.min(1, (effCos - wSfL2HighCos) / wSfL2HighSpan);
             relFloor = a1 * wSfL2HighLo + (a1 * wSfL2HighHi - a1 * wSfL2HighLo) * t;
           } else if (effCos >= wSfL2MidCos) {
+            if (a1WrongGrammar) canOvertakeA1 = true;
             const t = (effCos - wSfL2MidCos) / wSfL2MidSpan;
             const midHi = Math.max(a2 * wSfL2MidA2Ratio, a1 * wSfL2MidA1Ratio);
             relFloor = a3 * wSfL2A3Ratio + (midHi - a3 * wSfL2A3Ratio) * t;
@@ -1414,6 +1487,7 @@
             relFloor = a4 * wSfL2A4Ratio + (a3 * wSfL2A3Ratio - a4 * wSfL2A4Ratio) * t;
           }
         } else if (!a1GrammarProtected && strongSemMargin) {
+          canOvertakeA1 = true;
           const t = Math.min(1, (effCos - wSfStrongMarginCos) / wSfL2MarginSpan);
           relFloor = a1 * wSfL2MarginLo + (a1 * wSfL2MarginHi - a1 * wSfL2MarginLo) * t;
         } else if (a1HasBigram && !a1GrammarProtected && a1SemBoost < wSfA1SemWeakMax) {
@@ -1427,6 +1501,9 @@
         }
         const staticFloor = Math.round((effCos - wSfStaticCosBase) * (state.semanticLangId === 'en' ? wSfStaticScaleEn : wSfStaticScaleRu));
         rawFloor = Math.round(Math.max(relFloor, staticFloor) * prioMult * gMultEff * freqFactor);
+        if (!canOvertakeA1 && a1 > 0 && rawFloor >= a1) {
+          rawFloor = Math.floor(a1 * wSfL2GuardedA1Cap);
+        }
       } else {
         const t = Math.max(0, Math.min(1, (candCosSim - wSfL1CosBase) / wSfL1CosSpan));
         const relFloor = a4 * wSfL1A4Ratio + (a3 * wSfL1A3Ratio - a4 * wSfL1A4Ratio) * t;

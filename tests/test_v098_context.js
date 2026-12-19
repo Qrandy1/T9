@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const zlib = require('zlib');
 const assert = require('assert');
 
 const ROOT = process.argv[2] || path.resolve(__dirname, '..');
@@ -267,47 +268,90 @@ async function run() {
   const sharedIDB = createMockIndexedDB();
   const fetch1 = { count: 0, gzCount: 0 };
 
+  // Verify binary T9NG v2 format & <= 850 KB gz budget of data/ngrams.bin.gz
+  const ngramsGzPath = path.join(ROOT, 'data', 'ngrams.bin.gz');
+  assert(fs.existsSync(ngramsGzPath), 'data/ngrams.bin.gz must exist');
+  const ngramsGzBuf = fs.readFileSync(ngramsGzPath);
+  assert(
+    ngramsGzBuf.byteLength <= 850 * 1024,
+    `data/ngrams.bin.gz must be <= 850 KB gz, got ${(ngramsGzBuf.byteLength / 1024).toFixed(1)} KB`
+  );
+  const ngramsRawBuf = zlib.gunzipSync(ngramsGzBuf);
+  assert.strictEqual(ngramsRawBuf.slice(0, 4).toString('ascii'), 'T9NG', 'Binary ngrams magic must be T9NG');
+
   const bg1 = createBgEnv(sharedStorage, sharedIDB, fetch1);
   const st1 = await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
   assert.strictEqual(st1.ok, true);
+  assert.strictEqual(st1.ngramsFormatVersion, 2, `Expected ngramsFormatVersion=2, got ${st1.ngramsFormatVersion}`);
   assert(st1.corpusBigramKeys >= 10000, `Expected >= 10000 bigram keys, got ${st1.corpusBigramKeys}`);
   assert(st1.corpusTrigramKeys >= 15000, `Expected >= 15000 trigram keys, got ${st1.corpusTrigramKeys}`);
+  assert(st1.corpusBigramPairs + st1.corpusTrigramPairs >= 120000, `Expected >= 120000 bi+tri entries, got ${st1.corpusBigramPairs + st1.corpusTrigramPairs}`);
+  assert(st1.corpusVerbObjKeys >= 1000, `Expected >= 1000 Verb->Object verb keys, got ${st1.corpusVerbObjKeys}`);
+  assert(st1.corpusVerbObjPairs >= 5000, `Expected >= 5000 Verb->Object pairs, got ${st1.corpusVerbObjPairs}`);
 
   // Wait briefly for IDB ngrams/index snapshot persistence.
   await new Promise((r) => setTimeout(r, 90));
-  assert.strictEqual(fetch1.gzCount, 6, 'Initial cold boot loads ru, en, ngrams, embeddings, ru_morph, and neural_lm .gz');
+  assert.strictEqual(fetch1.gzCount, 5, 'Initial cold boot loads ru, en, ngrams.bin.gz, ru_morph, and neural_lm .gz');
 
-  // Verify no Tatoeba Tom/Mary leaks in corpus ngrams maps.
-  const leaks = vm.runInContext(`
+  // Verify no Tatoeba Tom/Mary leaks or spam in binary corpusNgrams vocabulary & Verb->Object lookup works.
+  const ngramsAudit = vm.runInContext(`
     (() => {
       const banned = ['том', 'мэри', 'tom', 'mary'];
-      let hits = 0;
-      for (const b of banned) {
-        if (corpusBigramsByPrev.has(b)) hits++;
-        for (const list of corpusBigramsByPrev.values()) {
-          if (list.some((x) => x.word === b)) hits++;
-        }
-        for (const list of corpusTrigramsByPair.values()) {
-          if (list.some((x) => x.word === b)) hits++;
+      let leaks = 0;
+      if (corpusNgrams && Array.isArray(corpusNgrams.words)) {
+        for (const b of banned) {
+          if (ENGINE.lookupNgramWordId(corpusNgrams, b) !== -1) leaks++;
         }
       }
-      return hits;
+      const sendObjs = [];
+      ENGINE.forEachCorpusVerbObject(corpusNgrams, 'send', 'send', true, null, (w, s) => sendObjs.push({ w, s }));
+      const ruSendObjs = [];
+      ENGINE.forEachCorpusVerbObject(corpusNgrams, 'отправить', 'отправить', true, null, (w, s) => ruSendObjs.push({ w, s }));
+      const newBi = [];
+      ENGINE.forEachCorpusBigram(corpusNgrams, 'new', 'new', true, null, (w) => newBi.push(w));
+      return {
+        leaks,
+        hasFlatTypedArrays: Boolean(
+          corpusNgrams &&
+          corpusNgrams.biKeyWordIds instanceof Int32Array &&
+          corpusNgrams.biWeights instanceof Uint8Array &&
+          corpusNgrams.triKeyW1 instanceof Int32Array &&
+          corpusNgrams.voKeyWordIds instanceof Int32Array &&
+          corpusNgrams.voWeights instanceof Uint8Array
+        ),
+        sendObjsCount: sendObjs.length,
+        ruSendObjsCount: ruSendObjs.length,
+        newHasVery: newBi.includes('very'),
+        badReject: ENGINE.parseCorpusNgramsBuffer(new Uint8Array([1, 2, 3, 4])) === null
+      };
     })()
   `, bg1.bgCtx);
-  assert.strictEqual(leaks, 0, 'Corpus ngrams must have zero Tom/Mary character leaks');
-  console.log(`✓ Corpus N-grams loaded (${st1.corpusBigramKeys} bigrams, ${st1.corpusTrigramKeys} trigrams) with 0 proper-noun leaks`);
+  assert.strictEqual(ngramsAudit.leaks, 0, 'Corpus ngrams must have zero Tom/Mary character leaks');
+  assert.strictEqual(ngramsAudit.hasFlatTypedArrays, true, 'Corpus ngrams must use flat Int32Array + Uint8Array tables');
+  assert(ngramsAudit.sendObjsCount >= 3, `Expected >= 3 EN Verb->Object hits for "send", got ${ngramsAudit.sendObjsCount}`);
+  assert(ngramsAudit.ruSendObjsCount >= 3, `Expected >= 3 RU Verb->Object hits for "отправить", got ${ngramsAudit.ruSendObjsCount}`);
+  assert.strictEqual(ngramsAudit.newHasVery, false, 'Modern Kneser-Ney/PMI corpus must not contain Tatoeba artifact "new very"');
+  assert.strictEqual(ngramsAudit.badReject, true, 'parseCorpusNgramsBuffer must reject invalid magic/truncated buffers');
+  console.log(
+    `✓ Binary T9NG v2 N-grams loaded (${(ngramsGzBuf.byteLength / 1024).toFixed(1)} KB gz, ` +
+    `${st1.corpusBigramKeys} bi / ${st1.corpusTrigramKeys} tri / ${st1.corpusVerbObjKeys} VO verbs, ` +
+    `${st1.corpusBigramPairs + st1.corpusTrigramPairs + st1.corpusVerbObjPairs} edges) with 0 leaks`
+  );
 
   // Verify cached SW wake-up skips fetching ALL .gz files and retains corpus keys.
   const fetch2 = { count: 0, gzCount: 0 };
   const bg2 = createBgEnv(sharedStorage, sharedIDB, fetch2);
   const st2 = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
-  assert.strictEqual(fetch2.gzCount, 0, 'IDB wake-up must skip all .gz fetches including ngrams.txt.gz');
+  assert.strictEqual(fetch2.gzCount, 0, 'IDB wake-up must skip all .gz fetches including ngrams.bin.gz');
+  assert.strictEqual(st2.ngramsLoadedFromCache, true, 'Binary N-grams must restore from IDB cache');
   assert.strictEqual(st2.corpusTrigramKeys, st1.corpusTrigramKeys);
-  console.log('✓ IDB cold-start cache restores both dictionaries and corpus N-grams (0 .gz fetches)');
+  assert.strictEqual(st2.corpusVerbObjKeys, st1.corpusVerbObjKeys);
+  console.log('✓ IDB cold-start cache restores dictionaries and binary T9NG v2 N-grams (0 .gz fetches)');
 
-  // Verify T9_NEXT_WORD with 2-word context (RU + EN) & starter bigram backwards compatibility.
+  // Verify T9_NEXT_WORD with 2-word context (RU + EN) & starter/corpus bigram hierarchy.
   const nwHi = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_NEXT_WORD', prevWord: 'привет', limit: 6 });
-  assert.deepStrictEqual(nwHi.suggestions.slice(0, 3), ['как', 'что', 'ты']);
+  assert.deepStrictEqual(nwHi.suggestions.slice(0, 3), ['как', 'что', 'всем']);
+  assert(nwHi.suggestions.slice(0, 4).includes('ты'), `Expected starter "ты" in top-4, got ${JSON.stringify(nwHi.suggestions)}`);
 
   const nwTriRu = await bg2.clientChrome.runtime.sendMessage({
     type: 'T9_NEXT_WORD',

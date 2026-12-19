@@ -309,28 +309,46 @@ def load_reference_dictionaries():
                     if w in en_dict:
                         priority_en.add(w)
 
-    ngrams_path = os.path.join(DATA_DIR, 'ngrams.txt.gz')
-    if os.path.exists(ngrams_path):
-        with gzip.open(ngrams_path, 'rt', encoding='utf-8') as f:
-            for line in f:
-                parts = line.strip().split('\t')
-                if len(parts) < 4:
-                    continue
-                lang = parts[1]
-                cand_words = [parts[2]] + ([parts[3]] if parts[0] == 'T' and len(parts) >= 5 else [])
-                for item in parts[-1].split(','):
-                    w = item.split(':', 1)[0].strip()
-                    if w:
-                        cand_words.append(w)
-                for raw_w in cand_words:
-                    w = raw_w.strip().lower()
-                    if lang == 'ru' and RU_WORD_RE.match(w):
-                        fw = fold_ru(w)
-                        if fw in ru_dict:
-                            priority_ru.add(fw)
-                    elif lang == 'en' and EN_WORD_RE.match(w):
-                        if w in en_dict:
-                            priority_en.add(w)
+    ngrams_bin_path = os.path.join(DATA_DIR, 'ngrams.bin.gz')
+    if os.path.exists(ngrams_bin_path):
+        with gzip.open(ngrams_bin_path, 'rb') as f:
+            raw = f.read()
+        if len(raw) >= 56 and raw[:4] == b'T9NG':
+            ru_wc, en_wc, words_blen = struct.unpack_from('<iii', raw, 8)
+            words = raw[56:56 + words_blen].decode('utf-8').split('\n')
+            for raw_w in words[:ru_wc]:
+                w = raw_w.strip().lower()
+                if RU_WORD_RE.match(w):
+                    fw = fold_ru(w)
+                    if fw in ru_dict:
+                        priority_ru.add(fw)
+            for raw_w in words[ru_wc:ru_wc + en_wc]:
+                w = raw_w.strip().lower()
+                if EN_WORD_RE.match(w) and w in en_dict:
+                    priority_en.add(w)
+    else:
+        ngrams_path = os.path.join(DATA_DIR, 'ngrams.txt.gz')
+        if os.path.exists(ngrams_path):
+            with gzip.open(ngrams_path, 'rt', encoding='utf-8') as f:
+                for line in f:
+                    parts = line.strip().split('\t')
+                    if len(parts) < 4:
+                        continue
+                    lang = parts[1]
+                    cand_words = [parts[2]] + ([parts[3]] if parts[0] == 'T' and len(parts) >= 5 else [])
+                    for item in parts[-1].split(','):
+                        w = item.split(':', 1)[0].strip()
+                        if w:
+                            cand_words.append(w)
+                    for raw_w in cand_words:
+                        w = raw_w.strip().lower()
+                        if lang == 'ru' and RU_WORD_RE.match(w):
+                            fw = fold_ru(w)
+                            if fw in ru_dict:
+                                priority_ru.add(fw)
+                        elif lang == 'en' and EN_WORD_RE.match(w):
+                            if w in en_dict:
+                                priority_en.add(w)
 
     print(
         f'[dict] RU valid={len(ru_dict):,} (prio={len(priority_ru):,}), '

@@ -6,7 +6,7 @@
 
 ## Возможности
 
-- **Быстрое Т9-автодополнение и Ghost Text:** префиксный индекс поверх сжатых частотных словарей RU/EN (`data/ru_dict.txt.gz`, `data/en_dict.txt.gz`, ~570 тыс. словоформ), современного слоя IT/речи (`data/modern_dict.json`), словаря сленга (`data/slang_dict.json`, 8 820 форм) и биграмм/триграмм (`data/starter_trigrams.json`, `data/ngrams.txt.gz`).
+- **Быстрое Т9-автодополнение и Ghost Text:** префиксный индекс поверх сжатых частотных словарей RU/EN (`data/ru_dict.txt.gz`, `data/en_dict.txt.gz`, ~570 тыс. словоформ), современного слоя IT/речи (`data/modern_dict.json`), словаря сленга (`data/slang_dict.json`, 8 829 форм), бинарной языковой модели N-грамм + `Verb → Object` (`data/ngrams.bin.gz` v2, 262 тыс. связей), русской падежной морфологии (`data/ru_morph.bin.gz`) и локального int8-нейрореранкера с унифицированным тематическим поиском (`data/neural_lm.bin.gz`).
 - **Контекстный автокорректор v2 (SymSpell + фонетика + раскладка):** исправляет опечатки по пробелу и знакам препинания (`. , ! ? ; :`) с учётом частоты, расстояния клавиш (`ЙЦУКЕН`/`QWERTY`), фонетических/гласных замен, согласования и контекстных биграмм. Включает защиты для сленга, растяжек, аббревиатур, ссылок, `@упоминаний`, `#хэштегов` и цифр, а также адаптивное подавление ложных срабатываний при отмене по `Backspace`.
 - **Забытая раскладка и умный транслит:**
   - автоматическое исправление неверной раскладки (`ghbdtn` → `привет`, `руддщ` → `hello`, `Alt+R` или `Pause`);
@@ -32,7 +32,7 @@
 
 - `src/engine/`, `src/background/`, `src/content/`, `src/options/` — исходные модули логики (собираются детерминированно в корневые `engine.js`, `background.js`, `content.js`, `options.js`).
 - `languages.js`, `settings.js`, `emoji.js`, `popup.*`, `options.*`, `manifest.json`, `manifest.chrome.json` — конфигурация языков, настроек, UI и манифесты MV3.
-- `data/` — сжатые словари (`ru_dict.txt.gz`, `en_dict.txt.gz`, `ngrams.txt.gz`), `modern_dict.json`, `slang_dict.json`, `bigrams.json`, `starter_trigrams.json`.
+- `data/` — сжатые словари и бинарные модели (`ru_dict.txt.gz`, `en_dict.txt.gz`, `ngrams.bin.gz`, `ru_morph.bin.gz`, `neural_lm.bin.gz`), `modern_dict.json`, `slang_dict.json`, `bigrams.json`, `starter_trigrams.json`.
 - `tests/` — автотесты (`tests/test_*.js`), общий мок-окружение (`tests/helpers/mock_env.js`) и единый раннер (`tests/run_all.js`).
 - `scripts/` — бенчмарк качества/памяти (`scripts/benchmark.js`) и генератор словаря сленга (`scripts/build_slang_dict.js`).
 - `build.js`, `package.json` — сборка модулей из `src/`, статические проверки и упаковка `dist/firefox` и `dist/chrome`.

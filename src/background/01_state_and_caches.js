@@ -43,12 +43,9 @@ const INDEX_SNAPSHOT_SCHEMA = 'v100-2';
 const MODERN_DICT_PATH = 'data/modern_dict.json';
 const SLANG_DICT_PATH = 'data/slang_dict.json';
 const STARTER_TRIGRAMS_PATH = 'data/starter_trigrams.json';
-const NGRAMS_PATH = 'data/ngrams.txt.gz';
-const NGRAMS_CACHE_KEY = 'ngrams:v102-1';
-const NGRAMS_CACHE_SCHEMA = 'ngrams-v102-1';
-const SEMANTIC_EMBEDDINGS_PATH = 'data/embeddings.bin.gz';
-const SEMANTIC_EMBEDDINGS_CACHE_KEY = 'embeddings:v103-1';
-const SEMANTIC_EMBEDDINGS_CACHE_SCHEMA = 'embeddings-v103-1';
+const NGRAMS_PATH = 'data/ngrams.bin.gz';
+const NGRAMS_CACHE_KEY = 'ngrams:v200-1';
+const NGRAMS_CACHE_SCHEMA = 'ngrams-v200-1';
 const RU_MORPH_PATH = 'data/ru_morph.bin.gz';
 const RU_MORPH_CACHE_KEY = 'ru-morph:v104-1';
 const RU_MORPH_CACHE_SCHEMA = 'ru-morph-v104-1';
@@ -157,18 +154,12 @@ let starterBigramsByNorm = new Map(); // key: normPrev -> Array<string>
 let starterTrigramsByPair = new Map(); // key: `${prev2}\t${prev1}` -> Array<string>
 let starterTrigramsByNorm = new Map(); // key: `${normPrev2}\t${normPrev1}` -> Array<string>
 let starterBigramsPromise = null;
-let corpusBigramsByPrev = new Map(); // key: prev -> Array<{ word, norm, freq, lang }>
-let corpusBigramsByNorm = new Map(); // key: normPrev -> Array<{ word, norm, freq, lang }>
-let corpusTrigramsByPair = new Map(); // key: `${prev2}\t${prev1}` -> Array<{ word, norm, freq, lang }>
-let corpusTrigramsByNorm = new Map(); // key: `${normPrev2}\t${normPrev1}` -> Array<{ word, norm, freq, lang }>
+let corpusNgrams = null; // Бинарная языковая модель T9NG v2 (Int32Array + Uint8Array)
 let corpusNgramsPromise = null;
 let corpusNgramsBytes = 0;
-let corpusBigramPairsCount = 0;
-let corpusTrigramPairsCount = 0;
-let semanticEmbeddings = null;
-let semanticEmbeddingsPromise = null;
-let semanticEmbeddingsBytes = 0;
-let semanticEmbeddingsFromCache = false;
+let corpusNgramsFromCache = false;
+let corpusNgramsLoadMs = 0;
+let semanticEmbeddings = null; // Унифицированный тематический слой поверх neuralLm (без дублирования матриц)
 let ruMorph = null;
 let ruMorphPromise = null;
 let ruMorphBytes = 0;
@@ -251,10 +242,7 @@ function getEngineContext(nowMs) {
     starterBigramsByNorm,
     starterTrigramsByPair,
     starterTrigramsByNorm,
-    corpusBigramsByPrev,
-    corpusBigramsByNorm,
-    corpusTrigramsByPair,
-    corpusTrigramsByNorm,
+    corpusNgrams,
     personalKeyDiscounts,
     personalKeyVersion,
     semanticEmbeddings,

@@ -1604,6 +1604,10 @@
   function activateRuntime() {
     if (runtimeActivated) return;
     runtimeActivated = true;
+    initSettingsSync();
+    if (typeof document.removeEventListener === 'function') {
+      document.removeEventListener('focusin', handleFocusInBootstrap, true);
+    }
     document.addEventListener('input', handleInput, true);
     document.addEventListener('compositionend', handleCompositionEnd, true);
     document.addEventListener('keydown', handleKeyDown, true);
@@ -1630,7 +1634,7 @@
       mirrorStyleCache = null;
       handleImmediateDismiss();
     }, { passive: true });
-    debugLog('Ленивая инициализация: обработчики ввода активированы при первом фокусе');
+    debugLog('Ленивая инициализация: настройки и обработчики ввода активированы при первом фокусе');
   }
 
   function handleFocusInBootstrap(event) {
@@ -1642,7 +1646,6 @@
     activateRuntime();
   }
 
-  initSettingsSync();
   document.addEventListener('focusin', handleFocusInBootstrap, true);
 
   const initialFocusedEl = getDeepActiveElement();

@@ -1036,7 +1036,8 @@
           semanticCtxVec,
           phrase,
           ctx.semanticEmbeddings,
-          semanticLangId
+          semanticLangId,
+          semanticLangId === 'ru' ? ctx.ruMorph : null
         );
         if (pMult > 1) score *= pMult;
       }
@@ -1104,47 +1105,65 @@
             chainIsUser = true;
           }
         }
-        if (!chainW2 && i === 0 && ctx.corpusTrigramsByPair) {
-          const cTri =
-            ctx.corpusTrigramsByPair.get(pairKey) ||
-            (foldEquivalence && ctx.corpusTrigramsByNorm ? ctx.corpusTrigramsByNorm.get(pairNorm) : null);
-          if (cTri && cTri.length > 0) {
-            let bestEntry = null;
-            let bestScore = -1;
-            let bestSemMult = 1;
-            let totalFreq = 0;
-            for (let j = 0; j < cTri.length; j += 1) {
-              const e = cTri[j];
-              if (activeLangSet && e.lang && !activeLangSet.has(e.lang)) continue;
-              const f = Number(e.freq) || 0;
-              totalFreq += f;
-              if (f < 20) continue;
-              if (e.word && RU_GEO_PROPER_PHRASE_TAILS.has(e.word) && (!topicLowerSet || !topicLowerSet.has(e.word))) {
-                continue;
-              }
-              let s = f;
-              let semMult = 1;
-              if (semanticCtxVec && ctx.semanticEmbeddings && e.word) {
-                semMult = computePhraseSemanticBoost(
-                  semanticCtxVec,
-                  e.word,
-                  ctx.semanticEmbeddings,
-                  semanticLangId
-                );
-                if (semMult > 1) s *= semMult;
-              }
-              if (s > bestScore) {
-                bestScore = s;
-                bestEntry = e;
-                bestSemMult = semMult;
+        if (!chainW2 && i === 0 && (ctx.corpusNgrams || ctx.corpusTrigramsByPair)) {
+          let bestEntry = null;
+          let bestScore = -1;
+          let bestSemMult = 1;
+          let totalFreq = 0;
+          const evalCorpusTriEntry = (word, freq, lang) => {
+            if (activeLangSet && lang && !activeLangSet.has(lang)) return;
+            const f = Number(freq) || 0;
+            totalFreq += f;
+            if (f < 20) return;
+            if (word && RU_GEO_PROPER_PHRASE_TAILS.has(word) && (!topicLowerSet || !topicLowerSet.has(word))) {
+              return;
+            }
+            let s = f;
+            let semMult = 1;
+            if (semanticCtxVec && ctx.semanticEmbeddings && word) {
+              semMult = computePhraseSemanticBoost(
+                semanticCtxVec,
+                word,
+                ctx.semanticEmbeddings,
+                semanticLangId,
+                semanticLangId === 'ru' ? ctx.ruMorph : null
+              );
+              if (semMult > 1) s *= semMult;
+            }
+            if (s > bestScore) {
+              bestScore = s;
+              bestEntry = { word, freq: f };
+              bestSemMult = semMult;
+            }
+          };
+
+          if (ctx.corpusNgrams && typeof forEachCorpusTrigram === 'function') {
+            forEachCorpusTrigram(
+              ctx.corpusNgrams,
+              prevLower,
+              prevNorm,
+              w1Lower,
+              w1Norm,
+              foldEquivalence,
+              activeLangSet,
+              evalCorpusTriEntry
+            );
+          } else if (ctx.corpusTrigramsByPair) {
+            const cTri =
+              ctx.corpusTrigramsByPair.get(pairKey) ||
+              (foldEquivalence && ctx.corpusTrigramsByNorm ? ctx.corpusTrigramsByNorm.get(pairNorm) : null);
+            if (cTri && cTri.length > 0) {
+              for (let j = 0; j < cTri.length; j += 1) {
+                const e = cTri[j];
+                evalCorpusTriEntry(e.word, e.freq, e.lang);
               }
             }
-            const bestFreq = bestEntry ? Number(bestEntry.freq) || 0 : 0;
-            const minFreq = bestSemMult >= 1.42 ? 20 : 35;
-            const minRatio = bestSemMult >= 1.42 ? 0.38 : 0.55;
-            if (bestEntry && totalFreq > 0 && bestFreq >= minFreq && bestFreq / totalFreq >= minRatio) {
-              chainW2 = bestEntry.word;
-            }
+          }
+          const bestFreq = bestEntry ? Number(bestEntry.freq) || 0 : 0;
+          const minFreq = bestSemMult >= 1.42 ? 20 : 35;
+          const minRatio = bestSemMult >= 1.42 ? 0.38 : 0.55;
+          if (bestEntry && totalFreq > 0 && bestFreq >= minFreq && bestFreq / totalFreq >= minRatio) {
+            chainW2 = bestEntry.word;
           }
         }
         if (chainW2) {
@@ -1387,7 +1406,23 @@
           addBucket(ctx.starterTrigramsByNorm.get(pairNorm), 'starter_trigram', false);
         }
       }
-      if (ctx.corpusTrigramsByPair) {
+      if (ctx.corpusNgrams && typeof forEachCorpusTrigram === 'function') {
+        forEachCorpusTrigram(
+          ctx.corpusNgrams,
+          prev2Lower,
+          prev2Norm,
+          prevLower,
+          prevNorm,
+          true,
+          activeLangSet,
+          (w, freq) => {
+            const wNorm = normalizeWithFold(w, foldCfg);
+            if (!byNorm.has(wNorm)) {
+              byNorm.set(wNorm, { tier: 'corpus_trigram', freq: Number(freq) || 1, updatedAt: 0 });
+            }
+          }
+        );
+      } else if (ctx.corpusTrigramsByPair) {
         addBucket(ctx.corpusTrigramsByPair.get(pairKey), 'corpus_trigram', true);
         if (ctx.corpusTrigramsByNorm && pairNorm !== pairKey) {
           addBucket(ctx.corpusTrigramsByNorm.get(pairNorm), 'corpus_trigram', true);
@@ -1409,7 +1444,14 @@
         addBucket(ctx.starterBigramsByNorm.get(prevNorm), 'starter_bigram', false);
       }
     }
-    if (ctx.corpusBigramsByPrev) {
+    if (ctx.corpusNgrams && typeof forEachCorpusBigram === 'function') {
+      forEachCorpusBigram(ctx.corpusNgrams, prevLower, prevNorm, true, activeLangSet, (w, freq) => {
+        const wNorm = normalizeWithFold(w, foldCfg);
+        if (!byNorm.has(wNorm)) {
+          byNorm.set(wNorm, { tier: 'corpus_bigram', freq: Number(freq) || 1, updatedAt: 0 });
+        }
+      });
+    } else if (ctx.corpusBigramsByPrev) {
       addBucket(ctx.corpusBigramsByPrev.get(prevLower), 'corpus_bigram', true);
       if (ctx.corpusBigramsByNorm) {
         addBucket(ctx.corpusBigramsByNorm.get(prevNorm), 'corpus_bigram', true);
@@ -1468,7 +1510,12 @@
         if (hit) return { tier: 'starter_trigram', freq: 60, updatedAt: 0 };
       }
 
-      if (ctx.corpusTrigramsByPair) {
+      if (ctx.corpusNgrams && typeof lookupCorpusTrigramMatch === 'function') {
+        const hit = lookupCorpusTrigramMatch(
+          ctx.corpusNgrams, prev2Lower, prev2Norm, prevLower, prevNorm, candLower, candNorm, true, activeLangSet
+        );
+        if (hit) return { tier: 'corpus_trigram', freq: hit.freq, updatedAt: 0 };
+      } else if (ctx.corpusTrigramsByPair) {
         const cTri =
           ctx.corpusTrigramsByPair.get(pairKey) ||
           (ctx.corpusTrigramsByNorm ? ctx.corpusTrigramsByNorm.get(pairNorm) : null);
@@ -1491,7 +1538,12 @@
       if (hit) return { tier: 'starter_bigram', freq: 50, updatedAt: 0 };
     }
 
-    if (ctx.corpusBigramsByPrev) {
+    if (ctx.corpusNgrams && typeof lookupCorpusBigramMatch === 'function') {
+      const hit = lookupCorpusBigramMatch(
+        ctx.corpusNgrams, prevLower, prevNorm, candLower, candNorm, true, activeLangSet
+      );
+      if (hit) return { tier: 'corpus_bigram', freq: hit.freq, updatedAt: 0 };
+    } else if (ctx.corpusBigramsByPrev) {
       const cBucket =
         ctx.corpusBigramsByPrev.get(prevLower) ||
         (ctx.corpusBigramsByNorm ? ctx.corpusBigramsByNorm.get(prevNorm) : null);
@@ -1520,7 +1572,11 @@
       if (findWordEntryInList(sBucket, candLower, candNorm, foldCfg, null)) return 'starter';
     }
 
-    if (ctx.corpusBigramsByPrev) {
+    if (ctx.corpusNgrams && typeof lookupCorpusBigramMatch === 'function') {
+      if (lookupCorpusBigramMatch(ctx.corpusNgrams, prevLower, prevNorm, candLower, candNorm, true, activeLangSet)) {
+        return 'corpus';
+      }
+    } else if (ctx.corpusBigramsByPrev) {
       const cBucket =
         ctx.corpusBigramsByPrev.get(prevLower) ||
         (ctx.corpusBigramsByNorm ? ctx.corpusBigramsByNorm.get(prevNorm) : null);
@@ -1580,9 +1636,16 @@
     return index.freqs[indices[0]];
   }
 
-  const SEMANTIC_COS_THRESHOLD = 0.22;
-  const SEMANTIC_MAX_BOOST = 1.9;
-  const SEMANTIC_MAX_CONTEXT_WORDS = 20;
+  const SEMANTIC_COS_THRESHOLD = T9_WEIGHTS.SEMANTIC_COS_THRESHOLD;
+  const SEMANTIC_COS_SPAN = T9_WEIGHTS.SEMANTIC_COS_SPAN;
+  const SEMANTIC_MAX_BOOST = T9_WEIGHTS.SEMANTIC_MAX_BOOST;
+  const SEMANTIC_MAX_CONTEXT_WORDS = T9_WEIGHTS.SEMANTIC_MAX_CONTEXT_WORDS;
+  const SEMANTIC_PHRASE_BOOST_DAMP = T9_WEIGHTS.SEMANTIC_PHRASE_BOOST_DAMP;
+  const SEMANTIC_PREFIX1_MIN_COS = T9_WEIGHTS.SEMANTIC_PREFIX1_MIN_COS;
+  const SEMANTIC_PREFIX2_MIN_COS = T9_WEIGHTS.SEMANTIC_PREFIX2_MIN_COS;
+  const SEMANTIC_PREFIX1_MAX_SCAN = T9_WEIGHTS.SEMANTIC_PREFIX1_MAX_SCAN;
+  const SEMANTIC_PREFIX2_MAX_SCAN = T9_WEIGHTS.SEMANTIC_PREFIX2_MAX_SCAN;
+  const SEMANTIC_NEXT_MIN_COS = T9_WEIGHTS.SEMANTIC_NEXT_MIN_COS;
 
   const SEMANTIC_CTX_STOPWORDS = new Set([
     'the', 'a', 'an', 'this', 'that', 'these', 'those', 'my', 'your', 'our', 'their', 'his', 'her', 'its',
@@ -1610,8 +1673,6 @@
     const lower = String(rawWord).trim().toLowerCase();
     if (!lower) return -1;
     const key = langId === 'ru' && lower.indexOf('ё') !== -1 ? lower.replace(/ё/g, 'е') : lower;
-    let row = map.get(key);
-    if (row !== undefined) return row;
 
     let rowCache = null;
     let rowCacheKey = key;
@@ -1638,6 +1699,60 @@
       }
       return val;
     }
+
+    // В нейро-пространстве словоформ (neuralLm) канонизируем RU существительные/прилагательные к лемме,
+    // чтобы косвенные падежи (столе/чашки/большом) сравнивались по чистой теме без смещения падежной оси.
+    if (embeddings.isNeuralView && langId === 'ru' && ruMorph && typeof analyzeRuNominalWord === 'function') {
+      const analyses = analyzeRuNominalWord(lower, key, ruMorph);
+      if (analyses && analyses.length > 0) {
+        let adjRow = -1;
+        let hasUnindexedAdj = false;
+        for (let i = 0; i < analyses.length; i += 1) {
+          const an = analyses[i];
+          if (an.pos === 'noun' && an.lemmaIdx >= 0) {
+            const lem = ruMorph.nounLemmas[an.lemmaIdx];
+            const lemRow = lem ? map.get(lem) : undefined;
+            if (lemRow !== undefined) return storeAndReturn(lemRow);
+          } else if (adjRow === -1 && an.pos === 'adj') {
+            if (an.lemmaIdx >= 0) {
+              const lem = ruMorph.adjLemmas[an.lemmaIdx];
+              const lemRow = lem ? map.get(lem) : undefined;
+              if (lemRow !== undefined) adjRow = lemRow;
+            } else {
+              hasUnindexedAdj = true;
+            }
+          }
+        }
+        if (adjRow !== -1) return storeAndReturn(adjRow);
+        if (hasUnindexedAdj && key.length >= 6) {
+          let adjStem = '';
+          const t3 = key.length >= 7 ? key.slice(-3) : '';
+          if (t3 === 'ого' || t3 === 'его' || t3 === 'ому' || t3 === 'ему' || t3 === 'ыми' || t3 === 'ими') {
+            adjStem = key.slice(0, -3);
+          } else {
+            const t2 = key.slice(-2);
+            if (
+              t2 === 'ом' || t2 === 'ем' || t2 === 'ой' || t2 === 'ей' ||
+              t2 === 'ым' || t2 === 'им' || t2 === 'ых' || t2 === 'их' ||
+              t2 === 'ую' || t2 === 'юю' || t2 === 'ая' || t2 === 'яя' ||
+              t2 === 'ое' || t2 === 'ее' || t2 === 'ые' || t2 === 'ие'
+            ) {
+              adjStem = key.slice(0, -2);
+            }
+          }
+          if (adjStem.length >= 4) {
+            const adjSufs = ['ый', 'ий', 'ой'];
+            for (let s = 0; s < adjSufs.length; s += 1) {
+              const hit = map.get(adjStem + adjSufs[s]);
+              if (hit !== undefined) return storeAndReturn(hit);
+            }
+          }
+        }
+      }
+    }
+
+    let row = map.get(key);
+    if (row !== undefined) return storeAndReturn(row);
 
     function trySuffixList(base, suffixes) {
       if (!base || base.length < 4) return -1;
@@ -1754,6 +1869,28 @@
       }
     }
 
+    // Если RU-лемма отсутствует в словаре neuralLm (напр. «розетка», но есть «розетку»/«розетки»),
+    // пробуем её базовые косвенные словоформы для сохранения семантического охвата лексемы.
+    if (embeddings.isNeuralView && langId === 'ru' && key.length >= 5) {
+      const last = key[key.length - 1];
+      if (last === 'а') {
+        const hit = trySuffixList(key.slice(0, -1), ['у', 'и', 'ы', 'е', 'ой']);
+        if (hit !== -1) return storeAndReturn(hit);
+      } else if (last === 'я') {
+        const hit = trySuffixList(key.slice(0, -1), ['ю', 'и', 'е', 'ей']);
+        if (hit !== -1) return storeAndReturn(hit);
+      } else if (last === 'о' || last === 'е') {
+        const hit = trySuffixList(key.slice(0, -1), ['а', 'у', 'е', 'ом', 'я', 'ю']);
+        if (hit !== -1) return storeAndReturn(hit);
+      } else if (last === 'ь') {
+        const hit = trySuffixList(key.slice(0, -1), ['и', 'я', 'ю', 'е', 'ем', 'ью']);
+        if (hit !== -1) return storeAndReturn(hit);
+      } else {
+        const hit = trySuffixList(key, ['а', 'у', 'е', 'ом', 'ы', 'и', 'ов']);
+        if (hit !== -1) return storeAndReturn(hit);
+      }
+    }
+
     return storeAndReturn(-1);
   }
 
@@ -1763,8 +1900,13 @@
 
     const dim = embeddings.dim;
     const vecs = embeddings.vectors;
+    const isNeural = Boolean(embeddings.isNeuralView && typeof ensureNeuralSemanticIso === 'function');
+    const iso = isNeural ? ensureNeuralSemanticIso(embeddings, langId) : null;
+    if (isNeural && !iso) return null;
+
     const acc = new Float32Array(dim);
     const seen = new Set();
+    const lim4 = dim - 3;
     let hitCount = 0;
 
     function addContextWord(rawWord, weight) {
@@ -1778,8 +1920,33 @@
       if (row < 0) return false;
       const offset = row * dim;
       if (offset + dim > vecs.length) return false;
-      for (let d = 0; d < dim; d += 1) {
-        acc[d] += vecs[offset + d] * weight;
+      if (iso) {
+        const idx = row - iso.start;
+        if (idx < 0 || idx >= iso.count) return false;
+        const ir = iso.invRaw[idx];
+        const wScaled = iso.invCen[idx] * weight;
+        const mean = iso.mean;
+        let d = 0;
+        for (; d < lim4; d += 4) {
+          acc[d] += (vecs[offset + d] * ir - mean[d]) * wScaled;
+          acc[d + 1] += (vecs[offset + d + 1] * ir - mean[d + 1]) * wScaled;
+          acc[d + 2] += (vecs[offset + d + 2] * ir - mean[d + 2]) * wScaled;
+          acc[d + 3] += (vecs[offset + d + 3] * ir - mean[d + 3]) * wScaled;
+        }
+        for (; d < dim; d += 1) {
+          acc[d] += (vecs[offset + d] * ir - mean[d]) * wScaled;
+        }
+      } else {
+        let d = 0;
+        for (; d < lim4; d += 4) {
+          acc[d] += vecs[offset + d] * weight;
+          acc[d + 1] += vecs[offset + d + 1] * weight;
+          acc[d + 2] += vecs[offset + d + 2] * weight;
+          acc[d + 3] += vecs[offset + d + 3] * weight;
+        }
+        for (; d < dim; d += 1) {
+          acc[d] += vecs[offset + d] * weight;
+        }
       }
       hitCount += 1;
       return true;
@@ -1827,6 +1994,13 @@
     for (let d = 0; d < dim; d += 1) {
       acc[d] *= invNorm;
     }
+    if (iso) {
+      let qm = 0;
+      const mean = iso.mean;
+      for (let d = 0; d < dim; d += 1) qm += acc[d] * mean[d];
+      acc._meanDot = qm;
+      acc._langId = langId;
+    }
     return acc;
   }
 
@@ -1842,19 +2016,42 @@
     const offB = candRow * dim;
     if (offA + dim > vecs.length || offB + dim > vecs.length) return 0;
 
-    let dot = 0;
-    if (dim === 32) {
-      for (let d = 0; d < 32; d += 4) {
+    const lim4 = dim - 3;
+    if (embeddings.isNeuralView && typeof ensureNeuralSemanticIso === 'function') {
+      const iso = ensureNeuralSemanticIso(embeddings, langId);
+      if (!iso) return 0;
+      const idxA = headRow - iso.start;
+      const idxB = candRow - iso.start;
+      if (idxA < 0 || idxA >= iso.count || idxB < 0 || idxB >= iso.count) return 0;
+      const irA = iso.invRaw[idxA];
+      const irB = iso.invRaw[idxB];
+      const mean = iso.mean;
+      let dot = 0;
+      let d = 0;
+      for (; d < lim4; d += 4) {
         dot +=
-          vecs[offA + d] * vecs[offB + d] +
-          vecs[offA + d + 1] * vecs[offB + d + 1] +
-          vecs[offA + d + 2] * vecs[offB + d + 2] +
-          vecs[offA + d + 3] * vecs[offB + d + 3];
+          (vecs[offA + d] * irA - mean[d]) * (vecs[offB + d] * irB - mean[d]) +
+          (vecs[offA + d + 1] * irA - mean[d + 1]) * (vecs[offB + d + 1] * irB - mean[d + 1]) +
+          (vecs[offA + d + 2] * irA - mean[d + 2]) * (vecs[offB + d + 2] * irB - mean[d + 2]) +
+          (vecs[offA + d + 3] * irA - mean[d + 3]) * (vecs[offB + d + 3] * irB - mean[d + 3]);
       }
-    } else {
-      for (let d = 0; d < dim; d += 1) {
-        dot += vecs[offA + d] * vecs[offB + d];
+      for (; d < dim; d += 1) {
+        dot += (vecs[offA + d] * irA - mean[d]) * (vecs[offB + d] * irB - mean[d]);
       }
+      return dot * iso.invCen[idxA] * iso.invCen[idxB];
+    }
+
+    let dot = 0;
+    let d = 0;
+    for (; d < lim4; d += 4) {
+      dot +=
+        vecs[offA + d] * vecs[offB + d] +
+        vecs[offA + d + 1] * vecs[offB + d + 1] +
+        vecs[offA + d + 2] * vecs[offB + d + 2] +
+        vecs[offA + d + 3] * vecs[offB + d + 3];
+    }
+    for (; d < dim; d += 1) {
+      dot += vecs[offA + d] * vecs[offB + d];
     }
     return dot / (127 * 127);
   }
@@ -1871,19 +2068,33 @@
     if (offset + dim > vecs.length || ctxVec.length !== dim) return 0;
 
     let dot = 0;
-    if (dim === 32) {
-      for (let d = 0; d < 32; d += 4) {
-        dot +=
-          ctxVec[d] * vecs[offset + d] +
-          ctxVec[d + 1] * vecs[offset + d + 1] +
-          ctxVec[d + 2] * vecs[offset + d + 2] +
-          ctxVec[d + 3] * vecs[offset + d + 3];
-      }
-    } else {
-      for (let d = 0; d < dim; d += 1) {
-        dot += ctxVec[d] * vecs[offset + d];
-      }
+    const lim4 = dim - 3;
+    let d = 0;
+    for (; d < lim4; d += 4) {
+      dot +=
+        ctxVec[d] * vecs[offset + d] +
+        ctxVec[d + 1] * vecs[offset + d + 1] +
+        ctxVec[d + 2] * vecs[offset + d + 2] +
+        ctxVec[d + 3] * vecs[offset + d + 3];
     }
+    for (; d < dim; d += 1) {
+      dot += ctxVec[d] * vecs[offset + d];
+    }
+
+    if (embeddings.isNeuralView && typeof ensureNeuralSemanticIso === 'function') {
+      const iso = ensureNeuralSemanticIso(embeddings, langId);
+      if (!iso) return 0;
+      const idx = row - iso.start;
+      if (idx < 0 || idx >= iso.count) return 0;
+      let qm = ctxVec._langId === langId && ctxVec._meanDot !== undefined ? ctxVec._meanDot : NaN;
+      if (!Number.isFinite(qm)) {
+        qm = 0;
+        const mean = iso.mean;
+        for (let k = 0; k < dim; k += 1) qm += ctxVec[k] * mean[k];
+      }
+      return iso.invCen[idx] * (dot * iso.invRaw[idx] - qm);
+    }
+
     return dot / 127;
   }
 
@@ -1892,11 +2103,11 @@
     if (!(cosSim > SEMANTIC_COS_THRESHOLD)) {
       return 1;
     }
-    const t = Math.min(1, (cosSim - SEMANTIC_COS_THRESHOLD) / 0.58);
+    const t = Math.min(1, (cosSim - SEMANTIC_COS_THRESHOLD) / SEMANTIC_COS_SPAN);
     return 1 + (SEMANTIC_MAX_BOOST - 1) * t;
   }
 
-  function computePhraseSemanticBoost(ctxVec, phrase, embeddings, langId) {
+  function computePhraseSemanticBoost(ctxVec, phrase, embeddings, langId, ruMorph) {
     if (!ctxVec || !phrase || !embeddings || !embeddings.vectors) return 1;
     const str = String(phrase);
     let pos = 0;
@@ -1908,24 +2119,93 @@
       let end = str.indexOf(' ', pos);
       if (end === -1) end = len;
       if (end - pos >= 3) {
-        const b = computeSemanticBoost(ctxVec, str.slice(pos, end), embeddings, langId);
+        const b = computeSemanticBoost(ctxVec, str.slice(pos, end), embeddings, langId, ruMorph);
         if (b > bestBoost) bestBoost = b;
       }
       pos = end + 1;
     }
-    return bestBoost > 1 ? 1 + (bestBoost - 1) * 0.85 : 1;
+    return bestBoost > 1 ? 1 + (bestBoost - 1) * SEMANTIC_PHRASE_BOOST_DAMP : 1;
   }
 
-  function findSemanticPrefixCandidates(ctxVec, normPrefix, embeddings, langId, maxResults) {
+  function isCanonicalRuNeuralSemanticWord(iso, idx, word, ruMorph) {
+    if (!iso || !ruMorph || !word || typeof analyzeRuNominalWord !== 'function') return true;
+    let mask = iso.ruCanonicalMask;
+    if (!mask) {
+      mask = new Int8Array(iso.count);
+      iso.ruCanonicalMask = mask;
+    }
+    const cached = mask[idx];
+    if (cached !== 0) return cached === 1;
+
+    const analyses = analyzeRuNominalWord(word, word, ruMorph);
+    if (!analyses || analyses.length === 0) {
+      mask[idx] = 1;
+      return true;
+    }
+    let hasKnownLemma = false;
+    for (let i = 0; i < analyses.length; i += 1) {
+      const an = analyses[i];
+      if (an.pos === 'noun' && an.lemmaIdx >= 0) {
+        hasKnownLemma = true;
+        if (ruMorph.nounLemmas[an.lemmaIdx] === word) {
+          mask[idx] = 1;
+          return true;
+        }
+      } else if (an.pos === 'adj' && an.lemmaIdx >= 0) {
+        hasKnownLemma = true;
+        if (ruMorph.adjLemmas[an.lemmaIdx] === word) {
+          mask[idx] = 1;
+          return true;
+        }
+      }
+    }
+    mask[idx] = hasKnownLemma ? -1 : 1;
+    return !hasKnownLemma;
+  }
+
+  function ensureRuCanonicalRows(iso, words, ruMorph) {
+    if (iso.canonicalRows && iso.canonicalRowsMorph === ruMorph) {
+      return iso.canonicalRows;
+    }
+    const start = iso.start;
+    const count = iso.count;
+    const tmp = [];
+    for (let idx = 0; idx < count; idx += 1) {
+      const w = words[start + idx];
+      if (!w || w.length < 3) continue;
+      if (isCanonicalRuNeuralSemanticWord(iso, idx, w, ruMorph)) {
+        tmp.push(start + idx);
+      }
+    }
+    const out = new Int32Array(tmp.length);
+    for (let i = 0; i < tmp.length; i += 1) out[i] = tmp[i];
+    iso.canonicalRows = out;
+    iso.canonicalRowsMorph = ruMorph;
+    return out;
+  }
+
+  function findSemanticPrefixCandidates(ctxVec, normPrefix, embeddings, langId, maxResults, ruMorph) {
     if (!ctxVec || !normPrefix || !embeddings || !embeddings.vectors || !embeddings.words) return [];
     if (langId !== 'ru' && langId !== 'en') return [];
     const pLen = normPrefix.length;
     if (pLen !== 1 && pLen !== 2) return [];
 
-    const byPrefix =
-      langId === 'ru'
-        ? (pLen === 1 ? embeddings.ruByPrefix1 : embeddings.ruByPrefix2)
-        : (pLen === 1 ? embeddings.enByPrefix1 : embeddings.enByPrefix2);
+    let byPrefix = null;
+    if (embeddings.isNeuralView && embeddings.model && typeof neuralBuildPrefixBucketsForLang === 'function') {
+      const m = embeddings.model;
+      if (langId === 'ru') {
+        if (!m.ruByPrefix1) neuralBuildPrefixBucketsForLang(m, 'ru');
+        byPrefix = pLen === 1 ? m.ruByPrefix1 : m.ruByPrefix2;
+      } else {
+        if (!m.enByPrefix1) neuralBuildPrefixBucketsForLang(m, 'en');
+        byPrefix = pLen === 1 ? m.enByPrefix1 : m.enByPrefix2;
+      }
+    } else {
+      byPrefix =
+        langId === 'ru'
+          ? (pLen === 1 ? embeddings.ruByPrefix1 : embeddings.ruByPrefix2)
+          : (pLen === 1 ? embeddings.enByPrefix1 : embeddings.enByPrefix2);
+    }
     if (!byPrefix || byPrefix.size === 0) return [];
 
     const cleanPrefix = langId === 'ru' && normPrefix.indexOf('ё') !== -1 ? normPrefix.replace(/ё/g, 'е') : normPrefix;
@@ -1937,36 +2217,55 @@
     const words = embeddings.words;
     if (!(dim > 0) || ctxVec.length !== dim) return [];
 
-    const minCos = pLen === 1 ? 0.46 : 0.36;
+    const isNeural = Boolean(embeddings.isNeuralView && typeof ensureNeuralSemanticIso === 'function');
+    const iso = isNeural ? ensureNeuralSemanticIso(embeddings, langId) : null;
+    if (isNeural && !iso) return [];
+    let qm = 0;
+    if (iso) {
+      if (ctxVec._langId === langId && ctxVec._meanDot !== undefined) {
+        qm = ctxVec._meanDot;
+      } else {
+        const mean = iso.mean;
+        for (let d = 0; d < dim; d += 1) qm += ctxVec[d] * mean[d];
+      }
+    }
+
+    const minCos = pLen === 1 ? SEMANTIC_PREFIX1_MIN_COS : SEMANTIC_PREFIX2_MIN_COS;
+    const maxScan = Math.min(bucket.length, pLen === 1 ? SEMANTIC_PREFIX1_MAX_SCAN : SEMANTIC_PREFIX2_MAX_SCAN);
     const cap = Math.max(1, Math.min(Number(maxResults) || 4, 8));
+    const lim4 = dim - 3;
     const top = [];
 
-    for (let i = 0; i < bucket.length; i += 1) {
+    for (let i = 0; i < maxScan; i += 1) {
       const rowIdx = bucket[i];
       const word = words[rowIdx];
       if (!word || word.length <= pLen) continue;
       const offset = rowIdx * dim;
       if (offset + dim > vecs.length) continue;
       let dot = 0;
-      if (dim === 32) {
-        for (let d = 0; d < 32; d += 8) {
-          dot +=
-            ctxVec[d] * vecs[offset + d] +
-            ctxVec[d + 1] * vecs[offset + d + 1] +
-            ctxVec[d + 2] * vecs[offset + d + 2] +
-            ctxVec[d + 3] * vecs[offset + d + 3] +
-            ctxVec[d + 4] * vecs[offset + d + 4] +
-            ctxVec[d + 5] * vecs[offset + d + 5] +
-            ctxVec[d + 6] * vecs[offset + d + 6] +
-            ctxVec[d + 7] * vecs[offset + d + 7];
-        }
-      } else {
-        for (let d = 0; d < dim; d += 1) {
-          dot += ctxVec[d] * vecs[offset + d];
-        }
+      let d = 0;
+      for (; d < lim4; d += 4) {
+        dot +=
+          ctxVec[d] * vecs[offset + d] +
+          ctxVec[d + 1] * vecs[offset + d + 1] +
+          ctxVec[d + 2] * vecs[offset + d + 2] +
+          ctxVec[d + 3] * vecs[offset + d + 3];
       }
-      const cosSim = dot / 127;
+      for (; d < dim; d += 1) {
+        dot += ctxVec[d] * vecs[offset + d];
+      }
+      let cosSim;
+      if (iso) {
+        const idx = rowIdx - iso.start;
+        if (idx < 0 || idx >= iso.count) continue;
+        cosSim = iso.invCen[idx] * (dot * iso.invRaw[idx] - qm);
+      } else {
+        cosSim = dot / 127;
+      }
       if (!(cosSim >= minCos)) continue;
+      if (iso && langId === 'ru' && ruMorph && !isCanonicalRuNeuralSemanticWord(iso, rowIdx - iso.start, word, ruMorph)) {
+        continue;
+      }
 
       if (top.length < cap) {
         top.push({ word, cosSim });
@@ -1987,7 +2286,7 @@
     return top;
   }
 
-  function findSemanticNextWordCandidates(ctxVec, embeddings, langId, maxResults, excludeSet, maxScan) {
+  function findSemanticNextWordCandidates(ctxVec, embeddings, langId, maxResults, excludeSet, maxScan, ruMorph, ruTargetSlot) {
     if (!ctxVec || !embeddings || !embeddings.vectors || !embeddings.words) return [];
     if (langId !== 'ru' && langId !== 'en') return [];
 
@@ -1996,15 +2295,93 @@
     const words = embeddings.words;
     if (!(dim > 0) || ctxVec.length !== dim) return [];
 
-    const start = langId === 'ru' ? 0 : embeddings.ruCount;
+    const isNeural = Boolean(embeddings.isNeuralView && typeof ensureNeuralSemanticIso === 'function');
+    const iso = isNeural ? ensureNeuralSemanticIso(embeddings, langId) : null;
+    if (isNeural && !iso) return [];
+
+    const start = isNeural
+      ? iso.start
+      : (langId === 'ru' ? (embeddings.ruStart || 0) : (embeddings.enStart !== undefined ? embeddings.enStart : embeddings.ruCount));
     const langTotal = langId === 'ru' ? embeddings.ruCount : embeddings.enCount;
-    if (!(langTotal > 0) || start < 0 || start >= embeddings.totalCount) return [];
+    if (!(langTotal > 0) || start < 0 || start >= words.length) return [];
+
+    let qm = 0;
+    if (iso) {
+      if (ctxVec._langId === langId && ctxVec._meanDot !== undefined) {
+        qm = ctxVec._meanDot;
+      } else {
+        const mean = iso.mean;
+        for (let d = 0; d < dim; d += 1) qm += ctxVec[d] * mean[d];
+      }
+    }
+
+    const minCos = SEMANTIC_NEXT_MIN_COS;
+    const cap = Math.max(1, Math.min(Number(maxResults) || 6, 36));
+    const lim4 = dim - 3;
+    const top = [];
+
+    if (iso && langId === 'ru' && ruMorph) {
+      const canonicalRows = ensureRuCanonicalRows(iso, words, ruMorph);
+      const scanLen = Math.min(canonicalRows.length, Math.max(200, Number(maxScan) || 2500));
+      let reqGenderMask = 0;
+      if (ruTargetSlot && ruTargetSlot.readings && ruTargetSlot.readings.length > 0 && ruMorph.nounMap && ruMorph.nounMeta) {
+        let numUnion = 0;
+        let genUnion = 0;
+        for (let r = 0; r < ruTargetSlot.readings.length; r += 1) {
+          numUnion |= ruTargetSlot.readings[r].numberMask || 0;
+          genUnion |= ruTargetSlot.readings[r].genderMask || 0;
+        }
+        if (numUnion === 1 && genUnion > 0 && genUnion < 7) {
+          reqGenderMask = genUnion;
+        }
+      }
+      for (let i = 0; i < scanLen; i += 1) {
+        const rowIdx = canonicalRows[i];
+        const word = words[rowIdx];
+        if (excludeSet && excludeSet.has(word)) continue;
+        const offset = rowIdx * dim;
+        if (offset + dim > vecs.length) continue;
+
+        let dot = 0;
+        let d = 0;
+        for (; d < lim4; d += 4) {
+          dot +=
+            ctxVec[d] * vecs[offset + d] +
+            ctxVec[d + 1] * vecs[offset + d + 1] +
+            ctxVec[d + 2] * vecs[offset + d + 2] +
+            ctxVec[d + 3] * vecs[offset + d + 3];
+        }
+        for (; d < dim; d += 1) {
+          dot += ctxVec[d] * vecs[offset + d];
+        }
+        const rel = rowIdx - start;
+        const cosSim = iso.invCen[rel] * (dot * iso.invRaw[rel] - qm);
+        if (!(cosSim >= minCos)) continue;
+        if (reqGenderMask !== 0) {
+          const nIdx = ruMorph.nounMap.get(word);
+          if (nIdx === undefined || ((ruMorph.nounMeta[nIdx] & 7) & reqGenderMask) === 0) continue;
+        }
+
+        if (top.length < cap) {
+          top.push({ word, cosSim, rowIdx: i });
+          if (top.length === cap) top.sort((a, b) => b.cosSim - a.cosSim);
+        } else if (cosSim > top[cap - 1].cosSim) {
+          top[cap - 1] = { word, cosSim, rowIdx: i };
+          for (let k = cap - 1; k > 0 && top[k].cosSim > top[k - 1].cosSim; k -= 1) {
+            const tmp = top[k - 1];
+            top[k - 1] = top[k];
+            top[k] = tmp;
+          }
+        }
+      }
+      if (top.length > 1 && top.length < cap) {
+        top.sort((a, b) => b.cosSim - a.cosSim);
+      }
+      return top;
+    }
 
     const scanCount = Math.min(langTotal, Math.max(200, Math.min(Number(maxScan) || 2500, langTotal)));
     const end = start + scanCount;
-    const minCos = 0.46;
-    const cap = Math.max(1, Math.min(Number(maxResults) || 6, 36));
-    const top = [];
 
     for (let rowIdx = start; rowIdx < end; rowIdx += 1) {
       const word = words[rowIdx];
@@ -2015,24 +2392,20 @@
       if (offset + dim > vecs.length) continue;
 
       let dot = 0;
-      if (dim === 32) {
-        for (let d = 0; d < 32; d += 8) {
-          dot +=
-            ctxVec[d] * vecs[offset + d] +
-            ctxVec[d + 1] * vecs[offset + d + 1] +
-            ctxVec[d + 2] * vecs[offset + d + 2] +
-            ctxVec[d + 3] * vecs[offset + d + 3] +
-            ctxVec[d + 4] * vecs[offset + d + 4] +
-            ctxVec[d + 5] * vecs[offset + d + 5] +
-            ctxVec[d + 6] * vecs[offset + d + 6] +
-            ctxVec[d + 7] * vecs[offset + d + 7];
-        }
-      } else {
-        for (let d = 0; d < dim; d += 1) {
-          dot += ctxVec[d] * vecs[offset + d];
-        }
+      let d = 0;
+      for (; d < lim4; d += 4) {
+        dot +=
+          ctxVec[d] * vecs[offset + d] +
+          ctxVec[d + 1] * vecs[offset + d + 1] +
+          ctxVec[d + 2] * vecs[offset + d + 2] +
+          ctxVec[d + 3] * vecs[offset + d + 3];
       }
-      const cosSim = dot / 127;
+      for (; d < dim; d += 1) {
+        dot += ctxVec[d] * vecs[offset + d];
+      }
+      const cosSim = iso
+        ? iso.invCen[rowIdx - start] * (dot * iso.invRaw[rowIdx - start] - qm)
+        : dot / 127;
       if (!(cosSim >= minCos)) continue;
 
       if (top.length < cap) {

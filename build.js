@@ -28,6 +28,7 @@ const BUNDLES = {
     'src/engine/04b_ru_morphology.js',
     'src/engine/04c_neural_reranker.js',
     'src/engine/04d_scoring_pipeline.js',
+    'src/engine/04e_binary_ngrams.js',
     'src/engine/05_prefix_and_fuzzy.js',
     'src/engine/05b_fuzzy_layout.js',
     'src/engine/06_query_and_autocorrect.js',
