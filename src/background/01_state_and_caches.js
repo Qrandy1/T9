@@ -50,8 +50,8 @@ const RU_MORPH_PATH = 'data/ru_morph.bin.gz';
 const RU_MORPH_CACHE_KEY = 'ru-morph:v104-1';
 const RU_MORPH_CACHE_SCHEMA = 'ru-morph-v104-1';
 const NEURAL_LM_PATH = 'data/neural_lm.bin.gz';
-const NEURAL_LM_CACHE_KEY = 'neural-lm:v105-1';
-const NEURAL_LM_CACHE_SCHEMA = 'neural-lm-v105-1';
+const NEURAL_LM_CACHE_KEY = 'neural-lm:v200-1';
+const NEURAL_LM_CACHE_SCHEMA = 'neural-lm-v200-1';
 
 const PURE_LEARNABLE_RE = COMBINED_PATTERNS.learnableWordRe;
 const ALNUM_LEARNABLE_RE = new RegExp(

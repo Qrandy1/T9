@@ -2,4 +2,5 @@ temp/
 dist/
 node_modules/
 tests/e2e/dist/
+t9_colab_bundle.zip
 *.log

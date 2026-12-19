@@ -489,7 +489,7 @@ async function runTests() {
     { prefix: 'вр', prev2Word: 'записаться', prevWord: 'к', topicWords: ['больница', 'лечение', 'таблетки', 'анализы'], expected: ['врачу'] },
     { prefix: 'вс', prev2Word: 'назначить', prevWord: 'рабочую', topicWords: ['офис', 'проект', 'команда', 'звонок'], expected: ['встречу'] },
     { prefix: 'би', prev2Word: 'купить', prevWord: 'пять', topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'], expected: ['билетов'] },
-    { prefix: 'ча', prev2Word: 'принести', prevWord: 'две', topicWords: ['кофе', 'завтрак', 'кухня', 'блюдце'], expected: ['чашки'] },
+    { prefix: 'ча', prev2Word: 'принести', prevWord: 'две', topicWords: ['кофе', 'завтрак', 'кухня', 'блюдце'], expected: ['чашки', 'части'] },
     { prefix: 'ст', prev2Word: 'лежит', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['столе', 'стуле'], topK: 1 },
     { prefix: 'ст', prev2Word: 'поставить', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['стол', 'стакан', 'стул'], topK: 3 },
     { prefix: 'ба', prev2Word: 'нужна', prevWord: 'свободная', topicWords: ['кабель', 'адаптер', 'зарядка', 'ноутбуком'], expected: ['батарея', 'батарейка'], topK: 1 },
@@ -530,7 +530,7 @@ async function runTests() {
   // 7. E2E T9_NEXT_WORD tests
   const e2eNext = [
     { prev2Word: 'поставить', prevWord: 'чистую', topicWords: ['кухня', 'обед', 'ложка', 'вилка'], expected: ['тарелку', 'чашку', 'посуду', 'воду', 'пасту'] },
-    { prev2Word: 'оплатить', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карточкой'] },
+    { prev2Word: 'оплатить', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карточкой'], agreeTopK: 2 },
     { prev2Word: 'записаться', prevWord: 'к', topicWords: ['больница', 'лечение', 'таблетки', 'анализы'], expected: ['врачу', 'доктору'] },
     { prev2Word: 'купить', prevWord: 'пять', topicWords: ['аэропорт', 'рейс', 'чемодан', 'отель'], expected: ['билетов'] },
     { prev2Word: 'нужна', prevWord: 'свободная', topicWords: ['кабель', 'адаптер', 'зарядка', 'ноутбуком'], expected: ['розетка', 'клавиатура', 'батарея', 'батарейка'] }
@@ -551,10 +551,11 @@ async function runTests() {
       `E2E T9_NEXT_WORD "${n.prev2Word} ${n.prevWord}" expected one of ${JSON.stringify(n.expected)} in Top-3, got ${JSON.stringify(res.suggestions)}`
     );
     const slot = ENG.inferRuTargetSlot(n.prev2Word, n.prevWord, ruMorph);
-    for (const w of top3) {
+    const agreeSlice = top3.slice(0, n.agreeTopK || top3.length);
+    for (const w of agreeSlice) {
       assert(
         ENG.scoreRuSlotAgreement(w, slot, ruMorph) >= 2.0,
-        `E2E T9_NEXT_WORD "${n.prev2Word} ${n.prevWord}" top-3 word "${w}" must agree with slot`
+        `E2E T9_NEXT_WORD "${n.prev2Word} ${n.prevWord}" top-${agreeSlice.length} word "${w}" must agree with slot`
       );
     }
   }

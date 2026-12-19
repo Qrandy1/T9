@@ -960,7 +960,7 @@
     SEMANTIC_MAX_CONTEXT_WORDS: 20, // Макс. число тематических слов для построения контекстного вектора
     SEMANTIC_PHRASE_BOOST_DAMP: 0.85, // Смягчение фразового тематического буста
     SEMANTIC_PREFIX1_MIN_COS: 0.44, // Мин. косинус для семантических кандидатов 1-буквенного префикса
-    SEMANTIC_PREFIX2_MIN_COS: 0.34, // Мин. косинус для семантических кандидатов 2-буквенного префикса
+    SEMANTIC_PREFIX2_MIN_COS: 0.30, // Мин. косинус для семантических кандидатов 2-буквенного префикса (калибровано под 4-слойное пространство neural_lm v2)
     SEMANTIC_PREFIX1_MAX_SCAN: 140, // Макс. глубина скана бакета 1-буквенного семантического поиска
     SEMANTIC_PREFIX2_MAX_SCAN: 384, // Макс. глубина скана бакета 2-буквенного семантического поиска
     SEMANTIC_NEXT_MIN_COS: 0.44, // Мин. косинус для семантической подкачки следующего слова
@@ -8024,7 +8024,10 @@
       return { id: NEURAL_TOKEN_NUM, isLemmaFallback: false };
     }
 
-    const isRu = langId === 'ru' || (!langId && w.charCodeAt(0) >= 1040);
+    const c0 = w.charCodeAt(0);
+    const isCyr = (c0 >= 1072 && c0 <= 1103) || c0 === 1105;
+    const isLat = c0 >= 97 && c0 <= 122;
+    const isRu = isCyr ? true : (isLat ? false : langId === 'ru');
     if (isRu) {
       const folded = foldRuYo(w);
       const exactId = model.ruIndexMap.get(folded);
@@ -8313,7 +8316,7 @@
       for (let i = 0; i < cap && topicIds.length < 10; i += 1) {
         const rawT = String(topicWords[i] || '').trim().toLowerCase();
         if (!rawT || rawT.length < 3 || NEURAL_TOPIC_STOPWORDS.has(rawT)) continue;
-        const foldedT = langId === 'ru' ? foldRuYo(rawT) : rawT;
+        const foldedT = (rawT.charCodeAt(0) >= 1072 || rawT.charCodeAt(0) === 1105) ? foldRuYo(rawT) : rawT;
         if (NEURAL_TOPIC_STOPWORDS.has(foldedT)) continue;
         const hit = lookupNeuralWordId(model, rawT, langId, ruMorph);
         if (hit && hit.id >= model.specialCount && !seenTopic.has(hit.id)) {

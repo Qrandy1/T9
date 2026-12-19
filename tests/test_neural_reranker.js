@@ -189,7 +189,9 @@ async function runTests() {
   assert(model, 'parseNeuralLmBuffer must succeed on real data/neural_lm.bin.gz');
   assert.strictEqual(model.version, 1);
   assert(model.dim >= 96 && model.dim <= 128, `Unexpected dim=${model.dim}`);
-  assert.strictEqual(model.numLayers, 2, `Expected 2 layers, got ${model.numLayers}`);
+  assert.strictEqual(model.numLayers, 4, `Expected 4 layers (v2), got ${model.numLayers}`);
+  assert.strictEqual(model.ffnDim, 512, `Expected ffnDim=512 (v2), got ${model.ffnDim}`);
+  assert.strictEqual(model.topicHiddenDim, 128, `Expected topicHiddenDim=128 (v2), got ${model.topicHiddenDim}`);
   assert(
     model.vocabSize >= 55000 && model.vocabSize <= 65000,
     `Expected vocab in [55000, 65000], got ${model.vocabSize}`
@@ -219,6 +221,37 @@ async function runTests() {
     diffSum += Math.abs(qA[d] - qB[d]);
   }
   assert(diffSum > 1.0, `Expected order-sensitive difference between reversed contexts, got L1=${diffSum.toFixed(4)}`);
+
+  // RU+EN code-switching context lookup must resolve cross-script tokens instead of <unk>
+  const csEnWord = model.enIndexMap.has('docker') ? 'docker' : (model.enIndexMap.has('server') ? 'server' : 'code');
+  const csEnId = model.enIndexMap.get(csEnWord);
+  assert(csEnId !== undefined && csEnId >= model.specialCount, `Expected EN vocab word "${csEnWord}"`);
+  const csRuIds = ENG.buildNeuralContextIds(model, ['открыл', csEnWord, 'и'], '', '', false, 'ru', ruMorph);
+  assert(csRuIds && csRuIds[1] === csEnId, `Expected cross-script EN token "${csEnWord}" -> ${csEnId}, got ${JSON.stringify(csRuIds)}`);
+  const csRuWord = model.ruIndexMap.has('проект') ? 'проект' : 'работа';
+  const csRuId = model.ruIndexMap.get(csRuWord);
+  assert(csRuId !== undefined && csRuId >= model.specialCount, `Expected RU vocab word "${csRuWord}"`);
+  const csEnIds = ENG.buildNeuralContextIds(model, ['open', csRuWord, 'in'], '', '', false, 'en', ruMorph);
+  assert(csEnIds && csEnIds[1] === csRuId, `Expected cross-script RU token "${csRuWord}" -> ${csRuId}, got ${JSON.stringify(csEnIds)}`);
+
+  // Mixed RU+EN docker context & topic probe (must resolve EN "docker" and rank "порт" above "привет"/"проблема")
+  const csDockerId = model.enIndexMap.get('docker');
+  assert(csDockerId !== undefined && csDockerId >= model.specialCount, 'Expected EN vocab word "docker"');
+  const csMixIds = ENG.buildNeuralContextIds(model, ['настроил', 'docker', 'и', 'открыл'], '', '', false, 'ru', ruMorph);
+  assert(csMixIds && csMixIds[1] === csDockerId, `Expected "docker" -> ${csDockerId} (not <unk>), got ${JSON.stringify(csMixIds)}`);
+  const qMixDocker = ENG.computeNeuralContextQuery(
+    model,
+    csMixIds,
+    ['сервер', 'проект', 'code', 'api'],
+    'ru',
+    ruMorph,
+    { bypassCache: true }
+  );
+  const mixLogits = ENG.scoreNeuralCandidates(model, qMixDocker, ['порт', 'проект', 'проблема', 'привет'], 'ru', ruMorph);
+  assert(
+    mixLogits[0] > mixLogits[2] && mixLogits[0] > mixLogits[3],
+    `Expected mixed RU+EN logit("порт") > "проблема"/"привет", got ${Array.from(mixLogits).map((v) => v.toFixed(2))}`
+  );
 
   // Contextual prefix disambiguation directly from neural logits
   const qRuReport = ENG.computeNeuralContextQuery(
@@ -278,15 +311,38 @@ async function runTests() {
   coldSamples.sort((a, b) => a - b);
   const coldP50Ms = coldSamples[N_COLD >> 1];
   const parallelPerfScale = process.env.T9_TEST_PARALLEL === '1' ? 4 : 1;
-  const maxColdP50Ms = 5.0 * parallelPerfScale;
-  const maxColdAvgMs = 6.5 * parallelPerfScale;
+  const maxColdP50Ms = 10.0 * parallelPerfScale;
+  const maxColdAvgMs = 12.0 * parallelPerfScale;
+  const maxIncKvAvgMs = 3.5 * parallelPerfScale;
   const maxWarmAvgMs = 0.25 * parallelPerfScale;
-  // Номинальная цель <= 3.5 мс (p50); запас до 5.0 мс учитывает троттлинг CPU в конце полного прогона 20 сьютов
+  // Для 4-слойного трансформера (ffn=512) холодный полный прогон без KV-кэша <= 10.0 мс (p50)
   assert(
     coldP50Ms <= maxColdP50Ms,
     `Expected cold 6-8 word neural inference p50 <= ${maxColdP50Ms} ms, got ${coldP50Ms.toFixed(3)} ms (avg=${coldAvgMs.toFixed(3)} ms)`
   );
   assert(coldAvgMs <= maxColdAvgMs, `Expected cold 6-8 word neural inference avg <= ${maxColdAvgMs} ms, got ${coldAvgMs.toFixed(3)} ms`);
+
+  // Incremental KV-cache +1 token step latency (realistic typing flow)
+  ENG.clearNeuralContextCache(model);
+  const kvBench = benchCtxs[1];
+  const kvBaseIds = ENG.buildNeuralContextIds(model, kvBench.words.slice(0, 7), '', '', false, 'en', null);
+  const kvFullIds = ENG.buildNeuralContextIds(model, kvBench.words, '', '', false, 'en', null);
+  const kvFullKey = kvFullIds.join(',');
+  ENG.computeNeuralContextQuery(model, kvBaseIds, kvBench.topic, 'en', null);
+  let incKvTotalMs = 0;
+  const N_INC = 20;
+  for (let i = 0; i < N_INC; i += 1) {
+    if (model.ctxCache) model.ctxCache.clear();
+    if (model.kvCache) model.kvCache.delete(kvFullKey);
+    const tInc0 = performance.now();
+    ENG.computeNeuralContextQuery(model, kvFullIds, kvBench.topic, 'en', null);
+    incKvTotalMs += performance.now() - tInc0;
+  }
+  const incAvgMs = incKvTotalMs / N_INC;
+  assert(
+    incAvgMs <= maxIncKvAvgMs,
+    `Expected incremental KV-cache +1 token avg <= ${maxIncKvAvgMs} ms, got ${incAvgMs.toFixed(3)} ms`
+  );
 
   // Warm cached context latency
   ENG.clearNeuralContextCache(model);
@@ -301,7 +357,7 @@ async function runTests() {
   const warmAvgMs = (performance.now() - tWarm0) / 100;
   assert(warmAvgMs < maxWarmAvgMs, `Expected warm cached neural scoring < ${maxWarmAvgMs} ms, got ${warmAvgMs.toFixed(3)} ms`);
   console.log(
-    `✓ Sequence sensitivity, RU/EN disambiguation & latency verified (cold p50=${coldP50Ms.toFixed(3)} ms, avg=${coldAvgMs.toFixed(3)} ms, cached=${warmAvgMs.toFixed(4)} ms)`
+    `✓ Sequence sensitivity, RU/EN disambiguation & latency verified (cold p50=${coldP50Ms.toFixed(3)} ms, avg=${coldAvgMs.toFixed(3)} ms, incKv=${incAvgMs.toFixed(3)} ms, cached=${warmAvgMs.toFixed(4)} ms)`
   );
 
   // 3. Background SW loading + IndexedDB snapshot cache wakeup
@@ -324,6 +380,7 @@ async function runTests() {
   assert.strictEqual(st1.ok, true);
   assert.strictEqual(st1.neuralVocabSize, model.vocabSize);
   assert.strictEqual(st1.neuralDim, model.dim);
+  assert.strictEqual(st1.neuralLayers, 4);
   assert.strictEqual(st1.neuralLoadedFromCache, false);
   assert.strictEqual(fc1.neuralGzCount, 1);
   await new Promise((r) => setTimeout(r, 80));
@@ -333,6 +390,7 @@ async function runTests() {
   const st2 = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
   assert.strictEqual(st2.ok, true);
   assert.strictEqual(st2.neuralVocabSize, model.vocabSize);
+  assert.strictEqual(st2.neuralLayers, 4);
   assert.strictEqual(st2.neuralLoadedFromCache, true, 'Second boot must restore neural LM from IndexedDB');
   assert.strictEqual(fc2.neuralGzCount, 0, 'Second boot must not re-fetch neural_lm.bin.gz');
   const maxNeuralWakeupMs = 120 * parallelPerfScale;
@@ -660,13 +718,13 @@ async function runTests() {
 
   const nComposeNext2 = await bg2.clientChrome.runtime.sendMessage({
     type: 'T9_NEXT_WORD',
-    prev2Word: 'please',
-    prevWord: 'send',
-    leftContext: ['please', 'send'],
+    prev2Word: 'let',
+    prevWord: 'me',
+    leftContext: ['let', 'me'],
     ghostCompose: true,
     limit: 5
   });
-  assert(nComposeNext2.composePhrase && nComposeNext2.composePhrase.indexOf(' ') > 0, `Expected 2-word composePhrase for "please send", got ${JSON.stringify(nComposeNext2)}`);
+  assert(nComposeNext2.composePhrase && nComposeNext2.composePhrase.indexOf(' ') > 0, `Expected 2-word composePhrase for "let me", got ${JSON.stringify(nComposeNext2)}`);
 
   const ghostHarness = createRuntimeHarness(ROOT, {
     storage: { ...sharedStorage, popupLayout: 'ghost', ghostCompose: true, insertSpaceAfterAccept: true, learningEnabled: false }

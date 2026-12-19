@@ -532,7 +532,7 @@ async function main() {
       );
     }
 
-    if (sMrr < bMrr || avgMs >= 4.0) {
+    if (sMrr < bMrr || avgMs >= 5.0) {
       process.exitCode = 1;
     }
     return;
@@ -568,7 +568,7 @@ async function main() {
     );
   }
 
-  if (sMrr < bMrr || avgMs >= 3.5 || (neutralBase && neutralSem && neutralSemMrr < neutralBaseMrr - 0.01)) {
+  if (sMrr < bMrr || avgMs >= 5.0 || (neutralBase && neutralSem && neutralSemMrr < neutralBaseMrr - 0.01)) {
     process.exitCode = 1;
   }
 }

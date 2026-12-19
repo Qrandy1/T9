@@ -2,19 +2,22 @@
 """
 Обучение и экспорт локального нейронного реранкера RU/EN T9 (data/neural_lm.bin.gz, формат T9NL v1).
 
-Архитектура:
-  - 2-layer Causal Self-Attention Micro-Transformer с RoPE (base=1000.0), RMSNorm, SiLU FFN
-  - Dim = 128, Heads = 4 (head_dim = 32), FFN = 256, Topic bottleneck = 64
+Архитектура (Neural v2 по умолчанию, 100% совместима с T9NL v1):
+  - 4-layer Causal Self-Attention Micro-Transformer с RoPE (base=1000.0), RMSNorm, SiLU FFN
+  - Dim = 128, Heads = 4 (head_dim = 32), FFN = 512, Topic bottleneck = 128
   - Словарь ~60 000 слов (~38k RU + ~22k EN) + 5 спецтокенов (<pad>, <unk>, <bos>, <comma>, <num>)
   - Раздельные входная (W_in) и выходная (W_out) проекции + ветка тематического контекста документа с вентилем (gate)
-  - Обучение на многодоменном открытом корпусе RU + EN (диалоги, работа/IT, статьи, веб)
+  - Скрипто-ориентированная RU+EN токенизация (code-switching без затирания второго языка в <unk>)
+  - Обучение на расширенном многодоменном открытом корпусе RU + EN (~115–135M токенов при scale=1.0)
   - Двойная функция потерь:
-      1) Unbiased Log-Q Sampled Softmax по всему словарю (калиброванный Next-Word LM)
-      2) Hard Prefix Negative Cross-Entropy (жёсткие конкуренты на те же 1–3 первые буквы для Т9)
-  - Симметричная пер-строчная int8-квантизация + QAT (STE) + сжатие gzip -> data/neural_lm.bin.gz (~6-9.5 МБ)
+      1) Unbiased Log-Q Sampled Softmax по всему словарю (k_global=2048 по умолчанию)
+      2) Hard Prefix + Morph Negative Cross-Entropy (32 конкурента из p1/p2/p3/p4-p5)
+  - Симметричная пер-строчная int8-квантизация + QAT (STE на эмбеддингах и всех nn.Linear) + EMA + сжатие gzip -> data/neural_lm.bin.gz
 
 Запуск:
-  temp\\venv\\Scripts\\python.exe scripts/train_neural_lm.py [--epochs 3] [--max-steps 0] [--keep-temp]
+  python scripts/train_neural_lm.py [--epochs 4] [--batch-size 256] [--k-global 2048] [--resume]
+  python scripts/train_neural_lm.py --prepare-only [--cache-dir ...]
+  python scripts/train_neural_lm.py --resume --export-only [--ckpt-dir ...] [--out ...]
 """
 
 import argparse
@@ -26,17 +29,21 @@ import os
 import queue
 import random
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 
 import numpy as np
 import pyarrow.parquet as pq
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.data import DataLoader, Dataset
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, 'data')
@@ -49,11 +56,11 @@ MAGIC = b'T9NL'
 VERSION = 1
 
 DIM = 128
-FFN_DIM = 256
-NUM_LAYERS = 2
+FFN_DIM = 512
+NUM_LAYERS = 4
 NUM_HEADS = 4
 HEAD_DIM = DIM // NUM_HEADS
-TOPIC_HIDDEN_DIM = 64
+TOPIC_HIDDEN_DIM = 128
 MAX_ATTN_WINDOW = 9
 SEQ_LEN = 32
 ROPE_BASE = 1000.0
@@ -106,88 +113,183 @@ TOPIC_STOPWORDS = {
     'much', 'more', 'too', 'here', 'should', 'may', 'might', 'must', 'am', 'still', 'such',
 }
 
-# Многодоменные открытые источники (Parquet на HuggingFace, без авторизации)
+# Расширенные многодоменные открытые источники (Parquet на HuggingFace, без авторизации)
+# ~115–135M токенов при corpus_scale=1.0 (~55% RU / 45% EN)
 CORPUS_SOURCES = [
     # --- RUSSIAN ---
     {
-        'name': 'ru_dialogues',
+        'name': 'ru_dialogues_0',
         'lang': 'ru',
         'url': 'https://huggingface.co/api/datasets/Den4ikAI/russian_dialogues/parquet/default/train/0.parquet',
         'file': 'ru_dialogues_0.parquet',
         'kind': 'ru_dialogues',
-        'token_budget': 5_500_000,
+        'token_budget': 10_000_000,
     },
     {
-        'name': 'ru_grandmaster',
+        'name': 'ru_dialogues_1',
+        'lang': 'ru',
+        'url': 'https://huggingface.co/api/datasets/Den4ikAI/russian_dialogues/parquet/default/train/1.parquet',
+        'file': 'ru_dialogues_1.parquet',
+        'kind': 'ru_dialogues',
+        'token_budget': 6_000_000,
+        'optional': True,
+    },
+    {
+        'name': 'ru_grandmaster_0',
         'lang': 'ru',
         'url': 'https://huggingface.co/api/datasets/Vikhrmodels/GrandMaster-PRO-MAX/parquet/default/train/0.parquet',
         'file': 'ru_grandmaster_0.parquet',
         'kind': 'grandmaster',
-        'token_budget': 5_500_000,
+        'token_budget': 12_000_000,
     },
     {
-        'name': 'ru_gazeta',
+        'name': 'ru_grandmaster_1',
+        'lang': 'ru',
+        'url': 'https://huggingface.co/api/datasets/Vikhrmodels/GrandMaster-PRO-MAX/parquet/default/train/1.parquet',
+        'file': 'ru_grandmaster_1.parquet',
+        'kind': 'grandmaster',
+        'token_budget': 8_000_000,
+        'optional': True,
+    },
+    {
+        'name': 'ru_gazeta_0',
         'lang': 'ru',
         'url': 'https://huggingface.co/api/datasets/IlyaGusev/gazeta/parquet/default/train/0.parquet',
         'file': 'ru_gazeta_0.parquet',
         'kind': 'gazeta',
-        'token_budget': 5_000_000,
+        'token_budget': 10_000_000,
     },
     {
-        'name': 'ru_c4',
+        'name': 'ru_c4_0',
         'lang': 'ru',
         'url': 'https://huggingface.co/api/datasets/allenai/c4/parquet/ru/train/0.parquet',
         'file': 'ru_c4_0.parquet',
         'kind': 'c4',
-        'token_budget': 5_500_000,
+        'token_budget': 10_000_000,
+    },
+    {
+        'name': 'ru_c4_1',
+        'lang': 'ru',
+        'url': 'https://huggingface.co/api/datasets/allenai/c4/parquet/ru/train/1.parquet',
+        'file': 'ru_c4_1.parquet',
+        'kind': 'c4',
+        'token_budget': 10_000_000,
+        'optional': True,
+    },
+    {
+        'name': 'ru_samsum',
+        'lang': 'ru',
+        'url': 'https://huggingface.co/api/datasets/d0rj/samsum-ru/parquet/default/train/0.parquet',
+        'file': 'ru_samsum_0.parquet',
+        'kind': 'samsum_ru',
+        'token_budget': 2_500_000,
+        'repeat': 2,
+        'optional': True,
+    },
+    {
+        'name': 'ru_dialogsum',
+        'lang': 'ru',
+        'url': 'https://huggingface.co/api/datasets/d0rj/dialogsum-ru/parquet/default/train/0.parquet',
+        'file': 'ru_dialogsum_0.parquet',
+        'kind': 'dialogsum',
+        'token_budget': 2_500_000,
+        'repeat': 2,
+        'optional': True,
     },
     # --- MULTILINGUAL RU + EN ---
     {
-        'name': 'oasst2',
+        'name': 'oasst2_0',
         'lang': 'both',
         'url': 'https://huggingface.co/api/datasets/OpenAssistant/oasst2/parquet/default/train/0.parquet',
         'file': 'oasst2_0.parquet',
         'kind': 'oasst2',
-        'token_budget': 4_000_000,
+        'token_budget': 7_000_000,
     },
     # --- ENGLISH ---
     {
-        'name': 'en_dialogsum',
+        'name': 'en_dialogsum_0',
         'lang': 'en',
         'url': 'https://huggingface.co/api/datasets/knkarthick/dialogsum/parquet/default/train/0.parquet',
         'file': 'en_dialogsum_0.parquet',
         'kind': 'dialogsum',
-        'token_budget': 2_500_000,  # repeat x2 for strong everyday conversational signal
+        'token_budget': 3_000_000,
         'repeat': 2,
     },
     {
-        'name': 'en_ultrachat',
+        'name': 'en_samsum_0',
+        'lang': 'en',
+        'url': 'https://huggingface.co/api/datasets/knkarthick/samsum/parquet/default/train/0.parquet',
+        'file': 'en_samsum_0.parquet',
+        'kind': 'samsum_en',
+        'token_budget': 3_000_000,
+        'repeat': 2,
+        'optional': True,
+    },
+    {
+        'name': 'en_ultrachat_0',
         'lang': 'en',
         'url': 'https://huggingface.co/api/datasets/HuggingFaceH4/ultrachat_200k/parquet/default/train_sft/0.parquet',
         'file': 'en_ultrachat_0.parquet',
         'kind': 'ultrachat',
-        'token_budget': 6_500_000,
+        'token_budget': 10_000_000,
     },
     {
-        'name': 'en_c4',
+        'name': 'en_ultrachat_1',
+        'lang': 'en',
+        'url': 'https://huggingface.co/api/datasets/HuggingFaceH4/ultrachat_200k/parquet/default/train_sft/1.parquet',
+        'file': 'en_ultrachat_1.parquet',
+        'kind': 'ultrachat',
+        'token_budget': 10_000_000,
+        'optional': True,
+    },
+    {
+        'name': 'en_c4_0',
         'lang': 'en',
         'url': 'https://huggingface.co/api/datasets/allenai/c4/parquet/en/train/0.parquet',
         'file': 'en_c4_0.parquet',
         'kind': 'c4',
-        'token_budget': 6_500_000,
+        'token_budget': 10_000_000,
     },
     {
-        'name': 'en_openwebtext',
+        'name': 'en_c4_1',
+        'lang': 'en',
+        'url': 'https://huggingface.co/api/datasets/allenai/c4/parquet/en/train/1.parquet',
+        'file': 'en_c4_1.parquet',
+        'kind': 'c4',
+        'token_budget': 10_000_000,
+        'optional': True,
+    },
+    {
+        'name': 'en_openwebtext_0',
         'lang': 'en',
         'url': 'https://huggingface.co/api/datasets/Skylion007/openwebtext/parquet/plain_text/train/0.parquet',
         'file': 'en_openwebtext_0.parquet',
         'kind': 'openwebtext',
-        'token_budget': 6_500_000,
+        'token_budget': 10_000_000,
+    },
+    {
+        'name': 'en_openwebtext_1',
+        'lang': 'en',
+        'url': 'https://huggingface.co/api/datasets/Skylion007/openwebtext/parquet/plain_text/train/1.parquet',
+        'file': 'en_openwebtext_1.parquet',
+        'kind': 'openwebtext',
+        'token_budget': 6_000_000,
+        'optional': True,
     },
 ]
 
 
-def download_file(url, dest, min_bytes=100_000):
+def _download_with_urllib(url, tmp_path, timeout=900):
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; T9NeuralTrainer/2.0)'})
+    with urllib.request.urlopen(req, timeout=timeout) as resp, open(tmp_path, 'wb') as out:
+        while True:
+            chunk = resp.read(1024 * 1024)
+            if not chunk:
+                break
+            out.write(chunk)
+
+
+def download_file(url, dest, min_bytes=100_000, optional=False):
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     if os.path.exists(dest) and os.path.getsize(dest) >= min_bytes:
         print(f'  [cache] {os.path.basename(dest)} ({os.path.getsize(dest) / 1e6:.1f} MB)', flush=True)
@@ -196,18 +298,39 @@ def download_file(url, dest, min_bytes=100_000):
     tmp = dest + '.part'
     if os.path.exists(tmp):
         os.remove(tmp)
-    cmd = ['curl.exe', '--noproxy', '*', '-sSL', '--fail', '--retry', '3', '--max-time', '900', '-o', tmp, url]
-    res = subprocess.run(cmd, check=False)
-    if res.returncode != 0 or not os.path.exists(tmp) or os.path.getsize(tmp) < min_bytes:
+
+    ok = False
+    curl_bin = shutil.which('curl') or shutil.which('curl.exe')
+    if curl_bin:
+        for cmd in (
+            [curl_bin, '--noproxy', '*', '-sSL', '--fail', '--retry', '3', '--max-time', '900', '-o', tmp, url],
+            [curl_bin, '-sSL', '--fail', '--retry', '2', '--max-time', '900', '-o', tmp, url],
+        ):
+            res = subprocess.run(cmd, check=False)
+            if res.returncode == 0 and os.path.exists(tmp) and os.path.getsize(tmp) >= min_bytes:
+                ok = True
+                break
+            if os.path.exists(tmp):
+                os.remove(tmp)
+
+    if not ok:
+        try:
+            _download_with_urllib(url, tmp, timeout=900)
+            if os.path.exists(tmp) and os.path.getsize(tmp) >= min_bytes:
+                ok = True
+        except Exception as exc:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            tag = '[SKIP optional]' if optional else '[WARN]'
+            print(f'  {tag} urllib failed for {url}: {exc}', flush=True)
+
+    if not ok:
         if os.path.exists(tmp):
             os.remove(tmp)
-        cmd2 = ['curl.exe', '-sSL', '--fail', '--retry', '2', '--max-time', '900', '-o', tmp, url]
-        res = subprocess.run(cmd2, check=False)
-    if res.returncode != 0 or not os.path.exists(tmp) or os.path.getsize(tmp) < min_bytes:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        print(f'  [WARN] Failed to download {url}', flush=True)
+        tag = '[SKIP optional]' if optional else '[WARN]'
+        print(f'  {tag} Failed to download {url}', flush=True)
         return False
+
     os.replace(tmp, dest)
     print(f'  [ok] {os.path.basename(dest)} ({os.path.getsize(dest) / 1e6:.1f} MB)', flush=True)
     return True
@@ -217,14 +340,14 @@ def fold_ru(w):
     return w.replace('ё', 'е')
 
 
-def load_reference_dictionaries():
+def load_reference_dictionaries(data_dir=DATA_DIR):
     """Загружает чистые словари расширения (ru_dict, en_dict, modern_dict, slang, ngrams/bigrams)."""
     ru_dict = {}
     en_dict = {}
     priority_ru = set()
     priority_en = set()
 
-    with gzip.open(os.path.join(DATA_DIR, 'ru_dict.txt.gz'), 'rt', encoding='utf-8') as f:
+    with gzip.open(os.path.join(data_dir, 'ru_dict.txt.gz'), 'rt', encoding='utf-8') as f:
         for line in f:
             sp = line.rfind(' ')
             if sp <= 0:
@@ -239,7 +362,7 @@ def load_reference_dictionaries():
             if freq > ru_dict.get(w, 0):
                 ru_dict[w] = freq
 
-    with gzip.open(os.path.join(DATA_DIR, 'en_dict.txt.gz'), 'rt', encoding='utf-8') as f:
+    with gzip.open(os.path.join(data_dir, 'en_dict.txt.gz'), 'rt', encoding='utf-8') as f:
         for line in f:
             sp = line.rfind(' ')
             if sp <= 0:
@@ -263,7 +386,7 @@ def load_reference_dictionaries():
         en_dict[w] = max(en_dict.get(w, 0), 5_000_000)
         priority_en.add(w)
 
-    modern_path = os.path.join(DATA_DIR, 'modern_dict.json')
+    modern_path = os.path.join(data_dir, 'modern_dict.json')
     if os.path.exists(modern_path):
         with open(modern_path, 'r', encoding='utf-8') as f:
             mod = json.load(f)
@@ -278,7 +401,7 @@ def load_reference_dictionaries():
                 en_dict[w] = max(en_dict.get(w, 0), int(raw_f))
                 priority_en.add(w)
 
-    slang_path = os.path.join(DATA_DIR, 'slang_dict.json')
+    slang_path = os.path.join(data_dir, 'slang_dict.json')
     if os.path.exists(slang_path):
         with open(slang_path, 'r', encoding='utf-8') as f:
             sl = json.load(f)
@@ -292,7 +415,7 @@ def load_reference_dictionaries():
                 en_dict[w] = max(en_dict.get(w, 0), 3000)
 
     for json_name in ('bigrams.json', 'starter_trigrams.json'):
-        p = os.path.join(DATA_DIR, json_name)
+        p = os.path.join(data_dir, json_name)
         if not os.path.exists(p):
             continue
         with open(p, 'r', encoding='utf-8') as f:
@@ -309,7 +432,7 @@ def load_reference_dictionaries():
                     if w in en_dict:
                         priority_en.add(w)
 
-    ngrams_bin_path = os.path.join(DATA_DIR, 'ngrams.bin.gz')
+    ngrams_bin_path = os.path.join(data_dir, 'ngrams.bin.gz')
     if os.path.exists(ngrams_bin_path):
         with gzip.open(ngrams_bin_path, 'rb') as f:
             raw = f.read()
@@ -327,7 +450,7 @@ def load_reference_dictionaries():
                 if EN_WORD_RE.match(w) and w in en_dict:
                     priority_en.add(w)
     else:
-        ngrams_path = os.path.join(DATA_DIR, 'ngrams.txt.gz')
+        ngrams_path = os.path.join(data_dir, 'ngrams.txt.gz')
         if os.path.exists(ngrams_path):
             with gzip.open(ngrams_path, 'rt', encoding='utf-8') as f:
                 for line in f:
@@ -358,134 +481,165 @@ def load_reference_dictionaries():
     return ru_dict, en_dict, priority_ru, priority_en
 
 
-def iter_source_documents(src):
+def iter_source_documents(src, corpus_dir=CORPUS_DIR):
     """Потоково извлекает пары (lang, text) документов из одного Parquet-источника."""
-    path = os.path.join(CORPUS_DIR, src['file'])
+    path = os.path.join(corpus_dir, src['file'])
     if not os.path.exists(path):
         return
-    pf = pq.ParquetFile(path)
+    try:
+        pf = pq.ParquetFile(path)
+        schema_names = set(pf.schema.names)
+    except Exception as exc:
+        print(f'  [WARN] Cannot open parquet {src["file"]}: {exc}', flush=True)
+        return
     kind = src['kind']
     repeat = int(src.get('repeat', 1))
 
-    for _rep in range(repeat):
-        if kind == 'ru_dialogues':
-            for batch in pf.iter_batches(batch_size=4096, columns=['question', 'answer', 'relevance']):
-                qs = batch.column(0).to_pylist()
-                ans = batch.column(1).to_pylist()
-                rels = batch.column(2).to_pylist()
-                # Группируем по 4 релевантные пары в один мини-документ
-                buf = []
-                for q, a, r in zip(qs, ans, rels):
-                    if not q or not a:
-                        continue
-                    try:
-                        if float(r) < 0.5:
+    try:
+        for _rep in range(repeat):
+            if kind == 'ru_dialogues':
+                for batch in pf.iter_batches(batch_size=4096, columns=['question', 'answer', 'relevance']):
+                    qs = batch.column(0).to_pylist()
+                    ans = batch.column(1).to_pylist()
+                    rels = batch.column(2).to_pylist()
+                    # Группируем по 4 релевантные пары в один мини-документ
+                    buf = []
+                    for q, a, r in zip(qs, ans, rels):
+                        if not q or not a:
                             continue
-                    except (TypeError, ValueError):
-                        continue
-                    buf.append(f'{q}\n{a}')
-                    if len(buf) >= 4:
+                        try:
+                            if float(r) < 0.5:
+                                continue
+                        except (TypeError, ValueError):
+                            continue
+                        buf.append(f'{q}\n{a}')
+                        if len(buf) >= 4:
+                            yield 'ru', '\n'.join(buf)
+                            buf = []
+                    if buf:
                         yield 'ru', '\n'.join(buf)
-                        buf = []
-                if buf:
-                    yield 'ru', '\n'.join(buf)
 
-        elif kind == 'grandmaster':
-            cols = ['conversation', 'prompt_lang', 'answer_lang']
-            for batch in pf.iter_batches(batch_size=1024, columns=cols):
-                convs = batch.column(0).to_pylist()
-                plangs = batch.column(1).to_pylist()
-                alangs = batch.column(2).to_pylist()
-                for conv, pl, al in zip(convs, plangs, alangs):
-                    if pl != 'ru' and al != 'ru':
-                        continue
-                    if not isinstance(conv, list):
-                        continue
-                    parts = []
-                    for turn in conv:
-                        if isinstance(turn, dict):
-                            txt = turn.get('content')
-                            if isinstance(txt, str) and txt.strip():
-                                parts.append(txt.strip())
-                    if parts:
-                        yield 'ru', '\n'.join(parts)
+            elif kind == 'grandmaster':
+                cols = ['conversation', 'prompt_lang', 'answer_lang']
+                for batch in pf.iter_batches(batch_size=1024, columns=cols):
+                    convs = batch.column(0).to_pylist()
+                    plangs = batch.column(1).to_pylist()
+                    alangs = batch.column(2).to_pylist()
+                    for conv, pl, al in zip(convs, plangs, alangs):
+                        if pl != 'ru' and al != 'ru':
+                            continue
+                        if not isinstance(conv, list):
+                            continue
+                        parts = []
+                        for turn in conv:
+                            if isinstance(turn, dict):
+                                txt = turn.get('content')
+                                if isinstance(txt, str) and txt.strip():
+                                    parts.append(txt.strip())
+                        if parts:
+                            yield 'ru', '\n'.join(parts)
 
-        elif kind == 'gazeta':
-            for batch in pf.iter_batches(batch_size=1024, columns=['title', 'summary', 'text']):
-                titles = batch.column(0).to_pylist()
-                sums = batch.column(1).to_pylist()
-                texts = batch.column(2).to_pylist()
-                for ti, su, tx in zip(titles, sums, texts):
-                    doc = '\n'.join(x for x in (ti, su, tx) if isinstance(x, str) and x.strip())
-                    if len(doc) >= 80:
-                        yield 'ru', doc
+            elif kind == 'gazeta':
+                for batch in pf.iter_batches(batch_size=1024, columns=['title', 'summary', 'text']):
+                    titles = batch.column(0).to_pylist()
+                    sums = batch.column(1).to_pylist()
+                    texts = batch.column(2).to_pylist()
+                    for ti, su, tx in zip(titles, sums, texts):
+                        doc = '\n'.join(x for x in (ti, su, tx) if isinstance(x, str) and x.strip())
+                        if len(doc) >= 80:
+                            yield 'ru', doc
 
-        elif kind == 'c4':
-            lang = src['lang']
-            for batch in pf.iter_batches(batch_size=2048, columns=['text']):
-                for tx in batch.column(0).to_pylist():
-                    if not isinstance(tx, str) or len(tx) < 120 or len(tx) > 15000:
-                        continue
-                    yield lang, tx
+            elif kind == 'c4':
+                lang = src['lang']
+                for batch in pf.iter_batches(batch_size=2048, columns=['text']):
+                    for tx in batch.column(0).to_pylist():
+                        if not isinstance(tx, str) or len(tx) < 120 or len(tx) > 15000:
+                            continue
+                        yield lang, tx
 
-        elif kind == 'openwebtext':
-            for batch in pf.iter_batches(batch_size=2048, columns=['text']):
-                for tx in batch.column(0).to_pylist():
-                    if not isinstance(tx, str) or len(tx) < 120 or len(tx) > 15000:
-                        continue
-                    yield 'en', tx
+            elif kind == 'openwebtext':
+                for batch in pf.iter_batches(batch_size=2048, columns=['text']):
+                    for tx in batch.column(0).to_pylist():
+                        if not isinstance(tx, str) or len(tx) < 120 or len(tx) > 15000:
+                            continue
+                        yield 'en', tx
 
-        elif kind == 'dialogsum':
-            for batch in pf.iter_batches(batch_size=1024, columns=['dialogue', 'summary']):
-                dials = batch.column(0).to_pylist()
-                sums = batch.column(1).to_pylist()
-                for d, s in zip(dials, sums):
-                    if not isinstance(d, str):
-                        continue
-                    clean_d = PERSON_TAG_RE.sub('', d)
-                    doc = f'{clean_d}\n{s}' if isinstance(s, str) and s else clean_d
-                    if len(doc) >= 40:
-                        yield 'en', doc
+            elif kind in ('dialogsum', 'samsum_ru', 'samsum_en'):
+                lang = src.get('lang', 'ru' if kind == 'samsum_ru' else 'en')
+                d_col = None
+                for cand in ('dialogue', 'dialog', 'text'):
+                    if cand in schema_names:
+                        d_col = cand
+                        break
+                if d_col is None:
+                    print(f'  [WARN] {src["file"]}: no dialogue/dialog/text column in {sorted(schema_names)}', flush=True)
+                    return
+                cols = [d_col] + (['summary'] if 'summary' in schema_names else [])
+                for batch in pf.iter_batches(batch_size=1024, columns=cols):
+                    dials = batch.column(0).to_pylist()
+                    sums = batch.column(1).to_pylist() if len(cols) > 1 else [None] * len(dials)
+                    for d, s in zip(dials, sums):
+                        if not isinstance(d, str):
+                            continue
+                        clean_d = PERSON_TAG_RE.sub('', d)
+                        doc = f'{clean_d}\n{s}' if isinstance(s, str) and s else clean_d
+                        if len(doc) >= 40:
+                            yield lang, doc
 
-        elif kind == 'ultrachat':
-            for batch in pf.iter_batches(batch_size=1024, columns=['messages']):
-                for msgs in batch.column(0).to_pylist():
-                    if not isinstance(msgs, list):
-                        continue
-                    parts = []
-                    for m in msgs:
-                        if isinstance(m, dict):
-                            txt = m.get('content')
-                            if isinstance(txt, str) and txt.strip():
-                                parts.append(txt.strip())
-                    if parts:
-                        yield 'en', '\n'.join(parts)
+            elif kind == 'ultrachat':
+                for batch in pf.iter_batches(batch_size=1024, columns=['messages']):
+                    for msgs in batch.column(0).to_pylist():
+                        if not isinstance(msgs, list):
+                            continue
+                        parts = []
+                        for m in msgs:
+                            if isinstance(m, dict):
+                                txt = m.get('content')
+                                if isinstance(txt, str) and txt.strip():
+                                    parts.append(txt.strip())
+                        if parts:
+                            yield 'en', '\n'.join(parts)
 
-        elif kind == 'oasst2':
-            trees_ru = collections.defaultdict(list)
-            trees_en = collections.defaultdict(list)
-            cols = ['text', 'lang', 'deleted', 'message_tree_id']
-            for batch in pf.iter_batches(batch_size=4096, columns=cols):
-                for tx, lg, dl, tid in zip(
-                    batch.column(0).to_pylist(),
-                    batch.column(1).to_pylist(),
-                    batch.column(2).to_pylist(),
-                    batch.column(3).to_pylist(),
-                ):
-                    if dl or not isinstance(tx, str) or len(tx) < 20:
-                        continue
-                    if lg == 'ru':
-                        trees_ru[tid].append(tx)
-                    elif lg == 'en':
-                        trees_en[tid].append(tx)
-            for parts in trees_ru.values():
-                yield 'ru', '\n'.join(parts)
-            for parts in trees_en.values():
-                yield 'en', '\n'.join(parts)
+            elif kind == 'oasst2':
+                trees_ru = collections.defaultdict(list)
+                trees_en = collections.defaultdict(list)
+                cols = ['text', 'lang', 'deleted', 'message_tree_id']
+                for batch in pf.iter_batches(batch_size=4096, columns=cols):
+                    for tx, lg, dl, tid in zip(
+                        batch.column(0).to_pylist(),
+                        batch.column(1).to_pylist(),
+                        batch.column(2).to_pylist(),
+                        batch.column(3).to_pylist(),
+                    ):
+                        if dl or not isinstance(tx, str) or len(tx) < 20:
+                            continue
+                        if lg == 'ru':
+                            trees_ru[tid].append(tx)
+                        elif lg == 'en':
+                            trees_en[tid].append(tx)
+                for parts in trees_ru.values():
+                    yield 'ru', '\n'.join(parts)
+                for parts in trees_en.values():
+                    yield 'en', '\n'.join(parts)
+    except Exception as exc:
+        print(f'  [WARN] Error while reading {src["file"]}: {exc}', flush=True)
+
+
+def _sentence_lang_ok(lang, word_count, ru_words, en_words):
+    if word_count < 3:
+        return False
+    target_lang_words = ru_words if lang == 'ru' else en_words
+    if target_lang_words >= max(2, int(word_count * 0.5)):
+        return True
+    if lang == 'ru' and ru_words >= 2 and en_words >= 1:
+        return True
+    if lang == 'en' and en_words >= 2 and ru_words >= 1:
+        return True
+    return False
 
 
 def extract_clean_sentences(text, lang):
-    """Разбивает документ на чистые списки токенов предложений (совпадает с JS-токенизатором)."""
+    """Разбивает документ на чистые списки токенов предложений с поддержкой RU+EN code-switching."""
     text = URL_RE.sub(' ', text)
     # Отбрасываем блоки кода в markdown (```...```)
     if '```' in text:
@@ -499,16 +653,18 @@ def extract_clean_sentences(text, lang):
     sentences = []
     cur = []
     word_count = 0
-    target_lang_words = 0
+    ru_words = 0
+    en_words = 0
 
     for tok in raw_tokens:
         c0 = tok[0]
         if c0 in '.;:!?\n\r':
-            if word_count >= 3 and target_lang_words >= max(2, int(word_count * 0.7)):
+            if _sentence_lang_ok(lang, word_count, ru_words, en_words):
                 sentences.append(cur)
             cur = []
             word_count = 0
-            target_lang_words = 0
+            ru_words = 0
+            en_words = 0
             continue
         if tok == ',':
             if cur and cur[-1] != ',':
@@ -525,15 +681,13 @@ def extract_clean_sentences(text, lang):
             fw = fold_ru(low)
             cur.append(fw)
             word_count += 1
-            if lang == 'ru':
-                target_lang_words += 1
+            ru_words += 1
         elif 'a' <= low[0] <= 'z':
             cur.append(low)
             word_count += 1
-            if lang == 'en':
-                target_lang_words += 1
+            en_words += 1
 
-    if word_count >= 3 and target_lang_words >= max(2, int(word_count * 0.7)):
+    if _sentence_lang_ok(lang, word_count, ru_words, en_words):
         sentences.append(cur)
 
     return sentences
@@ -630,16 +784,17 @@ def filter_benchmark_contaminated_sentences(sents, forbidden_5grams):
     return kept, dropped
 
 
-def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0):
+def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0,
+                           root_dir=ROOT, corpus_dir=CORPUS_DIR, cache_dir=CACHE_DIR):
     """Скачивает корпуса, строит словарь 60k и упаковывает бинарный кэш токенов и документов."""
-    os.makedirs(CORPUS_DIR, exist_ok=True)
-    os.makedirs(CACHE_DIR, exist_ok=True)
+    os.makedirs(corpus_dir, exist_ok=True)
+    os.makedirs(cache_dir, exist_ok=True)
 
-    vocab_cache = os.path.join(CACHE_DIR, 'vocab.json')
-    corpus_cache = os.path.join(CACHE_DIR, 'corpus_packed.npz')
+    vocab_cache = os.path.join(cache_dir, 'vocab.json')
+    corpus_cache = os.path.join(cache_dir, 'corpus_packed.npz')
 
     if os.path.exists(vocab_cache) and os.path.exists(corpus_cache):
-        print('[cache] Loading cached vocabulary and tokenized corpus...', flush=True)
+        print(f'[cache] Loading cached vocabulary and tokenized corpus from {cache_dir}...', flush=True)
         with open(vocab_cache, 'r', encoding='utf-8') as f:
             vmeta = json.load(f)
         packed = np.load(corpus_cache)
@@ -656,14 +811,14 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
     print('\n=== Шаг 1: Загрузка открытых многодоменных корпусов RU + EN ===', flush=True)
     active_sources = []
     for src in CORPUS_SOURCES:
-        dest = os.path.join(CORPUS_DIR, src['file'])
-        if download_file(src['url'], dest):
+        dest = os.path.join(corpus_dir, src['file'])
+        if download_file(src['url'], dest, optional=bool(src.get('optional', False))):
             active_sources.append(src)
     if not active_sources:
         raise RuntimeError('No corpus shards could be downloaded!')
 
     print('\n=== Шаг 2: Подсчёт частот и построение словаря (~60 000 слов) ===', flush=True)
-    forbidden_5grams = load_benchmark_5grams(ROOT)
+    forbidden_5grams = load_benchmark_5grams(root_dir)
     print(f'  [decontam] Loaded {len(forbidden_5grams):,} benchmark 5-grams (dev + holdout) for filtering', flush=True)
     ru_counts = collections.Counter()
     en_counts = collections.Counter()
@@ -674,7 +829,7 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
         budget = int(src['token_budget'] * scale * 0.45)
         seen = 0
         src_dropped = 0
-        for lang, doc_text in iter_source_documents(src):
+        for lang, doc_text in iter_source_documents(src, corpus_dir=corpus_dir):
             sents = extract_clean_sentences(doc_text, lang)
             sents, n_drop = filter_benchmark_contaminated_sentences(sents, forbidden_5grams)
             src_dropped += n_drop
@@ -682,10 +837,11 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
                 for tok in s:
                     if tok == ',' or tok == '<num>':
                         continue
-                    if lang == 'ru':
+                    c0 = tok[0]
+                    if 'а' <= c0 <= 'я' or c0 == 'ё':
                         if tok in ru_dict:
                             ru_counts[tok] += 1
-                    else:
+                    elif 'a' <= c0 <= 'z':
                         if tok in en_dict:
                             en_counts[tok] += 1
                 seen += len(s)
@@ -693,7 +849,7 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
                 break
         vocab_dropped_total += src_dropped
         print(
-            f'  [vocab pass] {src["name"]:16s}: scanned {seen:>9,} tokens (dropped {src_dropped:,} benchmark-overlap sents)',
+            f'  [vocab pass] {src["name"]:18s}: scanned {seen:>10,} tokens (dropped {src_dropped:,} benchmark-overlap sents)',
             flush=True,
         )
     print(f'  [decontam] Vocab pass total dropped sentences: {vocab_dropped_total:,}', flush=True)
@@ -730,11 +886,12 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
 
     print(f'[vocab] Built total={vocab_size:,} (special={SPECIAL_COUNT}, RU={ru_count:,}, EN={en_count:,})', flush=True)
 
-    print('\n=== Шаг 3: Токенизация многодоменного корпуса с границами документов ===', flush=True)
+    print('\n=== Шаг 3: Токенизация многодоменного корпуса (RU+EN code-switching) ===', flush=True)
     all_token_chunks = []
     doc_starts = [0]
     doc_langs = []  # 0 = ru, 1 = en
     total_tok_len = 0
+    cross_script_tokens = 0
     token_freq = np.ones(vocab_size, dtype=np.float64)
     tok_dropped_total = 0
 
@@ -743,14 +900,14 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
         src_tokens = 0
         src_docs = 0
         src_dropped = 0
+        src_cross = 0
         t0 = time.time()
-        for lang, doc_text in iter_source_documents(src):
+        for lang, doc_text in iter_source_documents(src, corpus_dir=corpus_dir):
             sents = extract_clean_sentences(doc_text, lang)
             sents, n_drop = filter_benchmark_contaminated_sentences(sents, forbidden_5grams)
             src_dropped += n_drop
             if not sents:
                 continue
-            wmap = ru_to_id if lang == 'ru' else en_to_id
             doc_ids = []
             for s in sents:
                 doc_ids.append(TOKEN_BOS)
@@ -760,7 +917,17 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
                     elif tok == '<num>':
                         doc_ids.append(TOKEN_NUM)
                     else:
-                        tid = wmap.get(tok, TOKEN_UNK)
+                        c0 = tok[0]
+                        if 'а' <= c0 <= 'я' or c0 == 'ё':
+                            tid = ru_to_id.get(tok, TOKEN_UNK)
+                            if lang == 'en' and tid >= SPECIAL_COUNT:
+                                src_cross += 1
+                        elif 'a' <= c0 <= 'z':
+                            tid = en_to_id.get(tok, TOKEN_UNK)
+                            if lang == 'ru' and tid >= SPECIAL_COUNT:
+                                src_cross += 1
+                        else:
+                            tid = TOKEN_UNK
                         doc_ids.append(tid)
             if len(doc_ids) < 10:
                 continue
@@ -776,10 +943,11 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
             if src_tokens >= budget:
                 break
         tok_dropped_total += src_dropped
+        cross_script_tokens += src_cross
         dt = time.time() - t0
         print(
-            f'  [tokenize] {src["name"]:16s}: {src_tokens:>9,} tokens in {src_docs:>6,} docs '
-            f'(dropped {src_dropped:,} benchmark-overlap sents, {dt:.1f}s)',
+            f'  [tokenize] {src["name"]:18s}: {src_tokens:>10,} tokens in {src_docs:>6,} docs '
+            f'(cross={src_cross:,}, dropped={src_dropped:,}, {dt:.1f}s)',
             flush=True,
         )
     print(f'[decontam] Tokenization pass total dropped sentences (dev+holdout >=5-gram): {tok_dropped_total:,}', flush=True)
@@ -792,12 +960,13 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
     ru_toks = int(sum(doc_starts_arr[i + 1] - doc_starts_arr[i] for i, lg in enumerate(doc_langs_arr) if lg == 0))
     en_toks = int(total_tok_len - ru_toks)
     print(
-        f'[corpus] Total={total_tok_len:,} tokens (RU={ru_toks:,}, EN={en_toks:,}), '
-        f'docs={len(doc_langs_arr):,}, UNK={oov_rate:.2f}%',
+        f'[corpus] Total={total_tok_len:,} tokens (RU docs={ru_toks:,}, EN docs={en_toks:,}), '
+        f'docs={len(doc_langs_arr):,}, cross_script={cross_script_tokens:,}, UNK={oov_rate:.2f}%',
         flush=True,
     )
 
-    with open(vocab_cache, 'w', encoding='utf-8') as f:
+    tmp_vocab = vocab_cache + '.tmp'
+    with open(tmp_vocab, 'w', encoding='utf-8') as f:
         json.dump(
             {
                 'words': words,
@@ -808,12 +977,16 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
             f,
             ensure_ascii=False,
         )
-    np.savez(corpus_cache, tokens=tokens, doc_starts=doc_starts_arr, doc_langs=doc_langs_arr)
+    os.replace(tmp_vocab, vocab_cache)
+
+    tmp_corpus = corpus_cache + '.tmp.npz'
+    np.savez(tmp_corpus, tokens=tokens, doc_starts=doc_starts_arr, doc_langs=doc_langs_arr)
+    os.replace(tmp_corpus, corpus_cache)
     return words, ru_count, en_count, token_freq, tokens, doc_starts_arr, doc_langs_arr
 
 
 def build_hard_prefix_tables(words, ru_count, token_freq):
-    """Строит таблицы жёстких префиксных негативов (1, 2 и 3 первые буквы) внутри каждого языка."""
+    """Строит таблицы жёстких префиксных и однокоренных негативов (1, 2, 3, 4–5 букв) внутри каждого языка."""
     vocab_size = len(words)
     ru_start = SPECIAL_COUNT
     en_start = SPECIAL_COUNT + ru_count
@@ -821,6 +994,8 @@ def build_hard_prefix_tables(words, ru_count, token_freq):
     p1_groups = collections.defaultdict(list)
     p2_groups = collections.defaultdict(list)
     p3_groups = collections.defaultdict(list)
+    p4_groups = collections.defaultdict(list)
+    p5_groups = collections.defaultdict(list)
 
     for vid in range(SPECIAL_COUNT, vocab_size):
         w = words[vid]
@@ -833,9 +1008,13 @@ def build_hard_prefix_tables(words, ru_count, token_freq):
             p2_groups[(lang, w[:2])].append((f, vid))
         if len(w) >= 3:
             p3_groups[(lang, w[:3])].append((f, vid))
+        if len(w) >= 4:
+            p4_groups[(lang, w[:4])].append((f, vid))
+        if len(w) >= 6:
+            p5_groups[(lang, w[:5])].append((f, vid))
 
     # Сортируем каждую группу по убыванию частоты и храним до 64 топ-конкурентов
-    for grp in (p1_groups, p2_groups, p3_groups):
+    for grp in (p1_groups, p2_groups, p3_groups, p4_groups, p5_groups):
         for k in list(grp.keys()):
             grp[k].sort(key=lambda x: -x[0])
             grp[k] = [vid for _, vid in grp[k][:64]]
@@ -844,10 +1023,11 @@ def build_hard_prefix_tables(words, ru_count, token_freq):
     top_ru = sorted(range(ru_start, en_start), key=lambda i: -token_freq[i])[:64]
     top_en = sorted(range(en_start, vocab_size), key=lambda i: -token_freq[i])[:64]
 
-    K1, K2, K3 = 32, 32, 16
+    K1, K2, K3, K4 = 32, 32, 16, 16
     p1_tab = np.zeros((vocab_size, K1), dtype=np.int32)
     p2_tab = np.zeros((vocab_size, K2), dtype=np.int32)
     p3_tab = np.zeros((vocab_size, K3), dtype=np.int32)
+    p4_tab = np.zeros((vocab_size, K4), dtype=np.int32)
 
     for vid in range(SPECIAL_COUNT, vocab_size):
         w = words[vid]
@@ -890,8 +1070,33 @@ def build_hard_prefix_tables(words, ru_count, token_freq):
                         break
         p3_tab[vid, :K3] = c3[:K3]
 
-    print(f'[negatives] Built hard prefix tables: p1={p1_tab.shape}, p2={p2_tab.shape}, p3={p3_tab.shape}', flush=True)
-    return p1_tab, p2_tab, p3_tab
+        # Однокоренные / падежные жёсткие негативы: приоритет p5 (len >= 6), затем p4 (len >= 4), fallback c3
+        c4 = [x for x in p5_groups.get((lang, w[:5]), ()) if x != vid] if len(w) >= 6 else []
+        if len(c4) < K4 and len(w) >= 4:
+            seen = set(c4)
+            seen.add(vid)
+            for x in p4_groups.get((lang, w[:4]), ()):
+                if x not in seen:
+                    c4.append(x)
+                    seen.add(x)
+                    if len(c4) >= K4:
+                        break
+        if len(c4) < K4:
+            seen = set(c4)
+            seen.add(vid)
+            for x in c3:
+                if x not in seen:
+                    c4.append(x)
+                    seen.add(x)
+                    if len(c4) >= K4:
+                        break
+        p4_tab[vid, :K4] = c4[:K4]
+
+    print(
+        f'[negatives] Built hard prefix/morph tables: p1={p1_tab.shape}, p2={p2_tab.shape}, p3={p3_tab.shape}, p4={p4_tab.shape}',
+        flush=True,
+    )
+    return p1_tab, p2_tab, p3_tab, p4_tab
 
 
 def build_content_mask(words):
@@ -915,8 +1120,10 @@ class RMSNorm(nn.Module):
         self.weight = nn.Parameter(torch.ones(dim))
 
     def forward(self, x):
-        norm = torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + self.eps)
-        return x * norm * self.weight
+        # Редукция в float32 для численной стабильности под fp16 autocast на T4
+        xf = x.float()
+        norm = torch.rsqrt(xf.pow(2).mean(dim=-1, keepdim=True) + self.eps)
+        return (xf * norm).to(x.dtype) * self.weight
 
 
 def precompute_rope(max_seq, head_dim, device):
@@ -928,21 +1135,35 @@ def precompute_rope(max_seq, head_dim, device):
 
 
 def apply_rope(x, cos, sin):
-    # x: [B, H, T, head_dim], cos/sin: [T, head_dim//2]
-    x0 = x[..., 0::2]
-    x1 = x[..., 1::2]
-    c = cos.unsqueeze(0).unsqueeze(0)
-    s = sin.unsqueeze(0).unsqueeze(0)
+    # x: [B, H, T, head_dim], cos/sin: [T, head_dim//2] (вращение в fp32 для fp16-стабильности)
+    xf = x.float()
+    x0 = xf[..., 0::2]
+    x1 = xf[..., 1::2]
+    c = cos.unsqueeze(0).unsqueeze(0).float()
+    s = sin.unsqueeze(0).unsqueeze(0).float()
     y0 = x0 * c - x1 * s
     y1 = x0 * s + x1 * c
-    return torch.stack((y0, y1), dim=-1).flatten(-2)
+    return torch.stack((y0, y1), dim=-1).flatten(-2).to(x.dtype)
 
 
 def fake_quant_per_row_int8(w):
     """Straight-Through Estimator пер-строчной симметричной int8-квантизации для QAT."""
-    scale = w.detach().abs().amax(dim=-1, keepdim=True).clamp(min=1e-6) / 127.0
-    q = torch.round(w / scale).clamp(-127.0, 127.0) * scale
+    wf = w.float()
+    scale = wf.detach().abs().amax(dim=-1, keepdim=True).clamp(min=1e-6) / 127.0
+    q = (torch.round(wf / scale).clamp(-127.0, 127.0) * scale).to(w.dtype)
     return w + (q - w).detach()
+
+
+class QATLinear(nn.Linear):
+    """Линейный слой с опциональным QAT (пер-строчная симметричная int8 STE); ключи state_dict идентичны nn.Linear."""
+
+    def __init__(self, in_features, out_features, bias=True):
+        super().__init__(in_features, out_features, bias=bias)
+        self.qat_enabled = False
+
+    def forward(self, x):
+        w = fake_quant_per_row_int8(self.weight) if self.qat_enabled else self.weight
+        return F.linear(x, w, self.bias)
 
 
 class MicroTransformerBlock(nn.Module):
@@ -952,13 +1173,13 @@ class MicroTransformerBlock(nn.Module):
         self.num_heads = num_heads
         self.head_dim = dim // num_heads
         self.ln1 = RMSNorm(dim)
-        self.wq = nn.Linear(dim, dim, bias=False)
-        self.wk = nn.Linear(dim, dim, bias=False)
-        self.wv = nn.Linear(dim, dim, bias=False)
-        self.wo = nn.Linear(dim, dim, bias=False)
+        self.wq = QATLinear(dim, dim, bias=False)
+        self.wk = QATLinear(dim, dim, bias=False)
+        self.wv = QATLinear(dim, dim, bias=False)
+        self.wo = QATLinear(dim, dim, bias=False)
         self.ln2 = RMSNorm(dim)
-        self.w1 = nn.Linear(dim, ffn_dim, bias=True)
-        self.w2 = nn.Linear(ffn_dim, dim, bias=True)
+        self.w1 = QATLinear(dim, ffn_dim, bias=True)
+        self.w2 = QATLinear(ffn_dim, dim, bias=True)
         self.drop = nn.Dropout(dropout)
 
     def forward(self, x, cos, sin, attn_mask):
@@ -972,7 +1193,7 @@ class MicroTransformerBlock(nn.Module):
 
         scores = torch.matmul(q, k.transpose(-2, -1)) / math.sqrt(self.head_dim)
         scores = scores.masked_fill(attn_mask, float('-inf'))
-        probs = F.softmax(scores, dim=-1)
+        probs = F.softmax(scores.float(), dim=-1).to(q.dtype)
         probs = self.drop(probs)
         attn = torch.matmul(probs, v).transpose(1, 2).contiguous().view(B, T, D)
         x = x + self.drop(self.wo(attn))
@@ -998,7 +1219,7 @@ class T9NeuralReranker(nn.Module):
         self.emb = nn.Embedding(vocab_size, dim)
         self.vocab_bias = nn.Parameter(torch.zeros(vocab_size))
 
-        self.w_in = nn.Linear(dim, dim, bias=True)
+        self.w_in = QATLinear(dim, dim, bias=True)
         self.norm_in = RMSNorm(dim)
 
         self.layers = nn.ModuleList([
@@ -1009,16 +1230,23 @@ class T9NeuralReranker(nn.Module):
 
         # Ветка тематического контекста документа (с вентилем)
         self.ln_topic = RMSNorm(dim)
-        self.wt1 = nn.Linear(dim, topic_hidden_dim, bias=True)
-        self.wt2 = nn.Linear(topic_hidden_dim, dim, bias=True)
-        self.wg = nn.Linear(dim * 2, dim, bias=True)
+        self.wt1 = QATLinear(dim, topic_hidden_dim, bias=True)
+        self.wt2 = QATLinear(topic_hidden_dim, dim, bias=True)
+        self.wg = QATLinear(dim * 2, dim, bias=True)
 
         # Раздельная выходная проекция
         self.ln_out = RMSNorm(dim)
-        self.w_out = nn.Linear(dim, dim, bias=True)
+        self.w_out = QATLinear(dim, dim, bias=True)
         self.logit_scale = 1.0
 
         self._init_weights()
+
+    def set_qat(self, enabled):
+        flag = bool(enabled)
+        self.qat_enabled = flag
+        for m in self.modules():
+            if isinstance(m, QATLinear):
+                m.qat_enabled = flag
 
     def _init_weights(self):
         nn.init.normal_(self.emb.weight, mean=0.0, std=0.08)
@@ -1054,16 +1282,66 @@ class T9NeuralReranker(nn.Module):
             valid_t = (topic_ids >= SPECIAL_COUNT).float()  # [B, K_t]
             t_cnt = valid_t.sum(dim=1, keepdim=True).clamp(min=1.0)  # [B, 1]
             e_t = F.embedding(topic_ids, emb_w)  # [B, K_t, D]
-            t_mean = (e_t * valid_t.unsqueeze(-1)).sum(dim=1) / t_cnt  # [B, D]
+            t_mean = ((e_t.float() * valid_t.unsqueeze(-1)).sum(dim=1) / t_cnt).to(h.dtype)  # [B, D]
             t_vec = self.wt2(F.silu(self.wt1(self.ln_topic(t_mean))))  # [B, D]
             t_vec_exp = t_vec.unsqueeze(1).expand_as(h)  # [B, T, D]
             gate_in = torch.cat([h, t_vec_exp], dim=-1)  # [B, T, 2D]
-            gate = torch.sigmoid(self.wg(gate_in))  # [B, T, D]
-            active = topic_mask.float().view(-1, 1, 1)
+            gate = torch.sigmoid(self.wg(gate_in).float()).to(h.dtype)  # [B, T, D]
+            active = topic_mask.to(h.dtype).view(-1, 1, 1)
             h = h + active * (gate * t_vec_exp)
 
         q = self.w_out(self.ln_out(h)) * self.logit_scale
         return q
+
+
+class ModelEMA:
+    """Экспоненциальное скользящее среднее весов модели в fp32 для более стабильной генерализации."""
+
+    def __init__(self, model, decay=0.999):
+        self.decay = float(decay)
+        self.shadow = {
+            name: param.detach().float().clone()
+            for name, param in model.named_parameters()
+            if param.requires_grad
+        }
+
+    @torch.no_grad()
+    def update(self, model, step):
+        d = min(self.decay, (1.0 + step) / (10.0 + step))
+        one_minus_d = 1.0 - d
+        for name, param in model.named_parameters():
+            if name in self.shadow:
+                self.shadow[name].mul_(d).add_(param.detach().float(), alpha=one_minus_d)
+
+    @torch.no_grad()
+    def swap_in(self, model):
+        backup = {}
+        for name, param in model.named_parameters():
+            if name in self.shadow:
+                backup[name] = param.detach().clone()
+                param.copy_(self.shadow[name].to(param.dtype))
+        return backup
+
+    @torch.no_grad()
+    def restore(self, model, backup):
+        for name, param in model.named_parameters():
+            if name in backup:
+                param.copy_(backup[name])
+
+    def state_dict(self):
+        return {
+            'decay': self.decay,
+            'shadow': {k: v.detach().cpu().clone() for k, v in self.shadow.items()},
+        }
+
+    def load_state_dict(self, state, device):
+        if not state:
+            return
+        self.decay = float(state.get('decay', self.decay))
+        src = state.get('shadow', {})
+        for k, v in src.items():
+            if k in self.shadow:
+                self.shadow[k].copy_(v.to(device=device, dtype=torch.float32))
 
 
 def build_banded_causal_mask(seq_len, window, device):
@@ -1178,29 +1456,34 @@ class DocumentChunkSampler:
                 # Предпочитаем слова того же документа ВНЕ текущего окна [pos..pos+clen] (без утечки таргета!)
                 before_len = pos - ds
                 after_len = de - (pos + clen)
-                cands = []
                 if before_len >= 6 or after_len >= 6:
-                    # Берём до 48 токенов из соседних частей того же документа
+                    # Быстрый отбор без np.unique/rng.choice (экономит CPU на 2 ядрах Colab)
+                    picked = []
+                    seen = set()
+                    max_t = self.max_topic
+                    ranges = []
                     if before_len > 0:
-                        b0 = max(ds, pos - 96)
-                        sub = tokens[b0:pos]
-                        cm = sub[content_mask[sub]]
-                        if len(cm) > 0:
-                            cands.append(cm)
+                        ranges.append((max(ds, pos - 96), pos))
                     if after_len > 0:
-                        a1 = min(de, pos + clen + 96)
-                        sub = tokens[pos + clen:a1]
-                        cm = sub[content_mask[sub]]
-                        if len(cm) > 0:
-                            cands.append(cm)
-                if cands:
-                    pool = np.concatenate(cands) if len(cands) > 1 else cands[0]
-                    # Убираем пересечение с текущим окном для честной семантической генерализации
-                    uniq = np.unique(pool)
-                    if len(uniq) > self.max_topic:
-                        picked = rng.choice(uniq, size=self.max_topic, replace=False)
-                    else:
-                        picked = uniq
+                        ranges.append((pos + clen, min(de, pos + clen + 96)))
+                    if len(ranges) == 2 and rng.random() < 0.5:
+                        ranges.reverse()
+                    for r0, r1 in ranges:
+                        span = r1 - r0
+                        if span <= 0:
+                            continue
+                        offset = int(rng.integers(0, span))
+                        # Проходим по кругу начиная со случайного смещения
+                        for k in range(span):
+                            idx_t = r0 + ((offset + k) % span)
+                            tok_id = int(tokens[idx_t])
+                            if content_mask[tok_id] and tok_id not in seen:
+                                seen.add(tok_id)
+                                picked.append(tok_id)
+                                if len(picked) >= max_t:
+                                    break
+                        if len(picked) >= max_t:
+                            break
                     if len(picked) >= 2:
                         topic_arr[bi, :len(picked)] = picked
                         topic_mask[bi] = True
@@ -1208,12 +1491,57 @@ class DocumentChunkSampler:
         return x_arr, y_arr, topic_arr, topic_mask
 
 
+class ChunkBatchDataset(Dataset):
+    """Dataset на уровне готовых батчей для multiprocessing DataLoader (num_workers=2 под Colab)."""
+
+    def __init__(self, tokens, doc_starts, doc_langs, content_mask, perm, batch_size,
+                 seq_len=SEQ_LEN, max_topic=8, topic_keep_prob=0.55, seed=42):
+        self.tokens = tokens
+        self.doc_starts = doc_starts
+        self.doc_langs = doc_langs
+        self.content_mask = content_mask
+        self.perm = perm
+        self.batch_size = batch_size
+        self.seq_len = seq_len
+        self.max_topic = max_topic
+        self.topic_keep_prob = topic_keep_prob
+        self.base_seed = seed
+        self.n_batches = len(perm) // batch_size
+        self._sampler = None
+
+    def _get_sampler(self):
+        if self._sampler is None:
+            info = torch.utils.data.get_worker_info()
+            worker_seed = self.base_seed + (info.id * 10007 if info is not None else 0)
+            self._sampler = DocumentChunkSampler(
+                self.tokens, self.doc_starts, self.doc_langs, self.content_mask,
+                seq_len=self.seq_len, max_topic=self.max_topic, seed=worker_seed,
+            )
+        return self._sampler
+
+    def __len__(self):
+        return self.n_batches
+
+    def __getitem__(self, batch_idx):
+        s = self._get_sampler()
+        start = batch_idx * self.batch_size
+        x_np, y_np, t_np, tm_np = s.make_batch(
+            self.perm[start:start + self.batch_size], topic_keep_prob=self.topic_keep_prob
+        )
+        return (
+            torch.from_numpy(x_np),
+            torch.from_numpy(y_np),
+            torch.from_numpy(t_np),
+            torch.from_numpy(tm_np),
+        )
+
+
 def compute_dual_loss(model, q_flat, y_flat, valid_mask, proposal_cdf, log_q_prob,
-                      p1_gpu, p2_gpu, p3_gpu, k_global=512):
+                      p1_gpu, p2_gpu, p3_gpu, p4_gpu, k_global=2048):
     """
     Двойная функция потерь:
       1. Unbiased Log-Q Importance-Sampled Softmax по всему словарю 60k (Next-Word LM)
-      2. Hard Prefix Contrastive CE по 28 конкурентам на те же 1–3 первые буквы (T9 Reranker)
+      2. Hard Prefix + Morph Contrastive CE по 32 конкурентам (p1/p2/p3/p4-p5)
     """
     q = q_flat[valid_mask]  # [N, D] (fp16 under autocast)
     y = y_flat[valid_mask]  # [N]
@@ -1243,7 +1571,7 @@ def compute_dual_loss(model, q_flat, y_flat, valid_mask, proposal_cdf, log_q_pro
     global_all = torch.cat([pos_logits.unsqueeze(1), gneg_adj], dim=1)  # [N, 1 + K]
     loss_global = F.cross_entropy(global_all, torch.zeros(N, dtype=torch.long, device=q.device))
 
-    # --- 2. Hard Prefix Negative Cross-Entropy (только для реальных слов >= SPECIAL_COUNT) ---
+    # --- 2. Hard Prefix + Morph Negative Cross-Entropy (только для реальных слов >= SPECIAL_COUNT) ---
     word_mask = y >= SPECIAL_COUNT
     if word_mask.any():
         qw = q[word_mask]  # [Nw, D]
@@ -1251,20 +1579,22 @@ def compute_dual_loss(model, q_flat, y_flat, valid_mask, proposal_cdf, log_q_pro
         pos_w = pos_logits[word_mask]  # [Nw]
         Nw = yw.shape[0]
 
-        # Берём 8 из p1 (32), 12 из p2 (32), 8 из p3 (16) -> 28 жёстких префиксных конкурентов
-        r1 = torch.randint(0, 32, (Nw, 8), device=q.device)
-        r2 = torch.randint(0, 32, (Nw, 12), device=q.device)
+        # Берём 6 из p1 (32), 10 из p2 (32), 8 из p3 (16), 8 из p4/p5 (16) -> 32 жёстких конкурента
+        r1 = torch.randint(0, 32, (Nw, 6), device=q.device)
+        r2 = torch.randint(0, 32, (Nw, 10), device=q.device)
         r3 = torch.randint(0, 16, (Nw, 8), device=q.device)
+        r4 = torch.randint(0, 16, (Nw, 8), device=q.device)
         n1 = torch.gather(p1_gpu[yw], 1, r1)
         n2 = torch.gather(p2_gpu[yw], 1, r2)
         n3 = torch.gather(p3_gpu[yw], 1, r3)
-        pneg_ids = torch.cat([n1, n2, n3], dim=1)  # [Nw, 28]
+        n4 = torch.gather(p4_gpu[yw], 1, r4)
+        pneg_ids = torch.cat([n1, n2, n3, n4], dim=1)  # [Nw, 32]
 
-        e_pneg = F.embedding(pneg_ids, emb_w)  # [Nw, 28, D]
-        pneg_logits = torch.bmm(e_pneg, qw.unsqueeze(-1)).squeeze(-1).float() + bias[pneg_ids]  # [Nw, 28]
+        e_pneg = F.embedding(pneg_ids, emb_w)  # [Nw, 32, D]
+        pneg_logits = torch.bmm(e_pneg, qw.unsqueeze(-1)).squeeze(-1).float() + bias[pneg_ids]  # [Nw, 32]
         pneg_logits = pneg_logits.masked_fill(pneg_ids == yw.unsqueeze(1), -1e9)
 
-        prefix_all = torch.cat([pos_w.unsqueeze(1), pneg_logits], dim=1)  # [Nw, 29]
+        prefix_all = torch.cat([pos_w.unsqueeze(1), pneg_logits], dim=1)  # [Nw, 33]
         loss_prefix = F.cross_entropy(
             prefix_all, torch.zeros(Nw, dtype=torch.long, device=q.device), label_smoothing=0.01
         )
@@ -1276,8 +1606,8 @@ def compute_dual_loss(model, q_flat, y_flat, valid_mask, proposal_cdf, log_q_pro
 
 
 @torch.no_grad()
-def evaluate_model(model, sampler, val_chunks, proposal_cdf, log_q_prob, p1_gpu, p2_gpu, p3_gpu,
-                   cos, sin, full_mask, device, batch_size=128):
+def evaluate_model(model, sampler, val_chunks, proposal_cdf, log_q_prob, p1_gpu, p2_gpu, p3_gpu, p4_gpu,
+                   cos, sin, full_mask, device, batch_size=128, k_global=512):
     model.eval()
     g_sum = 0.0
     p_sum = 0.0
@@ -1295,13 +1625,14 @@ def evaluate_model(model, sampler, val_chunks, proposal_cdf, log_q_prob, p1_gpu,
         t = torch.from_numpy(t_np).to(device, non_blocking=True)
         tm = torch.from_numpy(tm_np).to(device, non_blocking=True)
 
-        with torch.amp.autocast('cuda', enabled=(device.type == 'cuda')):
+        with torch.amp.autocast('cuda', dtype=torch.float16, enabled=(device.type == 'cuda')):
             q = model.forward_queries(x, t, tm, cos, sin, full_mask)
             q_flat = q.reshape(-1, model.dim)
             y_flat = y.reshape(-1)
             vmask = (y_flat != TOKEN_PAD) & (y_flat != TOKEN_UNK) & (y_flat != TOKEN_BOS)
             _, lg, lp = compute_dual_loss(
-                model, q_flat, y_flat, vmask, proposal_cdf, log_q_prob, p1_gpu, p2_gpu, p3_gpu, k_global=512
+                model, q_flat, y_flat, vmask, proposal_cdf, log_q_prob,
+                p1_gpu, p2_gpu, p3_gpu, p4_gpu, k_global=k_global
             )
 
             # Точность Top-1 среди топ-12 конкурентов на тот же 2-буквенный префикс!
@@ -1309,10 +1640,10 @@ def evaluate_model(model, sampler, val_chunks, proposal_cdf, log_q_prob, p1_gpu,
             if wmask.any():
                 qw = q_flat[wmask]
                 yw = y_flat[wmask]
-                emb_w = model.get_emb_weight()
-                pos_l = (qw * F.embedding(yw, emb_w)).sum(dim=-1) + model.vocab_bias[yw]
+                emb_w = model.get_emb_weight().to(qw.dtype)
+                pos_l = (qw * F.embedding(yw, emb_w)).sum(dim=-1, dtype=torch.float32) + model.vocab_bias[yw].float()
                 cand_neg = p2_gpu[yw, :12]  # топ-12 конкурентов на те же 2 буквы
-                neg_l = torch.bmm(F.embedding(cand_neg, emb_w), qw.unsqueeze(-1)).squeeze(-1) + model.vocab_bias[cand_neg]
+                neg_l = torch.bmm(F.embedding(cand_neg, emb_w), qw.unsqueeze(-1)).squeeze(-1).float() + model.vocab_bias[cand_neg].float()
                 wins = (pos_l.unsqueeze(1) > neg_l).all(dim=1)
                 top1_p2_hits += int(wins.sum().item())
                 top1_p2_total += int(yw.shape[0])
@@ -1468,6 +1799,26 @@ def export_neural_lm(model, words, ru_count, en_count, out_path, parity_out=None
 
 
 @torch.no_grad()
+def atomic_torch_save(obj, dest_path):
+    """Атомарное сохранение чекпоинта (безопасно для Google Drive FUSE)."""
+    os.makedirs(os.path.dirname(os.path.abspath(dest_path)), exist_ok=True)
+    tmp_path = dest_path + '.tmp'
+    torch.save(obj, tmp_path)
+    os.replace(tmp_path, dest_path)
+
+
+def _lookup_probe_id(word, ru_map, en_map):
+    if not word:
+        return TOKEN_UNK
+    c0 = word[0]
+    if 'а' <= c0 <= 'я' or c0 == 'ё':
+        return ru_map.get(fold_ru(word), TOKEN_UNK)
+    if 'a' <= c0 <= 'z':
+        return en_map.get(word, TOKEN_UNK)
+    return TOKEN_UNK
+
+
+@torch.no_grad()
 def export_parity_probe(model, words, ru_count, parity_out):
     """Сохраняет эталонный fp32-вектор выходов PyTorch для сверки с JS 04c_neural_reranker.js."""
     device = next(model.parameters()).device
@@ -1493,14 +1844,24 @@ def export_parity_probe(model, words, ru_count, parity_out):
             'topic': [],
             'cands': ['картой', 'карта', 'каждый', 'кабинет'],
         },
+        {
+            'lang': 'ru',
+            'ctx': ['настроил', 'docker', 'и', 'открыл'],
+            'topic': ['сервер', 'проект', 'code', 'api'],
+            'cands': ['проект', 'порт', 'привет', 'проблема'],
+        },
     ]
 
     results = []
     for pr in probes:
         wmap = ru_map if pr['lang'] == 'ru' else en_map
-        ids = [wmap.get(w, TOKEN_UNK) for w in pr['ctx']]
+        ids = [_lookup_probe_id(w, ru_map, en_map) for w in pr['ctx']]
         x = torch.tensor([ids], dtype=torch.long, device=device)
-        tids = [wmap[w] for w in pr['topic'] if w in wmap]
+        tids = [
+            tid for w in pr['topic']
+            for tid in (_lookup_probe_id(w, ru_map, en_map),)
+            if tid >= SPECIAL_COUNT
+        ]
         if tids:
             t_tensor = torch.tensor([tids], dtype=torch.long, device=device)
             tm = torch.tensor([True], dtype=torch.bool, device=device)
@@ -1527,20 +1888,65 @@ def export_parity_probe(model, words, ru_count, parity_out):
         })
         print(f'  [probe {pr["lang"]}] {pr["ctx"]} -> {c_scores}', flush=True)
 
+    os.makedirs(os.path.dirname(os.path.abspath(parity_out)), exist_ok=True)
     with open(parity_out, 'w', encoding='utf-8') as f:
         json.dump(results, f, ensure_ascii=False, indent=2)
 
 
+def _save_training_ckpt(ckpt_dir, model, ema, optimizer, scaler, epoch, epoch_step, global_step,
+                        qat_enabled, best_val_p2, arch_meta):
+    ckpt_path = os.path.join(ckpt_dir, 'last_ckpt.pt')
+    payload = {
+        'arch': arch_meta,
+        'state_dict': {k: v.detach().cpu().clone() for k, v in model.state_dict().items()},
+        'ema_state': ema.state_dict() if ema is not None else None,
+        'optimizer': optimizer.state_dict(),
+        'scaler': scaler.state_dict(),
+        'epoch': epoch,
+        'epoch_step': epoch_step,
+        'global_step': global_step,
+        'qat_enabled': bool(qat_enabled),
+        'best_val_p2': float(best_val_p2),
+        'torch_rng': torch.get_rng_state(),
+        'cuda_rng': torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+    }
+    atomic_torch_save(payload, ckpt_path)
+    print(
+        f'  [ckpt] Saved {ckpt_path} (ep={epoch}, ep_step={epoch_step}, step={global_step:,}, best={best_val_p2:.2f}%)',
+        flush=True,
+    )
+
+
 def main():
-    parser = argparse.ArgumentParser(description='Train and export RU/EN T9 Neural Reranker')
-    parser.add_argument('--epochs', type=int, default=3, help='Number of training epochs (default: 3)')
-    parser.add_argument('--batch-size', type=int, default=128, help='Batch size (default: 128)')
+    default_workers = 0 if os.name == 'nt' else 2
+    parser = argparse.ArgumentParser(description='Train and export RU/EN T9 Neural Reranker v2 (T9NL v1)')
+    parser.add_argument('--root-dir', type=str, default=ROOT, help='Project root containing scripts/ for decontam')
+    parser.add_argument('--data-dir', type=str, default=DATA_DIR, help='Directory with dictionaries')
+    parser.add_argument('--corpus-dir', type=str, default=CORPUS_DIR, help='Directory for downloaded parquet shards')
+    parser.add_argument('--cache-dir', type=str, default=CACHE_DIR, help='Directory for vocab.json & corpus_packed.npz')
+    parser.add_argument('--ckpt-dir', type=str, default='', help='Directory for last_ckpt.pt & best_model.pt (default: cache-dir)')
+    parser.add_argument('--epochs', type=int, default=4, help='Number of training epochs (default: 4)')
+    parser.add_argument('--batch-size', type=int, default=256, help='Batch size (default: 256)')
     parser.add_argument('--lr', type=float, default=3e-3, help='Peak learning rate (default: 3e-3)')
     parser.add_argument('--corpus-scale', type=float, default=1.0, help='Scale factor for corpus token budgets')
+    parser.add_argument('--k-global', type=int, default=2048, help='Sampled Softmax global negatives (default: 2048)')
+    parser.add_argument('--num-layers', type=int, default=NUM_LAYERS, help=f'Transformer layers (default: {NUM_LAYERS})')
+    parser.add_argument('--ffn-dim', type=int, default=FFN_DIM, help=f'FFN hidden dim (default: {FFN_DIM})')
+    parser.add_argument('--topic-hidden-dim', type=int, default=TOPIC_HIDDEN_DIM, help=f'Topic hidden dim (default: {TOPIC_HIDDEN_DIM})')
+    parser.add_argument('--ema-decay', type=float, default=0.999, help='EMA decay (0 to disable, default: 0.999)')
+    parser.add_argument('--num-workers', type=int, default=default_workers, help=f'DataLoader workers (default: {default_workers})')
+    parser.add_argument('--save-every', type=int, default=1000, help='Save last_ckpt.pt every N steps (default: 1000)')
+    parser.add_argument('--eval-every', type=int, default=2000, help='Evaluate on val every N steps (default: 2000)')
+    parser.add_argument('--resume', action='store_true', help='Resume training from ckpt-dir/last_ckpt.pt')
+    parser.add_argument('--prepare-only', action='store_true', help='Download/tokenize corpus and exit')
+    parser.add_argument('--export-only', action='store_true', help='Export best_model.pt (or last_ckpt.pt) and exit')
     parser.add_argument('--max-steps', type=int, default=0, help='Optional cap on optimizer steps (0 = full epochs)')
     parser.add_argument('--parity-out', type=str, default='', help='Optional JSON path for PyTorch/JS parity check')
     parser.add_argument('--out', type=str, default=OUT_PATH, help='Output .bin.gz path')
     args = parser.parse_args()
+
+    ckpt_dir = args.ckpt_dir or args.cache_dir
+    os.makedirs(ckpt_dir, exist_ok=True)
 
     t_start = time.time()
     torch.manual_seed(42)
@@ -1555,13 +1961,50 @@ def main():
     else:
         print('[WARN] CUDA not available, falling back to CPU!', flush=True)
 
-    ru_dict, en_dict, priority_ru, priority_en = load_reference_dictionaries()
+    ru_dict, en_dict, priority_ru, priority_en = load_reference_dictionaries(data_dir=args.data_dir)
     words, ru_count, en_count, token_freq, tokens, doc_starts, doc_langs = build_vocab_and_corpus(
-        ru_dict, en_dict, priority_ru, priority_en, scale=args.corpus_scale
+        ru_dict, en_dict, priority_ru, priority_en, scale=args.corpus_scale,
+        root_dir=args.root_dir, corpus_dir=args.corpus_dir, cache_dir=args.cache_dir,
     )
-    vocab_size = len(words)
+    if args.prepare_only:
+        print(f'[done] Corpus preparation complete in {(time.time() - t_start) / 60.0:.1f} min -> {args.cache_dir}', flush=True)
+        return
 
-    p1_tab, p2_tab, p3_tab = build_hard_prefix_tables(words, ru_count, token_freq)
+    vocab_size = len(words)
+    arch_meta = {
+        'vocab_size': vocab_size,
+        'dim': DIM,
+        'ffn_dim': args.ffn_dim,
+        'num_layers': args.num_layers,
+        'num_heads': NUM_HEADS,
+        'topic_hidden_dim': args.topic_hidden_dim,
+    }
+
+    model = T9NeuralReranker(
+        vocab_size=vocab_size,
+        dim=DIM,
+        ffn_dim=args.ffn_dim,
+        num_layers=args.num_layers,
+        num_heads=NUM_HEADS,
+        topic_hidden_dim=args.topic_hidden_dim,
+    ).to(device)
+
+    best_ckpt_path = os.path.join(ckpt_dir, 'best_model.pt')
+    last_ckpt_path = os.path.join(ckpt_dir, 'last_ckpt.pt')
+
+    if args.export_only:
+        src_ckpt = best_ckpt_path if os.path.exists(best_ckpt_path) else last_ckpt_path
+        if not os.path.exists(src_ckpt):
+            raise FileNotFoundError(f'No checkpoint found in {ckpt_dir} (expected best_model.pt or last_ckpt.pt)')
+        print(f'[export-only] Loading checkpoint {src_ckpt}', flush=True)
+        data = torch.load(src_ckpt, map_location=device, weights_only=False)
+        model.load_state_dict(data['state_dict'])
+        model.set_qat(False)
+        export_neural_lm(model, words, ru_count, en_count, args.out, parity_out=args.parity_out or None)
+        print(f'[done] Export-only finished in {(time.time() - t_start):.1f}s', flush=True)
+        return
+
+    p1_tab, p2_tab, p3_tab, p4_tab = build_hard_prefix_tables(words, ru_count, token_freq)
     content_mask = build_content_mask(words)
 
     sampler = DocumentChunkSampler(tokens, doc_starts, doc_langs, content_mask, seq_len=SEQ_LEN)
@@ -1578,8 +2021,8 @@ def main():
     p1_gpu = torch.from_numpy(p1_tab).long().to(device)
     p2_gpu = torch.from_numpy(p2_tab).long().to(device)
     p3_gpu = torch.from_numpy(p3_tab).long().to(device)
+    p4_gpu = torch.from_numpy(p4_tab).long().to(device)
 
-    model = T9NeuralReranker(vocab_size=vocab_size).to(device)
     # Инициализируем vocab_bias логарифмом частоты слова для мгновенной сходимости!
     with torch.no_grad():
         freq_prob = np.maximum(token_freq, 1.0) / float(token_freq.sum())
@@ -1588,7 +2031,13 @@ def main():
         model.vocab_bias.copy_(torch.from_numpy(init_bias).to(device))
 
     n_params = sum(p.numel() for p in model.parameters())
-    print(f'[model] T9NeuralReranker params={n_params:,} (dim={DIM}, layers={NUM_LAYERS}, heads={NUM_HEADS}, ffn={FFN_DIM})', flush=True)
+    print(
+        f'[model] T9NeuralReranker params={n_params:,} '
+        f'(dim={DIM}, layers={args.num_layers}, heads={NUM_HEADS}, ffn={args.ffn_dim}, topic={args.topic_hidden_dim})',
+        flush=True,
+    )
+
+    ema = ModelEMA(model, decay=args.ema_decay) if args.ema_decay > 0.0 else None
 
     # Раздельные группы весов: без weight_decay на bias / RMSNorm
     decay_params = []
@@ -1618,40 +2067,171 @@ def main():
     warmup_steps = max(100, int(total_steps * 0.04))
     qat_start_step = int(total_steps * 0.85)
 
-    print(
-        f'\n=== Шаг 4: Обучение на {device} ({args.epochs} эп., {total_steps:,} шагов, batch={args.batch_size}, QAT с шага {qat_start_step:,}) ===',
-        flush=True,
-    )
-
     cos, sin = precompute_rope(SEQ_LEN, HEAD_DIM, device)
     # Предвычисляем маски окон: 9 (основная) и короткие 2..5 (чтобы модель отлично работала и на 2-словном контексте)
     mask_full = build_banded_causal_mask(SEQ_LEN, MAX_ATTN_WINDOW, device)
     short_masks = [build_banded_causal_mask(SEQ_LEN, w, device) for w in (2, 3, 4, 5)]
 
     scaler = torch.amp.GradScaler('cuda', enabled=(device.type == 'cuda'))
+    start_epoch = 1
+    start_epoch_step = 0
     global_step = 0
     best_val_p2 = -1.0
     best_state = None
-    t_train = time.time()
-    rng = np.random.default_rng(123)
+    qat_active = False
 
-    for epoch in range(1, args.epochs + 1):
-        perm = rng.permutation(train_chunks)
+    if args.resume and os.path.exists(last_ckpt_path):
+        print(f'[resume] Loading {last_ckpt_path}...', flush=True)
+        ckpt = torch.load(last_ckpt_path, map_location=device, weights_only=False)
+        saved_arch = ckpt.get('arch', {})
+        for k, v in arch_meta.items():
+            if saved_arch.get(k) != v:
+                raise RuntimeError(f'Checkpoint arch mismatch on {k}: saved={saved_arch.get(k)}, current={v}')
+        model.load_state_dict(ckpt['state_dict'])
+        if ema is not None and ckpt.get('ema_state') is not None:
+            ema.load_state_dict(ckpt['ema_state'], device)
+        optimizer.load_state_dict(ckpt['optimizer'])
+        scaler.load_state_dict(ckpt['scaler'])
+        start_epoch = int(ckpt.get('epoch', 1))
+        start_epoch_step = int(ckpt.get('epoch_step', 0))
+        global_step = int(ckpt.get('global_step', 0))
+        qat_active = bool(ckpt.get('qat_enabled', False))
+        model.set_qat(qat_active)
+        best_val_p2 = float(ckpt.get('best_val_p2', -1.0))
+        if 'torch_rng' in ckpt and ckpt['torch_rng'] is not None:
+            torch.set_rng_state(ckpt['torch_rng'].cpu())
+        if torch.cuda.is_available() and ckpt.get('cuda_rng') is not None:
+            try:
+                torch.cuda.set_rng_state_all([s.cpu() for s in ckpt['cuda_rng']])
+            except Exception:
+                pass
+        if os.path.exists(best_ckpt_path):
+            bckpt = torch.load(best_ckpt_path, map_location='cpu', weights_only=False)
+            best_state = bckpt.get('state_dict')
+            best_val_p2 = max(best_val_p2, float(bckpt.get('val_p2_top1', -1.0)))
+        print(
+            f'[resume] Restored ep={start_epoch}, ep_step={start_epoch_step}, '
+            f'global_step={global_step:,}/{total_steps:,}, qat={qat_active}, best={best_val_p2:.2f}%',
+            flush=True,
+        )
+
+    print(
+        f'\n=== Шаг 4: Обучение на {device} ({args.epochs} эп., {total_steps:,} шагов, '
+        f'batch={args.batch_size}, k_global={args.k_global}, workers={args.num_workers}, '
+        f'QAT с шага {qat_start_step:,}, EMA={args.ema_decay}) ===',
+        flush=True,
+    )
+
+    t_train = time.time()
+    val_k_global = min(args.k_global, 1024)
+
+    def run_eval_and_save(epoch_num, ep_step_num):
+        nonlocal best_val_p2, best_state
+        ev_raw = evaluate_model(
+            model, sampler, val_chunks, proposal_cdf, log_q_prob,
+            p1_gpu, p2_gpu, p3_gpu, p4_gpu, cos, sin, mask_full, device,
+            batch_size=args.batch_size, k_global=val_k_global,
+        )
+        chosen_tag = 'raw'
+        chosen_ev = ev_raw
+        chosen_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+
+        if ema is not None:
+            backup = ema.swap_in(model)
+            ev_ema = evaluate_model(
+                model, sampler, val_chunks, proposal_cdf, log_q_prob,
+                p1_gpu, p2_gpu, p3_gpu, p4_gpu, cos, sin, mask_full, device,
+                batch_size=args.batch_size, k_global=val_k_global,
+            )
+            if ev_ema['val_p2_top1'] >= ev_raw['val_p2_top1']:
+                chosen_tag = 'ema'
+                chosen_ev = ev_ema
+                chosen_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            ema.restore(model, backup)
+            print(
+                f'  [VAL step {global_step}] raw p2={ev_raw["val_p2_top1"]:.2f}% (g={ev_raw["val_global"]:.4f}, p={ev_raw["val_prefix"]:.4f}) | '
+                f'ema p2={ev_ema["val_p2_top1"]:.2f}% (g={ev_ema["val_global"]:.4f}, p={ev_ema["val_prefix"]:.4f}) -> {chosen_tag}',
+                flush=True,
+            )
+        else:
+            print(
+                f'  [VAL step {global_step}] global={ev_raw["val_global"]:.4f} | '
+                f'prefix={ev_raw["val_prefix"]:.4f} | 2-char prefix Top-1={ev_raw["val_p2_top1"]:.2f}%',
+                flush=True,
+            )
+
+        if chosen_ev['val_p2_top1'] >= best_val_p2:
+            best_val_p2 = chosen_ev['val_p2_top1']
+            best_state = chosen_state
+            atomic_torch_save(
+                {
+                    'arch': arch_meta,
+                    'state_dict': best_state,
+                    'val_p2_top1': best_val_p2,
+                    'val_global': chosen_ev['val_global'],
+                    'val_prefix': chosen_ev['val_prefix'],
+                    'source': chosen_tag,
+                    'epoch': epoch_num,
+                    'step': global_step,
+                },
+                best_ckpt_path,
+            )
+            print(f'  [BEST] Updated {best_ckpt_path} ({chosen_tag}, 2-char p2={best_val_p2:.2f}%)', flush=True)
+
+    for epoch in range(start_epoch, args.epochs + 1):
+        if global_step >= total_steps:
+            break
+        # Детерминированная перестановка по номеру эпохи для точного resume
+        ep_rng = np.random.default_rng(123 + epoch)
+        perm = ep_rng.permutation(train_chunks)
+        skip_steps = start_epoch_step if epoch == start_epoch else 0
+        if skip_steps > 0:
+            skip_items = skip_steps * args.batch_size
+            if skip_items >= len(perm):
+                continue
+            perm_remaining = perm[skip_items:]
+            print(f'  [resume] Epoch {epoch}: skipping {skip_steps:,} completed batches', flush=True)
+        else:
+            perm_remaining = perm
+
         running_loss = 0.0
         running_g = 0.0
         running_p = 0.0
         log_steps = 0
+        ep_step = skip_steps
         t_log = time.time()
 
-        for x_np, y_np, t_np, tm_np in sampler.iter_prefetched(perm, args.batch_size, topic_keep_prob=0.55):
+        if args.num_workers > 0:
+            ds = ChunkBatchDataset(
+                tokens, doc_starts, doc_langs, content_mask,
+                perm_remaining, args.batch_size,
+                seq_len=SEQ_LEN, topic_keep_prob=0.55, seed=1000 + epoch * 97 + skip_steps,
+            )
+            batch_iter = DataLoader(
+                ds,
+                batch_size=None,
+                num_workers=args.num_workers,
+                pin_memory=(device.type == 'cuda'),
+                prefetch_factor=2,
+                persistent_workers=False,
+            )
+        else:
+            batch_iter = (
+                (torch.from_numpy(x_np), torch.from_numpy(y_np), torch.from_numpy(t_np), torch.from_numpy(tm_np))
+                for x_np, y_np, t_np, tm_np in sampler.iter_prefetched(perm_remaining, args.batch_size, topic_keep_prob=0.55)
+            )
+
+        for x_cpu, y_cpu, t_cpu, tm_cpu in batch_iter:
             if global_step >= total_steps:
                 break
             global_step += 1
+            ep_step += 1
 
-            # Включаем QAT (STE int8 на эмбеддингах) на последних 15% шагов
-            if global_step == qat_start_step:
-                model.qat_enabled = True
-                print(f'  [QAT] Enabled per-row int8 STE on embeddings at step {global_step:,}', flush=True)
+            # Включаем QAT (STE int8 на эмбеддингах и ВСЕХ nn.Linear) на последних 15% шагов
+            if not qat_active and global_step >= qat_start_step:
+                qat_active = True
+                model.set_qat(True)
+                print(f'  [QAT] Enabled per-row int8 STE on embeddings + all QATLinear layers at step {global_step:,}', flush=True)
 
             # Warmup + Cosine LR
             if global_step <= warmup_steps:
@@ -1662,22 +2242,23 @@ def main():
             for pg in optimizer.param_groups:
                 pg['lr'] = lr_now
 
-            x = torch.from_numpy(x_np).to(device, non_blocking=True)
-            y = torch.from_numpy(y_np).to(device, non_blocking=True)
-            t = torch.from_numpy(t_np).to(device, non_blocking=True)
-            tm = torch.from_numpy(tm_np).to(device, non_blocking=True)
+            x = x_cpu.to(device, non_blocking=True)
+            y = y_cpu.to(device, non_blocking=True)
+            t = t_cpu.to(device, non_blocking=True)
+            tm = tm_cpu.to(device, non_blocking=True)
 
             # 75% полное окно (<= 9 токенов), 25% укороченный контекст (2..5 токенов)
             attn_mask = mask_full if (global_step % 4 != 0) else short_masks[(global_step // 4) % len(short_masks)]
 
             optimizer.zero_grad(set_to_none=True)
-            with torch.amp.autocast('cuda', enabled=(device.type == 'cuda')):
+            with torch.amp.autocast('cuda', dtype=torch.float16, enabled=(device.type == 'cuda')):
                 q = model.forward_queries(x, t, tm, cos, sin, attn_mask)
                 q_flat = q.reshape(-1, model.dim)
                 y_flat = y.reshape(-1)
                 vmask = (y_flat != TOKEN_PAD) & (y_flat != TOKEN_UNK) & (y_flat != TOKEN_BOS)
                 loss, lg, lp = compute_dual_loss(
-                    model, q_flat, y_flat, vmask, proposal_cdf, log_q_prob, p1_gpu, p2_gpu, p3_gpu, k_global=512
+                    model, q_flat, y_flat, vmask, proposal_cdf, log_q_prob,
+                    p1_gpu, p2_gpu, p3_gpu, p4_gpu, k_global=args.k_global
                 )
 
             scaler.scale(loss).backward()
@@ -1685,6 +2266,9 @@ def main():
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.5)
             scaler.step(optimizer)
             scaler.update()
+
+            if ema is not None:
+                ema.update(model, global_step)
 
             running_loss += float(loss.item())
             running_g += float(lg.item())
@@ -1695,9 +2279,11 @@ def main():
                 dt = max(1e-3, time.time() - t_log)
                 tok_s = (log_steps * args.batch_size * SEQ_LEN) / dt
                 elapsed_m = (time.time() - t_train) / 60.0
-                eta_m = elapsed_m * (total_steps - global_step) / max(1, global_step)
+                steps_done_session = max(1, global_step - (0 if not args.resume else 0))
+                rem_steps = max(0, total_steps - global_step)
+                eta_m = (rem_steps * args.batch_size * SEQ_LEN) / max(1.0, tok_s * 60.0)
                 print(
-                    f'  ep {epoch} step {global_step:6d}/{total_steps} | '
+                    f'  ep {epoch}/{args.epochs} step {global_step:6d}/{total_steps} | '
                     f'loss={running_loss / log_steps:.4f} (glob={running_g / log_steps:.4f}, pref={running_p / log_steps:.4f}) | '
                     f'lr={lr_now:.5f} | {tok_s:,.0f} tok/s | {elapsed_m:.1f}m (ETA {eta_m:.1f}m)',
                     flush=True,
@@ -1706,28 +2292,28 @@ def main():
                 log_steps = 0
                 t_log = time.time()
 
-            if global_step % 2500 == 0 or global_step == total_steps:
-                ev = evaluate_model(
-                    model, sampler, val_chunks, proposal_cdf, log_q_prob, p1_gpu, p2_gpu, p3_gpu,
-                    cos, sin, mask_full, device, batch_size=args.batch_size
-                )
-                print(
-                    f'  [VAL step {global_step}] global={ev["val_global"]:.4f} | '
-                    f'prefix={ev["val_prefix"]:.4f} | 2-char prefix Top-1={ev["val_p2_top1"]:.2f}%',
-                    flush=True,
-                )
-                if ev['val_p2_top1'] >= best_val_p2:
-                    best_val_p2 = ev['val_p2_top1']
-                    best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
-                    ckpt_path = os.path.join(CACHE_DIR, 'best_model.pt')
-                    torch.save({'state_dict': best_state, 'val_p2_top1': best_val_p2, 'step': global_step}, ckpt_path)
+            if global_step % args.eval_every == 0 or global_step == total_steps:
+                run_eval_and_save(epoch, ep_step)
 
-        if global_step >= total_steps:
-            break
+            if args.save_every > 0 and global_step % args.save_every == 0 and global_step < total_steps:
+                _save_training_ckpt(
+                    ckpt_dir, model, ema, optimizer, scaler, epoch, ep_step,
+                    global_step, qat_active, best_val_p2, arch_meta,
+                )
+
+        # Конец эпохи: всегда оцениваем (если не оценили прямо на последнем шаге) и сохраняем чекпоинт
+        if global_step > 0 and global_step % args.eval_every != 0 and global_step != total_steps:
+            run_eval_and_save(epoch, ep_step)
+        next_epoch = epoch + 1
+        _save_training_ckpt(
+            ckpt_dir, model, ema, optimizer, scaler, next_epoch, 0,
+            global_step, qat_active, best_val_p2, arch_meta,
+        )
 
     if best_state is not None:
         model.load_state_dict(best_state)
         model.to(device)
+        model.set_qat(False)
         print(f'[train] Restored best checkpoint (val 2-char prefix Top-1={best_val_p2:.2f}%)', flush=True)
 
     print('\n=== Шаг 5: Квантизация int8 и экспорт data/neural_lm.bin.gz ===', flush=True)
