@@ -1607,6 +1607,7 @@
     initSettingsSync();
     if (typeof document.removeEventListener === 'function') {
       document.removeEventListener('focusin', handleFocusInBootstrap, true);
+      document.removeEventListener('input', handleInputBootstrap, true);
     }
     document.addEventListener('input', handleInput, true);
     document.addEventListener('compositionend', handleCompositionEnd, true);
@@ -1646,7 +1647,18 @@
     activateRuntime();
   }
 
+  function handleInputBootstrap(event) {
+    if (runtimeActivated) return;
+    if (isFromOwnHost(event)) return;
+    const rawNode = getEventTarget(event);
+    const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+    if (!target) return;
+    activateRuntime();
+    handleInput(event);
+  }
+
   document.addEventListener('focusin', handleFocusInBootstrap, true);
+  document.addEventListener('input', handleInputBootstrap, true);
 
   const initialFocusedEl = getDeepActiveElement();
   if (initialFocusedEl && resolveEditableTarget(initialFocusedEl)) {

@@ -225,6 +225,8 @@
   ]);
   const CODE_EDITOR_SELECTOR =
     '.monaco-editor, .CodeMirror, .cm-editor, .ace_editor, pre, code';
+  const RICH_TEXT_EDITOR_SELECTOR =
+    '.ql-editor, .ProseMirror, .DraftEditor-root, [data-slate-editor="true"], [data-lexical-editor="true"], rich-textarea';
   const MIRROR_STYLE_PROPS = [
     'direction', 'width', 'paddingTop', 'paddingRight',
     'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth',

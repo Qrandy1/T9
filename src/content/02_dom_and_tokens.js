@@ -44,6 +44,16 @@
     return /\b(inputarea|ace_text-input|cm-content)\b/.test(cls);
   }
 
+  function isRichTextEditableEl(el) {
+    if (!el || el.nodeType !== 1 || typeof el.getAttribute !== 'function') return false;
+    if (!isContentEditableEl(el)) return false;
+    const role = (el.getAttribute('role') || '').trim().toLowerCase();
+    if (role === 'textbox') return true;
+    if ((el.getAttribute('aria-multiline') || '').trim().toLowerCase() === 'true') return true;
+    if (typeof el.closest === 'function' && el.closest(RICH_TEXT_EDITOR_SELECTOR)) return true;
+    return false;
+  }
+
   function isSensitiveField(el) {
     if (!el || el.nodeType !== 1 || typeof el.getAttribute !== 'function') return false;
 
@@ -58,18 +68,21 @@
       return true;
     }
 
+    const tag = (el.tagName || '').toUpperCase();
+    const richTextEditable = isRichTextEditableEl(el);
+
     const autocorrectAttr = (el.getAttribute('autocorrect') || '').trim().toLowerCase();
-    if (autocorrectAttr === 'off') {
+    if (autocorrectAttr === 'off' && !richTextEditable) {
       return true;
     }
 
     const spellcheckAttr = (el.getAttribute('spellcheck') || '').trim().toLowerCase();
-    if (spellcheckAttr === 'false') {
+    if (spellcheckAttr === 'false' && !richTextEditable) {
       return true;
     }
 
     const grammAttr = (el.getAttribute('data-gramm') || '').trim().toLowerCase();
-    if (grammAttr === 'false') {
+    if (grammAttr === 'false' && !richTextEditable && tag !== 'TEXTAREA') {
       return true;
     }
 

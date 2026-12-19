@@ -84,6 +84,7 @@ class MockNode {
   contains(n) { let c = n; while (c) { if (c === this) return true; c = c.parentNode || c.host || null; } return false; }
   getRootNode() { let c = this; while (c.parentNode) c = c.parentNode; return c; }
   addEventListener(t, fn) { if (!this._listeners[t]) this._listeners[t] = []; this._listeners[t].push(fn); }
+  removeEventListener(t, fn) { if (this._listeners[t]) this._listeners[t] = this._listeners[t].filter((f) => f !== fn); }
   dispatchEvent(ev) {
     const ch = []; let c = this;
     while (c) { ch.push(c); c = c.parentNode || (ev.composed ? c.host : null) || null; }
@@ -129,7 +130,7 @@ class MockElement extends MockNode {
   click() { this.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true })); }
   getBoundingClientRect() { return { ...this._rect }; }
   attachShadow() { const sr = new MockShadowRoot(this, this.ownerDocument); this.shadowRoot = sr; return sr; }
-  matches(sel) { return sel.split(',').some((s) => { s = s.trim(); if (!s) return false; if (s.startsWith('#')) return this.id === s.slice(1); if (s.startsWith('.')) return this.classList.contains(s.slice(1)); return s.includes('.') ? (s.split('.')[0] ? this.tagName === s.split('.')[0].toUpperCase() : true) && s.split('.').slice(1).every((c) => this.classList.contains(c)) : this.tagName === s.toUpperCase(); }); }
+  matches(sel) { return sel.split(',').some((s) => { s = s.trim(); if (!s) return false; const am = s.match(/^\[([a-zA-Z0-9_-]+)="([^"]*)"\]$/); if (am) return this.getAttribute(am[1]) === am[2]; if (s.startsWith('#')) return this.id === s.slice(1); if (s.startsWith('.')) return this.classList.contains(s.slice(1)); return s.includes('.') ? (s.split('.')[0] ? this.tagName === s.split('.')[0].toUpperCase() : true) && s.split('.').slice(1).every((c) => this.classList.contains(c)) : this.tagName === s.toUpperCase(); }); }
   closest(s) { let c = this; while (c && c.nodeType === 1) { if (c.matches(s)) return c; c = c.parentElement; } return null; }
   querySelector(s) { return this.querySelectorAll(s)[0] || null; }
   querySelectorAll(s) { const r = []; const w = (n) => { for (const ch of n.childNodes) if (ch.nodeType === 1) { if (ch.matches(s)) r.push(ch); w(ch); } }; w(this); return r; }
@@ -352,6 +353,97 @@ async function run() {
   }
   console.log(`✓ Regression checks (mid-word, Slate beforeinput, ${blocked.length} privacy/editor fields + ${allowedFields.length} allowed controls) passed`);
 
+  // Rich-text editors (Gemini Web Quill, ProseMirror, chat textbox, textarea data-gramm="false")
+  // must activate even when spellcheck="false" / autocorrect="off" / data-gramm="false" are present.
+  {
+    // 1. Gemini Web Quill structure: <rich-textarea><div class="ql-editor ..." contenteditable="true" role="textbox" aria-multiline="true" data-gramm="false" spellcheck="false" autocorrect="off"><p>прив</p></div></rich-textarea>
+    const rt = doc.createElement('rich-textarea');
+    const ql = doc.createElement('div');
+    ql.className = 'ql-editor textarea new-input-ui';
+    ql.setAttribute('contenteditable', 'true');
+    ql.setAttribute('role', 'textbox');
+    ql.setAttribute('aria-multiline', 'true');
+    ql.setAttribute('data-gramm', 'false');
+    ql.setAttribute('spellcheck', 'false');
+    ql.setAttribute('autocorrect', 'off');
+    const p = doc.createElement('p');
+    const qlText = doc.createTextNode('прив');
+    p.appendChild(qlText);
+    ql.appendChild(p);
+    rt.appendChild(ql);
+    doc.body.appendChild(rt);
+    ql.focus();
+    doc.getSelection().collapse(qlText, 4);
+    ql.dispatchEvent(new MockEvent('input', { bubbles: true }));
+    assert(await waitShown(), 'Gemini Web Quill .ql-editor must open suggestion popup');
+
+    // Space autocorrect inside Gemini Quill editor: "првиет" + Space -> "привет "
+    qlText.data = 'првиет';
+    doc.getSelection().collapse(qlText, 6);
+    ql.dispatchEvent(new MockEvent('input', { bubbles: true }));
+    await tick(40);
+    doc._execHandler = (val) => {
+      qlText.data = String(val);
+      doc.getSelection().collapse(qlText, String(val).length);
+      return true;
+    };
+    const spEv = new MockEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    ql.dispatchEvent(spEv);
+    if (!spEv.defaultPrevented) {
+      qlText.data = 'првиет ';
+      doc.getSelection().collapse(qlText, 7);
+      ql.dispatchEvent(new MockEvent('input', { bubbles: true, data: ' ', inputType: 'insertText' }));
+    }
+    await tick(50);
+    doc._execHandler = null;
+    assert.strictEqual(ql.textContent, 'привет ', 'Gemini Web Quill .ql-editor must autocorrect on Space');
+
+    // 2. ProseMirror / chat role="textbox" with spellcheck="false" & data-gramm="false"
+    const pm = doc.createElement('div');
+    pm.className = 'ProseMirror';
+    pm.setAttribute('contenteditable', 'true');
+    pm.setAttribute('role', 'textbox');
+    pm.setAttribute('spellcheck', 'false');
+    pm.setAttribute('data-gramm', 'false');
+    const pmText = doc.createTextNode('прив');
+    pm.appendChild(pmText);
+    doc.body.appendChild(pm);
+    pm.focus();
+    doc.getSelection().collapse(pmText, 4);
+    pm.dispatchEvent(new MockEvent('input', { bubbles: true }));
+    assert(await waitShown(), 'ProseMirror / chat role="textbox" with spellcheck=false & data-gramm=false must open popup');
+
+    // 3. <textarea data-gramm="false">
+    const taGramm = doc.createElement('textarea');
+    taGramm.setAttribute('data-gramm', 'false');
+    doc.body.appendChild(taGramm);
+    taGramm.focus();
+    taGramm.value = 'прив';
+    taGramm.setSelectionRange(4, 4);
+    taGramm.dispatchEvent(new MockEvent('input', { bubbles: true }));
+    assert(await waitShown(), '<textarea data-gramm="false"> must open popup');
+
+    // 4. Code editor with role="textbox" & aria-multiline="true" inside .cm-editor must remain blocked
+    const cmWrap = doc.createElement('div');
+    cmWrap.className = 'cm-editor';
+    const cmInner = doc.createElement('div');
+    cmInner.setAttribute('contenteditable', 'true');
+    cmInner.setAttribute('role', 'textbox');
+    cmInner.setAttribute('aria-multiline', 'true');
+    cmInner.setAttribute('spellcheck', 'false');
+    cmInner.setAttribute('data-gramm', 'false');
+    const cmText = doc.createTextNode('прив');
+    cmInner.appendChild(cmText);
+    cmWrap.appendChild(cmInner);
+    doc.body.appendChild(cmWrap);
+    cmInner.focus();
+    doc.getSelection().collapse(cmText, 4);
+    cmInner.dispatchEvent(new MockEvent('input', { bubbles: true }));
+    await tick(35);
+    assert(!getPopup() || !getPopup().classList.contains('is-open'), 'Code editor (.cm-editor) with role="textbox" must remain blocked');
+    console.log('✓ Rich-text editors (Gemini Web Quill, ProseMirror, textarea data-gramm=false) allowed; .cm-editor blocked');
+  }
+
   // Mirror-div style caching + DOM node reuse + Race condition rejection (v0.96)
   const perfIn = doc.createElement('input');
   perfIn.type = 'text';
@@ -489,6 +581,30 @@ async function run() {
   frameInput.focus();
   assert.strictEqual(usableFrame.getStorageGets(), 1, 'First editable focus must trigger deferred settings sync');
   assert.strictEqual((usableFrame.doc._listeners.keydown || []).length, 1, 'First editable focus must attach runtime listeners');
-  console.log('✓ Tiny/hidden iframe early-exit (<50x20, hidden, display:none) & deferred settings sync verified');
+
+  // 5. Deferred SPA activation via handleInputBootstrap (focusin fired before contenteditable="true")
+  const spaFrame = testFrameInit({ isSubframe: true, innerWidth: 800, innerHeight: 600 });
+  assert.strictEqual(spaFrame.getStorageGets(), 0);
+  assert.strictEqual((spaFrame.doc._listeners.keydown || []).length, 0);
+  const spaEl = spaFrame.doc.createElement('div');
+  spaEl.className = 'ql-editor';
+  spaEl.setAttribute('role', 'textbox');
+  spaEl.setAttribute('aria-multiline', 'true');
+  spaEl.setAttribute('data-gramm', 'false');
+  spaEl.setAttribute('spellcheck', 'false');
+  spaEl.setAttribute('autocorrect', 'off');
+  spaFrame.doc.body.appendChild(spaEl);
+  spaEl.focus(); // focusin before contenteditable="true" -> must NOT activate yet
+  assert.strictEqual(spaFrame.getStorageGets(), 0, 'Non-editable focusin must not activate SPA bootstrap');
+  assert.strictEqual((spaFrame.doc._listeners.keydown || []).length, 0);
+  // Angular/SPA toggles contenteditable="true" asynchronously after focus
+  spaEl.setAttribute('contenteditable', 'true');
+  const spaText = spaFrame.doc.createTextNode('прив');
+  spaEl.appendChild(spaText);
+  spaFrame.doc.getSelection().collapse(spaText, 4);
+  spaEl.dispatchEvent(new MockEvent('input', { bubbles: true }));
+  assert.strictEqual(spaFrame.getStorageGets(), 1, 'First input on SPA-activated .ql-editor must activate runtime and sync settings');
+  assert.strictEqual((spaFrame.doc._listeners.keydown || []).length, 1, 'SPA input bootstrap must attach runtime keydown listener');
+  console.log('✓ Tiny/hidden iframe early-exit (<50x20, hidden, display:none), deferred sync & SPA input bootstrap verified');
 }
 run().catch((e) => { console.error(e); process.exit(1); });
