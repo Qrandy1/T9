@@ -1,0 +1,1287 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-19",
+  "note": "Held-out KSR benchmark built strictly from external validation/test corpora. Do NOT tune heuristics on this set.",
+  "sources": [
+    "HuggingFaceH4/ultrachat_200k:test_sft",
+    "IlyaGusev/gazeta:test",
+    "OpenAssistant/oasst2:validation",
+    "Vikhrmodels/GrandMaster-PRO-MAX:test",
+    "d0rj/dialogsum-ru:test",
+    "d0rj/samsum-ru:test",
+    "knkarthick/dialogsum:test",
+    "knkarthick/samsum:test"
+  ],
+  "decontamination": {
+    "minNgram": 5,
+    "dev5GramCount": 281,
+    "devOverlapCount": 0
+  },
+  "sentences": [
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Ты не можешь просто доставить эту игру через курьера?",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Ну, это нечестно, мы же его друзья",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Это потому, что тебе всегда так легко",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Так что подтолкни меня, когда увидишь, что я сплю в классе",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Да, мне бы этого очень хотелось",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Не подскажете, как пройти к мэрии?",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Я хотел бы встретиться с ним лично",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Я понятия не имел, что так поздно",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Только не говори, что тебе уже скучно?",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Вы должны пойти домой сегодня во время увольнения и успокоиться",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Нэнси тоже находит английский довольно трудным",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Я думаю, что мне нравится китайский немного больше, чем наука",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Ты имеешь в виду белое здание рядом с детской площадкой?",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Мы сажаем деревья уже много лет",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "У нас скоро будет наш ребенок",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Сколько сейчас времени у тебя дома?",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Пройдите три квартала до Второй авеню и поверните направо",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Я с радостью приму тебя сейчас, если хочешь?",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Я думаю, мне нужно это обдумать",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Мне было интересно, как я могу помочь ей",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Ниже приведены несколько идей для названия вашего сервиса:",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Пожалуй, самой важной частью информации для ваших инвесторов будет финансовый анализ",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Ну, я ценю работу на выходных",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Я могу работать утром из дома",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Надеюсь, эти объяснения помогут вам решить вашу математическую задачу!",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Некоторые ученые положительно оценили подход команды",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Кстати, мой бывший только что отправил мне сообщение",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Ее последнее исследование привело к неожиданному повороту",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Мне интересно, когда мы сможем работать над этим финансовым отчетом",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Отрази дату, время и краткое название встречи",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Масштабирование: после успешного тестирования и оптимизации расширить проект до полноценной фермы",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Как вы думаете, с чего начать планирование такого центра?",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Что думаешь, можешь помочь мне разработать такой концепт?",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Сотрудники ФСБ задержали в Москве и Подмосковье двух ее участников",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Получите детальный отчет, который может включать информацию об орфографических ошибках",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Кроме того, он встречался на порталах для просмотра и скачивания развлекательного контента",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Он действительно оценил наше смелое решение отклонить просьбу клиента",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Опубликовать законопроект планируется в эту среду",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Все в порядке, я назначу новую встречу",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Значит, ты перестанешь ездить на работу?",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "трудно поверить, что она может двигаться, но дайте ей ремень, который она хочет",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Это позволяет создавать и изменять правила в реальном времени, чтобы выиграть уровень",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "При этом важно, чтобы все данные в документе были продублированы на английском языке",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "вампир не любит другого вампира, когда тот жаждет крови",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Теперь у нас есть всё, чтобы вычислить сумму первых двадцати членов:",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Объединить подобные слагаемые это слагаемые, которые содержат одинаковые переменные в одинаковой степени",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Ротация логов : Используйте logging.handlers для ротации логов, чтобы избежать чрезмерного роста размера лог-файлов",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Если бы я мог быть лучше, если бы, если бы",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Это тоже, но есть ещё одна причина!",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Когда ты ешь, ты получаешь энергию, которая помогает тебе бегать и играть",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "О да, слышали о нем, но еще не видели?",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Возможно, но я хотела бы попробовать поработать",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Да, и я всегда чувствую себя намного лучше, когда я дружелюбен",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Позвони мне по телефону, если я умру к тому времени, как ты приедешь",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Не думаю, что этого можно избежать, если честно",
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Он позвонил ей в прошлый раз, когда мы были вместе в парке",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Некоторые предпочитают более сладкий или кислый чай, поэтому не бойтесь экспериментировать",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Посредником в сделке выступили США, поэтому переговоры сторон и проходили в американской столице",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Where are you going for your trip?",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "This applies to internal and external communications",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Well, could you pick him up?",
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "I really want to learn something",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Is the house in poor condition?",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Did you have a nice holiday?",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "i'll get back to you later, working now",
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "You mean the white building near the playground?",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Shall I see you on Friday morning?",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Ok, I will go there myself",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "A bit of planning and logistics and were good to go",
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "It must be cold in the winter, though",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Not too far but far enough",
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "When would they divorce be final?",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "The railway station is very close",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Well, I appreciate the weekend work",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Or will it also restrict external communications?",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "She could do anything she wants to me!",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Implementing stringent network security and access controls to prevent unauthorized access",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "You can now start using Flask to build web applications in Python",
+      "source": "OpenAssistant/oasst2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "I was wondering when we can work on this financial report",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Can you suggest a vegetarian version of the Hamburger Chili Macaroni recipe?",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Here, we offer a tourist information service to mainly visitors from overseas",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Have you considered upgrading your system?",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "The charge for your laundry service on Nov",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "My tracking system could easily build on existing science electives",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Wow, a remote car model and my favorite brand",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "And she sent an email about it",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Find the software in the list of installed programs",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "What kind of neural network architecture was used to create you?",
+      "source": "OpenAssistant/oasst2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Choose the location where you want to save the file",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Building the time machine was a difficult and time-consuming process",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Надеюсь, это поможет вам решить проблему с реализацией Iterator для ваших структур",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "В данном коде мы создаем класс, который наследуется от Spatial",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "ты все еще ищешь кого-то, кто присоединится к семье netflix?",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Он был умнее остальных , заявил PlugWalkJoe",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Другой возможной проблемой может быть отсутствие установленной библиотеки numpy, которую Вы пытаетесь импортировать",
+      "source": "OpenAssistant/oasst2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Изучите исходный код Python и поймите, что он делает",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Введите URL сайта в поле Enter a website address",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "К началу XX века Санкт-Петербург практически не вмешивался в дела вассального государства",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Напиши код самообучающейся нейросети на Python",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Ты все еще встречаешься с девушками из Lister's?",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Ребята, я только что увидел новости о том, что мультсериал Skunk Fu!",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Результаты исследования опубликованы в журнале The Anatomical Record",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Модернизм оказал значительное влияние на литературное творчество начала XX века, и стихотворение Т.С",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "globalCounts теперь содержит итоговые подсчеты для всего массива",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "pinMode relayPin, OUTPUT ; Устанавливаем пин управления реле как выход",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Количество глобальных пользователей TikTok также растет",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Wagner marshaled that argument Monday, but Trebek suggested it wasn't enough",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "sessionWords": [
+        {
+          "word": "Monday",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Trebek",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Is what our Lord does ask",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "sessionWords": [
+        {
+          "word": "Lord",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Amanda, tell me about your life in Chicago",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "sessionWords": [
+        {
+          "word": "Chicago",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "A place to fix another Wound",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "sessionWords": [
+        {
+          "word": "Wound",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Well, it's her father's fault, Uncle",
+      "source": "knkarthick/samsum:test",
+      "sessionWords": [
+        {
+          "word": "Uncle",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Первым заданием Музыченко был комментарий следующего содержания: Лови загадку!",
+      "source": "IlyaGusev/gazeta:test",
+      "sessionWords": [
+        {
+          "word": "Музыченко",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Лови",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Days turned into weeks, but Emma never lost hope",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "sessionWords": [
+        {
+          "word": "Emma",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "В США статую Конфедерации хотят заменить памятником Черной Пантере",
+      "source": "IlyaGusev/gazeta:test",
+      "sessionWords": [
+        {
+          "word": "Конфедерации",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Черной",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Пантере",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "После этого МИД Польши вызвал белорусского посла Владимира Чушева",
+      "source": "IlyaGusev/gazeta:test",
+      "sessionWords": [
+        {
+          "word": "Польши",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Владимира",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Чушева",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Разнообразие галактик : Существует множество типов галактик, включая спиральные, эллиптические и неправильные",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test",
+      "sessionWords": [
+        {
+          "word": "Существует",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Суд отменил оправдательный приговор убившему гея на вокзале в Москве",
+      "source": "IlyaGusev/gazeta:test",
+      "sessionWords": [
+        {
+          "word": "Москве",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Это кое-что значит в культурном смысле , сказал Джон",
+      "source": "IlyaGusev/gazeta:test",
+      "sessionWords": [
+        {
+          "word": "Джон",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Впрочем, пока что опасаться Палестине, судя по всему, нечего",
+      "source": "IlyaGusev/gazeta:test",
+      "sessionWords": [
+        {
+          "word": "Палестине",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Like Grief, is from her Windows thrown",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "sessionWords": [
+        {
+          "word": "Grief",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Windows",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Игра Super Mario Bros требует практики и умения",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Итак, наиболее вероятные цифры, представленные буквами E и R, это:",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Использование NLP Natural Language Processing для более эффективного понимания естественного языка пользователя",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "каково решение для перевода данной программы python в инструкции сборки mips?",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Минимизация загрузки ресурсов : Используйте техники минимизации и объединения CSS и JavaScript",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Поэтому, если вы постоянно не используете Bluetooth, его лучше отключать , рассказал Газете.Ru старший инженер-программист Avast Войтех Бочек",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Среда Proteus не всегда поддерживает специфическую функциональность, такую как эмуляция USB MSC, напрямую",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Соблюдение стандартов SAP : Придерживайтесь руководств и стандартов, предоставляемых SAP, для обеспечения совместимости и поддержки",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "На это обратило внимание японское издание Hokkaido Shinbun",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Введите URL вашего сайта в поле Address",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Использование вектора vec как ссылки в структуре Stripe, хотя в Rows он не является ссылкой",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "print current node, end Вывод текущего узла",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "ц произносится как сибилянтный звук, схожий со звуком ts в английском слове cats ;",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Все три новых направления будут востребованы российскими туристами, убежден руководитель проекта Bizav News Дмитрий Петроченко",
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "That will give you just as much freedom as your car usually provides",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "That's the change from all the back stepping we usually hear about",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "We thought about it, but my husband and I can't afford it right now",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "есть магазин в центре города, в котором продаются эти потрясающие летающие воздушные шары",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Don't you think his reaction would be one of both anger and sadness?",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "I dared not tell you my feeling when I heard that",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "My family and I went to Tahoe to ski and the weather was great",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Мы все в длинных платьях, а мужчины в вечерних рубашках с рюшами, прекрасные воспоминания!",
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Not getting fat, having the same body, the same breast and not disgusting",
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Hello, I bought the pendant in your shop, just before",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Although I'm not sure they'd eager to give you such infromation",
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Well, maybe it's not scary, but it similar to Kelly's place",
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Our last two days in Cancun before flying to Havana",
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "I am done working for a company that is taking me nowhere!",
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Wow, the story you created is so intense and inspiring",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "editIndex": 4
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "They were mischievous, but their hearts were always in the right place",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "editIndex": 5
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "После расшифровки всех строк мы получим следующий текст:",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test",
+      "editIndex": 3
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Художник может использовать тонкие кисти для детализации пены и всплесков воды",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test",
+      "editIndex": 4
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "В руки исследователей попала расколотая на несколько фрагментов свинцовая чаша с выгравированными раннехристианскими символами",
+      "source": "IlyaGusev/gazeta:test",
+      "editIndex": 6
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Also, can you recommend any particular snack that you think is worth trying?",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "editIndex": 5
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Лизинг редко предназначен для полной амортизации стоимости актива",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test",
+      "editIndex": 3
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Thunder rumbled through the air, as if the heavens themselves were angry",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "editIndex": 5
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Jessica nodded, feeling like she was about to burst into tears",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "editIndex": 4
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "One day he found a plate so rare",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "editIndex": 3
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Искажения в частотных детекторах и меры по их уменьшению",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test",
+      "editIndex": 3
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Your viewers will anticipate your next video if you post them regularly",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "editIndex": 5
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "Fun tricks to teach your pet can also help with their mental stimulation!",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "typos": [
+        {
+          "tokIndex": 1,
+          "typed": "tircks"
+        },
+        {
+          "tokIndex": 11,
+          "typed": "menyal"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "Он отметил, что это создало риск столкновения",
+      "source": "IlyaGusev/gazeta:test",
+      "typos": [
+        {
+          "tokIndex": 1,
+          "typed": "омтетил"
+        },
+        {
+          "tokIndex": 4,
+          "typed": "сшздало"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "Ваша конкретная реализация может отличаться в зависимости от используемых датчиков и платформы",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test",
+      "typos": [
+        {
+          "tokIndex": 1,
+          "typed": "кокнретная"
+        },
+        {
+          "tokIndex": 2,
+          "typed": "релаизация"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "You can also ask for feedback, suggestions and polls",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "typos": [
+        {
+          "tokIndex": 5,
+          "typed": "feefback"
+        },
+        {
+          "tokIndex": 6,
+          "typed": "sutgestions"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "Если вы уверены, что выполнены все требования, переходим к шагам установки:",
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test",
+      "typos": [
+        {
+          "tokIndex": 2,
+          "typed": "уверпны"
+        },
+        {
+          "tokIndex": 4,
+          "typed": "выпшлнены"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "Подозреваемый, по данным местных СМИ, ожидал разрешения на получение убежища от властей Великобритании",
+      "source": "IlyaGusev/gazeta:test",
+      "typos": [
+        {
+          "tokIndex": 2,
+          "typed": "днаным"
+        },
+        {
+          "tokIndex": 3,
+          "typed": "местеых"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "After they are finished, ask students to share and explain their artwork",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "typos": [
+        {
+          "tokIndex": 3,
+          "typed": "fimished"
+        },
+        {
+          "tokIndex": 5,
+          "typed": "stduents"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "Video and live streaming are highly effective in mobile marketing",
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft",
+      "typos": [
+        {
+          "tokIndex": 3,
+          "typed": "stremaing"
+        },
+        {
+          "tokIndex": 5,
+          "typed": "hgihly"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "По мнению партии, убийство языковой свободы приведет к развалу государства",
+      "source": "IlyaGusev/gazeta:test",
+      "typos": [
+        {
+          "tokIndex": 1,
+          "typed": "мнееию"
+        },
+        {
+          "tokIndex": 2,
+          "typed": "ппртии"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "Он рассказал им, что чувствует слабость и истощение",
+      "source": "IlyaGusev/gazeta:test",
+      "typos": [
+        {
+          "tokIndex": 1,
+          "typed": "рассакзал"
+        },
+        {
+          "tokIndex": 4,
+          "typed": "чуыствует"
+        }
+      ]
+    }
+  ]
+}

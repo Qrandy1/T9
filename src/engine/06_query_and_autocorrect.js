@@ -641,6 +641,241 @@
     return null;
   }
 
+  function shouldSkipFuzzyQueryFastPath(index, lowerQuery, normQuery, trimmedRaw, prevWord, prev2Word, opts, context, cfg) {
+    if (cfg.skipUppercase) return true;
+    const userDictObj = context.userDict || {};
+    const inUserFast = isInUserDict(lowerQuery, normQuery, cfg.yoMode, context);
+    const knownFreqFast = getBestKnownFrequency(index, lowerQuery, normQuery, cfg.yoMode);
+    const needsStrictYoFast =
+      cfg.yoMode === 'force' &&
+      cfg.allowAutocorrect &&
+      opts.autoYo !== false &&
+      normQuery === lowerQuery &&
+      !Object.prototype.hasOwnProperty.call(userDictObj, lowerQuery) &&
+      index.strictYoMap.has(normQuery);
+    const needsDoubleCapsFast = cfg.allowTypos && isAccidentalDoubleCaps(trimmedRaw);
+    const needsContextualTsyaFast =
+      cfg.allowTypos && Boolean(prevWord) && (lowerQuery.endsWith('ться') || lowerQuery.endsWith('тся'));
+    const needsContextualPrepFast =
+      cfg.allowTypos &&
+      cfg.aggressiveness !== 'soft' &&
+      Boolean(prevWord) &&
+      !inUserFast &&
+      (Boolean(getRuPrepositionalCaseCandidate(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery)) ||
+        (typeof canTriggerRuMorphCaseAutocorrectFast === 'function' &&
+          canTriggerRuMorphCaseAutocorrectFast(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery, context.ruMorph)));
+    return (
+      (inUserFast || knownFreqFast > T9_WEIGHTS.QUERY_FAST_SKIP_KNOWN_FREQ) &&
+      !needsStrictYoFast &&
+      !needsDoubleCapsFast &&
+      !needsContextualTsyaFast &&
+      !needsContextualPrepFast &&
+      !cfg.needsEnContextualFastQuery
+    );
+  }
+
+  function mergeQueryCandidateLists(index, lowerQuery, normQuery, prevWord, prev2Word, topicWords, limit, prefixRes, fuzzyPrefixRes, autocorrectIn, extrasIn, shorthandWords, cfg, context, foldCfg) {
+    const ignoredWordsSet = context.ignoredWordsSet;
+    const merged = [];
+    const added = new Set();
+    let autocorrect = autocorrectIn;
+    let extras = extrasIn;
+
+    if (shorthandWords.length > 0) {
+      const dismissalBucket =
+        context.dismissalsByPrefix && context.dismissalsByPrefix.size > 0
+          ? context.dismissalsByPrefix.get(normQuery) || null
+          : null;
+      const primaryShorthand = [];
+      const demotedShorthand = [];
+      const wShorthandDemoteMultMax = T9_WEIGHTS.QUERY_SHORTHAND_DEMOTE_MULT_MAX;
+      for (let i = 0; i < shorthandWords.length; i += 1) {
+        const sw = shorthandWords[i];
+        const dRec = dismissalBucket ? dismissalBucket.get(sw) : null;
+        if (dRec && (Number(dRec.count) || 0) >= 2 && computeDismissalMultiplier(dRec, cfg.effectiveNowMs) < wShorthandDemoteMultMax) {
+          demotedShorthand.push(sw);
+        } else {
+          primaryShorthand.push(sw);
+        }
+      }
+      for (let i = 0; i < primaryShorthand.length && merged.length < limit; i += 1) {
+        const sw = primaryShorthand[i];
+        if (!added.has(sw) && !isIgnored(sw, ignoredWordsSet)) { merged.push(sw); added.add(sw); }
+      }
+      for (let i = 0; i < prefixRes.words.length && merged.length < limit; i += 1) {
+        const w = prefixRes.words[i];
+        if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) { merged.push(w); added.add(w); }
+      }
+      for (let i = 0; i < demotedShorthand.length && merged.length < limit; i += 1) {
+        const sw = demotedShorthand[i];
+        if (!added.has(sw) && !isIgnored(sw, ignoredWordsSet)) { merged.push(sw); added.add(sw); }
+      }
+      return { merged, added, autocorrect };
+    }
+
+    const isPrefixOnlyAutocorrect =
+      Boolean(autocorrect) &&
+      autocorrect.reason !== 'layout' &&
+      normalizeWithFold(autocorrect.word, foldCfg).startsWith(normQuery);
+
+    const deferredDynamicPhrases = [];
+    if (prevWord && (!autocorrect || autocorrect.reason !== 'layout')) {
+      const phraseCuratedFlags = [];
+      const phraseHits = collectPhraseCompletions(
+        prev2Word, prevWord, lowerQuery, normQuery, prefixRes.words,
+        {
+          yoMode: cfg.yoMode,
+          hyphenSupport: cfg.hyphenSupport,
+          semanticCtxVec: prefixRes.semanticCtxVec,
+          semanticLangId: prefixRes.semanticLangId,
+          topicWords,
+          _outCuratedFlags: phraseCuratedFlags
+        },
+        context, foldCfg, index.activeLangSet
+      );
+      if (autocorrect && !isPrefixOnlyAutocorrect && !added.has(autocorrect.word) && !isIgnored(autocorrect.word, ignoredWordsSet)) {
+        merged.push(autocorrect.word);
+        added.add(autocorrect.word);
+      }
+      let hasCuratedPhrase = false;
+      if (phraseHits.length > 0) {
+        for (let i = 0; i < phraseHits.length; i += 1) {
+          if (phraseCuratedFlags[i] !== false) {
+            hasCuratedPhrase = true;
+            if (merged.length < limit && !added.has(phraseHits[i]) && !isIgnored(phraseHits[i], ignoredWordsSet)) {
+              merged.push(phraseHits[i]);
+              added.add(phraseHits[i]);
+            }
+          } else {
+            deferredDynamicPhrases.push(phraseHits[i]);
+          }
+        }
+        if (hasCuratedPhrase && isPrefixOnlyAutocorrect) {
+          extras = [autocorrect.word, ...extras];
+          autocorrect = null;
+        }
+      }
+      if (!hasCuratedPhrase && isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
+        extras = [autocorrect.word, ...extras];
+        autocorrect = null;
+      }
+    } else if (isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
+      extras = [autocorrect.word, ...extras];
+      autocorrect = null;
+    }
+
+    if (autocorrect && !added.has(autocorrect.word) && !isIgnored(autocorrect.word, ignoredWordsSet)) {
+      merged.push(autocorrect.word);
+      added.add(autocorrect.word);
+    }
+
+    const pushDeferred = () => {
+      for (let d = 0; d < deferredDynamicPhrases.length && merged.length < limit; d += 1) {
+        const dp = deferredDynamicPhrases[d];
+        if (!added.has(dp) && !isIgnored(dp, ignoredWordsSet)) { merged.push(dp); added.add(dp); }
+      }
+    };
+
+    if (fuzzyPrefixRes && fuzzyPrefixRes.entries.length > 0) {
+      const combinedEntries = [];
+      for (let i = 0; i < prefixRes.words.length; i += 1) {
+        combinedEntries.push({ word: prefixRes.words[i], score: Array.isArray(prefixRes.scores) ? prefixRes.scores[i] : 0 });
+      }
+      for (let i = 0; i < fuzzyPrefixRes.entries.length; i += 1) combinedEntries.push(fuzzyPrefixRes.entries[i]);
+      combinedEntries.sort((a, b) => b.score - a.score);
+      for (let i = 0; i < combinedEntries.length && merged.length < limit; i += 1) {
+        const w = combinedEntries[i].word;
+        if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
+          merged.push(w);
+          added.add(w);
+          if (i === 0 && deferredDynamicPhrases.length > 0) pushDeferred();
+        }
+      }
+    } else {
+      for (let i = 0; i < prefixRes.words.length && merged.length < limit; i += 1) {
+        const w = prefixRes.words[i];
+        if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
+          merged.push(w);
+          added.add(w);
+          if (i === 0 && deferredDynamicPhrases.length > 0) pushDeferred();
+        }
+      }
+    }
+    pushDeferred();
+
+    for (let i = 0; i < extras.length && merged.length < limit; i += 1) {
+      const w = extras[i];
+      if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) { merged.push(w); added.add(w); }
+    }
+    return { merged, added, autocorrect };
+  }
+
+  function maybeAppendQueryTranslit(index, lowerQuery, normQuery, trimmedRaw, merged, added, limit, prefixRes, autocorrect, opts, settings, context, cfg) {
+    const allowTranslit =
+      opts.translitSuggestions !== undefined ? opts.translitSuggestions !== false : settings.translitSuggestions !== false;
+    const ignoreUppercaseOptForTranslit =
+      opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false;
+
+    if (
+      !allowTranslit ||
+      (autocorrect && autocorrect.reason === 'layout') ||
+      !index.activeLangSet ||
+      !index.activeLangSet.has('ru') ||
+      lowerQuery.length < 3 ||
+      lowerQuery.length > 28 ||
+      !/^[a-z]+(?:-[a-z]+)?$/.test(lowerQuery) ||
+      (ignoreUppercaseOptForTranslit && isProtectedUppercaseToken(trimmedRaw))
+    ) {
+      return null;
+    }
+
+    let enExactFreq = 0;
+    const enIndices = lookupNormIndices(index, normQuery);
+    if (enIndices) {
+      for (let i = 0; i < enIndices.length; i += 1) {
+        const idx = enIndices[i];
+        if (getWordLangId(index, idx) === 'en' && index.freqs[idx] > enExactFreq) enExactFreq = index.freqs[idx];
+      }
+    }
+    const skipForCommonEn =
+      enExactFreq >= T9_WEIGHTS.QUERY_TRANSLIT_SKIP_EN_FREQ ||
+      (lowerQuery.length === 3 && enExactFreq >= T9_WEIGHTS.QUERY_TRANSLIT_SKIP_EN3_FREQ) ||
+      (lowerQuery.length <= 4 && prefixRes.bestFreq >= T9_WEIGHTS.QUERY_TRANSLIT_SKIP_PREFIX_FREQ);
+    if (skipForCommonEn) return null;
+
+    const tr = transliterateWordToRu(
+      index, lowerQuery, { yoMode: cfg.yoMode, hyphenSupport: cfg.hyphenSupport, protectSlang: opts.protectSlang, fallbackToRules: false }, context
+    );
+    if (!tr || !tr.word || isIgnored(tr.word, context.ignoredWordsSet) || added.has(tr.word)) return null;
+
+    const minRuFreq =
+      lowerQuery.length === 3
+        ? T9_WEIGHTS.QUERY_TRANSLIT_MIN_RU_LEN3
+        : lowerQuery.length === 4
+          ? T9_WEIGHTS.QUERY_TRANSLIT_MIN_RU_LEN4
+          : T9_WEIGHTS.QUERY_TRANSLIT_MIN_RU_LONG;
+    if (!(tr.freq >= minRuFreq && tr.freq >= enExactFreq * T9_WEIGHTS.QUERY_TRANSLIT_RU_EN_RATIO)) return null;
+
+    const translitWord = tr.word;
+    const putEarly =
+      prefixRes.words.length === 0 ||
+      (enExactFreq < T9_WEIGHTS.QUERY_TRANSLIT_EARLY_EN_MAX && prefixRes.bestFreq < T9_WEIGHTS.QUERY_TRANSLIT_EARLY_PREFIX_MAX);
+    if (putEarly) {
+      const insertAt = autocorrect && merged.length > 0 ? 1 : 0;
+      merged.splice(insertAt, 0, translitWord);
+      added.add(translitWord);
+      if (merged.length > limit) merged.length = limit;
+    } else if (merged.length < limit) {
+      merged.push(translitWord);
+      added.add(translitWord);
+    } else if (enExactFreq === 0 && merged.length > 0) {
+      added.delete(merged[merged.length - 1]);
+      merged[merged.length - 1] = translitWord;
+      added.add(translitWord);
+    }
+    return translitWord;
+  }
+
   function querySuggestions(index, rawPrefix, requestedLimit, options, ctx) {
     const startedAt = performance.now();
     const opts = options || {};
@@ -666,14 +901,14 @@
     }
 
     const prevWord = opts.prevWord ? String(opts.prevWord).trim().toLowerCase() : '';
-    const rawPrevWord = opts.prevWord ? String(opts.prevWord).trim() : '';
     const prev2Word = opts.prev2Word ? String(opts.prev2Word).trim().toLowerCase() : '';
     const topicWords = Array.isArray(opts.topicWords) ? opts.topicWords : [];
     const cacheKeyWord = getCacheKeyWord(trimmedRaw, lowerQuery);
     const effectiveNowMs = Number.isFinite(context.nowMs)
       ? context.nowMs
       : (Number.isFinite(opts.nowMs) ? opts.nowMs : undefined);
-    const canCache = Boolean(queryCache && index.symSpellReady);
+    const hasDisabledScorers = Boolean(normalizeDisabledScorers(opts.disabledScorers || context.disabledScorers));
+    const canCache = Boolean(queryCache && index.symSpellReady && !hasDisabledScorers);
     const cacheKey = canCache
       ? buildCacheKey('q', cacheKeyWord, prevWord, limit, opts, settings, index, context.personalKeyVersion, effectiveNowMs)
       : '';
@@ -701,23 +936,14 @@
     const allowTypos = allowAutocorrect && opts.allowTypos !== false;
     const allowLayout = allowAutocorrect && opts.allowLayout !== false;
     const yoMode = opts.yoMode || settings.yoMode || 'force';
-    const minAutoLen = Math.min(
-      Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2),
-      5
-    );
-    const hyphenSupport =
-      opts.hyphenSupport !== undefined ? opts.hyphenSupport !== false : settings.hyphenSupport !== false;
+    const minAutoLen = Math.min(Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2), 5);
+    const hyphenSupport = opts.hyphenSupport !== undefined ? opts.hyphenSupport !== false : settings.hyphenSupport !== false;
     const priorityLanguage = opts.priorityLanguage || settings.priorityLanguage || 'auto';
     const layoutDirection = opts.layoutDirection || settings.layoutDirection || 'both';
     const aggressiveness = opts.aggressiveness || settings.autocorrectAggressiveness || 'normal';
-    const keyboardProximity =
-      opts.keyboardProximity !== undefined
-        ? opts.keyboardProximity !== false
-        : settings.keyboardProximity !== false;
-
+    const keyboardProximity = opts.keyboardProximity !== undefined ? opts.keyboardProximity !== false : settings.keyboardProximity !== false;
     const normQuery = normalizeWithFold(lowerQuery, foldCfg);
-    const ignoreUppercaseOpt =
-      opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false;
+    const ignoreUppercaseOpt = opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false;
     const skipUppercase = ignoreUppercaseOpt && isProtectedUppercaseToken(trimmedRaw);
     const shorthandWords =
       !skipUppercase && lowerQuery.length >= 2 && lowerQuery.length <= 12
@@ -726,120 +952,48 @@
     const isShorthandKey = shorthandWords.length > 0;
 
     const prefixRes = collectPrefixMatches(
-      index,
-      normQuery,
-      lowerQuery,
-      limit,
+      index, normQuery, lowerQuery, limit,
       {
-        yoMode,
-        hyphenSupport,
-        priorityLanguage,
-        prevWord,
-        prev2Word,
-        prev3Word: opts.prev3Word,
-        prev4Word: opts.prev4Word,
-        leftContext: opts.leftContext,
-        prevPunct: opts.prevPunct,
-        prevClauseWord: opts.prevClauseWord,
-        isBOS: Boolean(opts.isBOS),
-        sessionWords: opts.sessionWords,
-        topicWords,
-        semanticRerank: opts.semanticRerank,
-        neuralRerank: opts.neuralRerank
+        yoMode, hyphenSupport, priorityLanguage, prevWord, prev2Word,
+        prev3Word: opts.prev3Word, prev4Word: opts.prev4Word, leftContext: opts.leftContext,
+        prevPunct: opts.prevPunct, prevClauseWord: opts.prevClauseWord, isBOS: Boolean(opts.isBOS),
+        sessionWords: opts.sessionWords, topicWords, semanticRerank: opts.semanticRerank,
+        neuralRerank: opts.neuralRerank, nowMs: opts.nowMs, disabledScorers: opts.disabledScorers
       },
       context
     );
 
     let autocorrect = null;
     let extras = [];
-
     const needsEnContextualFastQuery =
       allowTypos &&
       aggressiveness !== 'soft' &&
       typeof canTriggerEnContextualAutocorrectFast === 'function' &&
       canTriggerEnContextualAutocorrectFast(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery);
+    const cfg = {
+      allowAutocorrect, allowTypos, yoMode, hyphenSupport, aggressiveness,
+      skipUppercase, needsEnContextualFastQuery, effectiveNowMs
+    };
 
-    if (
-      !isShorthandKey &&
-      (allowTypos || allowLayout || yoMode === 'force') &&
-      (normQuery.length >= minAutoLen || needsEnContextualFastQuery)
-    ) {
-      let skipFuzzyFast = skipUppercase;
-      if (!skipFuzzyFast) {
-        const userDictObj = context.userDict || {};
-        const inUserFast = isInUserDict(lowerQuery, normQuery, yoMode, context);
-        const knownFreqFast = getBestKnownFrequency(index, lowerQuery, normQuery, yoMode);
-        const needsStrictYoFast =
-          yoMode === 'force' &&
-          allowAutocorrect &&
-          opts.autoYo !== false &&
-          normQuery === lowerQuery &&
-          !Object.prototype.hasOwnProperty.call(userDictObj, lowerQuery) &&
-          index.strictYoMap.has(normQuery);
-        const needsDoubleCapsFast = allowTypos && isAccidentalDoubleCaps(trimmedRaw);
-        const needsContextualTsyaFast =
-          allowTypos && Boolean(prevWord) && (lowerQuery.endsWith('ться') || lowerQuery.endsWith('тся'));
-        const needsContextualPrepFast =
-          allowTypos &&
-          aggressiveness !== 'soft' &&
-          Boolean(prevWord) &&
-          !inUserFast &&
-          (Boolean(getRuPrepositionalCaseCandidate(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery)) ||
-            (typeof canTriggerRuMorphCaseAutocorrectFast === 'function' &&
-              canTriggerRuMorphCaseAutocorrectFast(prev2Word ? prev2Word.toLowerCase() : '', prevWord.toLowerCase(), normQuery, context.ruMorph)));
-        if (
-          (inUserFast || knownFreqFast > T9_WEIGHTS.QUERY_FAST_SKIP_KNOWN_FREQ) &&
-          !needsStrictYoFast &&
-          !needsDoubleCapsFast &&
-          !needsContextualTsyaFast &&
-          !needsContextualPrepFast &&
-          !needsEnContextualFastQuery
-        ) {
-          skipFuzzyFast = true;
-        }
-      }
-
-      if (!skipFuzzyFast) {
+    if (!isShorthandKey && (allowTypos || allowLayout || yoMode === 'force') && (normQuery.length >= minAutoLen || needsEnContextualFastQuery)) {
+      if (!shouldSkipFuzzyQueryFastPath(index, lowerQuery, normQuery, trimmedRaw, prevWord, prev2Word, opts, context, cfg)) {
         const fuzzyRes = findFuzzyAndLayoutCandidates(
-          index,
-          lowerQuery,
-          normQuery,
-          prefixRes.bestFreq,
+          index, lowerQuery, normQuery, prefixRes.bestFreq,
           {
-            rawWord: trimmedRaw,
-            allowTypos,
-            allowLayout,
-            autoYo: allowAutocorrect && opts.autoYo !== false,
-            yoMode,
+            rawWord: trimmedRaw, allowTypos, allowLayout,
+            autoYo: allowAutocorrect && opts.autoYo !== false, yoMode,
             minAutocorrectLength: needsEnContextualFastQuery ? Math.min(minAutoLen, normQuery.length) : minAutoLen,
-            aggressiveness,
-            keyboardProximity,
-            adaptiveAutocorrect: opts.adaptiveAutocorrect,
-            hyphenSupport,
-            ignoreUppercase: opts.ignoreUppercase,
-            priorityLanguage,
-            layoutDirection,
-            prevWord,
-            prev2Word,
-            prevPunct: opts.prevPunct,
-            isBOS: Boolean(opts.isBOS),
-            sessionWords: opts.sessionWords,
-            topicWords,
-            bestPrefixWord: prefixRes.bestWord,
-            secondPrefixFreq: prefixRes.secondFreq
+            aggressiveness, keyboardProximity, adaptiveAutocorrect: opts.adaptiveAutocorrect,
+            hyphenSupport, ignoreUppercase: opts.ignoreUppercase, priorityLanguage, layoutDirection,
+            prevWord, prev2Word, prevPunct: opts.prevPunct, isBOS: Boolean(opts.isBOS),
+            sessionWords: opts.sessionWords, topicWords, bestPrefixWord: prefixRes.bestWord,
+            secondPrefixFreq: prefixRes.secondFreq, nowMs: opts.nowMs, disabledScorers: opts.disabledScorers
           },
           context
         );
         autocorrect = fuzzyRes.autocorrect;
-        if (autocorrect && isAutocorrectSuppressed(lowerQuery, autocorrect.word, context)) {
-          autocorrect = null;
-        }
-        if (
-          autocorrect &&
-          autocorrect.reason === 'typo' &&
-          prevWord &&
-          tryJoinBrokenSpaceWords(index, prev2Word, prevWord, lowerQuery, normQuery, opts, context, foldCfg)
-        ) {
+        if (autocorrect && isAutocorrectSuppressed(lowerQuery, autocorrect.word, context)) autocorrect = null;
+        if (autocorrect && autocorrect.reason === 'typo' && prevWord && tryJoinBrokenSpaceWords(index, prev2Word, prevWord, lowerQuery, normQuery, opts, context, foldCfg)) {
           autocorrect = null;
         }
         extras = fuzzyRes.extras;
@@ -848,9 +1002,7 @@
 
     let fuzzyPrefixRes = null;
     if (
-      !isShorthandKey &&
-      !skipUppercase &&
-      opts.allowTypos !== false &&
+      !isShorthandKey && !skipUppercase && opts.allowTypos !== false &&
       (!autocorrect || autocorrect.reason !== 'layout') &&
       normQuery.length >= T9_WEIGHTS.FUZZY_PREFIX_MIN_LEN &&
       normQuery.length <= T9_WEIGHTS.FUZZY_PREFIX_MAX_LEN &&
@@ -860,273 +1012,30 @@
       getBestKnownFrequency(index, lowerQuery, normQuery, yoMode) < T9_WEIGHTS.QUERY_FUZZY_PREFIX_KNOWN_FREQ_MAX
     ) {
       fuzzyPrefixRes = collectFuzzyPrefixMatches(
-        index,
-        normQuery,
-        lowerQuery,
-        limit,
-        {
-        yoMode,
-        hyphenSupport,
-        priorityLanguage,
-        prevWord,
-        prev2Word,
-        topicWords,
-        semanticRerank: opts.semanticRerank
-      },
+        index, normQuery, lowerQuery, limit,
+        { yoMode, hyphenSupport, priorityLanguage, prevWord, prev2Word, topicWords, semanticRerank: opts.semanticRerank, nowMs: opts.nowMs },
         context
       );
     }
 
-    const merged = [];
-    const added = new Set();
-
-    if (isShorthandKey) {
-      const dismissalBucket =
-        context.dismissalsByPrefix && context.dismissalsByPrefix.size > 0
-          ? context.dismissalsByPrefix.get(normQuery) || null
-          : null;
-      const primaryShorthand = [];
-      const demotedShorthand = [];
-      const wShorthandDemoteMultMax = T9_WEIGHTS.QUERY_SHORTHAND_DEMOTE_MULT_MAX;
-      for (let i = 0; i < shorthandWords.length; i += 1) {
-        const sw = shorthandWords[i];
-        const dRec = dismissalBucket ? dismissalBucket.get(sw) : null;
-        if (dRec && (Number(dRec.count) || 0) >= 2 && computeDismissalMultiplier(dRec, effectiveNowMs) < wShorthandDemoteMultMax) {
-          demotedShorthand.push(sw);
-        } else {
-          primaryShorthand.push(sw);
-        }
-      }
-      for (let i = 0; i < primaryShorthand.length && merged.length < limit; i += 1) {
-        const sw = primaryShorthand[i];
-        if (!added.has(sw) && !isIgnored(sw, ignoredWordsSet)) {
-          merged.push(sw);
-          added.add(sw);
-        }
-      }
-      for (let i = 0; i < prefixRes.words.length && merged.length < limit; i += 1) {
-        const w = prefixRes.words[i];
-        if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
-          merged.push(w);
-          added.add(w);
-        }
-      }
-      for (let i = 0; i < demotedShorthand.length && merged.length < limit; i += 1) {
-        const sw = demotedShorthand[i];
-        if (!added.has(sw) && !isIgnored(sw, ignoredWordsSet)) {
-          merged.push(sw);
-          added.add(sw);
-        }
-      }
-    } else {
-      const isPrefixOnlyAutocorrect =
-        Boolean(autocorrect) &&
-        autocorrect.reason !== 'layout' &&
-        normalizeWithFold(autocorrect.word, foldCfg).startsWith(normQuery);
-
-      const deferredDynamicPhrases = [];
-      if (prevWord && (!autocorrect || autocorrect.reason !== 'layout')) {
-        const phraseCuratedFlags = [];
-        const phraseHits = collectPhraseCompletions(
-          prev2Word,
-          prevWord,
-          lowerQuery,
-          normQuery,
-          prefixRes.words,
-          {
-            yoMode,
-            hyphenSupport,
-            semanticCtxVec: prefixRes.semanticCtxVec,
-            semanticLangId: prefixRes.semanticLangId,
-            topicWords,
-            _outCuratedFlags: phraseCuratedFlags
-          },
-          context,
-          foldCfg,
-          index.activeLangSet
-        );
-        if (autocorrect && !isPrefixOnlyAutocorrect && !added.has(autocorrect.word) && !isIgnored(autocorrect.word, ignoredWordsSet)) {
-          merged.push(autocorrect.word);
-          added.add(autocorrect.word);
-        }
-        let hasCuratedPhrase = false;
-        if (phraseHits.length > 0) {
-          for (let i = 0; i < phraseHits.length; i += 1) {
-            if (phraseCuratedFlags[i] !== false) {
-              hasCuratedPhrase = true;
-              if (merged.length < limit && !added.has(phraseHits[i]) && !isIgnored(phraseHits[i], ignoredWordsSet)) {
-                merged.push(phraseHits[i]);
-                added.add(phraseHits[i]);
-              }
-            } else {
-              deferredDynamicPhrases.push(phraseHits[i]);
-            }
-          }
-          if (hasCuratedPhrase && isPrefixOnlyAutocorrect) {
-            extras = [autocorrect.word, ...extras];
-            autocorrect = null;
-          }
-        }
-        if (!hasCuratedPhrase && isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
-          extras = [autocorrect.word, ...extras];
-          autocorrect = null;
-        }
-      } else if (isPrefixOnlyAutocorrect && prefixRes.words.length > 0 && prefixRes.words[0] !== autocorrect.word) {
-        extras = [autocorrect.word, ...extras];
-        autocorrect = null;
-      }
-
-      if (autocorrect && !added.has(autocorrect.word) && !isIgnored(autocorrect.word, ignoredWordsSet)) {
-        merged.push(autocorrect.word);
-        added.add(autocorrect.word);
-      }
-
-      if (fuzzyPrefixRes && fuzzyPrefixRes.entries.length > 0) {
-        const combinedEntries = [];
-        for (let i = 0; i < prefixRes.words.length; i += 1) {
-          combinedEntries.push({
-            word: prefixRes.words[i],
-            score: Array.isArray(prefixRes.scores) ? prefixRes.scores[i] : 0
-          });
-        }
-        for (let i = 0; i < fuzzyPrefixRes.entries.length; i += 1) {
-          combinedEntries.push(fuzzyPrefixRes.entries[i]);
-        }
-        combinedEntries.sort((a, b) => b.score - a.score);
-        for (let i = 0; i < combinedEntries.length && merged.length < limit; i += 1) {
-          const w = combinedEntries[i].word;
-          if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
-            merged.push(w);
-            added.add(w);
-            if (i === 0 && deferredDynamicPhrases.length > 0) {
-              for (let d = 0; d < deferredDynamicPhrases.length && merged.length < limit; d += 1) {
-                const dp = deferredDynamicPhrases[d];
-                if (!added.has(dp) && !isIgnored(dp, ignoredWordsSet)) {
-                  merged.push(dp);
-                  added.add(dp);
-                }
-              }
-            }
-          }
-        }
-      } else {
-        for (let i = 0; i < prefixRes.words.length && merged.length < limit; i += 1) {
-          const w = prefixRes.words[i];
-          if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
-            merged.push(w);
-            added.add(w);
-            if (i === 0 && deferredDynamicPhrases.length > 0) {
-              for (let d = 0; d < deferredDynamicPhrases.length && merged.length < limit; d += 1) {
-                const dp = deferredDynamicPhrases[d];
-                if (!added.has(dp) && !isIgnored(dp, ignoredWordsSet)) {
-                  merged.push(dp);
-                  added.add(dp);
-                }
-              }
-            }
-          }
-        }
-      }
-      for (let d = 0; d < deferredDynamicPhrases.length && merged.length < limit; d += 1) {
-        const dp = deferredDynamicPhrases[d];
-        if (!added.has(dp) && !isIgnored(dp, ignoredWordsSet)) {
-          merged.push(dp);
-          added.add(dp);
-        }
-      }
-
-      for (let i = 0; i < extras.length && merged.length < limit; i += 1) {
-        const w = extras[i];
-        if (!added.has(w) && !isIgnored(w, ignoredWordsSet)) {
-          merged.push(w);
-          added.add(w);
-        }
-      }
-    }
+    const mergedOut = mergeQueryCandidateLists(
+      index, lowerQuery, normQuery, prevWord, prev2Word, topicWords, limit,
+      prefixRes, fuzzyPrefixRes, autocorrect, extras, shorthandWords, cfg, context, foldCfg
+    );
+    const merged = mergedOut.merged;
+    const added = mergedOut.added;
+    autocorrect = mergedOut.autocorrect;
 
     const autocorrectWord = autocorrect ? autocorrect.word : null;
     const autocorrectReason = autocorrect ? autocorrect.reason : null;
-
-    let translitWord = null;
-    const allowTranslit =
-      opts.translitSuggestions !== undefined
-        ? opts.translitSuggestions !== false
-        : settings.translitSuggestions !== false;
-    const ignoreUppercaseOptForTranslit =
-      opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false;
-
-    if (
-      allowTranslit &&
-      (!autocorrect || autocorrect.reason !== 'layout') &&
-      index.activeLangSet &&
-      index.activeLangSet.has('ru') &&
-      lowerQuery.length >= 3 &&
-      lowerQuery.length <= 28 &&
-      /^[a-z]+(?:-[a-z]+)?$/.test(lowerQuery) &&
-      !(ignoreUppercaseOptForTranslit && isProtectedUppercaseToken(trimmedRaw))
-    ) {
-      let enExactFreq = 0;
-      const enIndices = lookupNormIndices(index, normQuery);
-      if (enIndices) {
-        for (let i = 0; i < enIndices.length; i += 1) {
-          const idx = enIndices[i];
-          if (getWordLangId(index, idx) === 'en' && index.freqs[idx] > enExactFreq) {
-            enExactFreq = index.freqs[idx];
-          }
-        }
-      }
-
-      const skipForCommonEn =
-        enExactFreq >= T9_WEIGHTS.QUERY_TRANSLIT_SKIP_EN_FREQ ||
-        (lowerQuery.length === 3 && enExactFreq >= T9_WEIGHTS.QUERY_TRANSLIT_SKIP_EN3_FREQ) ||
-        (lowerQuery.length <= 4 && prefixRes.bestFreq >= T9_WEIGHTS.QUERY_TRANSLIT_SKIP_PREFIX_FREQ);
-
-      if (!skipForCommonEn) {
-        const tr = transliterateWordToRu(
-          index,
-          lowerQuery,
-          { yoMode, hyphenSupport, protectSlang: opts.protectSlang, fallbackToRules: false },
-          context
-        );
-        if (tr && tr.word && !isIgnored(tr.word, ignoredWordsSet) && !added.has(tr.word)) {
-          const minRuFreq =
-            lowerQuery.length === 3
-              ? T9_WEIGHTS.QUERY_TRANSLIT_MIN_RU_LEN3
-              : lowerQuery.length === 4
-                ? T9_WEIGHTS.QUERY_TRANSLIT_MIN_RU_LEN4
-                : T9_WEIGHTS.QUERY_TRANSLIT_MIN_RU_LONG;
-          const passesFreq = tr.freq >= minRuFreq && tr.freq >= enExactFreq * T9_WEIGHTS.QUERY_TRANSLIT_RU_EN_RATIO;
-          if (passesFreq) {
-            translitWord = tr.word;
-            const putEarly =
-              prefixRes.words.length === 0 ||
-              (enExactFreq < T9_WEIGHTS.QUERY_TRANSLIT_EARLY_EN_MAX && prefixRes.bestFreq < T9_WEIGHTS.QUERY_TRANSLIT_EARLY_PREFIX_MAX);
-            if (putEarly) {
-              const insertAt = autocorrect && merged.length > 0 ? 1 : 0;
-              merged.splice(insertAt, 0, translitWord);
-              added.add(translitWord);
-              if (merged.length > limit) {
-                merged.length = limit;
-              }
-            } else if (merged.length < limit) {
-              merged.push(translitWord);
-              added.add(translitWord);
-            } else if (enExactFreq === 0 && merged.length > 0) {
-              added.delete(merged[merged.length - 1]);
-              merged[merged.length - 1] = translitWord;
-              added.add(translitWord);
-            }
-          }
-        }
-      }
-    }
+    const translitWord = maybeAppendQueryTranslit(
+      index, lowerQuery, normQuery, trimmedRaw, merged, added, limit, prefixRes, autocorrect, opts, settings, context, cfg
+    );
 
     const prefixSourceByWord = new Map();
     if (Array.isArray(prefixRes.sources)) {
       for (let i = 0; i < prefixRes.words.length; i += 1) {
-        if (prefixRes.sources[i]) {
-          prefixSourceByWord.set(prefixRes.words[i], prefixRes.sources[i]);
-        }
+        if (prefixRes.sources[i]) prefixSourceByWord.set(prefixRes.words[i], prefixRes.sources[i]);
       }
     }
     const suggestionSources = merged.map((w) => {
@@ -1186,7 +1095,8 @@
     const effectiveNowMs = Number.isFinite(context.nowMs)
       ? context.nowMs
       : (Number.isFinite(opts.nowMs) ? opts.nowMs : undefined);
-    const canCache = Boolean(queryCache && index.symSpellReady);
+    const hasDisabledScorers = Boolean(normalizeDisabledScorers(opts.disabledScorers || context.disabledScorers));
+    const canCache = Boolean(queryCache && index.symSpellReady && !hasDisabledScorers);
     const cacheKey = canCache
       ? buildCacheKey('a', cacheKeyWord, prevWord, 1, opts, settings, index, context.personalKeyVersion, effectiveNowMs)
       : '';
@@ -1429,7 +1339,9 @@
         topicWords,
         isCommittedWord: true,
         bestPrefixWord,
-        secondPrefixFreq
+        secondPrefixFreq,
+        nowMs: opts.nowMs,
+        disabledScorers: opts.disabledScorers
       },
       context
     );

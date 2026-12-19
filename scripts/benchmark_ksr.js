@@ -284,19 +284,51 @@ function matchSuggestionSpan(suggestions, tokens, idx, topK) {
   return bestWords;
 }
 
-async function evalStream(send, ctx, fullMode) {
-  vm.runInContext('queryCache.clear()', ctx);
-  const byGroup = Object.create(null);
-  const total = { rawKeys: 0, keysTop1: 0, keysTop3: 0, queries: 0, msSum: 0 };
+function loadHoldoutKsr() {
+  const p = path.join(ROOT, 'scripts', 'holdout', 'ksr.json');
+  if (!fs.existsSync(p)) {
+    throw new Error(`Holdout file not found: ${p}. Run "node scripts/build_holdout.js" first.`);
+  }
+  const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+  return {
+    meta: data,
+    sentences: Array.isArray(data.sentences) ? data.sentences : []
+  };
+}
 
-  for (const sc of SENTENCES) {
+async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
+  vm.runInContext('queryCache.clear(); if (typeof T9_ENGINE.clearNeuralContextCache === "function") T9_ENGINE.clearNeuralContextCache();', ctx);
+  const list = Array.isArray(sentencesList) ? sentencesList : SENTENCES;
+  const opts = extraOpts || {};
+  const disabledScorers = opts.disabledScorers;
+  const nowMs = opts.nowMs;
+  const byGroup = Object.create(null);
+  const byPart = {
+    mirror: { rawKeys: 0, keysTop1: 0, keysTop3: 0, queries: 0, msSum: 0, count: 0 },
+    extended: { rawKeys: 0, keysTop1: 0, keysTop3: 0, queries: 0, msSum: 0, count: 0 }
+  };
+  const total = { rawKeys: 0, keysTop1: 0, keysTop3: 0, queries: 0, msSum: 0, count: 0 };
+
+  for (const sc of list) {
+    const part = sc.part === 'extended' ? 'extended' : 'mirror';
     if (!byGroup[sc.group]) {
-      byGroup[sc.group] = { rawKeys: 0, keysTop1: 0, keysTop3: 0, queries: 0, msSum: 0 };
+      byGroup[sc.group] = { part, rawKeys: 0, keysTop1: 0, keysTop3: 0, queries: 0, msSum: 0, count: 0 };
     }
     const g = byGroup[sc.group];
+    const pBucket = byPart[part];
     const tokens = tokenizeSentence(sc.text);
-    const topicWords = [];
     const sessAll = fullMode && Array.isArray(sc.sessionWords) ? sc.sessionWords : [];
+    const typoMap = new Map();
+    if (Array.isArray(sc.typos)) {
+      for (const tp of sc.typos) {
+        if (tp && Number.isInteger(tp.tokIndex) && tp.typed) {
+          typoMap.set(tp.tokIndex, String(tp.typed));
+        }
+      }
+    }
+    const hasEditSpan = Number.isInteger(sc.editIndex) && sc.editIndex > 0 && sc.editIndex < tokens.length;
+    const startIdx = hasEditSpan ? sc.editIndex : 0;
+    const endIdx = hasEditSpan ? Math.min(tokens.length, sc.editIndex + 4) : tokens.length;
 
     // Считаем независимую симуляцию для Top-1 и Top-3, чтобы многословные фразы считались точно
     async function simForTopK(topK) {
@@ -305,9 +337,15 @@ async function evalStream(send, ctx, fullMode) {
       let queries = 0;
       let msSum = 0;
       const localTopic = [];
-      let i = 0;
+      if (hasEditSpan) {
+        for (let k = 0; k < tokens.length; k += 1) {
+          if (k >= startIdx && k < endIdx) continue;
+          if (tokens[k].word.length >= 4) localTopic.push(tokens[k].word.toLowerCase());
+        }
+      }
+      let i = startIdx;
 
-      while (i < tokens.length) {
+      while (i < endIdx) {
         const cur = tokens[i];
         const prevTok = i > 0 ? tokens[i - 1] : null;
         const prev2Tok = i > 1 ? tokens[i - 2] : null;
@@ -360,6 +398,8 @@ async function evalStream(send, ctx, fullMode) {
             topicWords: fullMode ? localTopic.slice(-16) : [],
             semanticRerank: fullMode,
             neuralRerank: fullMode,
+            nowMs,
+            disabledScorers,
             limit: 5
           });
           msSum += performance.now() - t0;
@@ -369,10 +409,11 @@ async function evalStream(send, ctx, fullMode) {
 
         // 2) Посимвольный ввод префикса (если не приняли сразу после пробела)
         if (acceptedSpan === 0) {
-          const wLen = cur.word.length;
+          const typedSource = typoMap.get(i) || cur.word;
+          const wLen = typedSource.length;
           for (let c = 1; c < wLen; c += 1) {
             typedChars = c;
-            const pref = cur.word.slice(0, c);
+            const pref = typedSource.slice(0, c);
             const prefLow = pref.toLowerCase();
             const prefSess =
               sessAll.length > 0
@@ -394,13 +435,14 @@ async function evalStream(send, ctx, fullMode) {
               topicWords: fullMode ? localTopic.slice(-16) : [],
               semanticRerank: fullMode,
               neuralRerank: fullMode,
+              nowMs,
+              disabledScorers,
               limit: 5
             });
             msSum += performance.now() - t0;
             queries += 1;
             const span = matchSuggestionSpan(q && q.suggestions, tokens, i, topK);
             if (span > 0) {
-              // Проверяем, что принятие реально экономит хотя бы 1 нажатие (1 Tab vs остаток символов)
               let spanChars = 0;
               for (let s = 0; s < span; s += 1) {
                 spanChars += tokens[i + s].word.length + (s < span - 1 ? 1 : 0);
@@ -421,7 +463,6 @@ async function evalStream(send, ctx, fullMode) {
             if (tk.word.length >= 4) localTopic.push(tk.word.toLowerCase());
           }
           const lastTk = tokens[i + acceptedSpan - 1];
-          // Нажатия: typedChars + 1 (Tab/Alt+N) + пунктуация + пробел (если нужен)
           const savedPresses = typedChars + 1 + lastTk.punctAfter.length + (i + acceptedSpan < tokens.length ? 1 : 0);
           rawKeys += spanRaw;
           usedKeys += Math.min(spanRaw, savedPresses);
@@ -440,32 +481,66 @@ async function evalStream(send, ctx, fullMode) {
 
     const r1 = await simForTopK(1);
     const r3 = await simForTopK(3);
-    for (const bucket of [g, total]) {
+    for (const bucket of [g, pBucket, total]) {
+      bucket.count += 1;
       bucket.rawKeys += r1.rawKeys;
       bucket.keysTop1 += r1.usedKeys;
       bucket.keysTop3 += r3.usedKeys;
       bucket.queries += r1.queries;
       bucket.msSum += r1.msSum;
     }
-    void topicWords;
   }
 
-  return { byGroup, total };
+  return { byGroup, byPart, total };
+}
+
+function ksrNum(raw, used) {
+  if (!(raw > 0)) return 0;
+  return ((raw - used) / raw) * 100;
 }
 
 function ksrPct(raw, used) {
-  if (!(raw > 0)) return '0.0%';
-  return `${(((raw - used) / raw) * 100).toFixed(1)}%`;
+  return `${ksrNum(raw, used).toFixed(1)}%`;
+}
+
+function printKsrTable(title, groupKeys, baseByGroup, fullByGroup, baseTotal, fullTotal) {
+  if (title) console.log(title);
+  console.log('Группа          | Raw keys | KSR Top-1 (base->full) | KSR Top-3 (base->full) | Avg ms/q');
+  console.log('----------------+----------+------------------------+------------------------+---------');
+  for (const grp of groupKeys) {
+    const b = baseByGroup[grp];
+    const f = fullByGroup[grp];
+    const avgMs = f.queries > 0 ? (f.msSum / f.queries).toFixed(3) : '0.000';
+    console.log(
+      `${grp.padEnd(15)} | ${String(f.rawKeys).padStart(8)} | ` +
+        `${ksrPct(b.rawKeys, b.keysTop1).padStart(6)} -> ${ksrPct(f.rawKeys, f.keysTop1).padEnd(12)} | ` +
+        `${ksrPct(b.rawKeys, b.keysTop3).padStart(6)} -> ${ksrPct(f.rawKeys, f.keysTop3).padEnd(12)} | ${avgMs}`
+    );
+  }
+  console.log('----------------+----------+------------------------+------------------------+---------');
+  const avgMsTotal = fullTotal.queries > 0 ? fullTotal.msSum / fullTotal.queries : 0;
+  console.log(
+    `${'TOTAL'.padEnd(15)} | ${String(fullTotal.rawKeys).padStart(8)} | ` +
+      `${ksrPct(baseTotal.rawKeys, baseTotal.keysTop1).padStart(6)} -> ${ksrPct(fullTotal.rawKeys, fullTotal.keysTop1).padEnd(12)} | ` +
+      `${ksrPct(baseTotal.rawKeys, baseTotal.keysTop3).padStart(6)} -> ${ksrPct(fullTotal.rawKeys, fullTotal.keysTop3).padEnd(12)} | ${avgMsTotal.toFixed(3)}`
+  );
 }
 
 async function main() {
+  const argv = process.argv.slice(2);
+  const isHoldout = argv.includes('--holdout');
+  const withGap = argv.includes('--gap');
+  const dataset = isHoldout ? loadHoldoutKsr() : { meta: null, sentences: SENTENCES };
+  const sentences = dataset.sentences;
+
   const { send, ctx } = createEnv();
   const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
   const neuralNote = stats.neuralVocabSize
     ? `, нейро: ${stats.neuralVocabSize} слов (dim=${stats.neuralDim})`
     : '';
+  const modeTag = isHoldout ? 'HOLDOUT (aggregates only)' : 'DEV';
   console.log(
-    `[KSR Benchmark] Слов: ${stats.totalWords}${neuralNote}, предложений: ${SENTENCES.length}\n`
+    `[KSR Benchmark | ${modeTag}] Слов: ${stats.totalWords}${neuralNote}, предложений: ${sentences.length}\n`
   );
 
   // Короткий прогрев JIT
@@ -474,34 +549,69 @@ async function main() {
     await send({ type: 'T9_NEXT_WORD', prevWord: 'привет', semanticRerank: true, limit: 5 });
   }
 
-  const base = await evalStream(send, ctx, false);
-  const full = await evalStream(send, ctx, true);
+  const base = await evalStream(send, ctx, false, sentences);
+  const full = await evalStream(send, ctx, true, sentences);
 
-  console.log('Группа        | Raw keys | KSR Top-1 (base->full) | KSR Top-3 (base->full) | Avg ms/q');
-  console.log('--------------+----------+------------------------+------------------------+---------');
-  for (const grp of Object.keys(full.byGroup)) {
-    const b = base.byGroup[grp];
-    const f = full.byGroup[grp];
-    const avgMs = f.queries > 0 ? (f.msSum / f.queries).toFixed(3) : '0.000';
+  if (isHoldout) {
+    const mirrorGroups = Object.keys(full.byGroup).filter((g) => full.byGroup[g].part === 'mirror');
+    const extendedGroups = Object.keys(full.byGroup).filter((g) => full.byGroup[g].part === 'extended');
+    printKsrTable('=== MIRROR (одноимённые с dev группы) ===', mirrorGroups, base.byGroup, full.byGroup, base.byPart.mirror, full.byPart.mirror);
+    console.log('');
+    printKsrTable('=== EXTENDED (расширенные сложные сценарии, отдельно от dev-разрыва) ===', extendedGroups, base.byGroup, full.byGroup, base.byPart.extended, full.byPart.extended);
+
+    const ft = full.total;
+    const bt = base.total;
+    const fullTop1 = ksrNum(ft.rawKeys, ft.keysTop1);
+    const baseTop1 = ksrNum(bt.rawKeys, bt.keysTop1);
+    const fullTop3 = ksrNum(ft.rawKeys, ft.keysTop3);
+    const baseTop3 = ksrNum(bt.rawKeys, bt.keysTop3);
+    const avgMsTotal = ft.queries > 0 ? ft.msSum / ft.queries : 0;
     console.log(
-      `${grp.padEnd(13)} | ${String(f.rawKeys).padStart(8)} | ` +
-        `${ksrPct(b.rawKeys, b.keysTop1).padStart(6)} -> ${ksrPct(f.rawKeys, f.keysTop1).padEnd(12)} | ` +
-        `${ksrPct(b.rawKeys, b.keysTop3).padStart(6)} -> ${ksrPct(f.rawKeys, f.keysTop3).padEnd(12)} | ${avgMs}`
+      `\n[HOLDOUT OVERALL] Top-1 ${baseTop1.toFixed(1)}% -> ${fullTop1.toFixed(1)}% (${fullTop1 - baseTop1 >= 0 ? '+' : ''}${(fullTop1 - baseTop1).toFixed(1)} п.п.), ` +
+        `Top-3 ${baseTop3.toFixed(1)}% -> ${fullTop3.toFixed(1)}% (${fullTop3 - baseTop3 >= 0 ? '+' : ''}${(fullTop3 - baseTop3).toFixed(1)} п.п.), ` +
+        `queries=${ft.queries}, avg=${avgMsTotal.toFixed(3)} мс/шаг`
     );
+
+    if (withGap) {
+      const devFull = await evalStream(send, ctx, true, SENTENCES);
+      console.log('\n=== Индикатор переобучения (dev - holdout, ТОЛЬКО зеркальная часть) ===');
+      console.log('Группа          | Dev Top-1 | Holdout Top-1 | Разрыв (dev-holdout)');
+      console.log('----------------+-----------+---------------+---------------------');
+      for (const grp of mirrorGroups) {
+        const df = devFull.byGroup[grp];
+        const hf = full.byGroup[grp];
+        if (!df || !hf) continue;
+        const d1 = ksrNum(df.rawKeys, df.keysTop1);
+        const h1 = ksrNum(hf.rawKeys, hf.keysTop1);
+        const gap = d1 - h1;
+        const warn = gap > 5 ? '  [! >5 п.п.]' : '';
+        console.log(
+          `${grp.padEnd(15)} | ${d1.toFixed(1).padStart(8)}% | ${h1.toFixed(1).padStart(12)}% | ${gap >= 0 ? '+' : ''}${gap.toFixed(1)} п.п.${warn}`
+        );
+      }
+      const devTot1 = ksrNum(devFull.total.rawKeys, devFull.total.keysTop1);
+      const mirTot1 = ksrNum(full.byPart.mirror.rawKeys, full.byPart.mirror.keysTop1);
+      const totGap = devTot1 - mirTot1;
+      console.log('----------------+-----------+---------------+---------------------');
+      console.log(
+        `${'MIRROR TOTAL'.padEnd(15)} | ${devTot1.toFixed(1).padStart(8)}% | ${mirTot1.toFixed(1).padStart(12)}% | ${totGap >= 0 ? '+' : ''}${totGap.toFixed(1)} п.п.${totGap > 5 ? '  [! >5 п.п.]' : ''}`
+      );
+    }
+
+    if (fullTop1 < baseTop1 || avgMsTotal >= 4.0) {
+      process.exitCode = 1;
+    }
+    return;
   }
-  console.log('--------------+----------+------------------------+------------------------+---------');
+
+  printKsrTable('', Object.keys(full.byGroup), base.byGroup, full.byGroup, base.total, full.total);
   const bt = base.total;
   const ft = full.total;
-  const fullTop1 = ((ft.rawKeys - ft.keysTop1) / ft.rawKeys) * 100;
-  const baseTop1 = ((bt.rawKeys - bt.keysTop1) / bt.rawKeys) * 100;
-  const fullTop3 = ((ft.rawKeys - ft.keysTop3) / ft.rawKeys) * 100;
-  const baseTop3 = ((bt.rawKeys - bt.keysTop3) / bt.rawKeys) * 100;
+  const fullTop1 = ksrNum(ft.rawKeys, ft.keysTop1);
+  const baseTop1 = ksrNum(bt.rawKeys, bt.keysTop1);
+  const fullTop3 = ksrNum(ft.rawKeys, ft.keysTop3);
+  const baseTop3 = ksrNum(bt.rawKeys, bt.keysTop3);
   const avgMsTotal = ft.queries > 0 ? ft.msSum / ft.queries : 0;
-  console.log(
-    `${'TOTAL'.padEnd(13)} | ${String(ft.rawKeys).padStart(8)} | ` +
-      `${ksrPct(bt.rawKeys, bt.keysTop1).padStart(6)} -> ${ksrPct(ft.rawKeys, ft.keysTop1).padEnd(12)} | ` +
-      `${ksrPct(bt.rawKeys, bt.keysTop3).padStart(6)} -> ${ksrPct(ft.rawKeys, ft.keysTop3).padEnd(12)} | ${avgMsTotal.toFixed(3)}`
-  );
   console.log(
     `\nПрирост KSR: Top-1 +${(fullTop1 - baseTop1).toFixed(1)} п.п. (${fullTop1.toFixed(1)}%), ` +
       `Top-3 +${(fullTop3 - baseTop3).toFixed(1)} п.п. (${fullTop3.toFixed(1)}%), ` +
@@ -520,4 +630,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { SENTENCES, tokenizeSentence, matchSuggestionSpan };
+module.exports = { SENTENCES, tokenizeSentence, matchSuggestionSpan, createEnv, evalStream, loadHoldoutKsr, ksrNum };

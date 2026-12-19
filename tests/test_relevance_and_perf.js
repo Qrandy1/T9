@@ -311,12 +311,46 @@ async function runTests() {
   const triEnPrefix = await send({ type: 'T9_QUERY', prefix: 'k', prev2Word: 'let', prevWord: 'me', limit: 5 });
   assert.strictEqual(triEnPrefix.suggestions[0], 'know', `Expected starter trigram prefix 'know' top-1 for 'let me k', got ${JSON.stringify(triEnPrefix.suggestions)}`);
 
+  // 9. Named scorer registry & disabledScorers ablation isolation (does not pollute queryCache)
+  assert.strictEqual(typeof eng.listRegisteredScorers, 'function', 'Expected T9_ENGINE.listRegisteredScorers');
+  const regScorers = eng.listRegisteredScorers();
+  const pipelines = new Set(regScorers.map((s) => s.pipeline));
+  assert(pipelines.has('prefix') && pipelines.has('fuzzy') && pipelines.has('next_word'), `Expected prefix/fuzzy/next_word pipelines, got ${Array.from(pipelines)}`);
+  assert(regScorers.length >= 20, `Expected >= 20 registered scorers, got ${regScorers.length}`);
+
+  const baseGrammarQ = await send({ type: 'T9_QUERY', prefix: 'сд', prevWord: 'хочу', limit: 5 });
+  assert.strictEqual(baseGrammarQ.suggestions[0], 'сделать');
+  const ablatedQ = await send({
+    type: 'T9_QUERY',
+    prefix: 'сд',
+    prevWord: 'хочу',
+    limit: 5,
+    disabledScorers: ['prefix.grammar_morph', 'prefix.ngram_context', 'prefix.neural_rerank']
+  });
+  assert.strictEqual(ablatedQ.cached, false, 'Queries with disabledScorers must bypass queryCache');
+  const afterAblatedQ = await send({ type: 'T9_QUERY', prefix: 'сд', prevWord: 'хочу', limit: 5 });
+  assert.strictEqual(afterAblatedQ.suggestions[0], 'сделать', 'Ablated query must not pollute cached production ranking');
+
+  // 10. Holdout dataset schema & train_neural_lm.py >=5-gram decontamination filter check
+  const holdKsr = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'holdout', 'ksr.json'), 'utf8'));
+  const holdPred = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'holdout', 'predict.json'), 'utf8'));
+  assert(Array.isArray(holdKsr.sentences) && holdKsr.sentences.length >= 150, `Expected >= 150 holdout KSR sentences, got ${holdKsr.sentences && holdKsr.sentences.length}`);
+  assert(Array.isArray(holdPred.cases) && holdPred.cases.length >= 300, `Expected >= 300 holdout Predict cases, got ${holdPred.cases && holdPred.cases.length}`);
+  assert.strictEqual(holdKsr.decontamination && holdKsr.decontamination.devOverlapCount, 0, 'Holdout KSR must have 0 dev 5-gram overlaps');
+  assert.strictEqual(holdPred.decontamination && holdPred.decontamination.devOverlapCount, 0, 'Holdout Predict must have 0 dev 5-gram overlaps');
+  const trainPy = fs.readFileSync(path.join(ROOT, 'scripts', 'train_neural_lm.py'), 'utf8');
+  assert(
+    trainPy.includes('load_benchmark_5grams') && trainPy.includes('filter_benchmark_contaminated_sentences'),
+    'train_neural_lm.py must include >=5-gram dev+holdout decontamination filter'
+  );
+
   console.log('✓ Modal infinitives, Russian cases & sublinear recency decay verified');
   console.log('✓ Unified queryNextWordSuggestions scoring (stale count=1 vs repeated fresh) verified');
   console.log('✓ Targeted queryCache invalidation (unrelated preserved, pair evicted) verified');
   console.log('✓ queryAutocorrectOnly fast-path + ё/real-word/split preserved');
   console.log('✓ content.js topic stop-words and word-boundary topic caching verified');
   console.log('✓ Modern word overlay, expanded bigrams, and starter trigrams verified');
+  console.log(`✓ Named scorer pipeline registry (${regScorers.length} scorers) & ablation cache isolation verified`);
 }
 
 runTests().catch((err) => {

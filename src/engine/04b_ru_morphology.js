@@ -1188,6 +1188,282 @@
     'ведь', 'поскольку', 'поэтому', 'зато', 'однако', 'либо', 'или'
   ]);
 
+  function inferRuRelClauseSlot(rawClause, ruMorph) {
+    const clauseFolded = foldRuYo(rawClause);
+    if (clauseFolded.length < 2 || !/^[а-я]+$/.test(clauseFolded) || RU_NON_NOMINAL_FUNC_WORDS.has(clauseFolded)) {
+      return null;
+    }
+    const clauseAn = analyzeRuNominalWord(rawClause, clauseFolded, ruMorph);
+    if (!clauseAn) return null;
+    let relGenderMask = 0;
+    let relNumberMask = 0;
+    for (let i = 0; i < clauseAn.length; i += 1) {
+      if (clauseAn[i].pos === 'noun') {
+        relGenderMask |= clauseAn[i].genderMask;
+        relNumberMask |= clauseAn[i].numberMask;
+      }
+    }
+    if (!relGenderMask || !relNumberMask || (relGenderMask === RU_GENDER_ALL && relNumberMask === RU_NUM_ALL)) {
+      return null;
+    }
+    return {
+      caseMask: 0,
+      primaryCase: 0,
+      genderMask: relGenderMask,
+      numberMask: relNumberMask,
+      relGenderMask,
+      relNumberMask,
+      animacyHint: 0,
+      readings: [],
+      isInfinitive: false,
+      blocksVerb: false,
+      preferPl: relNumberMask === RU_NUM_PL,
+      useLoc2: false,
+      prevIsAdj: false,
+      expectsNominal: false,
+      strength: 'weak',
+      source: 'rel_clause'
+    };
+  }
+
+  function inferRuCoordSlot(prev, prev2, prev3, prev4, ruMorph) {
+    const isCoordSingle = prev === 'и' || prev === 'или' || prev === 'либо';
+    const isCoordAtakzhe = prev === 'также' && prev2 === 'а';
+    if (!((isCoordSingle && prev2) || (isCoordAtakzhe && prev3))) return null;
+
+    const coordItem = isCoordAtakzhe ? prev3 : prev2;
+    const coordGov = isCoordAtakzhe ? prev4 : prev3;
+    const coordGovPrev = isCoordAtakzhe ? '' : prev4;
+    if (
+      coordItem &&
+      /(?:ать|ять|еть|ить|ыть|уть|оть|ти|чь|ться|тись|чься)$/.test(coordItem) &&
+      (lookupRuVerb(coordItem, ruMorph) || (coordItem.length >= 5 && !ruMorph.nounMap.has(coordItem)))
+    ) {
+      return {
+        caseMask: 0,
+        primaryCase: 0,
+        genderMask: 0,
+        numberMask: 0,
+        animacyHint: 0,
+        readings: [],
+        isInfinitive: true,
+        blocksVerb: false,
+        preferPl: false,
+        useLoc2: false,
+        strength: 'medium',
+        source: 'coord_inf'
+      };
+    }
+    if (!coordGov) return null;
+
+    const coordGovPrep = RU_MORPH_PREPS[coordGov];
+    if (coordGovPrep) {
+      const cgVerb = coordGovPrev ? lookupRuVerb(coordGovPrev, ruMorph) : null;
+      const pSlotC = buildPrepositionSlot(coordGovPrep, cgVerb);
+      const candSlot = summarizeReadings(pSlotC.readings, pSlotC.primaryCase, {
+        blocksVerb: true,
+        expectsNominal: true,
+        useLoc2: pSlotC.useLoc2,
+        strength: 'medium',
+        source: 'coord_prep'
+      });
+      if (candSlot && scoreRuSlotAgreement(coordItem, candSlot, ruMorph) >= 1.2) {
+        return candSlot;
+      }
+      return null;
+    }
+
+    const coordGovVerb = lookupRuVerb(coordGov, ruMorph);
+    if (coordGovVerb) {
+      const vSlotC = buildVerbSlot(coordGovVerb);
+      if (vSlotC.readings.length > 0) {
+        const candSlot = summarizeReadings(vSlotC.readings, vSlotC.primaryCase, {
+          blocksVerb: false,
+          expectsNominal: true,
+          strength: 'medium',
+          source: 'coord_verb'
+        });
+        if (candSlot && scoreRuSlotAgreement(coordItem, candSlot, ruMorph) >= 1.2) {
+          return candSlot;
+        }
+      }
+    }
+    return null;
+  }
+
+  function inferRuModifierSlot(modInfo, rawPrev2, prev2, prev, prev3, prev4, ruMorph) {
+    // Если prev — известное частотное существительное-омоним без prev2 (напр. "столовая"), не навязываем прилагательное
+    if (ruMorph.nounMap.has(prev) && !prev2 && modInfo.source !== 'det') {
+      return null;
+    }
+
+    const prevIsAdj = modInfo.source === 'adj';
+    let effReadings = modInfo.readings;
+    let govWord = prev2;
+    let govPrevWord = prev3;
+
+    if (prev2 && RU_SKIP_INTENSIFIERS.has(prev2) && prev3) {
+      govWord = prev3;
+      govPrevWord = prev4;
+    } else if (prev2 && prev3) {
+      const prev2Mod = lookupRuModifierReadings(rawPrev2, prev2, ruMorph);
+      if (prev2Mod && !prev2Mod.weakStandalone && !RU_MORPH_PREPS[prev2] && !resolveRuNumeralEntry(prev2)) {
+        const modInter = intersectReadingLists(effReadings, prev2Mod.readings);
+        if (modInter.length > 0) {
+          effReadings = modInter;
+          if (RU_SKIP_INTENSIFIERS.has(prev3) && prev4) {
+            govWord = prev4;
+            govPrevWord = '';
+          } else {
+            govWord = prev3;
+            govPrevWord = prev4;
+          }
+        }
+      }
+    }
+
+    if (govWord) {
+      const govNum = resolveRuNumeralEntry(govWord);
+      if (govNum && govNum.paucalGender && modInfo.isPluralAdj) {
+        return summarizeReadings(
+          [mkReading(RU_CASE_GEN, govNum.paucalGender, RU_NUM_SG, RU_ANIM_ALL)],
+          RU_CASE_GEN,
+          { blocksVerb: true, prevIsAdj, expectsNominal: true, strength: 'strong', source: 'intersect' }
+        );
+      }
+
+      const govPrep = RU_MORPH_PREPS[govWord];
+      if (govPrep) {
+        const govPrepVerb = govPrevWord ? lookupRuVerb(govPrevWord, ruMorph) : null;
+        const pSlot2 = buildPrepositionSlot(govPrep, govPrepVerb);
+        const inter = intersectReadingLists(pSlot2.readings, effReadings);
+        if (inter.length > 0) {
+          return summarizeReadings(inter, pSlot2.primaryCase, {
+            blocksVerb: true,
+            prevIsAdj,
+            expectsNominal: true,
+            useLoc2: pSlot2.useLoc2,
+            strength: 'strong',
+            source: 'intersect'
+          });
+        }
+      }
+
+      if (govNum) {
+        const inter = intersectReadingLists(govNum.readings, effReadings);
+        if (inter.length > 0) {
+          return summarizeReadings(inter, RU_CASE_GEN, {
+            blocksVerb: true,
+            prevIsAdj,
+            expectsNominal: true,
+            preferPl: govNum.preferPl,
+            strength: 'strong',
+            source: 'intersect'
+          });
+        }
+      }
+
+      const govVerb = lookupRuVerb(govWord, ruMorph);
+      if (govVerb) {
+        const vSlot2 = buildVerbSlot(govVerb);
+        if (vSlot2.readings.length > 0) {
+          const inter = intersectReadingLists(vSlot2.readings, effReadings);
+          if (inter.length > 0) {
+            return summarizeReadings(inter, vSlot2.primaryCase, {
+              blocksVerb: true,
+              prevIsAdj,
+              expectsNominal: true,
+              strength: 'strong',
+              source: 'intersect'
+            });
+          }
+        }
+      }
+    }
+
+    if (modInfo.weakStandalone) {
+      return null;
+    }
+    return summarizeReadings(effReadings, 0, {
+      blocksVerb: true,
+      prevIsAdj,
+      expectsNominal: true,
+      strength: 'strong',
+      source: modInfo.source
+    });
+  }
+
+  function inferRuSubjectSlot(rawPrev2, rawPrev, prev2, prev, ruMorph) {
+    if (prev.length < 2 || !/^[а-я]+$/.test(prev) || RU_NON_NOMINAL_FUNC_WORDS.has(prev)) {
+      return null;
+    }
+    if (prev2 && (RU_MORPH_PREPS[prev2] || resolveRuNumeralEntry(prev2))) {
+      return null;
+    }
+    const analyses = analyzeRuNominalWord(rawPrev, prev, ruMorph);
+    if (!analyses) return null;
+
+    let nomReadings = [];
+    for (let i = 0; i < analyses.length; i += 1) {
+      const a = analyses[i];
+      if (a.pos === 'noun' && (a.caseMask & RU_CASE_NOM) !== 0) {
+        nomReadings.push(a);
+      }
+    }
+    if (nomReadings.length === 0) return null;
+
+    if (prev2) {
+      const prev2Verb = lookupRuVerb(prev2, ruMorph);
+      if (prev2Verb && !prev2Verb.nomAgreement) {
+        const obliqueGov = prev2Verb.govMask & ~RU_CASE_NOM;
+        if (obliqueGov) {
+          for (let i = 0; i < analyses.length; i += 1) {
+            if (analyses[i].pos === 'noun' && (analyses[i].caseMask & obliqueGov) !== 0) {
+              return null;
+            }
+          }
+        }
+      }
+      const prev2Mod = lookupRuModifierReadings(rawPrev2, prev2, ruMorph);
+      if (prev2Mod && !prev2Mod.weakStandalone) {
+        nomReadings = intersectReadingLists(nomReadings, prev2Mod.readings);
+        if (nomReadings.length === 0) return null;
+      }
+    }
+
+    let subjectGenderMask = 0;
+    let subjectNumberMask = 0;
+    for (let i = 0; i < nomReadings.length; i += 1) {
+      subjectGenderMask |= nomReadings[i].genderMask;
+      subjectNumberMask |= nomReadings[i].numberMask;
+    }
+    if (
+      !subjectGenderMask ||
+      !subjectNumberMask ||
+      (subjectGenderMask === RU_GENDER_ALL && subjectNumberMask === RU_NUM_ALL)
+    ) {
+      return null;
+    }
+    return {
+      caseMask: 0,
+      primaryCase: 0,
+      genderMask: subjectGenderMask,
+      numberMask: subjectNumberMask,
+      subjectGenderMask,
+      subjectNumberMask,
+      animacyHint: 0,
+      readings: [],
+      isInfinitive: false,
+      blocksVerb: false,
+      preferPl: subjectNumberMask === RU_NUM_PL,
+      useLoc2: false,
+      prevIsAdj: false,
+      expectsNominal: false,
+      strength: 'weak',
+      source: 'subject'
+    };
+  }
+
   function inferRuTargetSlotUncached(rawPrev2, rawPrev, prev2, prev, ruMorph, extra) {
     const prevPunct = extra && extra.prevPunct ? extra.prevPunct : '';
     const rawClause = extra && extra.prevClauseWord ? String(extra.prevClauseWord).trim().toLowerCase() : '';
@@ -1198,45 +1474,7 @@
 
     // 0. Позиция сразу после запятой: согласование «который/которая/которое/которые» по антецеденту
     if (!prev && prevPunct === ',' && rawClause) {
-      const clauseFolded = foldRuYo(rawClause);
-      if (clauseFolded.length >= 2 && /^[а-я]+$/.test(clauseFolded) && !RU_NON_NOMINAL_FUNC_WORDS.has(clauseFolded)) {
-        const clauseAn = analyzeRuNominalWord(rawClause, clauseFolded, ruMorph);
-        if (clauseAn) {
-          let relGenderMask = 0;
-          let relNumberMask = 0;
-          for (let i = 0; i < clauseAn.length; i += 1) {
-            if (clauseAn[i].pos === 'noun') {
-              relGenderMask |= clauseAn[i].genderMask;
-              relNumberMask |= clauseAn[i].numberMask;
-            }
-          }
-          if (
-            relGenderMask &&
-            relNumberMask &&
-            !(relGenderMask === RU_GENDER_ALL && relNumberMask === RU_NUM_ALL)
-          ) {
-            return {
-              caseMask: 0,
-              primaryCase: 0,
-              genderMask: relGenderMask,
-              numberMask: relNumberMask,
-              relGenderMask,
-              relNumberMask,
-              animacyHint: 0,
-              readings: [],
-              isInfinitive: false,
-              blocksVerb: false,
-              preferPl: relNumberMask === RU_NUM_PL,
-              useLoc2: false,
-              prevIsAdj: false,
-              expectsNominal: false,
-              strength: 'weak',
-              source: 'rel_clause'
-            };
-          }
-        }
-      }
-      return null;
+      return inferRuRelClauseSlot(rawClause, ruMorph);
     }
 
     if (!prev) return null;
@@ -1302,170 +1540,13 @@
     }
 
     // 2c. Проброс синтаксического слота через сочинительные союзы ("и / или / либо / а также")
-    // Примеры: "постараюсь проверить и от..." -> инфинитив, "купить хлеб и мол..." -> В.п., "с другом и подр..." -> Т.п.
-    const isCoordSingle = prev === 'и' || prev === 'или' || prev === 'либо';
-    const isCoordAtakzhe = prev === 'также' && prev2 === 'а';
-    if ((isCoordSingle && prev2) || (isCoordAtakzhe && prev3)) {
-      const coordItem = isCoordAtakzhe ? prev3 : prev2;
-      const coordGov = isCoordAtakzhe ? prev4 : prev3;
-      const coordGovPrev = isCoordAtakzhe ? '' : prev4;
-      if (
-        coordItem &&
-        /(?:ать|ять|еть|ить|ыть|уть|оть|ти|чь|ться|тись|чься)$/.test(coordItem) &&
-        (lookupRuVerb(coordItem, ruMorph) || (coordItem.length >= 5 && !ruMorph.nounMap.has(coordItem)))
-      ) {
-        return {
-          caseMask: 0,
-          primaryCase: 0,
-          genderMask: 0,
-          numberMask: 0,
-          animacyHint: 0,
-          readings: [],
-          isInfinitive: true,
-          blocksVerb: false,
-          preferPl: false,
-          useLoc2: false,
-          strength: 'medium',
-          source: 'coord_inf'
-        };
-      }
-      if (coordGov) {
-        const coordGovPrep = RU_MORPH_PREPS[coordGov];
-        if (coordGovPrep) {
-          const cgVerb = coordGovPrev ? lookupRuVerb(coordGovPrev, ruMorph) : null;
-          const pSlotC = buildPrepositionSlot(coordGovPrep, cgVerb);
-          const candSlot = summarizeReadings(pSlotC.readings, pSlotC.primaryCase, {
-            blocksVerb: true,
-            expectsNominal: true,
-            useLoc2: pSlotC.useLoc2,
-            strength: 'medium',
-            source: 'coord_prep'
-          });
-          if (candSlot && scoreRuSlotAgreement(coordItem, candSlot, ruMorph) >= 1.2) {
-            return candSlot;
-          }
-        } else {
-          const coordGovVerb = lookupRuVerb(coordGov, ruMorph);
-          if (coordGovVerb) {
-            const vSlotC = buildVerbSlot(coordGovVerb);
-            if (vSlotC.readings.length > 0) {
-              const candSlot = summarizeReadings(vSlotC.readings, vSlotC.primaryCase, {
-                blocksVerb: false,
-                expectsNominal: true,
-                strength: 'medium',
-                source: 'coord_verb'
-              });
-              if (candSlot && scoreRuSlotAgreement(coordItem, candSlot, ruMorph) >= 1.2) {
-                return candSlot;
-              }
-            }
-          }
-        }
-      }
-    }
+    const coordSlot = inferRuCoordSlot(prev, prev2, prev3, prev4, ruMorph);
+    if (coordSlot) return coordSlot;
 
-    // 3. Прилагательное / причастие / детерминатив в prev (+ пересечение с prev2, а также skip-3/4 через наречие или второе прилагательное!)
+    // 3. Прилагательное / причастие / детерминатив в prev (+ пересечение с prev2 и skip-3/4)
     const modInfo = lookupRuModifierReadings(rawPrev, prev, ruMorph);
     if (modInfo) {
-      // Если prev — известное частотное существительное-омоним без prev2 (напр. "столовая"), не навязываем прилагательное
-      if (ruMorph.nounMap.has(prev) && !prev2 && modInfo.source !== 'det') {
-        return null;
-      }
-
-      const prevIsAdj = modInfo.source === 'adj';
-      let effReadings = modInfo.readings;
-      let govWord = prev2;
-      let govPrevWord = prev3;
-
-      if (prev2 && RU_SKIP_INTENSIFIERS.has(prev2) && prev3) {
-        govWord = prev3;
-        govPrevWord = prev4;
-      } else if (prev2 && prev3) {
-        const prev2Mod = lookupRuModifierReadings(rawPrev2, prev2, ruMorph);
-        if (prev2Mod && !prev2Mod.weakStandalone && !RU_MORPH_PREPS[prev2] && !resolveRuNumeralEntry(prev2)) {
-          const modInter = intersectReadingLists(effReadings, prev2Mod.readings);
-          if (modInter.length > 0) {
-            effReadings = modInter;
-            if (RU_SKIP_INTENSIFIERS.has(prev3) && prev4) {
-              govWord = prev4;
-              govPrevWord = '';
-            } else {
-              govWord = prev3;
-              govPrevWord = prev4;
-            }
-          }
-        }
-      }
-
-      if (govWord) {
-        const govNum = resolveRuNumeralEntry(govWord);
-        if (govNum && govNum.paucalGender && modInfo.isPluralAdj) {
-          return summarizeReadings(
-            [mkReading(RU_CASE_GEN, govNum.paucalGender, RU_NUM_SG, RU_ANIM_ALL)],
-            RU_CASE_GEN,
-            { blocksVerb: true, prevIsAdj, expectsNominal: true, strength: 'strong', source: 'intersect' }
-          );
-        }
-
-        const govPrep = RU_MORPH_PREPS[govWord];
-        if (govPrep) {
-          const govPrepVerb = govPrevWord ? lookupRuVerb(govPrevWord, ruMorph) : null;
-          const pSlot2 = buildPrepositionSlot(govPrep, govPrepVerb);
-          const inter = intersectReadingLists(pSlot2.readings, effReadings);
-          if (inter.length > 0) {
-            return summarizeReadings(inter, pSlot2.primaryCase, {
-              blocksVerb: true,
-              prevIsAdj,
-              expectsNominal: true,
-              useLoc2: pSlot2.useLoc2,
-              strength: 'strong',
-              source: 'intersect'
-            });
-          }
-        }
-
-        if (govNum) {
-          const inter = intersectReadingLists(govNum.readings, effReadings);
-          if (inter.length > 0) {
-            return summarizeReadings(inter, RU_CASE_GEN, {
-              blocksVerb: true,
-              prevIsAdj,
-              expectsNominal: true,
-              preferPl: govNum.preferPl,
-              strength: 'strong',
-              source: 'intersect'
-            });
-          }
-        }
-
-        const govVerb = lookupRuVerb(govWord, ruMorph);
-        if (govVerb) {
-          const vSlot2 = buildVerbSlot(govVerb);
-          if (vSlot2.readings.length > 0) {
-            const inter = intersectReadingLists(vSlot2.readings, effReadings);
-            if (inter.length > 0) {
-              return summarizeReadings(inter, vSlot2.primaryCase, {
-                blocksVerb: true,
-                prevIsAdj,
-                expectsNominal: true,
-                strength: 'strong',
-                source: 'intersect'
-              });
-            }
-          }
-        }
-      }
-
-      if (modInfo.weakStandalone) {
-        return null;
-      }
-      return summarizeReadings(effReadings, 0, {
-        blocksVerb: true,
-        prevIsAdj,
-        expectsNominal: true,
-        strength: 'strong',
-        source: modInfo.source
-      });
+      return inferRuModifierSlot(modInfo, rawPrev2, prev2, prev, prev3, prev4, ruMorph);
     }
 
     // 4. Глагол или предикатив в prev
@@ -1498,75 +1579,7 @@
     }
 
     // 5. Подлежащее в И.п. (существительное не под предлогом/числительным/переходным глаголом в prev2)
-    if (prev.length >= 2 && /^[а-я]+$/.test(prev) && !RU_NON_NOMINAL_FUNC_WORDS.has(prev)) {
-      if (prev2) {
-        if (RU_MORPH_PREPS[prev2] || resolveRuNumeralEntry(prev2)) {
-          return null;
-        }
-      }
-      const analyses = analyzeRuNominalWord(rawPrev, prev, ruMorph);
-      if (analyses) {
-        let nomReadings = [];
-        for (let i = 0; i < analyses.length; i += 1) {
-          const a = analyses[i];
-          if (a.pos === 'noun' && (a.caseMask & RU_CASE_NOM) !== 0) {
-            nomReadings.push(a);
-          }
-        }
-        if (nomReadings.length > 0) {
-          if (prev2) {
-            const prev2Verb = lookupRuVerb(prev2, ruMorph);
-            if (prev2Verb && !prev2Verb.nomAgreement) {
-              const obliqueGov = prev2Verb.govMask & ~RU_CASE_NOM;
-              if (obliqueGov) {
-                for (let i = 0; i < analyses.length; i += 1) {
-                  if (analyses[i].pos === 'noun' && (analyses[i].caseMask & obliqueGov) !== 0) {
-                    return null;
-                  }
-                }
-              }
-            }
-            const prev2Mod = lookupRuModifierReadings(rawPrev2, prev2, ruMorph);
-            if (prev2Mod && !prev2Mod.weakStandalone) {
-              nomReadings = intersectReadingLists(nomReadings, prev2Mod.readings);
-              if (nomReadings.length === 0) return null;
-            }
-          }
-          let subjectGenderMask = 0;
-          let subjectNumberMask = 0;
-          for (let i = 0; i < nomReadings.length; i += 1) {
-            subjectGenderMask |= nomReadings[i].genderMask;
-            subjectNumberMask |= nomReadings[i].numberMask;
-          }
-          if (
-            subjectGenderMask &&
-            subjectNumberMask &&
-            !(subjectGenderMask === RU_GENDER_ALL && subjectNumberMask === RU_NUM_ALL)
-          ) {
-            return {
-              caseMask: 0,
-              primaryCase: 0,
-              genderMask: subjectGenderMask,
-              numberMask: subjectNumberMask,
-              subjectGenderMask,
-              subjectNumberMask,
-              animacyHint: 0,
-              readings: [],
-              isInfinitive: false,
-              blocksVerb: false,
-              preferPl: subjectNumberMask === RU_NUM_PL,
-              useLoc2: false,
-              prevIsAdj: false,
-              expectsNominal: false,
-              strength: 'weak',
-              source: 'subject'
-            };
-          }
-        }
-      }
-    }
-
-    return null;
+    return inferRuSubjectSlot(rawPrev2, rawPrev, prev2, prev, ruMorph);
   }
 
   function inferRuTargetSlot(prev2Lower, prevLower, ruMorph, extraCtx) {

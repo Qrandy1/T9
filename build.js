@@ -27,7 +27,9 @@ const BUNDLES = {
     'src/engine/04_grammar_and_phrases.js',
     'src/engine/04b_ru_morphology.js',
     'src/engine/04c_neural_reranker.js',
+    'src/engine/04d_scoring_pipeline.js',
     'src/engine/05_prefix_and_fuzzy.js',
+    'src/engine/05b_fuzzy_layout.js',
     'src/engine/06_query_and_autocorrect.js',
     'src/engine/07_translit_and_exports.js'
   ],

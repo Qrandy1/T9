@@ -150,15 +150,7 @@
     }
   }
 
-  function parseNeuralLmBuffer(rawBuf) {
-    if (!rawBuf || typeof rawBuf.byteLength !== 'number') return null;
-    const hasBacking = rawBuf.buffer && typeof rawBuf.byteOffset === 'number';
-    const ab = hasBacking ? rawBuf.buffer : rawBuf;
-    const baseOffset = hasBacking ? rawBuf.byteOffset : 0;
-    const byteLength = rawBuf.byteLength;
-    if (byteLength < NEURAL_LM_HEADER_SIZE) return null;
-
-    const dv = new DataView(ab, baseOffset, byteLength);
+  function parseNeuralLmHeader(dv, byteLength) {
     if (
       dv.getUint8(0) !== NEURAL_LM_MAGIC_0 ||
       dv.getUint8(1) !== NEURAL_LM_MAGIC_1 ||
@@ -167,7 +159,6 @@
     ) {
       return null;
     }
-
     const version = dv.getUint16(4, true);
     const dim = dv.getUint16(6, true);
     const ffnDim = dv.getUint16(8, true);
@@ -224,9 +215,180 @@
       biasSectionBytes +
       embQBytes +
       denseByteLen;
-    if (expectedTotal !== byteLength) {
-      return null;
+    if (expectedTotal !== byteLength) return null;
+
+    return {
+      version,
+      dim,
+      ffnDim,
+      numLayers,
+      numHeads,
+      topicHiddenDim,
+      vocabSize,
+      specialCount,
+      ruCount,
+      enCount,
+      wordsByteLen,
+      wordsPaddedLen,
+      denseByteLen,
+      logitScale,
+      embQBytes
+    };
+  }
+
+  function parseNeuralLmVocabBias(dv, ab, baseOffset, offset, vocabSize) {
+    const biasScale = dv.getFloat32(offset, true);
+    let nextOff = offset + 4;
+    const vocabBias = new Float32Array(vocabSize);
+    const biasByteOff = baseOffset + nextOff;
+    if (NEURAL_IS_LITTLE_ENDIAN && (biasByteOff & 1) === 0) {
+      const i16View = new Int16Array(ab, biasByteOff, vocabSize);
+      const lim4 = vocabSize - 3;
+      let i = 0;
+      for (; i < lim4; i += 4) {
+        vocabBias[i] = i16View[i] * biasScale;
+        vocabBias[i + 1] = i16View[i + 1] * biasScale;
+        vocabBias[i + 2] = i16View[i + 2] * biasScale;
+        vocabBias[i + 3] = i16View[i + 3] * biasScale;
+      }
+      for (; i < vocabSize; i += 1) {
+        vocabBias[i] = i16View[i] * biasScale;
+      }
+    } else {
+      for (let i = 0; i < vocabSize; i += 1) {
+        vocabBias[i] = dv.getInt16(nextOff + i * 2, true) * biasScale;
+      }
     }
+    nextOff += (vocabSize * 2 + 3) & ~3;
+    return { vocabBias, nextOffset: nextOff };
+  }
+
+  function parseNeuralLmDenseWeights(dv, ab, baseOffset, startOffset, header) {
+    const { dim, ffnDim, numLayers, topicHiddenDim, denseByteLen } = header;
+    let offset = startOffset;
+
+    let r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+    const wIn = r.mat;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const bIn = r.arr;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const normIn = r.arr;
+    offset = r.nextOffset;
+
+    const layers = new Array(numLayers);
+    for (let l = 0; l < numLayers; l += 1) {
+      r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+      const ln1 = r.arr;
+      offset = r.nextOffset;
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+      const wq = r.mat;
+      offset = r.nextOffset;
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+      const wk = r.mat;
+      offset = r.nextOffset;
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+      const wv = r.mat;
+      offset = r.nextOffset;
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+      const wo = r.mat;
+      offset = r.nextOffset;
+      r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+      const ln2 = r.arr;
+      offset = r.nextOffset;
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, ffnDim, dim);
+      const w1 = r.mat;
+      offset = r.nextOffset;
+      r = neuralReadF32Array(dv, ab, baseOffset, offset, ffnDim);
+      const b1 = r.arr;
+      offset = r.nextOffset;
+      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, ffnDim);
+      const w2 = r.mat;
+      offset = r.nextOffset;
+      r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+      const b2 = r.arr;
+      offset = r.nextOffset;
+      layers[l] = { ln1, wq, wk, wv, wo, ln2, w1, b1, w2, b2 };
+    }
+
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const lnSeq = r.arr;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const lnTopic = r.arr;
+    offset = r.nextOffset;
+    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, topicHiddenDim, dim);
+    const wt1 = r.mat;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, topicHiddenDim);
+    const bt1 = r.arr;
+    offset = r.nextOffset;
+    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, topicHiddenDim);
+    const wt2 = r.mat;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const bt2 = r.arr;
+    offset = r.nextOffset;
+    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim * 2);
+    const wg = r.mat;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const bg = r.arr;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const lnOut = r.arr;
+    offset = r.nextOffset;
+    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
+    const wOut = r.mat;
+    offset = r.nextOffset;
+    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
+    const bOut = r.arr;
+    offset = r.nextOffset;
+
+    if (offset - startOffset !== denseByteLen) return null;
+    return { wIn, bIn, normIn, layers, lnSeq, lnTopic, wt1, bt1, wt2, bt2, wg, bg, lnOut, wOut, bOut };
+  }
+
+  function createNeuralLmScratch(dim, ffnDim, topicHiddenDim) {
+    return {
+      embBuf: new Float32Array(dim),
+      x: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      u: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      q: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      k: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      v: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      attnOut: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
+      projTmp: new Float32Array(dim),
+      ffnMid: new Float32Array(ffnDim),
+      scores: new Float32Array(NEURAL_MAX_SEQ_LEN),
+      hLast: new Float32Array(dim),
+      topicEmb: new Float32Array(dim),
+      topicNorm: new Float32Array(dim),
+      topicMid: new Float32Array(topicHiddenDim),
+      topicVec: new Float32Array(dim),
+      gateIn: new Float32Array(dim * 2),
+      gateOut: new Float32Array(dim),
+      outNorm: new Float32Array(dim)
+    };
+  }
+
+  function parseNeuralLmBuffer(rawBuf) {
+    if (!rawBuf || typeof rawBuf.byteLength !== 'number') return null;
+    const hasBacking = rawBuf.buffer && typeof rawBuf.byteOffset === 'number';
+    const ab = hasBacking ? rawBuf.buffer : rawBuf;
+    const baseOffset = hasBacking ? rawBuf.byteOffset : 0;
+    const byteLength = rawBuf.byteLength;
+    if (byteLength < NEURAL_LM_HEADER_SIZE) return null;
+
+    const dv = new DataView(ab, baseOffset, byteLength);
+    const header = parseNeuralLmHeader(dv, byteLength);
+    if (!header) return null;
+
+    const {
+      version, dim, ffnDim, numLayers, numHeads, topicHiddenDim,
+      vocabSize, specialCount, ruCount, enCount, wordsByteLen, wordsPaddedLen, logitScale, embQBytes
+    } = header;
 
     let offset = NEURAL_LM_HEADER_SIZE;
     const wordsBytes = new Uint8Array(ab, baseOffset + offset, wordsByteLen);
@@ -249,170 +411,24 @@
       if (w) enIndexMap.set(w, i);
     }
 
-    // Embedding per-row scales (прямое копирование Float32Array на little-endian)
     const scRead = neuralReadF32Array(dv, ab, baseOffset, offset, vocabSize);
     const embScales = scRead.arr;
     offset = scRead.nextOffset;
 
-    // Vocab output bias (float32 scale + int16 values)
-    const biasScale = dv.getFloat32(offset, true);
-    offset += 4;
-    const vocabBias = new Float32Array(vocabSize);
-    const biasByteOff = baseOffset + offset;
-    if (NEURAL_IS_LITTLE_ENDIAN && (biasByteOff & 1) === 0) {
-      const i16View = new Int16Array(ab, biasByteOff, vocabSize);
-      const lim4 = vocabSize - 3;
-      let i = 0;
-      for (; i < lim4; i += 4) {
-        vocabBias[i] = i16View[i] * biasScale;
-        vocabBias[i + 1] = i16View[i + 1] * biasScale;
-        vocabBias[i + 2] = i16View[i + 2] * biasScale;
-        vocabBias[i + 3] = i16View[i + 3] * biasScale;
-      }
-      for (; i < vocabSize; i += 1) {
-        vocabBias[i] = i16View[i] * biasScale;
-      }
-    } else {
-      for (let i = 0; i < vocabSize; i += 1) {
-        vocabBias[i] = dv.getInt16(offset + i * 2, true) * biasScale;
-      }
-    }
-    offset += (vocabSize * 2 + 3) & ~3;
+    const biasRead = parseNeuralLmVocabBias(dv, ab, baseOffset, offset, vocabSize);
+    const vocabBias = biasRead.vocabBias;
+    offset = biasRead.nextOffset;
 
-    // Quantized int8 embeddings (kept compact in Int8Array)
     const embQ = new Int8Array(embQBytes);
     embQ.set(new Int8Array(ab, baseOffset + offset, embQBytes));
     offset += embQBytes;
 
-    const denseStart = offset;
-
-    // Input projection: W_in (dim x dim), b_in (dim), norm_in (dim)
-    let r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
-    const wIn = r.mat;
-    offset = r.nextOffset;
-    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
-    const bIn = r.arr;
-    offset = r.nextOffset;
-    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
-    const normIn = r.arr;
-    offset = r.nextOffset;
-
-    // Transformer layers
-    const layers = new Array(numLayers);
-    for (let l = 0; l < numLayers; l += 1) {
-      r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
-      const ln1 = r.arr;
-      offset = r.nextOffset;
-
-      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
-      const wq = r.mat;
-      offset = r.nextOffset;
-
-      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
-      const wk = r.mat;
-      offset = r.nextOffset;
-
-      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
-      const wv = r.mat;
-      offset = r.nextOffset;
-
-      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
-      const wo = r.mat;
-      offset = r.nextOffset;
-
-      r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
-      const ln2 = r.arr;
-      offset = r.nextOffset;
-
-      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, ffnDim, dim);
-      const w1 = r.mat;
-      offset = r.nextOffset;
-
-      r = neuralReadF32Array(dv, ab, baseOffset, offset, ffnDim);
-      const b1 = r.arr;
-      offset = r.nextOffset;
-
-      r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, ffnDim);
-      const w2 = r.mat;
-      offset = r.nextOffset;
-
-      r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
-      const b2 = r.arr;
-      offset = r.nextOffset;
-
-      layers[l] = { ln1, wq, wk, wv, wo, ln2, w1, b1, w2, b2 };
-    }
-
-    // Final sequence norm
-    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
-    const lnSeq = r.arr;
-    offset = r.nextOffset;
-
-    // Document-topic conditioning branch
-    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
-    const lnTopic = r.arr;
-    offset = r.nextOffset;
-
-    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, topicHiddenDim, dim);
-    const wt1 = r.mat;
-    offset = r.nextOffset;
-    r = neuralReadF32Array(dv, ab, baseOffset, offset, topicHiddenDim);
-    const bt1 = r.arr;
-    offset = r.nextOffset;
-
-    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, topicHiddenDim);
-    const wt2 = r.mat;
-    offset = r.nextOffset;
-    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
-    const bt2 = r.arr;
-    offset = r.nextOffset;
-
-    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim * 2);
-    const wg = r.mat;
-    offset = r.nextOffset;
-    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
-    const bg = r.arr;
-    offset = r.nextOffset;
-
-    // Output projection head
-    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
-    const lnOut = r.arr;
-    offset = r.nextOffset;
-    r = neuralReadQuantizedMatToF32(dv, ab, baseOffset, offset, dim, dim);
-    const wOut = r.mat;
-    offset = r.nextOffset;
-    r = neuralReadF32Array(dv, ab, baseOffset, offset, dim);
-    const bOut = r.arr;
-    offset = r.nextOffset;
-
-    if (offset - denseStart !== denseByteLen) {
-      return null;
-    }
+    const dense = parseNeuralLmDenseWeights(dv, ab, baseOffset, offset, header);
+    if (!dense) return null;
 
     const headDim = dim / numHeads;
     const rope = neuralBuildRopeTables(NEURAL_MAX_SEQ_LEN, headDim);
-
-    // Pre-allocated zero-GC scratch workspace
-    const scratch = {
-      embBuf: new Float32Array(dim),
-      x: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
-      u: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
-      q: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
-      k: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
-      v: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
-      attnOut: new Float32Array(NEURAL_MAX_SEQ_LEN * dim),
-      projTmp: new Float32Array(dim),
-      ffnMid: new Float32Array(ffnDim),
-      scores: new Float32Array(NEURAL_MAX_SEQ_LEN),
-      hLast: new Float32Array(dim),
-      topicEmb: new Float32Array(dim),
-      topicNorm: new Float32Array(dim),
-      topicMid: new Float32Array(topicHiddenDim),
-      topicVec: new Float32Array(dim),
-      gateIn: new Float32Array(dim * 2),
-      gateOut: new Float32Array(dim),
-      outNorm: new Float32Array(dim)
-    };
+    const scratch = createNeuralLmScratch(dim, ffnDim, topicHiddenDim);
 
     return {
       version,
@@ -438,21 +454,7 @@
       embScales,
       vocabBias,
       embQ,
-      wIn,
-      bIn,
-      normIn,
-      layers,
-      lnSeq,
-      lnTopic,
-      wt1,
-      bt1,
-      wt2,
-      bt2,
-      wg,
-      bg,
-      lnOut,
-      wOut,
-      bOut,
+      ...dense,
       rope,
       scratch,
       ctxCache: new Map()

@@ -12,6 +12,19 @@
     "test": "node tests/run_all.js",
     "test:parallel": "node tests/run_all.js --parallel",
     "test:quick": "node tests/run_all.js --parallel --quick",
+    "e2e:fixtures": "node tests/e2e/build_fixtures.js",
+    "test:e2e": "node tests/e2e/run_e2e.js",
     "bench": "node scripts/benchmark.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright": "^1.51.0",
+    "prosemirror-commands": "^1.6.2",
+    "prosemirror-history": "^1.4.1",
+    "prosemirror-keymap": "^1.2.2",
+    "prosemirror-model": "^1.24.1",
+    "prosemirror-schema-basic": "^1.2.4",
+    "prosemirror-state": "^1.4.3",
+    "prosemirror-view": "^1.38.1"
   }
 }

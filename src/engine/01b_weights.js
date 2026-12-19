@@ -40,14 +40,7 @@
     PREFIX_SKIP_GOV_MIN_SEM_MULT: 1.16, // Мин. семантический множитель для усиления skip-биграммы от управляющего слова
     PREFIX_SKIP_GOV_WITH_CTX_MULT: 1.55, // Множитель skip-биграммы от управляющего слова при наличии локального контекста
     PREFIX_SKIP_GOV_NO_CTX_MULT: 2.35, // Множитель skip-биграммы от управляющего слова без локального контекста
-    PREFIX_HEAD_VERB_COS_MIN: 0.34, // Мин. косинусная близость Verb->Object для дополнительного усиления
-    PREFIX_HEAD_VERB_SEM_ALIGN_MIN: 1.12, // Мин. общий семантический множитель при наличии отличимой темы для Verb->Object
-    PREFIX_HEAD_VERB_MULT_CAP: 1.55, // Потолок множителя внимания Verb->Object
-    PREFIX_HEAD_VERB_COS_SLOPE: 1.35, // Наклон усиления от избытка косинуса Verb->Object
     PREFIX_STRONG_TRI_SEM_DAMP: 0.25, // Смягчение семантического буста для сильных user/starter триграмм
-    PREFIX_LONG_TAIL_EXTRA_LEN: 9, // Мин. длина хвоста сверх префикса (>=3 букв) для штрафа слишком длинных редких слов
-    PREFIX_LONG_TAIL_MAX_FREQ: 25000, // Макс. частота слова, подпадающего под штраф длинного хвоста
-    PREFIX_LONG_TAIL_PENALTY: 0.72, // Штрафной множитель для редких слов с очень длинным хвостом
 
     // === 2. collectPrefixMatches: лимиты сканирования, userDict, Session Vocab и semantic floor ===
     PREFIX_HOT_EARLY_STOP_FACTOR: 3, // Множитель limit для ранней остановки сканирования hotShortBuckets без контекста

@@ -521,6 +521,97 @@ def extract_clean_sentences(text, lang):
     return sentences
 
 
+BENCHMARK_WORD_RE = re.compile(r"[а-яА-ЯёЁ]+(?:-[а-яА-ЯёЁ]+)*|[a-zA-Z]+(?:[-'][a-zA-Z]+)*")
+
+
+def _extract_word_5grams(words):
+    grams = []
+    norm = [fold_ru(w.lower()) for w in words if w and w not in (',', '<num>')]
+    for i in range(len(norm) - 4):
+        grams.append((norm[i], norm[i + 1], norm[i + 2], norm[i + 3], norm[i + 4]))
+    return grams
+
+
+def load_benchmark_5grams(root_dir=ROOT):
+    """Собирает все 5-граммы из dev и holdout бенчмарков (KSR + Predict) для деконтаминации корпуса."""
+    forbidden = set()
+    scripts_dir = os.path.join(root_dir, 'scripts')
+
+    # 1. Dev KSR (scripts/benchmark_ksr.js)
+    dev_ksr_path = os.path.join(scripts_dir, 'benchmark_ksr.js')
+    if os.path.exists(dev_ksr_path):
+        with open(dev_ksr_path, 'r', encoding='utf-8') as f:
+            js_text = f.read()
+        for m in re.finditer(r"text\s*:\s*'([^']+)'", js_text):
+            words = BENCHMARK_WORD_RE.findall(m.group(1))
+            forbidden.update(_extract_word_5grams(words))
+
+    # 2. Dev Predict (scripts/benchmark_predict.js)
+    dev_pred_path = os.path.join(scripts_dir, 'benchmark_predict.js')
+    if os.path.exists(dev_pred_path):
+        with open(dev_pred_path, 'r', encoding='utf-8') as f:
+            js_text = f.read()
+        for line in js_text.splitlines():
+            if 'expected:' not in line or 'group:' not in line:
+                continue
+            seq = []
+            for key in ('prev4Word', 'prev3Word', 'prev2Word', 'prevWord'):
+                km = re.search(rf"{key}\s*:\s*'([^']*)'", line)
+                if km and km.group(1):
+                    seq.extend(BENCHMARK_WORD_RE.findall(km.group(1)))
+            em = re.search(r"expected\s*:\s*\[([^\]]+)\]", line)
+            if em:
+                for exp_m in re.finditer(r"'([^']+)'", em.group(1)):
+                    exp_words = BENCHMARK_WORD_RE.findall(exp_m.group(1))
+                    forbidden.update(_extract_word_5grams(seq + exp_words))
+
+    # 3. Holdout KSR (scripts/holdout/ksr.json)
+    holdout_ksr_path = os.path.join(scripts_dir, 'holdout', 'ksr.json')
+    if os.path.exists(holdout_ksr_path):
+        with open(holdout_ksr_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        for item in data.get('sentences', []):
+            words = BENCHMARK_WORD_RE.findall(str(item.get('text', '')))
+            forbidden.update(_extract_word_5grams(words))
+
+    # 4. Holdout Predict (scripts/holdout/predict.json)
+    holdout_pred_path = os.path.join(scripts_dir, 'holdout', 'predict.json')
+    if os.path.exists(holdout_pred_path):
+        with open(holdout_pred_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        for item in data.get('cases', []):
+            seq = []
+            left_ctx = item.get('leftContext')
+            if isinstance(left_ctx, list) and left_ctx:
+                for w in left_ctx:
+                    seq.extend(BENCHMARK_WORD_RE.findall(str(w)))
+            else:
+                for key in ('prev4Word', 'prev3Word', 'prev2Word', 'prevWord'):
+                    val = item.get(key)
+                    if val:
+                        seq.extend(BENCHMARK_WORD_RE.findall(str(val)))
+            for exp in item.get('expected', []):
+                exp_words = BENCHMARK_WORD_RE.findall(str(exp))
+                forbidden.update(_extract_word_5grams(seq + exp_words))
+
+    return forbidden
+
+
+def filter_benchmark_contaminated_sentences(sents, forbidden_5grams):
+    """Отбрасывает предложения корпуса, разделяющие >=5-грамму с dev или holdout бенчмарком."""
+    if not forbidden_5grams or not sents:
+        return sents, 0
+    kept = []
+    dropped = 0
+    for s in sents:
+        grams = _extract_word_5grams(s)
+        if any(g in forbidden_5grams for g in grams):
+            dropped += 1
+        else:
+            kept.append(s)
+    return kept, dropped
+
+
 def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0):
     """Скачивает корпуса, строит словарь 60k и упаковывает бинарный кэш токенов и документов."""
     os.makedirs(CORPUS_DIR, exist_ok=True)
@@ -554,15 +645,21 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
         raise RuntimeError('No corpus shards could be downloaded!')
 
     print('\n=== Шаг 2: Подсчёт частот и построение словаря (~60 000 слов) ===', flush=True)
+    forbidden_5grams = load_benchmark_5grams(ROOT)
+    print(f'  [decontam] Loaded {len(forbidden_5grams):,} benchmark 5-grams (dev + holdout) for filtering', flush=True)
     ru_counts = collections.Counter()
     en_counts = collections.Counter()
 
     # Быстрый проход по подвыборке каждого источника для точного ранжирования словаря
+    vocab_dropped_total = 0
     for src in active_sources:
         budget = int(src['token_budget'] * scale * 0.45)
         seen = 0
+        src_dropped = 0
         for lang, doc_text in iter_source_documents(src):
             sents = extract_clean_sentences(doc_text, lang)
+            sents, n_drop = filter_benchmark_contaminated_sentences(sents, forbidden_5grams)
+            src_dropped += n_drop
             for s in sents:
                 for tok in s:
                     if tok == ',' or tok == '<num>':
@@ -576,7 +673,12 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
                 seen += len(s)
             if seen >= budget:
                 break
-        print(f'  [vocab pass] {src["name"]:16s}: scanned {seen:>9,} tokens', flush=True)
+        vocab_dropped_total += src_dropped
+        print(
+            f'  [vocab pass] {src["name"]:16s}: scanned {seen:>9,} tokens (dropped {src_dropped:,} benchmark-overlap sents)',
+            flush=True,
+        )
+    print(f'  [decontam] Vocab pass total dropped sentences: {vocab_dropped_total:,}', flush=True)
 
     # Ранжируем слова: корпус + словарь + приоритет modern_dict/ngrams/bigrams
     ru_scored = []
@@ -616,14 +718,18 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
     doc_langs = []  # 0 = ru, 1 = en
     total_tok_len = 0
     token_freq = np.ones(vocab_size, dtype=np.float64)
+    tok_dropped_total = 0
 
     for src in active_sources:
         budget = int(src['token_budget'] * scale)
         src_tokens = 0
         src_docs = 0
+        src_dropped = 0
         t0 = time.time()
         for lang, doc_text in iter_source_documents(src):
             sents = extract_clean_sentences(doc_text, lang)
+            sents, n_drop = filter_benchmark_contaminated_sentences(sents, forbidden_5grams)
+            src_dropped += n_drop
             if not sents:
                 continue
             wmap = ru_to_id if lang == 'ru' else en_to_id
@@ -651,11 +757,14 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
             src_docs += 1
             if src_tokens >= budget:
                 break
+        tok_dropped_total += src_dropped
         dt = time.time() - t0
         print(
-            f'  [tokenize] {src["name"]:16s}: {src_tokens:>9,} tokens in {src_docs:>6,} docs ({dt:.1f}s)',
+            f'  [tokenize] {src["name"]:16s}: {src_tokens:>9,} tokens in {src_docs:>6,} docs '
+            f'(dropped {src_dropped:,} benchmark-overlap sents, {dt:.1f}s)',
             flush=True,
         )
+    print(f'[decontam] Tokenization pass total dropped sentences (dev+holdout >=5-gram): {tok_dropped_total:,}', flush=True)
 
     tokens = np.concatenate(all_token_chunks)
     doc_starts_arr = np.array(doc_starts, dtype=np.int64)

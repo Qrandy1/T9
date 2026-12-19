@@ -679,24 +679,6 @@
     pushList(RU_POST_COMMA_NEXT);
     return out.slice(0, cap);
   }
-  const RU_BOS_STARTERS = new Set([
-    'привет', 'добрый', 'доброе', 'доброго', 'здравствуйте', 'спасибо', 'пожалуйста', 'хорошо',
-    'извините', 'извини', 'конечно', 'давайте', 'давай', 'нужно', 'можно', 'сегодня', 'завтра',
-    'сейчас', 'кстати', 'ладно', 'понял', 'поняла', 'подскажите', 'посмотрите', 'проверьте',
-    'отправил', 'отправила', 'напиши', 'напишите', 'позвони', 'скажи', 'скажите'
-  ]);
-  const EN_BOS_STARTERS = new Set([
-    'hello', 'hi', 'hey', 'thanks', 'thank', 'please', 'sorry', 'sure', 'great', 'good',
-    'sounds', 'let\'s', 'actually', 'however', 'maybe', 'probably', 'unfortunately', 'just',
-    'could', 'would', 'should', 'can', 'will', 'hope', 'looking', 'happy', 'welcome'
-  ]);
-
-  function getBosStarterMultiplier(word) {
-    if (!word) return 1;
-    const w = word.toLowerCase();
-    if (RU_BOS_STARTERS.has(w) || EN_BOS_STARTERS.has(w)) return 1.28;
-    return 1;
-  }
 
   const RU_STRICT_GEN_PREPS = new Set([
     'без', 'для', 'до', 'из', 'изо', 'от', 'ото', 'после', 'около', 'кроме',

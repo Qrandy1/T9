@@ -1,0 +1,7276 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-19",
+  "note": "Held-out Predict benchmark built strictly from external validation/test corpora. Do NOT tune heuristics on this set.",
+  "sources": [
+    "HuggingFaceH4/ultrachat_200k:test_sft",
+    "IlyaGusev/gazeta:test",
+    "OpenAssistant/oasst2:validation",
+    "Vikhrmodels/GrandMaster-PRO-MAX:test",
+    "d0rj/dialogsum-ru:test",
+    "d0rj/samsum-ru:test",
+    "knkarthick/dialogsum:test",
+    "knkarthick/samsum:test"
+  ],
+  "decontamination": {
+    "minNgram": 5,
+    "dev5GramCount": 281,
+    "devOverlapCount": 0
+  },
+  "cases": [
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "жи",
+      "prev2Word": "с",
+      "prevWord": "нами",
+      "topicWords": [
+        "козловский",
+        "время",
+        "акиньшиной",
+        "вместе",
+        "зуева",
+        "стали"
+      ],
+      "expected": [
+        "живет"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "мо",
+      "prev2Word": "ты",
+      "prevWord": "не",
+      "topicWords": [
+        "кэмерон",
+        "пейтон",
+        "домой",
+        "возвращайся",
+        "видеоигру",
+        "вернуться"
+      ],
+      "expected": [
+        "можешь"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "не",
+      "prev2Word": "ниже",
+      "prevWord": "приведены",
+      "topicWords": [
+        "название",
+        "сервиса",
+        "трансляций",
+        "аудитории",
+        "ассоциируется",
+        "подчеркивает"
+      ],
+      "expected": [
+        "несколько"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "др",
+      "prev2Word": "же",
+      "prevWord": "его",
+      "topicWords": [
+        "нейт",
+        "джулия",
+        "сказал",
+        "адам",
+        "тебе",
+        "предполагала"
+      ],
+      "expected": [
+        "друзья"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ст",
+      "prev2Word": "расшифровки",
+      "prevWord": "всех",
+      "topicWords": [
+        "буквы",
+        "алфавита",
+        "текст",
+        "виженера",
+        "позиций",
+        "каждой"
+      ],
+      "expected": [
+        "строк"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ча",
+      "prev2Word": "самой",
+      "prevWord": "важной",
+      "topicWords": [
+        "бизнес-план",
+        "затем",
+        "инвесторов",
+        "собираюсь",
+        "работать",
+        "компанию"
+      ],
+      "expected": [
+        "частью"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ис",
+      "prev2Word": "художник",
+      "prevWord": "может",
+      "topicWords": [
+        "создания",
+        "картину",
+        "волнами",
+        "океана",
+        "холста",
+        "штормовыми"
+      ],
+      "expected": [
+        "использовать"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "из",
+      "prev2Word": "этот",
+      "prevWord": "формат",
+      "topicWords": [
+        "белоруссии",
+        "лукашенко",
+        "комментарий",
+        "музыченко",
+        "выпуска",
+        "проекта"
+      ],
+      "expected": [
+        "изначально"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "по",
+      "prev2Word": "руки",
+      "prevWord": "исследователей",
+      "topicWords": [
+        "города",
+        "сердце",
+        "вервье",
+        "фонтана",
+        "давида",
+        "период"
+      ],
+      "expected": [
+        "попала"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "дв",
+      "prev2Word": "она",
+      "prevWord": "может",
+      "topicWords": [
+        "петра",
+        "энди",
+        "сонливости",
+        "открытыми",
+        "повторяет",
+        "работает"
+      ],
+      "expected": [
+        "двигаться"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ор",
+      "prev2Word": "демонстративное",
+      "prevWord": "бряцание",
+      "topicWords": [
+        "нато",
+        "эстонии",
+        "россии",
+        "действия",
+        "внимание",
+        "европе"
+      ],
+      "expected": [
+        "оружием"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ле",
+      "prev2Word": "всегда",
+      "prevWord": "так",
+      "topicWords": [
+        "любимый",
+        "предмет",
+        "английский",
+        "нравится",
+        "математика",
+        "китайский"
+      ],
+      "expected": [
+        "легко"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "пр",
+      "prev2Word": "лизинг",
+      "prevWord": "редко",
+      "topicWords": [
+        "лизинга",
+        "лизингополучатель",
+        "зависимости",
+        "стоимости",
+        "активом",
+        "платежи"
+      ],
+      "expected": [
+        "предназначен"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ра",
+      "prev2Word": "я",
+      "prevWord": "ценю",
+      "topicWords": [
+        "велосипед",
+        "выходных",
+        "понедельникам",
+        "баскетбольную",
+        "чем-нибудь",
+        "заниматься"
+      ],
+      "expected": [
+        "работу"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "св",
+      "prev2Word": "может",
+      "prevWord": "поделишься",
+      "topicWords": [
+        "природы",
+        "сохранения",
+        "спальное",
+        "методы",
+        "место",
+        "дикой"
+      ],
+      "expected": [
+        "своим"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "кл",
+      "prev2Word": "сплю",
+      "prevWord": "в",
+      "topicWords": [
+        "записи",
+        "тебе",
+        "столовую",
+        "занятия",
+        "обычно",
+        "мэгги"
+      ],
+      "expected": [
+        "классе"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "им",
+      "prev2Word": "отношение",
+      "prevWord": "сша",
+      "topicWords": [
+        "россии",
+        "американские",
+        "кораблей",
+        "обороны",
+        "нато",
+        "заявил"
+      ],
+      "expected": [
+        "имеют"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "хо",
+      "prev2Word": "этого",
+      "prevWord": "очень",
+      "topicWords": [
+        "дейдра",
+        "хотела",
+        "попробовать",
+        "тетушка",
+        "дейдре",
+        "завтра"
+      ],
+      "expected": [
+        "хотелось"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ра",
+      "prev2Word": "я",
+      "prevWord": "могу",
+      "topicWords": [
+        "барт",
+        "завтра",
+        "надеюсь",
+        "привет",
+        "проект",
+        "поезд"
+      ],
+      "expected": [
+        "работать"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ос",
+      "prev2Word": "который",
+      "prevWord": "в",
+      "topicWords": [
+        "работу",
+        "студент-инженер",
+        "проектирование",
+        "специализация",
+        "естественных",
+        "механической"
+      ],
+      "expected": [
+        "основном"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ст",
+      "prev2Word": "создало",
+      "prevWord": "риск",
+      "topicWords": [
+        "россии",
+        "самолет",
+        "бомбардировщика",
+        "американский",
+        "российский",
+        "границы"
+      ],
+      "expected": [
+        "столкновения"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "со",
+      "prev2Word": "это",
+      "prevWord": "позволяет",
+      "topicWords": [
+        "головоломки",
+        "особенности",
+        "описание",
+        "игра",
+        "мышления",
+        "игроков"
+      ],
+      "expected": [
+        "создавать"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "уе",
+      "prev2Word": "вот",
+      "prevWord": "тихановская",
+      "topicWords": [
+        "белоруссии",
+        "власти",
+        "оппозиции",
+        "совета",
+        "выборов",
+        "колесниковой"
+      ],
+      "expected": [
+        "уехала"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "мо",
+      "prev2Word": "третий",
+      "prevWord": "же",
+      "topicWords": [
+        "ливии",
+        "хафтара",
+        "каддафи",
+        "триполи",
+        "протесты",
+        "стороны"
+      ],
+      "expected": [
+        "момент"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "вы",
+      "prev2Word": "ранее",
+      "prevWord": "эрдоган",
+      "topicWords": [
+        "турция",
+        "средиземноморье",
+        "грецией",
+        "турцией",
+        "танков",
+        "греция"
+      ],
+      "expected": [
+        "выступил"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ви",
+      "prev2Word": "определиться",
+      "prevWord": "с",
+      "topicWords": [
+        "имущества",
+        "страхование",
+        "страхования",
+        "рисков",
+        "повреждения",
+        "необходимо"
+      ],
+      "expected": [
+        "видом"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "по",
+      "prev2Word": "могу",
+      "prevWord": "вам",
+      "topicWords": [
+        "головокружение",
+        "почувствовал",
+        "температуру",
+        "термометром",
+        "температура",
+        "кого-нибудь"
+      ],
+      "expected": [
+        "помочь"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "фи",
+      "prev2Word": "фундаментальных",
+      "prevWord": "концепций",
+      "topicWords": [
+        "объяснение",
+        "пример",
+        "которая",
+        "гравитация",
+        "сила",
+        "давление"
+      ],
+      "expected": [
+        "физики"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ко",
+      "prev2Word": "музыченко",
+      "prevWord": "был",
+      "topicWords": [
+        "белоруссии",
+        "лукашенко",
+        "выпуска",
+        "проекта",
+        "лолита",
+        "также"
+      ],
+      "expected": [
+        "комментарий"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "от",
+      "prev2Word": "реализация",
+      "prevWord": "может",
+      "topicWords": [
+        "датчиков",
+        "данных",
+        "использовать",
+        "обработки",
+        "секунду",
+        "среднее"
+      ],
+      "expected": [
+        "отличаться"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "вр",
+      "prev2Word": "то",
+      "prevWord": "же",
+      "topicWords": [
+        "мебели",
+        "искусства",
+        "создать",
+        "стилей",
+        "использование",
+        "которая"
+      ],
+      "expected": [
+        "время"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "оп",
+      "prev2Word": "это",
+      "prevWord": "замедляет",
+      "topicWords": [
+        "индекса",
+        "данных",
+        "фрагментации",
+        "дефрагментации",
+        "запросов",
+        "могут"
+      ],
+      "expected": [
+        "операции"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "за",
+      "prev2Word": "мудрецом",
+      "prevWord": "и",
+      "topicWords": [
+        "элиана",
+        "цвета",
+        "белый",
+        "цвет",
+        "переливающийся",
+        "силы"
+      ],
+      "expected": [
+        "защитником"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "вп",
+      "prev2Word": "их",
+      "prevWord": "это",
+      "topicWords": [
+        "дома",
+        "правительству",
+        "присматривают",
+        "когда-нибудь",
+        "сэкономите",
+        "устраивает"
+      ],
+      "expected": [
+        "вполне"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ув",
+      "prev2Word": "если",
+      "prevWord": "вы",
+      "topicWords": [
+        "установки",
+        "зависимости",
+        "зависимостей",
+        "репозитория",
+        "установить",
+        "поддержкой"
+      ],
+      "expected": [
+        "уверены"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ме",
+      "prev2Word": "по",
+      "prevWord": "данным",
+      "topicWords": [
+        "полиции",
+        "великобритании",
+        "бирмингеме",
+        "результате",
+        "человека",
+        "человек"
+      ],
+      "expected": [
+        "местных"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "уд",
+      "prev2Word": "очистка",
+      "prevWord": "воды",
+      "topicWords": [
+        "ионообменной",
+        "хроматографии",
+        "ионов",
+        "разделение",
+        "разделения",
+        "ионы"
+      ],
+      "expected": [
+        "удаление"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ун",
+      "prev2Word": "исследователи",
+      "prevWord": "из",
+      "topicWords": [
+        "растений",
+        "разложения",
+        "могут",
+        "тела",
+        "изменения",
+        "растения"
+      ],
+      "expected": [
+        "университета"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "па",
+      "prev2Word": "по",
+      "prevWord": "мнению",
+      "topicWords": [
+        "язык",
+        "русский",
+        "языке",
+        "русского",
+        "регионального",
+        "украины"
+      ],
+      "expected": [
+        "партии"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "сл",
+      "prev2Word": "что",
+      "prevWord": "чувствует",
+      "topicWords": [
+        "берлускони",
+        "политика",
+        "сильвио",
+        "италии",
+        "бывшего",
+        "госпитализировали"
+      ],
+      "expected": [
+        "слабость"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "по",
+      "prev2Word": "этом",
+      "prevWord": "шведские",
+      "topicWords": [
+        "балтийском",
+        "море",
+        "кораблей",
+        "шведских",
+        "готланд",
+        "учения"
+      ],
+      "expected": [
+        "политики"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "мэ",
+      "prev2Word": "пройти",
+      "prevWord": "к",
+      "topicWords": [
+        "поверните",
+        "пройдите",
+        "квартала",
+        "центральную",
+        "следующего",
+        "дойдите"
+      ],
+      "expected": [
+        "мэрии"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "мо",
+      "prev2Word": "вы",
+      "prevWord": "не",
+      "topicWords": [
+        "окружности",
+        "функции",
+        "единичной",
+        "угол",
+        "угла",
+        "тригонометрические"
+      ],
+      "expected": [
+        "могли"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ра",
+      "prev2Word": "в",
+      "prevWord": "виду",
+      "topicWords": [
+        "бреннан",
+        "джейден",
+        "иметь",
+        "страдания",
+        "детей",
+        "заниматься"
+      ],
+      "expected": [
+        "разговор"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ис",
+      "prev2Word": "в",
+      "prevWord": "виде",
+      "topicWords": [
+        "мухаммеда",
+        "пророка",
+        "издания",
+        "франции",
+        "карикатуры",
+        "карикатур"
+      ],
+      "expected": [
+        "исключения"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ст",
+      "prev2Word": "в",
+      "prevWord": "сша",
+      "topicWords": [
+        "конфедерации",
+        "боузмана",
+        "памятник",
+        "черной",
+        "однако",
+        "памятника"
+      ],
+      "expected": [
+        "статую"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "не",
+      "prev2Word": "что",
+      "prevWord": "подобное",
+      "topicWords": [
+        "церкви",
+        "белоруссии",
+        "лукашенко",
+        "белорусской",
+        "православной",
+        "митрополита"
+      ],
+      "expected": [
+        "недовольство"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "по",
+      "prev2Word": "этого",
+      "prevWord": "мид",
+      "topicWords": [
+        "белоруссии",
+        "лукашенко",
+        "против",
+        "государства",
+        "республики",
+        "захарова"
+      ],
+      "expected": [
+        "польши"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "по",
+      "prev2Word": "эти",
+      "prevWord": "объяснения",
+      "topicWords": [
+        "пересечения",
+        "прямых",
+        "наклона",
+        "точки",
+        "прямая",
+        "прямой"
+      ],
+      "expected": [
+        "помогут"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "по",
+      "prev2Word": "некоторые",
+      "prevWord": "ученые",
+      "topicWords": [
+        "вакцины",
+        "препарат",
+        "стайн",
+        "компании",
+        "проекта",
+        "время"
+      ],
+      "expected": [
+        "положительно"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "вс",
+      "prev2Word": "хотел",
+      "prevWord": "бы",
+      "topicWords": [
+        "думаю",
+        "также",
+        "баллотировался",
+        "отказывался",
+        "характером",
+        "президенты"
+      ],
+      "expected": [
+        "встретиться"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "от",
+      "prev2Word": "только",
+      "prevWord": "что",
+      "topicWords": [
+        "сандра",
+        "бетти",
+        "думаешь",
+        "знаю",
+        "позаботиться",
+        "непослушная"
+      ],
+      "expected": [
+        "отправил"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "хо",
+      "prev2Word": "вы",
+      "prevWord": "бы",
+      "topicWords": [
+        "опроса",
+        "бота",
+        "вопросы",
+        "право",
+        "ответов",
+        "скорее"
+      ],
+      "expected": [
+        "хотели"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "на",
+      "prev2Word": "разговор",
+      "prevWord": "о",
+      "topicWords": [
+        "огня",
+        "прекращения",
+        "донбассе",
+        "заявил",
+        "кулеба",
+        "режима"
+      ],
+      "expected": [
+        "нарушении"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "пр",
+      "prev2Word": "михаил",
+      "prevWord": "ефремов",
+      "topicWords": [
+        "вину",
+        "ефремова",
+        "актера",
+        "заявил",
+        "актер",
+        "ходе"
+      ],
+      "expected": [
+        "признал"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "go",
+      "prev2Word": "are",
+      "prevWord": "you",
+      "topicWords": [
+        "sandstorms",
+        "experiencing",
+        "people",
+        "said",
+        "respiratory",
+        "infections"
+      ],
+      "expected": [
+        "going"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "re",
+      "prev2Word": "it",
+      "prevWord": "is",
+      "topicWords": [
+        "fries",
+        "french",
+        "frying",
+        "temperature",
+        "potatoes",
+        "crispy"
+      ],
+      "expected": [
+        "recommended"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "cr",
+      "prev2Word": "story",
+      "prevWord": "you",
+      "topicWords": [
+        "liesel",
+        "comrades",
+        "information",
+        "nazis",
+        "materials",
+        "people"
+      ],
+      "expected": [
+        "created"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "fr",
+      "prev2Word": "as",
+      "prevWord": "much",
+      "topicWords": [
+        "it's",
+        "work",
+        "environment",
+        "transport",
+        "traffic",
+        "problem"
+      ],
+      "expected": [
+        "freedom"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "in",
+      "prev2Word": "applies",
+      "prevWord": "to",
+      "topicWords": [
+        "communications",
+        "employees",
+        "instant",
+        "messaging",
+        "office",
+        "intra-office"
+      ],
+      "expected": [
+        "internal"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "mi",
+      "prev2Word": "they",
+      "prevWord": "were",
+      "topicWords": [
+        "adrian",
+        "creatures",
+        "world",
+        "forest",
+        "magical",
+        "realm"
+      ],
+      "expected": [
+        "mischievous"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "se",
+      "prev2Word": "disabling",
+      "prevWord": "unnecessary",
+      "topicWords": [
+        "service",
+        "computer",
+        "safely",
+        "security",
+        "disabled",
+        "performance"
+      ],
+      "expected": [
+        "services"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "fi",
+      "prev2Word": "verify",
+      "prevWord": "game",
+      "topicWords": [
+        "spikes",
+        "performance",
+        "system",
+        "help",
+        "connection",
+        "improve"
+      ],
+      "expected": [
+        "files"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "le",
+      "prev2Word": "want",
+      "prevWord": "to",
+      "topicWords": [
+        "course",
+        "professor",
+        "semester",
+        "geology",
+        "turner",
+        "enroll"
+      ],
+      "expected": [
+        "learn"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ne",
+      "prev2Word": "implementing",
+      "prevWord": "stringent",
+      "topicWords": [
+        "container",
+        "security",
+        "secure",
+        "health",
+        "containerization",
+        "application"
+      ],
+      "expected": [
+        "network"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ar",
+      "prev2Word": "marshaled",
+      "prevWord": "that",
+      "topicWords": [
+        "trebek",
+        "debate",
+        "pennsylvania",
+        "performance",
+        "wolf",
+        "moderator"
+      ],
+      "expected": [
+        "argument"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "re",
+      "prev2Word": "that",
+      "prevWord": "the",
+      "topicWords": [
+        "spiritual",
+        "afterlife",
+        "divine",
+        "kabbalah",
+        "realm",
+        "soul"
+      ],
+      "expected": [
+        "recurring"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ho",
+      "prev2Word": "is",
+      "prevWord": "the",
+      "topicWords": [
+        "thought",
+        "husband",
+        "bought",
+        "money",
+        "definitely",
+        "government"
+      ],
+      "expected": [
+        "house"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "re",
+      "prev2Word": "if",
+      "prevWord": "the",
+      "topicWords": [
+        "queue",
+        "size",
+        "dynamically",
+        "adjusting",
+        "system",
+        "number"
+      ],
+      "expected": [
+        "resources"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "re",
+      "prev2Word": "can",
+      "prevWord": "you",
+      "topicWords": [
+        "snacks",
+        "snack",
+        "subscription",
+        "however",
+        "overall",
+        "healthy"
+      ],
+      "expected": [
+        "recommend"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ex",
+      "prev2Word": "are",
+      "prevWord": "some",
+      "topicWords": [
+        "climate",
+        "change",
+        "energy",
+        "economic",
+        "effects",
+        "impacts"
+      ],
+      "expected": [
+        "examples"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ho",
+      "prev2Word": "a",
+      "prevWord": "nice",
+      "topicWords": [
+        "enjoyed",
+        "thanks",
+        "better",
+        "susan",
+        "tahoe",
+        "it's"
+      ],
+      "expected": [
+        "holiday"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ch",
+      "prev2Word": "that's",
+      "prevWord": "the",
+      "topicWords": [
+        "divorce",
+        "masha",
+        "happened",
+        "believe",
+        "hero",
+        "quarrelling"
+      ],
+      "expected": [
+        "change"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "th",
+      "prev2Word": "thunder",
+      "prevWord": "rumbled",
+      "topicWords": [
+        "emma",
+        "boat",
+        "storm",
+        "island",
+        "emma's",
+        "felt"
+      ],
+      "expected": [
+        "through"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "be",
+      "prev2Word": "do",
+      "prevWord": "they",
+      "topicWords": [
+        "spiritual",
+        "afterlife",
+        "divine",
+        "kabbalah",
+        "realm",
+        "soul"
+      ],
+      "expected": [
+        "believe"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "bu",
+      "prev2Word": "about",
+      "prevWord": "to",
+      "topicWords": [
+        "jessica",
+        "fear",
+        "plane",
+        "rachel",
+        "herself",
+        "flying"
+      ],
+      "expected": [
+        "burst"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "fo",
+      "prev2Word": "day",
+      "prevWord": "he",
+      "topicWords": [
+        "obsession",
+        "limerick",
+        "wordplay",
+        "friends",
+        "thought",
+        "person"
+      ],
+      "expected": [
+        "found"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ch",
+      "prev2Word": "life",
+      "prevWord": "in",
+      "topicWords": [
+        "amanda",
+        "thierry",
+        "paris",
+        "smiling",
+        "love",
+        "jack"
+      ],
+      "expected": [
+        "chicago"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "gr",
+      "prev2Word": "samantha",
+      "prevWord": "was",
+      "topicWords": [
+        "power",
+        "samantha's",
+        "didn't",
+        "fingers",
+        "life",
+        "snapped"
+      ],
+      "expected": [
+        "growing"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "an",
+      "prev2Word": "viewers",
+      "prevWord": "will",
+      "topicWords": [
+        "channel",
+        "videos",
+        "youtube",
+        "create",
+        "audience",
+        "grow"
+      ],
+      "expected": [
+        "anticipate"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "te",
+      "prev2Word": "tricks",
+      "prevWord": "to",
+      "topicWords": [
+        "mental",
+        "help",
+        "furry",
+        "stimulation",
+        "health",
+        "friend"
+      ],
+      "expected": [
+        "teach"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "in",
+      "prev2Word": "the",
+      "prevWord": "script",
+      "topicWords": [
+        "curl",
+        "data",
+        "strong",
+        "error",
+        "echo",
+        "item"
+      ],
+      "expected": [
+        "includes"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "an",
+      "prev2Word": "to",
+      "prevWord": "fix",
+      "topicWords": [
+        "strephon",
+        "chlora",
+        "ground",
+        "where",
+        "love",
+        "strephon's"
+      ],
+      "expected": [
+        "another"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ke",
+      "prev2Word": "was",
+      "prevWord": "also",
+      "topicWords": [
+        "elizabeth",
+        "queen",
+        "england",
+        "elizabeth's",
+        "military",
+        "reign"
+      ],
+      "expected": [
+        "keenly"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "go",
+      "prev2Word": "it's",
+      "prevWord": "all",
+      "topicWords": [
+        "zadie",
+        "finn",
+        "thanks",
+        "latin",
+        "unspecified",
+        "apparently"
+      ],
+      "expected": [
+        "going"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ra",
+      "prev2Word": "offer",
+      "prevWord": "a",
+      "topicWords": [
+        "children",
+        "therapy",
+        "help",
+        "animal-assisted",
+        "developmental",
+        "animals"
+      ],
+      "expected": [
+        "range"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "co",
+      "prev2Word": "fear",
+      "prevWord": "and",
+      "topicWords": [
+        "jessica",
+        "plane",
+        "rachel",
+        "herself",
+        "flying",
+        "felt"
+      ],
+      "expected": [
+        "couldn't"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "wh",
+      "prev2Word": "mean",
+      "prevWord": "the",
+      "topicWords": [
+        "school",
+        "building",
+        "high",
+        "swimming",
+        "library",
+        "what's"
+      ],
+      "expected": [
+        "white"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "li",
+      "prev2Word": "for",
+      "prevWord": "a",
+      "topicWords": [
+        "live",
+        "video",
+        "event",
+        "dacast",
+        "events",
+        "streaming"
+      ],
+      "expected": [
+        "limited"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "fe",
+      "prev2Word": "ask",
+      "prevWord": "for",
+      "topicWords": [
+        "channel",
+        "videos",
+        "youtube",
+        "create",
+        "audience",
+        "grow"
+      ],
+      "expected": [
+        "feedback"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "so",
+      "prev2Word": "also",
+      "prevWord": "do",
+      "topicWords": [
+        "solar",
+        "customers",
+        "manufacturers",
+        "industry",
+        "panel",
+        "groups"
+      ],
+      "expected": [
+        "something"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "fr",
+      "prev2Word": "you",
+      "prevWord": "on",
+      "topicWords": [
+        "afternoon",
+        "report",
+        "that's",
+        "wondering",
+        "financial",
+        "available"
+      ],
+      "expected": [
+        "friday"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "fr",
+      "prev2Word": "people",
+      "prevWord": "were",
+      "topicWords": [
+        "traveler",
+        "world",
+        "advancements",
+        "technology",
+        "sense",
+        "made"
+      ],
+      "expected": [
+        "friendly"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "me",
+      "prev2Word": "the",
+      "prevWord": "statement",
+      "topicWords": [
+        "brand",
+        "audience",
+        "target",
+        "medium",
+        "small",
+        "create"
+      ],
+      "expected": [
+        "means"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "st",
+      "prev2Word": "can",
+      "prevWord": "now",
+      "topicWords": [
+        "python",
+        "flask",
+        "installed",
+        "command",
+        "install",
+        "following"
+      ],
+      "expected": [
+        "start"
+      ],
+      "source": "OpenAssistant/oasst2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "we",
+      "prev2Word": "turned",
+      "prevWord": "into",
+      "topicWords": [
+        "emma",
+        "boat",
+        "storm",
+        "island",
+        "emma's",
+        "felt"
+      ],
+      "expected": [
+        "weeks"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ur",
+      "prev2Word": "to",
+      "prevWord": "talk",
+      "topicWords": [
+        "cindy",
+        "harry",
+        "call",
+        "please",
+        "tell",
+        "pleaseeeeeeeee"
+      ],
+      "expected": [
+        "urgent"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "fi",
+      "prev2Word": "they",
+      "prevWord": "are",
+      "topicWords": [
+        "students",
+        "anti-poverty",
+        "movement",
+        "group",
+        "each",
+        "poverty"
+      ],
+      "expected": [
+        "finished"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "st",
+      "prev2Word": "and",
+      "prevWord": "live",
+      "topicWords": [
+        "mobile",
+        "marketing",
+        "advertising",
+        "engaging",
+        "users",
+        "successful"
+      ],
+      "expected": [
+        "streaming"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "my",
+      "prev2Word": "go",
+      "prevWord": "there",
+      "topicWords": [
+        "what's",
+        "bottle",
+        "wrong",
+        "polly",
+        "shop",
+        "horrible"
+      ],
+      "expected": [
+        "myself"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "where",
+      "prevWord": "are",
+      "topicWords": [
+        "sandstorms",
+        "experiencing",
+        "people",
+        "said",
+        "respiratory",
+        "infections"
+      ],
+      "expected": [
+        "you"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "it",
+      "prevWord": "be",
+      "topicWords": [
+        "technology",
+        "response",
+        "that's",
+        "solely",
+        "wrote",
+        "thing"
+      ],
+      "expected": [
+        "used"
+      ],
+      "source": "OpenAssistant/oasst2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "it",
+      "prevWord": "is",
+      "topicWords": [
+        "fries",
+        "french",
+        "frying",
+        "temperature",
+        "potatoes",
+        "crispy"
+      ],
+      "expected": [
+        "recommended"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "the",
+      "prevWord": "story",
+      "topicWords": [
+        "liesel",
+        "comrades",
+        "information",
+        "nazis",
+        "materials",
+        "people"
+      ],
+      "expected": [
+        "you"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "с",
+      "prevWord": "нами",
+      "topicWords": [
+        "козловский",
+        "время",
+        "акиньшиной",
+        "вместе",
+        "зуева",
+        "стали"
+      ],
+      "expected": [
+        "живет"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "ты",
+      "prevWord": "не",
+      "topicWords": [
+        "кэмерон",
+        "пейтон",
+        "домой",
+        "возвращайся",
+        "видеоигру",
+        "вернуться"
+      ],
+      "expected": [
+        "можешь"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "will",
+      "prevWord": "give",
+      "topicWords": [
+        "it's",
+        "work",
+        "environment",
+        "transport",
+        "traffic",
+        "problem"
+      ],
+      "expected": [
+        "you"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "applies",
+      "prevWord": "to",
+      "topicWords": [
+        "communications",
+        "employees",
+        "instant",
+        "messaging",
+        "office",
+        "intra-office"
+      ],
+      "expected": [
+        "internal"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "ниже",
+      "prevWord": "приведены",
+      "topicWords": [
+        "название",
+        "сервиса",
+        "трансляций",
+        "аудитории",
+        "ассоциируется",
+        "подчеркивает"
+      ],
+      "expected": [
+        "несколько"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "мы",
+      "prevWord": "же",
+      "topicWords": [
+        "нейт",
+        "джулия",
+        "сказал",
+        "адам",
+        "тебе",
+        "предполагала"
+      ],
+      "expected": [
+        "его"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "they",
+      "prevWord": "were",
+      "topicWords": [
+        "adrian",
+        "creatures",
+        "world",
+        "forest",
+        "magical",
+        "realm"
+      ],
+      "expected": [
+        "mischievous"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "disabling",
+      "prevWord": "unnecessary",
+      "topicWords": [
+        "service",
+        "computer",
+        "safely",
+        "security",
+        "disabled",
+        "performance"
+      ],
+      "expected": [
+        "services"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "verify",
+      "prevWord": "game",
+      "topicWords": [
+        "spikes",
+        "performance",
+        "system",
+        "help",
+        "connection",
+        "improve"
+      ],
+      "expected": [
+        "files"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "расшифровки",
+      "prevWord": "всех",
+      "topicWords": [
+        "буквы",
+        "алфавита",
+        "текст",
+        "виженера",
+        "позиций",
+        "каждой"
+      ],
+      "expected": [
+        "строк"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "could",
+      "prevWord": "you",
+      "topicWords": [
+        "betsy",
+        "greg",
+        "can't",
+        "hours",
+        "need",
+        "kindergarten"
+      ],
+      "expected": [
+        "pick"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "самой",
+      "prevWord": "важной",
+      "topicWords": [
+        "бизнес-план",
+        "затем",
+        "инвесторов",
+        "собираюсь",
+        "работать",
+        "компанию"
+      ],
+      "expected": [
+        "частью"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "want",
+      "prevWord": "to",
+      "topicWords": [
+        "course",
+        "professor",
+        "semester",
+        "geology",
+        "turner",
+        "enroll"
+      ],
+      "expected": [
+        "learn"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "художник",
+      "prevWord": "может",
+      "topicWords": [
+        "создания",
+        "картину",
+        "волнами",
+        "океана",
+        "холста",
+        "штормовыми"
+      ],
+      "expected": [
+        "использовать"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "implementing",
+      "prevWord": "stringent",
+      "topicWords": [
+        "container",
+        "security",
+        "secure",
+        "health",
+        "containerization",
+        "application"
+      ],
+      "expected": [
+        "network"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "этот",
+      "prevWord": "формат",
+      "topicWords": [
+        "белоруссии",
+        "лукашенко",
+        "комментарий",
+        "музыченко",
+        "выпуска",
+        "проекта"
+      ],
+      "expected": [
+        "изначально"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "marshaled",
+      "prevWord": "that",
+      "topicWords": [
+        "trebek",
+        "debate",
+        "pennsylvania",
+        "performance",
+        "wolf",
+        "moderator"
+      ],
+      "expected": [
+        "argument"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "что",
+      "prevWord": "у",
+      "topicWords": [
+        "раши",
+        "учитель",
+        "профессию",
+        "выберите",
+        "прогрессировать",
+        "действительно"
+      ],
+      "expected": [
+        "вас"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "руки",
+      "prevWord": "исследователей",
+      "topicWords": [
+        "города",
+        "сердце",
+        "вервье",
+        "фонтана",
+        "давида",
+        "период"
+      ],
+      "expected": [
+        "попала"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "она",
+      "prevWord": "может",
+      "topicWords": [
+        "петра",
+        "энди",
+        "сонливости",
+        "открытыми",
+        "повторяет",
+        "работает"
+      ],
+      "expected": [
+        "двигаться"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "демонстративное",
+      "prevWord": "бряцание",
+      "topicWords": [
+        "нато",
+        "эстонии",
+        "россии",
+        "действия",
+        "внимание",
+        "европе"
+      ],
+      "expected": [
+        "оружием"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "тебе",
+      "prevWord": "всегда",
+      "topicWords": [
+        "любимый",
+        "предмет",
+        "английский",
+        "нравится",
+        "математика",
+        "китайский"
+      ],
+      "expected": [
+        "так"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "ar",
+      "prev2Word": "",
+      "prevWord": "where",
+      "topicWords": [
+        "sandstorms",
+        "experiencing",
+        "people",
+        "said",
+        "respiratory"
+      ],
+      "expected": [
+        "are you",
+        "are"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "ge",
+      "prev2Word": "them",
+      "prevWord": "to",
+      "topicWords": [
+        "fries",
+        "french",
+        "frying",
+        "temperature",
+        "potatoes"
+      ],
+      "expected": [
+        "get the",
+        "get"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "yo",
+      "prev2Word": "",
+      "prevWord": "did",
+      "topicWords": [
+        "enjoyed",
+        "thanks",
+        "better",
+        "susan",
+        "tahoe"
+      ],
+      "expected": [
+        "you have",
+        "you"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "ge",
+      "prev2Word": "",
+      "prevWord": "i'll",
+      "topicWords": [
+        "working",
+        "hollie",
+        "later"
+      ],
+      "expected": [
+        "get back",
+        "get"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "ne",
+      "prev2Word": "so",
+      "prevWord": "you'll",
+      "topicWords": [
+        "live",
+        "video",
+        "event",
+        "dacast",
+        "events"
+      ],
+      "expected": [
+        "need to",
+        "need"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "ne",
+      "prev2Word": "her",
+      "prevWord": "i",
+      "topicWords": [
+        "cindy",
+        "harry",
+        "call",
+        "please",
+        "tell"
+      ],
+      "expected": [
+        "need to",
+        "need"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "yo",
+      "prev2Word": "",
+      "prevWord": "do",
+      "topicWords": [
+        "transportation",
+        "routes",
+        "region",
+        "cars",
+        "self-driving"
+      ],
+      "expected": [
+        "you think",
+        "you"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "ti",
+      "prev2Word": "take",
+      "prevWord": "some",
+      "topicWords": [
+        "positive",
+        "thinking",
+        "life",
+        "focus",
+        "things"
+      ],
+      "expected": [
+        "time to",
+        "time"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "yo",
+      "prev2Word": "",
+      "prevWord": "do",
+      "topicWords": [
+        "consumed",
+        "training",
+        "keeping",
+        "you've",
+        "stats"
+      ],
+      "expected": [
+        "you have",
+        "you"
+      ],
+      "source": "OpenAssistant/oasst2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "be",
+      "prev2Word": "india",
+      "prevWord": "has",
+      "topicWords": [
+        "climate",
+        "change",
+        "countries",
+        "international",
+        "organizations"
+      ],
+      "expected": [
+        "been working",
+        "been"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "ca",
+      "prev2Word": "think",
+      "prevWord": "i",
+      "topicWords": [
+        "understanding",
+        "responsible",
+        "automobile",
+        "employment",
+        "mechanical"
+      ],
+      "expected": [
+        "can do",
+        "can"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "no",
+      "prev2Word": "although",
+      "prevWord": "i'm",
+      "topicWords": [
+        "margot",
+        "fish",
+        "find",
+        "it's",
+        "infromation"
+      ],
+      "expected": [
+        "not sure",
+        "not"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "мо",
+      "prev2Word": "как",
+      "prevWord": "я",
+      "topicWords": [
+        "адам",
+        "карен",
+        "знаю",
+        "хочет",
+        "специалисту"
+      ],
+      "expected": [
+        "могу помочь",
+        "могу"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "mo",
+      "prev2Word": "with",
+      "prevWord": "some",
+      "topicWords": [
+        "pizza",
+        "sauce",
+        "dough",
+        "flour",
+        "crust"
+      ],
+      "expected": [
+        "more information",
+        "more"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "ha",
+      "prev2Word": "",
+      "prevWord": "i",
+      "topicWords": [
+        "robert",
+        "balloons",
+        "birthday",
+        "shopping",
+        "floating"
+      ],
+      "expected": [
+        "have to",
+        "have"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "yo",
+      "prev2Word": "",
+      "prevWord": "can",
+      "topicWords": [
+        "cookie",
+        "protein",
+        "wheat",
+        "complete",
+        "larry's"
+      ],
+      "expected": [
+        "you please",
+        "you"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "yo",
+      "prev2Word": "advocates",
+      "prevWord": "if",
+      "topicWords": [
+        "going",
+        "simon",
+        "demonstrations",
+        "demonstration",
+        "nuclear"
+      ],
+      "expected": [
+        "you want",
+        "you"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "yo",
+      "prev2Word": "",
+      "prevWord": "would",
+      "topicWords": [
+        "movie",
+        "detective",
+        "don't",
+        "film",
+        "frightened"
+      ],
+      "expected": [
+        "you like",
+        "you"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "ar",
+      "prev2Word": "",
+      "prevWord": "why",
+      "topicWords": [
+        "thomas",
+        "kali",
+        "ship",
+        "cruise",
+        "smiling"
+      ],
+      "expected": [
+        "are you",
+        "are"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "на",
+      "prev2Word": "теперь",
+      "prevWord": "у",
+      "topicWords": [
+        "арифметической",
+        "первых",
+        "членов",
+        "последовательность",
+        "разность"
+      ],
+      "expected": [
+        "нас есть",
+        "нас"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "se",
+      "prev2Word": "",
+      "prevWord": "i'll",
+      "topicWords": [
+        "betsy",
+        "greg",
+        "can't",
+        "hours",
+        "need"
+      ],
+      "expected": [
+        "see what",
+        "see"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "fo",
+      "prev2Word": "are",
+      "prevWord": "waiting",
+      "topicWords": [
+        "broke",
+        "sunglasses",
+        "realized",
+        "tonight",
+        "alright"
+      ],
+      "expected": [
+        "for you",
+        "for"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "yo",
+      "prev2Word": "",
+      "prevWord": "if",
+      "topicWords": [
+        "park",
+        "guests",
+        "options",
+        "lagoon",
+        "amusement"
+      ],
+      "expected": [
+        "you have",
+        "you"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "phrase_completion",
+      "type": "query",
+      "prefix": "he",
+      "prev2Word": "which",
+      "prevWord": "can",
+      "topicWords": [
+        "love",
+        "poems",
+        "written",
+        "first",
+        "teenagers"
+      ],
+      "expected": [
+        "help you",
+        "help"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "where",
+      "prevWord": "are",
+      "topicWords": [],
+      "expected": [
+        "you"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "ты",
+      "prevWord": "не",
+      "topicWords": [],
+      "expected": [
+        "можешь"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "really",
+      "prevWord": "want",
+      "topicWords": [],
+      "expected": [
+        "to"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "что",
+      "prevWord": "у",
+      "topicWords": [],
+      "expected": [
+        "вас"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "что",
+      "prevWord": "она",
+      "topicWords": [],
+      "expected": [
+        "может"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "did",
+      "prevWord": "you",
+      "topicWords": [],
+      "expected": [
+        "have"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "тебе",
+      "prevWord": "всегда",
+      "topicWords": [],
+      "expected": [
+        "так"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "from",
+      "prevWord": "all",
+      "topicWords": [],
+      "expected": [
+        "the"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "вы",
+      "prev2Word": "работу",
+      "prevWord": "на",
+      "topicWords": [],
+      "expected": [
+        "выходных"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "sure",
+      "prevWord": "you",
+      "topicWords": [],
+      "expected": [
+        "have"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "утром",
+      "prevWord": "из",
+      "topicWords": [],
+      "expected": [
+        "дома"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "который",
+      "prevWord": "в",
+      "topicWords": [],
+      "expected": [
+        "основном"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "i'll",
+      "prevWord": "get",
+      "topicWords": [],
+      "expected": [
+        "back"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "all",
+      "prevWord": "going",
+      "topicWords": [],
+      "expected": [
+        "to"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "чем",
+      "prevWord": "я",
+      "topicWords": [],
+      "expected": [
+        "могу"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "i",
+      "prevWord": "see",
+      "topicWords": [],
+      "expected": [
+        "you"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ne",
+      "prev2Word": "her",
+      "prevWord": "i",
+      "topicWords": [],
+      "expected": [
+        "need"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "next",
+      "prev2Word": "я",
+      "prevWord": "хотел",
+      "topicWords": [],
+      "expected": [
+        "бы"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "вр",
+      "prev2Word": "сегодня",
+      "prevWord": "во",
+      "topicWords": [],
+      "expected": [
+        "время"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "эт",
+      "prev2Word": "работать",
+      "prevWord": "над",
+      "topicWords": [],
+      "expected": [
+        "этим"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "хо",
+      "prev2Word": "но",
+      "prevWord": "я",
+      "topicWords": [],
+      "expected": [
+        "хочу"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "бо",
+      "prev2Word": "китайский",
+      "prevWord": "немного",
+      "topicWords": [],
+      "expected": [
+        "больше"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "th",
+      "prev2Word": "do",
+      "prevWord": "you",
+      "topicWords": [],
+      "expected": [
+        "think"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "th",
+      "prev2Word": "you",
+      "prevWord": "think",
+      "topicWords": [],
+      "expected": [
+        "that"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "th",
+      "prev2Word": "work",
+      "prevWord": "on",
+      "topicWords": [],
+      "expected": [
+        "this"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ув",
+      "prev2Word": "я",
+      "prevWord": "не",
+      "topicWords": [],
+      "expected": [
+        "уверен"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "те",
+      "prev2Word": "времени",
+      "prevWord": "у",
+      "topicWords": [],
+      "expected": [
+        "тебя"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "мо",
+      "prev2Word": "как",
+      "prevWord": "мы",
+      "topicWords": [],
+      "expected": [
+        "можем"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "su",
+      "prev2Word": "i'm",
+      "prevWord": "not",
+      "topicWords": [],
+      "expected": [
+        "sure"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ин",
+      "prev2Word": "мне",
+      "prevWord": "было",
+      "topicWords": [],
+      "expected": [
+        "интересно"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ha",
+      "prev2Word": "i",
+      "prevWord": "don't",
+      "topicWords": [],
+      "expected": [
+        "have"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "da",
+      "prev2Word": "last",
+      "prevWord": "two",
+      "topicWords": [],
+      "expected": [
+        "days"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ha",
+      "prev2Word": "think",
+      "prevWord": "i",
+      "topicWords": [],
+      "expected": [
+        "have"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "wa",
+      "prev2Word": "if",
+      "prevWord": "you",
+      "topicWords": [],
+      "expected": [
+        "want"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "li",
+      "prev2Word": "would",
+      "prevWord": "you",
+      "topicWords": [],
+      "expected": [
+        "like"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ча",
+      "prev2Word": "на",
+      "prevWord": "несколько",
+      "topicWords": [],
+      "expected": [
+        "часов"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "wh",
+      "prev2Word": "i'll",
+      "prevWord": "see",
+      "topicWords": [],
+      "expected": [
+        "what"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "wi",
+      "prev2Word": "dressed",
+      "prevWord": "up",
+      "topicWords": [],
+      "expected": [
+        "with"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "we",
+      "prev2Word": "me",
+      "prevWord": "as",
+      "topicWords": [],
+      "expected": [
+        "well"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "he",
+      "prev2Word": "downtown",
+      "prevWord": "from",
+      "topicWords": [],
+      "expected": [
+        "here"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "th",
+      "prev2Word": "i",
+      "prevWord": "need",
+      "topicWords": [],
+      "expected": [
+        "this"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "yo",
+      "prev2Word": "charge",
+      "prevWord": "for",
+      "topicWords": [],
+      "expected": [
+        "your"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "th",
+      "prev2Word": "they",
+      "prevWord": "don't",
+      "topicWords": [],
+      "expected": [
+        "think"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "эт",
+      "prev2Word": "занятия",
+      "prevWord": "в",
+      "topicWords": [],
+      "expected": [
+        "этом"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "св",
+      "prev2Word": "почти",
+      "prevWord": "нет",
+      "topicWords": [],
+      "expected": [
+        "связи"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "мо",
+      "prev2Word": "и",
+      "prevWord": "не",
+      "topicWords": [],
+      "expected": [
+        "могу"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ne",
+      "prev2Word": "i",
+      "prevWord": "don't",
+      "topicWords": [],
+      "expected": [
+        "need"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ес",
+      "prev2Word": "у",
+      "prevWord": "меня",
+      "topicWords": [],
+      "expected": [
+        "есть"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "вр",
+      "prev2Word": "в",
+      "prevWord": "ближайшее",
+      "topicWords": [],
+      "expected": [
+        "время"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "мо",
+      "prev2Word": "больше",
+      "prevWord": "не",
+      "topicWords": [],
+      "expected": [
+        "могу"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ме",
+      "prev2Word": "когда",
+      "prevWord": "у",
+      "topicWords": [],
+      "expected": [
+        "меня"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ме",
+      "prev2Word": "выходные",
+      "prevWord": "для",
+      "topicWords": [],
+      "expected": [
+        "меня"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ул",
+      "prev3Word": "подобрали",
+      "prev2Word": "ее",
+      "prevWord": "на",
+      "topicWords": [
+        "козловский",
+        "время",
+        "акиньшиной",
+        "вместе",
+        "зуева"
+      ],
+      "expected": [
+        "улице"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ку",
+      "prev3Word": "эту",
+      "prev2Word": "игру",
+      "prevWord": "через",
+      "topicWords": [
+        "кэмерон",
+        "пейтон",
+        "домой",
+        "возвращайся",
+        "видеоигру"
+      ],
+      "expected": [
+        "курьера"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "на",
+      "prev3Word": "несколько",
+      "prev2Word": "идей",
+      "prevWord": "для",
+      "topicWords": [
+        "название",
+        "сервиса",
+        "трансляций",
+        "аудитории",
+        "ассоциируется"
+      ],
+      "expected": [
+        "названия"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ва",
+      "prev3Word": "частью",
+      "prev2Word": "информации",
+      "prevWord": "для",
+      "topicWords": [
+        "бизнес-план",
+        "затем",
+        "инвесторов",
+        "собираюсь",
+        "работать"
+      ],
+      "expected": [
+        "ваших"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "не",
+      "prev3Word": "попала",
+      "prev2Word": "расколотая",
+      "prevWord": "на",
+      "topicWords": [
+        "города",
+        "сердце",
+        "вервье",
+        "фонтана",
+        "давида"
+      ],
+      "expected": [
+        "несколько"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "кот",
+      "prev2Word": "",
+      "prevWord": "",
+      "prevPunct": ",",
+      "prevClauseWord": "ремень",
+      "topicWords": [
+        "петра",
+        "энди",
+        "сонливости",
+        "открытыми"
+      ],
+      "expected": [
+        "который"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "по",
+      "prev3Word": "редко",
+      "prev2Word": "предназначен",
+      "prevWord": "для",
+      "topicWords": [
+        "лизинга",
+        "лизинг",
+        "лизингополучатель",
+        "зависимости",
+        "стоимости"
+      ],
+      "expected": [
+        "полной"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "вы",
+      "prev3Word": "ценю",
+      "prev2Word": "работу",
+      "prevWord": "на",
+      "topicWords": [
+        "велосипед",
+        "понедельникам",
+        "баскетбольную",
+        "чем-нибудь",
+        "заниматься"
+      ],
+      "expected": [
+        "выходных"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "оп",
+      "prev3Word": "может",
+      "prev2Word": "поделишься",
+      "prevWord": "своим",
+      "topicWords": [
+        "природы",
+        "сохранения",
+        "спальное",
+        "методы",
+        "место"
+      ],
+      "expected": [
+        "опытом"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "кл",
+      "prev3Word": "я",
+      "prev2Word": "сплю",
+      "prevWord": "в",
+      "topicWords": [
+        "записи",
+        "тебе",
+        "столовую",
+        "занятия",
+        "обычно"
+      ],
+      "expected": [
+        "классе"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ко",
+      "prev3Word": "сша",
+      "prev2Word": "имеют",
+      "prevWord": "к",
+      "topicWords": [
+        "россии",
+        "американские",
+        "кораблей",
+        "обороны",
+        "нато"
+      ],
+      "expected": [
+        "кораблям"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ре",
+      "prev3Word": "изменять",
+      "prev2Word": "правила",
+      "prevWord": "в",
+      "topicWords": [
+        "головоломки",
+        "особенности",
+        "описание",
+        "игра",
+        "создавать"
+      ],
+      "expected": [
+        "реальном"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "св",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "со",
+      "topicWords": [
+        "языке",
+        "законопроект",
+        "зеленский",
+        "язык",
+        "украинский"
+      ],
+      "expected": [
+        "своими"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ре",
+      "prev3Word": "момент",
+      "prev2Word": "заключается",
+      "prevWord": "в",
+      "topicWords": [
+        "ливии",
+        "хафтара",
+        "каддафи",
+        "триполи",
+        "протесты"
+      ],
+      "expected": [
+        "режиме"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "уг",
+      "prev3Word": "эрдоган",
+      "prev2Word": "выступил",
+      "prevWord": "с",
+      "topicWords": [
+        "турция",
+        "средиземноморье",
+        "грецией",
+        "турцией",
+        "танков"
+      ],
+      "expected": [
+        "угрозой"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ви",
+      "prev3Word": "",
+      "prev2Word": "определиться",
+      "prevWord": "с",
+      "topicWords": [
+        "имущества",
+        "страхование",
+        "страхования",
+        "рисков",
+        "повреждения"
+      ],
+      "expected": [
+        "видом"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "об",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "для",
+      "topicWords": [
+        "объяснение",
+        "пример",
+        "которая",
+        "гравитация",
+        "сила"
+      ],
+      "expected": [
+        "объяснения"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "со",
+      "prev3Word": "был",
+      "prev2Word": "комментарий",
+      "prevWord": "следующего",
+      "topicWords": [
+        "белоруссии",
+        "лукашенко",
+        "музыченко",
+        "выпуска",
+        "проекта"
+      ],
+      "expected": [
+        "содержания"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "за",
+      "prev3Word": "может",
+      "prev2Word": "отличаться",
+      "prevWord": "в",
+      "topicWords": [
+        "датчиков",
+        "данных",
+        "использовать",
+        "обработки",
+        "секунду"
+      ],
+      "expected": [
+        "зависимости"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "сб",
+      "prev3Word": "так",
+      "prev2Word": "как",
+      "prevWord": "для",
+      "topicWords": [
+        "индекса",
+        "данных",
+        "фрагментации",
+        "дефрагментации",
+        "запросов"
+      ],
+      "expected": [
+        "сбора"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "на",
+      "prev3Word": "и",
+      "prev2Word": "защитником",
+      "prevWord": "своего",
+      "topicWords": [
+        "элиана",
+        "цвета",
+        "белый",
+        "цвет",
+        "переливающийся"
+      ],
+      "expected": [
+        "народа"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "да",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "по",
+      "topicWords": [
+        "полиции",
+        "великобритании",
+        "бирмингеме",
+        "результате",
+        "человека"
+      ],
+      "expected": [
+        "данным"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ун",
+      "prev3Word": "",
+      "prev2Word": "исследователи",
+      "prevWord": "из",
+      "topicWords": [
+        "растений",
+        "разложения",
+        "могут",
+        "тела",
+        "изменения"
+      ],
+      "expected": [
+        "университета"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "мн",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "по",
+      "topicWords": [
+        "язык",
+        "русский",
+        "языке",
+        "русского",
+        "регионального"
+      ],
+      "expected": [
+        "мнению"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ст",
+      "prev3Word": "реальная",
+      "prev2Word": "угроза",
+      "prevWord": "для",
+      "topicWords": [
+        "балтийском",
+        "море",
+        "кораблей",
+        "шведских",
+        "готланд"
+      ],
+      "expected": [
+        "страны"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "мэ",
+      "prev3Word": "как",
+      "prev2Word": "пройти",
+      "prevWord": "к",
+      "topicWords": [
+        "поверните",
+        "пройдите",
+        "квартала",
+        "центральную",
+        "следующего"
+      ],
+      "expected": [
+        "мэрии"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ле",
+      "prev3Word": "это",
+      "prev2Word": "проблемы",
+      "prevWord": "с",
+      "topicWords": [
+        "клюев",
+        "также",
+        "года",
+        "малого",
+        "театра"
+      ],
+      "expected": [
+        "легкими"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "же",
+      "prev3Word": "может",
+      "prev2Word": "перерасти",
+      "prevWord": "в",
+      "topicWords": [
+        "церкви",
+        "белоруссии",
+        "лукашенко",
+        "белорусской",
+        "православной"
+      ],
+      "expected": [
+        "желание"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "на",
+      "prev3Word": "телефонный",
+      "prev2Word": "разговор",
+      "prevWord": "о",
+      "topicWords": [
+        "огня",
+        "прекращения",
+        "донбассе",
+        "заявил",
+        "кулеба"
+      ],
+      "expected": [
+        "нарушении"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ре",
+      "prev3Word": "получить",
+      "prev2Word": "прибыль",
+      "prevWord": "от",
+      "topicWords": [
+        "разоблачение",
+        "новость",
+        "новостей",
+        "фейковая",
+        "новости"
+      ],
+      "expected": [
+        "рекламы"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "во",
+      "prev3Word": "алиса",
+      "prev2Word": "отвечает",
+      "prevWord": "на",
+      "topicWords": [
+        "алиса",
+        "тридцать",
+        "яндекса",
+        "синтез",
+        "вопрос"
+      ],
+      "expected": [
+        "вопросы"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "да",
+      "prev3Word": "получила",
+      "prev2Word": "грант",
+      "prevWord": "для",
+      "topicWords": [
+        "вселенной",
+        "мария",
+        "которые",
+        "звезды",
+        "главный"
+      ],
+      "expected": [
+        "дальнейших"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "кот",
+      "prev2Word": "",
+      "prevWord": "",
+      "prevPunct": ",",
+      "prevClauseWord": "соревнований",
+      "topicWords": [
+        "дождь",
+        "дождя",
+        "матча",
+        "матч"
+      ],
+      "expected": [
+        "которые"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "це",
+      "prev3Word": "есть",
+      "prev2Word": "магазин",
+      "prevWord": "в",
+      "topicWords": [
+        "роберт",
+        "воздушные",
+        "потрясающие",
+        "магазинам",
+        "убираться"
+      ],
+      "expected": [
+        "центре"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "пр",
+      "prev3Word": "",
+      "prev2Word": "один",
+      "prevWord": "из",
+      "topicWords": [
+        "студентов",
+        "протеста",
+        "также",
+        "человек",
+        "минске"
+      ],
+      "expected": [
+        "преподавателей"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "оч",
+      "prev3Word": "дома",
+      "prev2Word": "также",
+      "prevWord": "в",
+      "topicWords": [
+        "трамп",
+        "войска",
+        "президент",
+        "американские",
+        "бесконечных"
+      ],
+      "expected": [
+        "очередной"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "др",
+      "prev3Word": "собираюсь",
+      "prev2Word": "встретиться",
+      "prevWord": "с",
+      "topicWords": [
+        "должно",
+        "время",
+        "командировку",
+        "успокоиться",
+        "увольнения"
+      ],
+      "expected": [
+        "другом"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "во",
+      "prev3Word": "убившему",
+      "prev2Word": "гея",
+      "prevWord": "на",
+      "topicWords": [
+        "рахманов",
+        "суда",
+        "присяжных",
+        "мужчин",
+        "ножом"
+      ],
+      "expected": [
+        "вокзале"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "эл",
+      "prev3Word": "ограничиваются",
+      "prev2Word": "перепиской",
+      "prevWord": "по",
+      "topicWords": [
+        "коммуникациям",
+        "сотрудниками",
+        "мгновенных",
+        "пожалуйста",
+        "сообщения"
+      ],
+      "expected": [
+        "электронной"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "св",
+      "prev3Word": "опасениями",
+      "prev2Word": "сторон",
+      "prevWord": "в",
+      "topicWords": [
+        "израиля",
+        "соглашения",
+        "израилем",
+        "стал",
+        "безопасности"
+      ],
+      "expected": [
+        "связи"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "по",
+      "prev3Word": "уголовному",
+      "prev2Word": "делу",
+      "prevWord": "о",
+      "topicWords": [
+        "белоруссии",
+        "власти",
+        "оппозиции",
+        "совета",
+        "выборов"
+      ],
+      "expected": [
+        "попытке"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "кот",
+      "prev2Word": "",
+      "prevWord": "",
+      "prevPunct": ",",
+      "prevClauseWord": "резюме",
+      "topicWords": [
+        "бизнес-план",
+        "затем",
+        "инвесторов",
+        "собираюсь"
+      ],
+      "expected": [
+        "которое"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "це",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "в",
+      "topicWords": [
+        "смертная",
+        "казнь",
+        "преступлений",
+        "смертной",
+        "казни"
+      ],
+      "expected": [
+        "целом"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "фи",
+      "prev3Word": "работать",
+      "prev2Word": "над",
+      "prevWord": "этим",
+      "topicWords": [
+        "пятницу",
+        "увидимся",
+        "днем",
+        "здравствуйте",
+        "интересно"
+      ],
+      "expected": [
+        "финансовым"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ко",
+      "prev3Word": "как",
+      "prev2Word": "утверждают",
+      "prevWord": "в",
+      "topicWords": [
+        "памятников",
+        "вашингтона",
+        "против",
+        "трамп",
+        "памятники"
+      ],
+      "expected": [
+        "комиссии"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "лю",
+      "prev3Word": "является",
+      "prev2Word": "ключевым",
+      "prevWord": "в",
+      "topicWords": [
+        "приятные",
+        "ощущения",
+        "гормоны",
+        "нейротрансмиттеры",
+        "прикосновении"
+      ],
+      "expected": [
+        "любых"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "де",
+      "prev3Word": "здание",
+      "prev2Word": "рядом",
+      "prevWord": "с",
+      "topicWords": [
+        "школу",
+        "здание",
+        "среднюю",
+        "бассейн",
+        "когда-нибудь"
+      ],
+      "expected": [
+        "детской"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "вс",
+      "prev3Word": "",
+      "prev2Word": "судя",
+      "prevWord": "по",
+      "topicWords": [
+        "израиля",
+        "соглашения",
+        "израилем",
+        "стал",
+        "безопасности"
+      ],
+      "expected": [
+        "всему"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ме",
+      "prev3Word": "",
+      "prev2Word": "видео",
+      "prevWord": "с",
+      "topicWords": [
+        "вину",
+        "ефремов",
+        "ефремова",
+        "актера",
+        "заявил"
+      ],
+      "expected": [
+        "места"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ва",
+      "prev3Word": "",
+      "prev2Word": "при",
+      "prevWord": "этом",
+      "topicWords": [
+        "граждан",
+        "сентября",
+        "россиянам",
+        "августа",
+        "въезд"
+      ],
+      "expected": [
+        "важно"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "от",
+      "prev3Word": "прозвучали",
+      "prev2Word": "обвинения",
+      "prevWord": "в",
+      "topicWords": [
+        "сербии",
+        "вучич",
+        "россии",
+        "косово",
+        "президент"
+      ],
+      "expected": [
+        "отношении"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "кв",
+      "prev3Word": "",
+      "prev2Word": "пройдите",
+      "prevWord": "три",
+      "topicWords": [
+        "поверните",
+        "центральную",
+        "следующего",
+        "дойдите",
+        "направо"
+      ],
+      "expected": [
+        "квартала"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "за",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "в",
+      "topicWords": [
+        "имущества",
+        "страхование",
+        "страхования",
+        "рисков",
+        "повреждения"
+      ],
+      "expected": [
+        "зависимости"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ра",
+      "prev3Word": "",
+      "prev2Word": "я",
+      "prevWord": "с",
+      "topicWords": [
+        "марти",
+        "кристин",
+        "марселя",
+        "спасибо",
+        "завтра"
+      ],
+      "expected": [
+        "радостью"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "со",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "в",
+      "topicWords": [
+        "мебели",
+        "искусства",
+        "создать",
+        "стилей",
+        "использование"
+      ],
+      "expected": [
+        "современных"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ка",
+      "prev3Word": "однозначно",
+      "prev2Word": "укрепился",
+      "prevWord": "в",
+      "topicWords": [
+        "косово",
+        "сербии",
+        "соглашение",
+        "президент",
+        "отношений"
+      ],
+      "expected": [
+        "качестве"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ос",
+      "prev3Word": "список",
+      "prev2Word": "составляется",
+      "prevWord": "на",
+      "topicWords": [
+        "список",
+        "стран",
+        "границы",
+        "пока",
+        "въезд"
+      ],
+      "expected": [
+        "основе"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "дл",
+      "prev3Word": "мы",
+      "prev2Word": "все",
+      "prevWord": "в",
+      "topicWords": [
+        "сандра",
+        "бренда",
+        "встретиться",
+        "назад",
+        "помню"
+      ],
+      "expected": [
+        "длинных"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "мо",
+      "prev2Word": "",
+      "prevWord": "bytedance",
+      "leftContext": [
+        "однако",
+        "как",
+        "стало",
+        "известно",
+        "накануне",
+        "bytedance"
+      ],
+      "topicWords": [
+        "tiktok",
+        "года",
+        "компания",
+        "пользователей",
+        "приложения",
+        "цукерберг"
+      ],
+      "expected": [
+        "может"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "sp",
+      "prev2Word": "наследуется",
+      "prevWord": "от",
+      "leftContext": [
+        "мы",
+        "создаем",
+        "класс",
+        "который",
+        "наследуется",
+        "от"
+      ],
+      "topicWords": [
+        "который",
+        "также",
+        "emiter",
+        "объект",
+        "godot",
+        "name"
+      ],
+      "expected": [
+        "spatial"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "ne",
+      "prev2Word": "к",
+      "prevWord": "семье",
+      "leftContext": [
+        "ищешь",
+        "кого-то",
+        "кто",
+        "присоединится",
+        "к",
+        "семье"
+      ],
+      "topicWords": [
+        "павел",
+        "завтра",
+        "тебе",
+        "присоединится",
+        "действительно",
+        "воскресенье"
+      ],
+      "expected": [
+        "netflix"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "py",
+      "prev2Word": "исходный",
+      "prevWord": "код",
+      "leftContext": [
+        "изучите",
+        "исходный",
+        "код"
+      ],
+      "topicWords": [
+        "mips",
+        "программы",
+        "инструкции",
+        "перевода",
+        "данных",
+        "определите"
+      ],
+      "expected": [
+        "python"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "са",
+      "prev2Word": "введите",
+      "prevWord": "url",
+      "leftContext": [
+        "введите",
+        "url"
+      ],
+      "topicWords": [
+        "использовать",
+        "ссылка",
+        "вашего",
+        "languagetool",
+        "перейдите",
+        "grammarly"
+      ],
+      "expected": [
+        "сайта"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "ве",
+      "prev2Word": "началу",
+      "prevWord": "xx",
+      "leftContext": [
+        "к",
+        "началу",
+        "xx"
+      ],
+      "topicWords": [
+        "фрунзе",
+        "года",
+        "сентября",
+        "бухарского",
+        "августа",
+        "сеид"
+      ],
+      "expected": [
+        "века"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "по",
+      "prev2Word": "",
+      "prevWord": "sqlite",
+      "leftContext": [
+        "sqlite"
+      ],
+      "topicWords": [
+        "данных",
+        "памяти",
+        "соединение",
+        "python",
+        "данные",
+        "базы"
+      ],
+      "expected": [
+        "поддерживает"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "so",
+      "prev2Word": "китайское",
+      "prevWord": "издание",
+      "leftContext": [
+        "его",
+        "государственных",
+        "облигаций",
+        "пишет",
+        "китайское",
+        "издание"
+      ],
+      "topicWords": [
+        "пекин",
+        "госдолга",
+        "китай",
+        "трежерис",
+        "страны",
+        "китая"
+      ],
+      "expected": [
+        "south"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "пр",
+      "prev2Word": "алюминия",
+      "prevWord": "al",
+      "leftContext": [
+        "смешивание",
+        "золота",
+        "au",
+        "и",
+        "алюминия",
+        "al"
+      ],
+      "topicWords": [
+        "золота",
+        "алюминия",
+        "сплава",
+        "цвет",
+        "варьироваться",
+        "соотношения"
+      ],
+      "expected": [
+        "приводит"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "sk",
+      "prev2Word": "что",
+      "prevWord": "мультсериал",
+      "leftContext": [
+        "увидел",
+        "новости",
+        "о",
+        "том",
+        "что",
+        "мультсериал"
+      ],
+      "topicWords": [
+        "пользователь",
+        "episodes",
+        "getting",
+        "that's",
+        "it's",
+        "возобновляется"
+      ],
+      "expected": [
+        "skunk"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "ве",
+      "prev2Word": "начала",
+      "prevWord": "xx",
+      "leftContext": [
+        "влияние",
+        "на",
+        "литературное",
+        "творчество",
+        "начала",
+        "xx"
+      ],
+      "topicWords": [
+        "стихотворение",
+        "пустошь",
+        "войны",
+        "элиот",
+        "разочарование",
+        "является"
+      ],
+      "expected": [
+        "века"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "те",
+      "prev2Word": "",
+      "prevWord": "globalcounts",
+      "leftContext": [
+        "globalcounts"
+      ],
+      "topicWords": [
+        "данных",
+        "задачи",
+        "потоков",
+        "результатов",
+        "подсчета",
+        "например"
+      ],
+      "expected": [
+        "теперь"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "su",
+      "prev2Word": "",
+      "prevWord": "игра",
+      "leftContext": [
+        "игра"
+      ],
+      "topicWords": [
+        "mario",
+        "bros",
+        "игры",
+        "прохождения",
+        "используйте",
+        "стратегия"
+      ],
+      "expected": [
+        "super"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "bl",
+      "prev2Word": "под",
+      "prevWord": "лозунгом",
+      "leftContext": [
+        "демонстрации",
+        "под",
+        "лозунгом"
+      ],
+      "topicWords": [
+        "трамп",
+        "президент",
+        "заявил",
+        "трампа",
+        "американских",
+        "подчеркнул"
+      ],
+      "expected": [
+        "black"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "ro",
+      "prev2Word": "ее",
+      "prevWord": "для",
+      "leftContext": [
+        "с",
+        "проблемой",
+        "при",
+        "реализации",
+        "ее",
+        "для"
+      ],
+      "topicWords": [
+        "stripe",
+        "struct",
+        "cells",
+        "iterator",
+        "структур",
+        "option"
+      ],
+      "expected": [
+        "rows"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "py",
+      "prev2Word": "данной",
+      "prevWord": "программы",
+      "leftContext": [
+        "каково",
+        "решение",
+        "для",
+        "перевода",
+        "данной",
+        "программы"
+      ],
+      "topicWords": [
+        "mips",
+        "инструкции",
+        "перевода",
+        "данных",
+        "определите",
+        "управления"
+      ],
+      "expected": [
+        "python"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "ca",
+      "prev2Word": "возле",
+      "prevWord": "перекрестка",
+      "leftContext": [
+        "возле",
+        "перекрестка"
+      ],
+      "topicWords": [
+        "окружающей",
+        "довольно",
+        "свободы",
+        "ездить",
+        "работу",
+        "думаю"
+      ],
+      "expected": [
+        "carrefour"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "ja",
+      "prev2Word": "css",
+      "prevWord": "и",
+      "leftContext": [
+        "техники",
+        "минимизации",
+        "и",
+        "объединения",
+        "css",
+        "и"
+      ],
+      "topicWords": [
+        "commerce",
+        "тестирование",
+        "данных",
+        "cloud",
+        "используйте",
+        "платформы"
+      ],
+      "expected": [
+        "javascript"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "па",
+      "prev2Word": "",
+      "prevWord": "static",
+      "leftContext": [
+        "static"
+      ],
+      "topicWords": [
+        "сервер",
+        "используя",
+        "каталога",
+        "запросы",
+        "который",
+        "файлов"
+      ],
+      "expected": [
+        "папка"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "cu",
+      "prev2Word": "камеры",
+      "prevWord": "марсохода",
+      "leftContext": [
+        "снять",
+        "завораживающее",
+        "явление",
+        "смогли",
+        "камеры",
+        "марсохода"
+      ],
+      "topicWords": [
+        "поверхности",
+        "марса",
+        "пылевые",
+        "дьявол",
+        "марсоход",
+        "довольно"
+      ],
+      "expected": [
+        "curiosity"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "ра",
+      "prev2Word": "",
+      "prevWord": "starling",
+      "leftContext": [
+        "python",
+        "и",
+        "пакетный",
+        "менеджер",
+        "pip",
+        "starling"
+      ],
+      "topicWords": [
+        "python",
+        "установки",
+        "pytorch",
+        "cuda",
+        "зависимости",
+        "зависимостей"
+      ],
+      "expected": [
+        "работает"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "ес",
+      "prev2Word": "в",
+      "prevWord": "skyrim",
+      "leftContext": [
+        "в",
+        "skyrim"
+      ],
+      "topicWords": [
+        "эльфы",
+        "персонажа",
+        "фаэндаль",
+        "ассасин",
+        "оружие",
+        "одноручное"
+      ],
+      "expected": [
+        "есть"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "cu",
+      "prev2Word": "",
+      "prevWord": "марсоход",
+      "leftContext": [
+        "марсоход"
+      ],
+      "topicWords": [
+        "поверхности",
+        "марса",
+        "марсохода",
+        "пылевые",
+        "дьявол",
+        "довольно"
+      ],
+      "expected": [
+        "curiosity"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "пр",
+      "prev2Word": "стандартов",
+      "prevWord": "sap",
+      "leftContext": [
+        "соблюдение",
+        "стандартов",
+        "sap"
+      ],
+      "topicWords": [
+        "commerce",
+        "тестирование",
+        "данных",
+        "cloud",
+        "используйте",
+        "платформы"
+      ],
+      "expected": [
+        "придерживайтесь"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "ва",
+      "prev2Word": "введите",
+      "prevWord": "url",
+      "leftContext": [
+        "введите",
+        "url"
+      ],
+      "topicWords": [
+        "использовать",
+        "ссылка",
+        "languagetool",
+        "перейдите",
+        "grammarly",
+        "проверки"
+      ],
+      "expected": [
+        "вашего"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "ку",
+      "prev4Word": "доставить",
+      "prev3Word": "эту",
+      "prev2Word": "игру",
+      "prevWord": "через",
+      "leftContext": [
+        "ты",
+        "не",
+        "можешь",
+        "просто",
+        "доставить",
+        "эту",
+        "игру",
+        "через"
+      ],
+      "topicWords": [
+        "кэмерон",
+        "пейтон",
+        "домой",
+        "возвращайся",
+        "видеоигру",
+        "вернуться",
+        "вернешься",
+        "доставить"
+      ],
+      "expected": [
+        "курьера"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "pr",
+      "prev4Word": "as",
+      "prev3Word": "your",
+      "prev2Word": "car",
+      "prevWord": "usually",
+      "leftContext": [
+        "just",
+        "as",
+        "much",
+        "freedom",
+        "as",
+        "your",
+        "car",
+        "usually"
+      ],
+      "topicWords": [
+        "it's",
+        "work",
+        "environment",
+        "transport",
+        "traffic",
+        "problem",
+        "driving",
+        "freedom"
+      ],
+      "expected": [
+        "provides"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "ан",
+      "prev4Word": "ваших",
+      "prev3Word": "инвесторов",
+      "prev2Word": "будет",
+      "prevWord": "финансовый",
+      "leftContext": [
+        "важной",
+        "частью",
+        "информации",
+        "для",
+        "ваших",
+        "инвесторов",
+        "будет",
+        "финансовый"
+      ],
+      "topicWords": [
+        "бизнес-план",
+        "затем",
+        "инвесторов",
+        "собираюсь",
+        "работать",
+        "компанию",
+        "сделать",
+        "описать"
+      ],
+      "expected": [
+        "анализ"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "хо",
+      "prev4Word": "",
+      "prev3Word": "",
+      "prev2Word": "который",
+      "prevWord": "она",
+      "leftContext": [
+        "может",
+        "двигаться",
+        "но",
+        "дайте",
+        "ей",
+        "ремень",
+        "который",
+        "она"
+      ],
+      "topicWords": [
+        "петра",
+        "энди",
+        "сонливости",
+        "открытыми",
+        "повторяет",
+        "двигаться",
+        "работает",
+        "поверить"
+      ],
+      "expected": [
+        "хочет"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "us",
+      "prev4Word": "the",
+      "prev3Word": "back",
+      "prev2Word": "stepping",
+      "prevWord": "we",
+      "leftContext": [
+        "the",
+        "change",
+        "from",
+        "all",
+        "the",
+        "back",
+        "stepping",
+        "we"
+      ],
+      "topicWords": [
+        "divorce",
+        "masha",
+        "happened",
+        "believe",
+        "that's",
+        "hero",
+        "quarrelling",
+        "separation"
+      ],
+      "expected": [
+        "usually"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "кл",
+      "prev4Word": "что",
+      "prev3Word": "я",
+      "prev2Word": "сплю",
+      "prevWord": "в",
+      "leftContext": [
+        "подтолкни",
+        "меня",
+        "когда",
+        "увидишь",
+        "что",
+        "я",
+        "сплю",
+        "в"
+      ],
+      "topicWords": [
+        "записи",
+        "тебе",
+        "столовую",
+        "занятия",
+        "обычно",
+        "мэгги",
+        "взять",
+        "твои"
+      ],
+      "expected": [
+        "классе"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "ма",
+      "prev4Word": "и",
+      "prev3Word": "коррозионной",
+      "prev2Word": "стойкости",
+      "prevWord": "различных",
+      "leftContext": [
+        "занимался",
+        "пониманием",
+        "механической",
+        "прочности",
+        "и",
+        "коррозионной",
+        "стойкости",
+        "различных"
+      ],
+      "topicWords": [
+        "работу",
+        "студент-инженер",
+        "проектирование",
+        "специализация",
+        "естественных",
+        "механической",
+        "коррозионной",
+        "автомобилей"
+      ],
+      "expected": [
+        "материалов"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "pl",
+      "prev4Word": "need",
+      "prev3Word": "to",
+      "prev2Word": "talk",
+      "prevWord": "urgent",
+      "leftContext": [
+        "and",
+        "tell",
+        "her",
+        "i",
+        "need",
+        "to",
+        "talk",
+        "urgent"
+      ],
+      "topicWords": [
+        "cindy",
+        "harry",
+        "call",
+        "tell",
+        "pleaseeeeeeeee",
+        "messenger",
+        "seriously",
+        "happened"
+      ],
+      "expected": [
+        "please"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "lo",
+      "prev4Word": "bit",
+      "prev3Word": "of",
+      "prev2Word": "planning",
+      "prevWord": "and",
+      "leftContext": [
+        "a",
+        "bit",
+        "of",
+        "planning",
+        "and"
+      ],
+      "topicWords": [
+        "melvin",
+        "maxine",
+        "jesse",
+        "that's",
+        "idea",
+        "presents",
+        "children",
+        "easily"
+      ],
+      "expected": [
+        "logistics"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "ri",
+      "prev4Word": "i",
+      "prev3Word": "can't",
+      "prev2Word": "afford",
+      "prevWord": "it",
+      "leftContext": [
+        "but",
+        "my",
+        "husband",
+        "and",
+        "i",
+        "can't",
+        "afford",
+        "it"
+      ],
+      "topicWords": [
+        "house",
+        "thought",
+        "husband",
+        "bought",
+        "money",
+        "definitely",
+        "government",
+        "expensive"
+      ],
+      "expected": [
+        "right"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "во",
+      "prev4Word": "продаются",
+      "prev3Word": "эти",
+      "prev2Word": "потрясающие",
+      "prevWord": "летающие",
+      "leftContext": [
+        "центре",
+        "города",
+        "в",
+        "котором",
+        "продаются",
+        "эти",
+        "потрясающие",
+        "летающие"
+      ],
+      "topicWords": [
+        "роберт",
+        "магазинам",
+        "убираться",
+        "продаются",
+        "поможешь",
+        "готовить",
+        "собирать",
+        "времени"
+      ],
+      "expected": [
+        "воздушные"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "sa",
+      "prev4Word": "of",
+      "prev3Word": "both",
+      "prev2Word": "anger",
+      "prevWord": "and",
+      "leftContext": [
+        "reaction",
+        "would",
+        "be",
+        "one",
+        "of",
+        "both",
+        "anger",
+        "and"
+      ],
+      "topicWords": [
+        "doesn't",
+        "that's",
+        "you're",
+        "let's",
+        "feel",
+        "beginning",
+        "character",
+        "situation"
+      ],
+      "expected": [
+        "sadness"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "по",
+      "prev4Word": "ограничиваются",
+      "prev3Word": "перепиской",
+      "prev2Word": "по",
+      "prevWord": "электронной",
+      "leftContext": [
+        "немедленно",
+        "все",
+        "служебные",
+        "сообщения",
+        "ограничиваются",
+        "перепиской",
+        "по",
+        "электронной"
+      ],
+      "topicWords": [
+        "коммуникациям",
+        "сотрудниками",
+        "мгновенных",
+        "пожалуйста",
+        "сообщения",
+        "сообщений",
+        "внешним",
+        "должно"
+      ],
+      "expected": [
+        "почте"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "ус",
+      "prev4Word": "во",
+      "prev3Word": "время",
+      "prev2Word": "увольнения",
+      "prevWord": "и",
+      "leftContext": [
+        "должны",
+        "пойти",
+        "домой",
+        "сегодня",
+        "во",
+        "время",
+        "увольнения",
+        "и"
+      ],
+      "topicWords": [
+        "должно",
+        "время",
+        "командировку",
+        "встретиться",
+        "показывают",
+        "правильным",
+        "несколько",
+        "уверенным"
+      ],
+      "expected": [
+        "успокоиться"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "фи",
+      "prev4Word": "сможем",
+      "prev3Word": "работать",
+      "prev2Word": "над",
+      "prevWord": "этим",
+      "leftContext": [
+        "мне",
+        "интересно",
+        "когда",
+        "мы",
+        "сможем",
+        "работать",
+        "над",
+        "этим"
+      ],
+      "topicWords": [
+        "пятницу",
+        "увидимся",
+        "днем",
+        "здравствуйте",
+        "интересно",
+        "прочитать",
+        "работать",
+        "подходит"
+      ],
+      "expected": [
+        "финансовым"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "he",
+      "prev4Word": "my",
+      "prev3Word": "feeling",
+      "prev2Word": "when",
+      "prevWord": "i",
+      "leftContext": [
+        "dared",
+        "not",
+        "tell",
+        "you",
+        "my",
+        "feeling",
+        "when",
+        "i"
+      ],
+      "topicWords": [
+        "almost",
+        "heart",
+        "dick",
+        "feeling",
+        "fainted",
+        "scared",
+        "reason",
+        "marry"
+      ],
+      "expected": [
+        "heard"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "на",
+      "prev4Word": "",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "чем",
+      "leftContext": [
+        "думаю",
+        "что",
+        "мне",
+        "нравится",
+        "китайский",
+        "немного",
+        "больше",
+        "чем"
+      ],
+      "topicWords": [
+        "любимый",
+        "предмет",
+        "английский",
+        "нравится",
+        "математика",
+        "китайский",
+        "трудным",
+        "привет"
+      ],
+      "expected": [
+        "наука"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "де",
+      "prev4Word": "белое",
+      "prev3Word": "здание",
+      "prev2Word": "рядом",
+      "prevWord": "с",
+      "leftContext": [
+        "ты",
+        "имеешь",
+        "в",
+        "виду",
+        "белое",
+        "здание",
+        "рядом",
+        "с"
+      ],
+      "topicWords": [
+        "школу",
+        "здание",
+        "среднюю",
+        "бассейн",
+        "когда-нибудь",
+        "осуществить",
+        "библиотека",
+        "библиотеки"
+      ],
+      "expected": [
+        "детской"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "gr",
+      "prev4Word": "and",
+      "prev3Word": "the",
+      "prev2Word": "weather",
+      "prevWord": "was",
+      "leftContext": [
+        "to",
+        "tahoe",
+        "to",
+        "ski",
+        "and",
+        "the",
+        "weather",
+        "was"
+      ],
+      "topicWords": [
+        "enjoyed",
+        "thanks",
+        "better",
+        "susan",
+        "tahoe",
+        "it's",
+        "nice",
+        "meet"
+      ],
+      "expected": [
+        "great"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "re",
+      "prev4Word": "work",
+      "prev3Word": "on",
+      "prev2Word": "this",
+      "prevWord": "financial",
+      "leftContext": [
+        "wondering",
+        "when",
+        "we",
+        "can",
+        "work",
+        "on",
+        "this",
+        "financial"
+      ],
+      "topicWords": [
+        "friday",
+        "afternoon",
+        "that's",
+        "wondering",
+        "available",
+        "francis",
+        "morning",
+        "another"
+      ],
+      "expected": [
+        "report"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "на",
+      "prev4Word": "второй",
+      "prev3Word": "авеню",
+      "prev2Word": "и",
+      "prevWord": "поверните",
+      "leftContext": [
+        "пройдите",
+        "три",
+        "квартала",
+        "до",
+        "второй",
+        "авеню",
+        "и",
+        "поверните"
+      ],
+      "topicWords": [
+        "пройдите",
+        "квартала",
+        "центральную",
+        "следующего",
+        "дойдите",
+        "увидите",
+        "налево",
+        "второй"
+      ],
+      "expected": [
+        "направо"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "во",
+      "prev4Word": "",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "прекрасные",
+      "leftContext": [
+        "а",
+        "мужчины",
+        "в",
+        "вечерних",
+        "рубашках",
+        "с",
+        "рюшами",
+        "прекрасные"
+      ],
+      "topicWords": [
+        "сандра",
+        "бренда",
+        "встретиться",
+        "назад",
+        "помню",
+        "около",
+        "брен",
+        "живу"
+      ],
+      "expected": [
+        "воспоминания"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "di",
+      "prev4Word": "same",
+      "prev3Word": "breast",
+      "prev2Word": "and",
+      "prevWord": "not",
+      "leftContext": [
+        "the",
+        "same",
+        "body",
+        "the",
+        "same",
+        "breast",
+        "and",
+        "not"
+      ],
+      "topicWords": [
+        "brennan",
+        "jayden",
+        "suffering",
+        "pregnant",
+        "kids",
+        "same",
+        "normal",
+        "having"
+      ],
+      "expected": [
+        "disgusting"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "be",
+      "prev4Word": "",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "just",
+      "leftContext": [
+        "i",
+        "bought",
+        "the",
+        "pendant",
+        "in",
+        "your",
+        "shop",
+        "just"
+      ],
+      "topicWords": [
+        "pendant",
+        "receipt",
+        "thank",
+        "shop",
+        "certainly",
+        "o'clock",
+        "replace",
+        "bought"
+      ],
+      "expected": [
+        "before"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "ea",
+      "prev4Word": "i'm",
+      "prev3Word": "not",
+      "prev2Word": "sure",
+      "prevWord": "they'd",
+      "leftContext": [
+        "although",
+        "i'm",
+        "not",
+        "sure",
+        "they'd"
+      ],
+      "topicWords": [
+        "margot",
+        "fish",
+        "find",
+        "it's",
+        "infromation",
+        "haven't",
+        "warsaw",
+        "fresh"
+      ],
+      "expected": [
+        "eager"
+      ],
+      "source": "knkarthick/samsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "po",
+      "prev2Word": "soak",
+      "prevWord": "the",
+      "topicWords": [
+        "before",
+        "frying",
+        "best",
+        "results",
+        "therefore",
+        "recommended"
+      ],
+      "expected": [
+        "potatoes"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "cr",
+      "prev2Word": "story",
+      "prevWord": "you",
+      "topicWords": [
+        "intense",
+        "inspiring",
+        "story",
+        "liesel",
+        "comrades",
+        "information"
+      ],
+      "expected": [
+        "created"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "по",
+      "prev2Word": "",
+      "prevWord": "мы",
+      "topicWords": [
+        "улице",
+        "отдыхали",
+        "грузии",
+        "привезли",
+        "собой",
+        "нами"
+      ],
+      "expected": [
+        "подобрали"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "до",
+      "prev2Word": "можешь",
+      "prevWord": "просто",
+      "topicWords": [
+        "игру",
+        "курьера",
+        "можешь",
+        "кэмерон",
+        "пейтон",
+        "домой"
+      ],
+      "expected": [
+        "доставить"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "fr",
+      "prev2Word": "as",
+      "prevWord": "much",
+      "topicWords": [
+        "usually",
+        "provides",
+        "it's",
+        "work",
+        "environment",
+        "transport"
+      ],
+      "expected": [
+        "freedom"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "не",
+      "prev2Word": "ниже",
+      "prevWord": "приведены",
+      "topicWords": [
+        "идей",
+        "названия",
+        "вашего",
+        "сервиса",
+        "ниже",
+        "название"
+      ],
+      "expected": [
+        "несколько"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "he",
+      "prev2Word": "but",
+      "prevWord": "their",
+      "topicWords": [
+        "always",
+        "right",
+        "place",
+        "mischievous",
+        "adrian",
+        "creatures"
+      ],
+      "expected": [
+        "hearts"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "cr",
+      "prev2Word": "computer",
+      "prevWord": "is",
+      "topicWords": [
+        "significantly",
+        "improve",
+        "system",
+        "performance",
+        "enhance",
+        "overall"
+      ],
+      "expected": [
+        "crucial"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "fi",
+      "prev2Word": "the",
+      "prevWord": "game",
+      "topicWords": [
+        "ensure",
+        "corrupted",
+        "damaged",
+        "verify",
+        "integrity",
+        "spikes"
+      ],
+      "expected": [
+        "files"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "ст",
+      "prev2Word": "расшифровки",
+      "prevWord": "всех",
+      "topicWords": [
+        "получим",
+        "следующий",
+        "текст",
+        "расшифровки",
+        "буквы",
+        "алфавита"
+      ],
+      "expected": [
+        "строк"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "ча",
+      "prev2Word": "самой",
+      "prevWord": "важной",
+      "topicWords": [
+        "информации",
+        "ваших",
+        "инвесторов",
+        "финансовый",
+        "анализ",
+        "пожалуй"
+      ],
+      "expected": [
+        "частью"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "то",
+      "prev2Word": "может",
+      "prevWord": "использовать",
+      "topicWords": [
+        "кисти",
+        "детализации",
+        "пены",
+        "всплесков",
+        "воды",
+        "художник"
+      ],
+      "expected": [
+        "тонкие"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "se",
+      "prev2Word": "stringent",
+      "prevWord": "network",
+      "topicWords": [
+        "access",
+        "controls",
+        "prevent",
+        "unauthorized",
+        "implementing",
+        "stringent"
+      ],
+      "expected": [
+        "security"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "па",
+      "prev2Word": "что",
+      "prevWord": "перегнули",
+      "topicWords": [
+        "учитывая",
+        "чужого",
+        "горя",
+        "происходит",
+        "белоруссии",
+        "формат"
+      ],
+      "expected": [
+        "палку"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "ar",
+      "prev2Word": "marshaled",
+      "prevWord": "that",
+      "topicWords": [
+        "monday",
+        "trebek",
+        "suggested",
+        "wasn't",
+        "enough",
+        "wagner"
+      ],
+      "expected": [
+        "argument"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "dr",
+      "prev2Word": "reincarnation",
+      "prevWord": "is",
+      "topicWords": [
+        "both",
+        "needs",
+        "soul",
+        "universe",
+        "whole",
+        "kabbalists"
+      ],
+      "expected": [
+        "driven"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "не",
+      "prev2Word": "расколотая",
+      "prevWord": "на",
+      "topicWords": [
+        "фрагментов",
+        "свинцовая",
+        "чаша",
+        "выгравированными",
+        "раннехристианскими",
+        "символами"
+      ],
+      "expected": [
+        "несколько"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "дв",
+      "prev2Word": "она",
+      "prevWord": "может",
+      "topicWords": [
+        "дайте",
+        "ремень",
+        "который",
+        "хочет",
+        "трудно",
+        "поверить"
+      ],
+      "expected": [
+        "двигаться"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "im",
+      "prev2Word": "can",
+      "prevWord": "be",
+      "topicWords": [
+        "dynamically",
+        "adjust",
+        "size",
+        "accommodate",
+        "programs",
+        "waiting"
+      ],
+      "expected": [
+        "implemented"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "pa",
+      "prev2Word": "recommend",
+      "prevWord": "any",
+      "topicWords": [
+        "snack",
+        "worth",
+        "trying",
+        "recommend",
+        "snacks",
+        "subscription"
+      ],
+      "expected": [
+        "particular"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "ex",
+      "prev2Word": "that",
+      "prevWord": "have",
+      "topicWords": [
+        "negative",
+        "impacts",
+        "climate",
+        "change",
+        "tourism",
+        "industry"
+      ],
+      "expected": [
+        "experienced"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "st",
+      "prev2Word": "the",
+      "prevWord": "back",
+      "topicWords": [
+        "usually",
+        "hear",
+        "that's",
+        "change",
+        "divorce",
+        "masha"
+      ],
+      "expected": [
+        "stepping"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "пр",
+      "prev2Word": "лизинг",
+      "prevWord": "редко",
+      "topicWords": [
+        "полной",
+        "амортизации",
+        "стоимости",
+        "актива",
+        "лизинг",
+        "лизинга"
+      ],
+      "expected": [
+        "предназначен"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "he",
+      "prev2Word": "if",
+      "prevWord": "the",
+      "topicWords": [
+        "themselves",
+        "angry",
+        "thunder",
+        "rumbled",
+        "through",
+        "emma"
+      ],
+      "expected": [
+        "heavens"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "зн",
+      "prev2Word": "опытом",
+      "prevWord": "или",
+      "topicWords": [
+        "пару",
+        "лайфхаков",
+        "сделать",
+        "котейке",
+        "настоящий",
+        "уютный"
+      ],
+      "expected": [
+        "знаешь"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "rceom",
+      "prev2Word": "it",
+      "prevWord": "is",
+      "topicWords": [
+        "fries",
+        "french",
+        "frying",
+        "temperature",
+        "potatoes"
+      ],
+      "expected": [
+        "recommended"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "cteat",
+      "prev2Word": "story",
+      "prevWord": "you",
+      "topicWords": [
+        "liesel",
+        "comrades",
+        "information",
+        "nazis",
+        "materials"
+      ],
+      "expected": [
+        "created"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "пирве",
+      "prev2Word": "",
+      "prevWord": "и",
+      "topicWords": [
+        "козловский",
+        "время",
+        "акиньшиной",
+        "вместе",
+        "зуева"
+      ],
+      "expected": [
+        "привезли"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "досат",
+      "prev2Word": "можешь",
+      "prevWord": "просто",
+      "topicWords": [
+        "кэмерон",
+        "пейтон",
+        "домой",
+        "возвращайся",
+        "видеоигру"
+      ],
+      "expected": [
+        "доставить"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "frewd",
+      "prev2Word": "as",
+      "prevWord": "much",
+      "topicWords": [
+        "it's",
+        "work",
+        "environment",
+        "transport",
+        "traffic"
+      ],
+      "expected": [
+        "freedom"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "alpli",
+      "prev2Word": "",
+      "prevWord": "this",
+      "topicWords": [
+        "communications",
+        "employees",
+        "instant",
+        "messaging",
+        "office"
+      ],
+      "expected": [
+        "applies"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "finid",
+      "prev2Word": "error",
+      "prevWord": "while",
+      "topicWords": [
+        "numpy"
+      ],
+      "expected": [
+        "finding"
+      ],
+      "source": "OpenAssistant/oasst2:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "нечко",
+      "prev2Word": "ниже",
+      "prevWord": "приведены",
+      "topicWords": [
+        "название",
+        "сервиса",
+        "трансляций",
+        "аудитории",
+        "ассоциируется"
+      ],
+      "expected": [
+        "несколько"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "нечнс",
+      "prev2Word": "",
+      "prevWord": "это",
+      "topicWords": [
+        "нейт",
+        "джулия",
+        "сказал",
+        "адам",
+        "тебе"
+      ],
+      "expected": [
+        "нечестно"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "mosch",
+      "prev2Word": "they",
+      "prevWord": "were",
+      "topicWords": [
+        "adrian",
+        "creatures",
+        "world",
+        "forest",
+        "magical"
+      ],
+      "expected": [
+        "mischievous"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "unbec",
+      "prev2Word": "",
+      "prevWord": "disabling",
+      "topicWords": [
+        "services",
+        "service",
+        "computer",
+        "safely",
+        "security"
+      ],
+      "expected": [
+        "unnecessary"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "intrg",
+      "prev2Word": "verify",
+      "prevWord": "the",
+      "topicWords": [
+        "spikes",
+        "performance",
+        "system",
+        "help",
+        "connection"
+      ],
+      "expected": [
+        "integrity"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "полцч",
+      "prev2Word": "строк",
+      "prevWord": "мы",
+      "topicWords": [
+        "буквы",
+        "алфавита",
+        "текст",
+        "расшифровки",
+        "виженера"
+      ],
+      "expected": [
+        "получим"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "инфрр",
+      "prev2Word": "важной",
+      "prevWord": "частью",
+      "topicWords": [
+        "бизнес-план",
+        "затем",
+        "инвесторов",
+        "собираюсь",
+        "работать"
+      ],
+      "expected": [
+        "информации"
+      ],
+      "source": "d0rj/dialogsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "spmet",
+      "prev2Word": "to",
+      "prevWord": "learn",
+      "topicWords": [
+        "course",
+        "professor",
+        "semester",
+        "geology",
+        "turner"
+      ],
+      "expected": [
+        "something"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "импол",
+      "prev2Word": "художник",
+      "prevWord": "может",
+      "topicWords": [
+        "создания",
+        "картину",
+        "волнами",
+        "океана",
+        "холста"
+      ],
+      "expected": [
+        "использовать"
+      ],
+      "source": "Vikhrmodels/GrandMaster-PRO-MAX:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "nwtwo",
+      "prev2Word": "implementing",
+      "prevWord": "stringent",
+      "topicWords": [
+        "container",
+        "security",
+        "secure",
+        "health",
+        "containerization"
+      ],
+      "expected": [
+        "network"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "изнча",
+      "prev2Word": "этот",
+      "prevWord": "формат",
+      "topicWords": [
+        "белоруссии",
+        "лукашенко",
+        "комментарий",
+        "музыченко",
+        "выпуска"
+      ],
+      "expected": [
+        "изначально"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "argim",
+      "prev2Word": "marshaled",
+      "prevWord": "that",
+      "topicWords": [
+        "trebek",
+        "debate",
+        "pennsylvania",
+        "performance",
+        "wolf"
+      ],
+      "expected": [
+        "argument"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "bdlie",
+      "prev2Word": "",
+      "prevWord": "kabbalists",
+      "topicWords": [
+        "spiritual",
+        "afterlife",
+        "divine",
+        "kabbalah",
+        "realm"
+      ],
+      "expected": [
+        "believe"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "conid",
+      "prev2Word": "in",
+      "prevWord": "poor",
+      "topicWords": [
+        "house",
+        "thought",
+        "husband",
+        "bought",
+        "money"
+      ],
+      "expected": [
+        "condition"
+      ],
+      "source": "knkarthick/dialogsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "несок",
+      "prev2Word": "расколотая",
+      "prevWord": "на",
+      "topicWords": [
+        "города",
+        "сердце",
+        "вервье",
+        "фонтана",
+        "давида"
+      ],
+      "expected": [
+        "несколько"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "поуер",
+      "prev2Word": "",
+      "prevWord": "трудно",
+      "topicWords": [
+        "петра",
+        "энди",
+        "сонливости",
+        "открытыми",
+        "повторяет"
+      ],
+      "expected": [
+        "поверить"
+      ],
+      "source": "d0rj/samsum-ru:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "оржуи",
+      "prev2Word": "демонстративное",
+      "prevWord": "бряцание",
+      "topicWords": [
+        "нато",
+        "эстонии",
+        "россии",
+        "действия",
+        "внимание"
+      ],
+      "expected": [
+        "оружием"
+      ],
+      "source": "IlyaGusev/gazeta:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "reosu",
+      "prev2Word": "if",
+      "prevWord": "the",
+      "topicWords": [
+        "queue",
+        "size",
+        "dynamically",
+        "adjusting",
+        "system"
+      ],
+      "expected": [
+        "resources"
+      ],
+      "source": "HuggingFaceH4/ultrachat_200k:test_sft"
+    }
+  ]
+}

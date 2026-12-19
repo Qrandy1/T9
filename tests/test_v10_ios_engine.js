@@ -36,6 +36,10 @@ assert(fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'data', 'bigrams.json')))
 assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'data', 'ru_50k.txt')));
 assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'temp')), 'temp/ must not be packaged in dist/firefox');
 assert(!fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'temp')), 'temp/ must not be packaged in dist/chrome');
+assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'node_modules')), 'node_modules/ must not be packaged in dist/firefox');
+assert(!fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'node_modules')), 'node_modules/ must not be packaged in dist/chrome');
+assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'tests')), 'tests/ must not be packaged in dist/firefox');
+assert(!fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'tests')), 'tests/ must not be packaged in dist/chrome');
 fs.rmSync(path.join(ROOT, 'dist'), { recursive: true, force: true });
 console.log('✓ Hygiene, manifest strict_min_version=113.0, .gz assets and build output verified');
 

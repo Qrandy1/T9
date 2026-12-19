@@ -315,16 +315,38 @@ function findBestRank(suggestions, expectedList) {
   return best;
 }
 
-async function runMode(send, ctx, semanticRerank) {
-  vm.runInContext('queryCache.clear()', ctx);
+function loadHoldoutPredict() {
+  const p = path.join(ROOT, 'scripts', 'holdout', 'predict.json');
+  if (!fs.existsSync(p)) {
+    throw new Error(`Holdout file not found: ${p}. Run "node scripts/build_holdout.js" first.`);
+  }
+  const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+  return {
+    meta: data,
+    cases: Array.isArray(data.cases) ? data.cases : []
+  };
+}
+
+async function runMode(send, ctx, semanticRerank, casesList, extraOpts) {
+  vm.runInContext('queryCache.clear(); if (typeof T9_ENGINE.clearNeuralContextCache === "function") T9_ENGINE.clearNeuralContextCache();', ctx);
+  const list = Array.isArray(casesList) ? casesList : CASES;
+  const opts = extraOpts || {};
+  const disabledScorers = opts.disabledScorers;
+  const nowMs = opts.nowMs;
   const byGroup = Object.create(null);
+  const byPart = {
+    mirror: { count: 0, top1: 0, top3: 0, top5: 0, mrrSum: 0, msSum: 0 },
+    extended: { count: 0, top1: 0, top3: 0, top5: 0, mrrSum: 0, msSum: 0 }
+  };
   const total = { count: 0, top1: 0, top3: 0, top5: 0, mrrSum: 0, msSum: 0 };
 
-  for (const tc of CASES) {
+  for (const tc of list) {
+    const part = tc.part === 'extended' ? 'extended' : 'mirror';
     if (!byGroup[tc.group]) {
-      byGroup[tc.group] = { count: 0, top1: 0, top3: 0, top5: 0, mrrSum: 0, msSum: 0 };
+      byGroup[tc.group] = { part, count: 0, top1: 0, top3: 0, top5: 0, mrrSum: 0, msSum: 0 };
     }
     const g = byGroup[tc.group];
+    const pBucket = byPart[part];
     const t0 = performance.now();
     const res =
       tc.type === 'next'
@@ -334,12 +356,15 @@ async function runMode(send, ctx, semanticRerank) {
             prev2Word: tc.prev2Word || '',
             prev3Word: tc.prev3Word || '',
             prev4Word: tc.prev4Word || '',
+            leftContext: tc.leftContext,
             prevPunct: tc.prevPunct || '',
             prevClauseWord: tc.prevClauseWord || '',
             isBOS: Boolean(tc.isBOS),
             topicWords: tc.topicWords || [],
             semanticRerank,
             neuralRerank: semanticRerank,
+            nowMs,
+            disabledScorers,
             limit: 5
           })
         : await send({
@@ -349,18 +374,21 @@ async function runMode(send, ctx, semanticRerank) {
             prev2Word: tc.prev2Word || '',
             prev3Word: tc.prev3Word || '',
             prev4Word: tc.prev4Word || '',
+            leftContext: tc.leftContext,
             prevPunct: tc.prevPunct || '',
             prevClauseWord: tc.prevClauseWord || '',
             isBOS: Boolean(tc.isBOS),
             topicWords: tc.topicWords || [],
             semanticRerank,
             neuralRerank: semanticRerank,
+            nowMs,
+            disabledScorers,
             limit: 5
           });
     const elapsed = performance.now() - t0;
     const rank = findBestRank(res && res.suggestions, tc.expected);
 
-    for (const bucket of [g, total]) {
+    for (const bucket of [g, pBucket, total]) {
       bucket.count += 1;
       bucket.msSum += elapsed;
       if (rank === 1) bucket.top1 += 1;
@@ -370,21 +398,62 @@ async function runMode(send, ctx, semanticRerank) {
     }
   }
 
-  return { byGroup, total };
+  return { byGroup, byPart, total };
+}
+
+function pctNum(n, d) {
+  return (n / Math.max(1, d)) * 100;
 }
 
 function fmtPct(n, d) {
-  return `${((n / Math.max(1, d)) * 100).toFixed(1)}%`;
+  return `${pctNum(n, d).toFixed(1)}%`;
+}
+
+function printPredictTable(title, groupKeys, baseByGroup, semByGroup, baseTotal, semTotal) {
+  if (title) console.log(title);
+  console.log('Группа             |  N  | Top-1 (base->sem)   | Top-3 (base->sem)   | Top-5 (base->sem)   | MRR (base->sem)  | Avg ms');
+  console.log('-------------------+-----+---------------------+---------------------+---------------------+------------------+-------');
+  for (const grp of groupKeys) {
+    const b = baseByGroup[grp];
+    const s = semByGroup[grp];
+    const bMrr = (b.mrrSum / Math.max(1, b.count)).toFixed(3);
+    const sMrr = (s.mrrSum / Math.max(1, s.count)).toFixed(3);
+    console.log(
+      `${grp.padEnd(18)} | ${String(s.count).padStart(3)} | ` +
+        `${fmtPct(b.top1, b.count).padStart(6)} -> ${fmtPct(s.top1, s.count).padEnd(9)} | ` +
+        `${fmtPct(b.top3, b.count).padStart(6)} -> ${fmtPct(s.top3, s.count).padEnd(9)} | ` +
+        `${fmtPct(b.top5, b.count).padStart(6)} -> ${fmtPct(s.top5, s.count).padEnd(9)} | ` +
+        `${bMrr} -> ${sMrr.padEnd(9)} | ${(s.msSum / Math.max(1, s.count)).toFixed(3)}`
+    );
+  }
+  const bMrr = baseTotal.mrrSum / Math.max(1, baseTotal.count);
+  const sMrr = semTotal.mrrSum / Math.max(1, semTotal.count);
+  const avgMs = semTotal.msSum / Math.max(1, semTotal.count);
+  console.log('-------------------+-----+---------------------+---------------------+---------------------+------------------+-------');
+  console.log(
+    `${'TOTAL'.padEnd(18)} | ${String(semTotal.count).padStart(3)} | ` +
+      `${fmtPct(baseTotal.top1, baseTotal.count).padStart(6)} -> ${fmtPct(semTotal.top1, semTotal.count).padEnd(9)} | ` +
+      `${fmtPct(baseTotal.top3, baseTotal.count).padStart(6)} -> ${fmtPct(semTotal.top3, semTotal.count).padEnd(9)} | ` +
+      `${fmtPct(baseTotal.top5, baseTotal.count).padStart(6)} -> ${fmtPct(semTotal.top5, semTotal.count).padEnd(9)} | ` +
+      `${bMrr.toFixed(3)} -> ${sMrr.toFixed(3).padEnd(9)} | ${avgMs.toFixed(3)}`
+  );
 }
 
 async function main() {
+  const argv = process.argv.slice(2);
+  const isHoldout = argv.includes('--holdout');
+  const withGap = argv.includes('--gap');
+  const dataset = isHoldout ? loadHoldoutPredict() : { meta: null, cases: CASES };
+  const cases = dataset.cases;
+
   const { send, ctx } = createEnv();
   const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
   const neuralInfo = stats.neuralVocabSize
     ? `, нейро: ${stats.neuralVocabSize} слов (RU: ${stats.neuralRuCount}, EN: ${stats.neuralEnCount}, dim=${stats.neuralDim})`
     : '';
+  const modeTag = isHoldout ? 'HOLDOUT (aggregates only)' : 'DEV';
   console.log(
-    `[Predict Benchmark] Слов: ${stats.totalWords}, векторов: ${stats.semanticVectorsCount} (RU: ${stats.semanticRuVectors}, EN: ${stats.semanticEnVectors})${neuralInfo}, кейсов: ${CASES.length}\n`
+    `[Predict Benchmark | ${modeTag}] Слов: ${stats.totalWords}, векторов: ${stats.semanticVectorsCount} (RU: ${stats.semanticRuVectors}, EN: ${stats.semanticEnVectors})${neuralInfo}, кейсов: ${cases.length}\n`
   );
 
   // Прогрев JIT перед замером latency
@@ -407,39 +476,75 @@ async function main() {
     });
   }
 
-  const base = await runMode(send, ctx, false);
-  const sem = await runMode(send, ctx, true);
+  const base = await runMode(send, ctx, false, cases);
+  const sem = await runMode(send, ctx, true, cases);
 
-  console.log('Группа             | N  | Top-1 (base->sem)   | Top-3 (base->sem)   | Top-5 (base->sem)   | MRR (base->sem)  | Avg ms');
-  console.log('-------------------+----+---------------------+---------------------+---------------------+------------------+-------');
-  for (const grp of Object.keys(sem.byGroup)) {
-    const b = base.byGroup[grp];
-    const s = sem.byGroup[grp];
-    const bMrr = (b.mrrSum / b.count).toFixed(3);
-    const sMrr = (s.mrrSum / s.count).toFixed(3);
+  if (isHoldout) {
+    const mirrorGroups = Object.keys(sem.byGroup).filter((g) => sem.byGroup[g].part === 'mirror');
+    const extendedGroups = Object.keys(sem.byGroup).filter((g) => sem.byGroup[g].part === 'extended');
+    printPredictTable('=== MIRROR (одноимённые с dev группы) ===', mirrorGroups, base.byGroup, sem.byGroup, base.byPart.mirror, sem.byPart.mirror);
+    console.log('');
+    printPredictTable('=== EXTENDED (расширенные сложные сценарии, отдельно от dev-разрыва) ===', extendedGroups, base.byGroup, sem.byGroup, base.byPart.extended, sem.byPart.extended);
+
+    const bt = base.total;
+    const st = sem.total;
+    const bMrr = bt.mrrSum / Math.max(1, bt.count);
+    const sMrr = st.mrrSum / Math.max(1, st.count);
+    const avgMs = st.msSum / Math.max(1, st.count);
+    const deltaTop1 = pctNum(st.top1, st.count) - pctNum(bt.top1, bt.count);
+    const deltaMrr = sMrr - bMrr;
     console.log(
-      `${grp.padEnd(18)} | ${String(s.count).padStart(2)} | ` +
-        `${fmtPct(b.top1, b.count).padStart(6)} -> ${fmtPct(s.top1, s.count).padEnd(9)} | ` +
-        `${fmtPct(b.top3, b.count).padStart(6)} -> ${fmtPct(s.top3, s.count).padEnd(9)} | ` +
-        `${fmtPct(b.top5, b.count).padStart(6)} -> ${fmtPct(s.top5, s.count).padEnd(9)} | ` +
-        `${bMrr} -> ${sMrr.padEnd(9)} | ${(s.msSum / s.count).toFixed(3)}`
+      `\n[HOLDOUT OVERALL] Top-1 ${fmtPct(bt.top1, bt.count)} -> ${fmtPct(st.top1, st.count)} (${deltaTop1 >= 0 ? '+' : ''}${deltaTop1.toFixed(1)} п.п.), ` +
+        `MRR ${bMrr.toFixed(3)} -> ${sMrr.toFixed(3)} (${deltaMrr >= 0 ? '+' : ''}${deltaMrr.toFixed(3)}), avg=${avgMs.toFixed(3)} мс`
     );
+
+    if (withGap) {
+      const devSem = await runMode(send, ctx, true, CASES);
+      console.log('\n=== Индикатор переобучения (dev - holdout, ТОЛЬКО зеркальная часть) ===');
+      console.log('Группа             | Dev Top-1 | Holdout Top-1 | Разрыв (dev-holdout) | Dev MRR | Holdout MRR');
+      console.log('-------------------+-----------+---------------+----------------------+---------+------------');
+      for (const grp of mirrorGroups) {
+        const ds = devSem.byGroup[grp];
+        const hs = sem.byGroup[grp];
+        if (!ds || !hs) continue;
+        const d1 = pctNum(ds.top1, ds.count);
+        const h1 = pctNum(hs.top1, hs.count);
+        const gap = d1 - h1;
+        const dMrr = ds.mrrSum / Math.max(1, ds.count);
+        const hMrr = hs.mrrSum / Math.max(1, hs.count);
+        const warn = gap > 5 ? ' [! >5 п.п.]' : '';
+        console.log(
+          `${grp.padEnd(18)} | ${d1.toFixed(1).padStart(8)}% | ${h1.toFixed(1).padStart(12)}% | ` +
+            `${(gap >= 0 ? '+' : '') + gap.toFixed(1)} п.п.${warn}`.padEnd(20) +
+            ` | ${dMrr.toFixed(3).padStart(7)} | ${hMrr.toFixed(3).padStart(11)}`
+        );
+      }
+      const dTot1 = pctNum(devSem.total.top1, devSem.total.count);
+      const hTot1 = pctNum(sem.byPart.mirror.top1, sem.byPart.mirror.count);
+      const totGap = dTot1 - hTot1;
+      const dTotMrr = devSem.total.mrrSum / Math.max(1, devSem.total.count);
+      const hTotMrr = sem.byPart.mirror.mrrSum / Math.max(1, sem.byPart.mirror.count);
+      console.log('-------------------+-----------+---------------+----------------------+---------+------------');
+      console.log(
+        `${'MIRROR TOTAL'.padEnd(18)} | ${dTot1.toFixed(1).padStart(8)}% | ${hTot1.toFixed(1).padStart(12)}% | ` +
+          `${(totGap >= 0 ? '+' : '') + totGap.toFixed(1)} п.п.${totGap > 5 ? ' [! >5 п.п.]' : ''}`.padEnd(20) +
+          ` | ${dTotMrr.toFixed(3).padStart(7)} | ${hTotMrr.toFixed(3).padStart(11)}`
+      );
+    }
+
+    if (sMrr < bMrr || avgMs >= 4.0) {
+      process.exitCode = 1;
+    }
+    return;
   }
+
+  printPredictTable('', Object.keys(sem.byGroup), base.byGroup, sem.byGroup, base.total, sem.total);
 
   const bt = base.total;
   const st = sem.total;
   const bMrr = bt.mrrSum / bt.count;
   const sMrr = st.mrrSum / st.count;
   const avgMs = st.msSum / st.count;
-  console.log('-------------------+----+---------------------+---------------------+---------------------+------------------+-------');
-  console.log(
-    `${'TOTAL'.padEnd(18)} | ${String(st.count).padStart(2)} | ` +
-      `${fmtPct(bt.top1, bt.count).padStart(6)} -> ${fmtPct(st.top1, st.count).padEnd(9)} | ` +
-      `${fmtPct(bt.top3, bt.count).padStart(6)} -> ${fmtPct(st.top3, st.count).padEnd(9)} | ` +
-      `${fmtPct(bt.top5, bt.count).padStart(6)} -> ${fmtPct(st.top5, st.count).padEnd(9)} | ` +
-      `${bMrr.toFixed(3)} -> ${sMrr.toFixed(3).padEnd(9)} | ${avgMs.toFixed(3)}`
-  );
-
   const deltaTop1 = ((st.top1 - bt.top1) / st.count) * 100;
   const deltaTop3 = ((st.top3 - bt.top3) / st.count) * 100;
   const deltaTop5 = ((st.top5 - bt.top5) / st.count) * 100;
@@ -475,4 +580,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { CASES };
+module.exports = { CASES, createEnv, runMode, findBestRank, loadHoldoutPredict, pctNum };

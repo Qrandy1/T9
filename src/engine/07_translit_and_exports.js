@@ -521,7 +521,14 @@
     findNeuralNextWordCandidates,
     computeNeuralRerankMultipliers,
     computeRecencyDecay,
-    computeDismissalMultiplier
+    computeDismissalMultiplier,
+    normalizeDisabledScorers,
+    isScorerDisabled,
+    runScorerPipeline,
+    registerPipelineScorers,
+    listRegisteredScorers,
+    PREFIX_SCORERS,
+    FUZZY_SCORERS
   };
 
   root.T9_ENGINE = exported;
