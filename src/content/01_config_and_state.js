@@ -103,6 +103,8 @@
         bigramSuggestions: true,
         semanticRerank: true,
         neuralRerank: true,
+        ghostCompose: true,
+        siteStyleAdaptation: true,
         sessionVocabulary: true,
         emojiSuggestions: true,
         selectionToolbarEnabled: true,

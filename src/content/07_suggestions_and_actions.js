@@ -276,6 +276,9 @@
             topicWords,
             semanticRerank: settings.semanticRerank,
             neuralRerank: settings.neuralRerank,
+            siteHost: getCurrentSiteKey(),
+            siteStyleAdaptation: settings.siteStyleAdaptation,
+            ghostCompose: Boolean(settings.ghostCompose && settings.popupLayout === 'ghost'),
             limit
           },
           (response) => {
@@ -313,6 +316,15 @@
             currentAutocorrectReason = null;
             currentTranslitWord = null;
             suggestions = response.suggestions.slice(0, limit);
+            if (
+              settings.popupLayout === 'ghost' &&
+              settings.ghostCompose &&
+              response.composePhrase &&
+              suggestions.length > 0 &&
+              String(suggestions[0]).indexOf(' ') === -1
+            ) {
+              suggestions[0] = String(response.composePhrase);
+            }
             suggestionSources = Array.isArray(response.suggestionSources)
               ? response.suggestionSources.slice(0, limit)
               : [];
@@ -445,6 +457,9 @@
             translitSuggestions: settings.translitSuggestions,
             semanticRerank: settings.semanticRerank,
             neuralRerank: settings.neuralRerank,
+            siteHost: getCurrentSiteKey(),
+            siteStyleAdaptation: settings.siteStyleAdaptation,
+            ghostCompose: Boolean(settings.ghostCompose && settings.popupLayout === 'ghost'),
             priorityLanguage: settings.priorityLanguage,
             layoutDirection: settings.layoutDirection
           }
@@ -582,6 +597,23 @@
           );
         } else {
           nextSuggestions = nextSuggestions.slice(0, limit);
+        }
+
+        if (
+          settings.popupLayout === 'ghost' &&
+          settings.ghostCompose &&
+          response.composePhrase &&
+          !currentAutocorrect &&
+          !currentMidWordFix &&
+          !currentIsMidWord &&
+          !matchedSnippet &&
+          nextSuggestions.length > 0 &&
+          String(nextSuggestions[0]).indexOf(' ') === -1
+        ) {
+          const composed = applyCase(String(response.composePhrase), currentWordInfo.prefix);
+          if (composed.toLowerCase().startsWith(currentWordInfo.prefix.toLowerCase())) {
+            nextSuggestions[0] = composed;
+          }
         }
 
         if (nextSuggestions.length === 0 && !liveEmoji) {

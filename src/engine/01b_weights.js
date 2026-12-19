@@ -140,6 +140,7 @@
     PREFIX_NEURAL_SEM_UNBLOCK_LARGE_GAP: 6.0, // Отрыв логита для обхода тематического лидера при богатом контексте
     PREFIX_NEURAL_SEM_UNBLOCK_TOP0_MAX_LOGIT: 9.0, // Макс. логит лидера #1, допускающий его обход по большому отрыву
     PREFIX_NEURAL_PERSONAL_POS_DAMP: 0.15, // Смягчение положительного нейромножителя для персональных слов
+    PREFIX_NEURAL_PERSONAL_SYNERGY_DAMP: 0.45, // Смягчение нейро-подтверждения для слов из userDict и Session Vocabulary (без штрафа)
     PREFIX_NEURAL_STARTER_TRI_MIN_MULT: 0.92, // Нижний зажим нейромножителя для стартовых триграмм
     PREFIX_NEURAL_STARTER_TRI_MAX_MULT: 1.25, // Верхний зажим нейромножителя для стартовых триграмм
     PREFIX_NEURAL_RU_MORPH_BLOCK_BELOW: 0.45, // Порог русской морфологии, ниже которого нейро-буст обнуляется
@@ -538,13 +539,14 @@
     NEXT_SEM_INJECT_CAP_RATIO: 0.94, // Доля minAttestedSemFinal для ограничения семантической подкачки
     NEXT_PHRASE_SEM_PERSONAL_DAMP: 0.25, // Смягчение фразовой семантики для персональных триграмм
     NEXT_PHRASE_SEM_PLAIN_DAMP: 0.20, // Смягчение фразовой семантики для обычных многословных кандидатов
-    NEXT_NEURAL_INJECT_CAND_LIMIT: 6, // Число запрашиваемых нейро-кандидатов следующего слова
-    NEXT_NEURAL_INJECT_VOCAB_SCAN: 2400, // Глубина скана словаря нейросети для подкачки следующего слова
+    NEXT_NEURAL_INJECT_CAND_LIMIT: 10, // Число запрашиваемых нейро-кандидатов следующего слова
+    NEXT_NEURAL_INJECT_VOCAB_SCAN: 4500, // Глубина скана словаря нейросети для подкачки следующего слова
     NEXT_NEURAL_INJECT_FALLBACK_TOP: 500, // Базовая опорная оценка, если ranked пуст при нейро-подкачке
     NEXT_NEURAL_INJECT_REF_FALLBACK: 0.80, // Доля existingTop в качестве existingRef при <3 кандидатах
-    NEXT_NEURAL_INJECT_MAX_RICH: 4, // Макс. число подкачиваемых нейро-кандидатов при богатом контексте (3+ слов)
+    NEXT_NEURAL_INJECT_MAX_RICH: 5, // Макс. число подкачиваемых нейро-кандидатов при богатом контексте (3+ слов)
     NEXT_NEURAL_INJECT_MAX_SHORT: 2, // Макс. число подкачиваемых нейро-кандидатов при 2-словном контексте
     NEXT_NEURAL_INJECT_TOPIC_SEM_MIN: 1.24, // Мин. семантика нейро-подкачки при 2-словном контексте и наличии темы
+    NEXT_NEURAL_INJECT_CONFIDENT_DROP: 0.35, // Макс. просадка логита от top-1 для обхода строгого тематического фильтра при нейро-подкачке
     NEXT_NEURAL_INJECT_RICH_FLOOR: 430, // Минимальный вес нейро-подкачки при богатом контексте
     NEXT_NEURAL_INJECT_RICH_REF_MULT: 1.04, // Опорный множитель existingRef для нейро-подкачки при богатом контексте
     NEXT_NEURAL_INJECT_RICH_DROP_CAP: 0.24, // Потолок снижения веса от просадки логита (богатый контекст)
@@ -583,6 +585,47 @@
     NEXT_NEURAL_SEM_PEN_FLOOR_NORMAL: 0.90, // Нижний предел нейро-штрафа при сильной семантике (>=1.40)
     NEXT_NEURAL_SOURCE_MIN_MULT: 1.05, // Порог нейромножителя для пометки источника 'neural' в next-word
     NEXT_MORPH_SOURCE_MIN_MULT: 1.05, // Порог русской морфологии для пометки источника 'morph' в next-word
+    NEXT_NEURAL_LEADER_RU_GRAMMAR_MIN: 0.65, // Мин. русская морфология для выбора нейро-лидера в next-word
+    NEXT_NEURAL_SEM_UNBLOCK_GAP: 2.40, // Отрыв логита для обхода очень сильного семантического лидера в next-word
+    NEXT_NEURAL_OVERRIDE_MARGIN_RICH: 1.05, // Мин. отрыв top-1 от top-2 нейро-логита при богатом контексте (next-word)
+    NEXT_NEURAL_OVERRIDE_MARGIN_MID: 1.45, // Мин. отрыв top-1 от top-2 нейро-логита при 2-словном контексте (next-word)
+    NEXT_NEURAL_OVERRIDE_GAP_RICH: 1.55, // Мин. отрыв нейро-лидера от #1 при богатом контексте (next-word)
+    NEXT_NEURAL_OVERRIDE_GAP_MID: 2.15, // Мин. отрыв нейро-лидера от #1 при 2-словном контексте (next-word)
+    NEXT_NEURAL_OVERRIDE_POST_GAP: 1.10, // Мин. отрыв нейро-лидера от пост-лидера для floor в next-word
+    NEXT_NEURAL_OVERRIDE_STRONG_LEAD: 2.40, // Порог сильного отрыва нейро-лидера для повышенного floor в next-word
+    NEXT_NEURAL_OVERRIDE_FLOOR_STRONG: 1.12, // Множитель floor при сильном отрыве нейро-лидера в next-word
+    NEXT_NEURAL_OVERRIDE_FLOOR_NORMAL: 1.03, // Множитель floor при обычном отрыве нейро-лидера в next-word
+    NEXT_POST_COMMA_NEURAL_MAX_BOOST: 1.55, // Макс. нейромножитель для пост-запятного next-word
+    NEXT_POST_COMMA_NEURAL_MIN_PEN: 0.78, // Мин. штрафной нейромножитель для пост-запятного next-word
+    NEXT_POST_COMMA_NEURAL_ZGAIN: 0.75, // Чувствительность z-score для пост-запятного next-word
+    NEXT_POST_COMMA_VOCAB_SCAN: 3000, // Глубина скана словаря нейросети после запятой
+    NEXT_POST_COMMA_REL_PROTECT: 1.25, // Защитный множитель для согласованного относительного местоимения после запятой
+
+    // === 9. Ghost Compose (2-словное продолжение), адаптация стиля под сайт и синергия Session/userDict ===
+    GHOST_COMPOSE_STEP1_MIN_MARGIN: 0.45, // Мин. отрыв логита на шаге 1 для 2-словного Ghost Compose в next-word
+    GHOST_COMPOSE_STEP2_MIN_LOGIT: 4.2, // Мин. логит 2-го слова для показа 2-словного Ghost Compose
+    GHOST_COMPOSE_STEP2_MIN_MARGIN: 0.95, // Мин. отрыв логита 2-го слова от альтернативы в Ghost Compose
+    GHOST_COMPOSE_NGRAM_CONFIRM_DISCOUNT: 0.42, // Скидка порога отрыва шага 2 при подтверждении N-граммой
+    GHOST_COMPOSE_VOCAB_SCAN: 2200, // Глубина скана словаря нейросети на 2-м шаге Ghost Compose
+    GHOST_COMPOSE_MAX_PHRASE_LEN: 28, // Макс. длина 2-словной фразы Ghost Compose в символах
+    GHOST_COMPOSE_RU_GRAMMAR_MIN: 0.85, // Мин. согласование русской грамматики для 2-го слова Ghost Compose
+    GHOST_COMPOSE_EN_GRAMMAR_MIN: 0.85, // Мин. согласование EN-грамматики для 2-го слова Ghost Compose
+    DOMAIN_STYLE_COS_MIN: 0.26, // Мин. косинусная близость к прототипу стиля домена (tech/work/chat)
+    DOMAIN_STYLE_LOGIT_SLOPE: 1.65, // Наклон сдвига нейро-логита от избытка косинуса к стилю домена
+    DOMAIN_STYLE_MAX_LOGIT_BIAS: 0.65, // Макс. сдвиг нейро-логита от локальной адаптации стиля домена
+    DOMAIN_STYLE_ANCHOR_MIN_BIAS: 0.38, // Минимальный сдвиг нейро-логита для якорного слова профиля домена
+    NEXT_SESSION_MAX_WORDS: 8, // Макс. число терминов Session Vocabulary, проверяемых в next-word
+    NEXT_SESSION_MAX_INJECT: 2, // Макс. число подкачиваемых терминов Session Vocabulary в next-word
+    NEXT_SESSION_BASE_SCORE: 640, // Базовый вес термина Session Vocabulary в next-word
+    NEXT_SESSION_COUNT_STEP: 28, // Прибавка веса термина Session Vocabulary в next-word за каждое упоминание
+    NEXT_SESSION_COUNT_CAP: 110, // Потолок прибавки веса Session Vocabulary от частоты в next-word
+    NEXT_SESSION_PROPER_BONUS: 85, // Бонус имени собственного / CamelCase из Session Vocabulary в next-word
+    NEXT_SESSION_INFLECT_MULT: 1.32, // Множитель просклонённой RU-формы из Session Vocabulary в next-word
+    NEXT_SESSION_CAP_RATIO: 1.05, // Потолок доли лидера #1 для подкачанного термина Session Vocabulary в next-word
+    NEXT_USER_DICT_MAX_INJECT: 2, // Макс. число подкачиваемых слов userDict в next-word
+    NEXT_USER_DICT_BASE_SCORE: 620, // Базовый вес слова из userDict в next-word
+    NEXT_USER_DICT_TOPIC_BONUS: 120, // Бонус слова из userDict, совпавшего с темой контекста в next-word
+    NEXT_USER_DICT_CAP_RATIO: 1.02, // Потолок доли лидера #1 для подкачанного слова из userDict в next-word
 
     // === 8. Унифицированный тематический канал (поверх neural_lm) и Verb->Object skip-биграммы ===
     SEMANTIC_COS_THRESHOLD: 0.22, // Порог косинуса для включения тематического буста

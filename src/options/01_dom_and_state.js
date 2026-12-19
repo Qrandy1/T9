@@ -88,6 +88,8 @@
   const optBigramSuggestionsEl = document.getElementById('opt-bigram-suggestions');
   const optSemanticRerankEl = document.getElementById('opt-semantic-rerank');
   const optNeuralRerankEl = document.getElementById('opt-neural-rerank');
+  const optGhostComposeEl = document.getElementById('opt-ghost-compose');
+  const optSiteStyleAdaptationEl = document.getElementById('opt-site-style-adaptation');
   const optSessionVocabularyEl = document.getElementById('opt-session-vocabulary');
   const optEmojiEl = document.getElementById('opt-emoji');
   const optSelectionToolbarEl = document.getElementById('opt-selection-toolbar');

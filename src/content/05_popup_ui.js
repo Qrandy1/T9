@@ -1173,6 +1173,8 @@
       } else if (!showKeyHints) {
         badge.textContent = currentMode === 'next' ? 'далее' : '';
         badge.hidden = currentMode !== 'next';
+      } else if (settings.popupLayout === 'ghost' && word.indexOf(' ') > 0) {
+        badge.textContent = `${acceptLabel} · Ctrl+→`;
       } else if (currentMode === 'next') {
         badge.textContent = `далее · ${acceptLabel}`;
       } else {

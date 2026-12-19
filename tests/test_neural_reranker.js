@@ -172,7 +172,7 @@ async function runTests() {
   assert.strictEqual(rawBuf.slice(0, 4).toString('ascii'), 'T9NL', 'Invalid T9NL magic');
 
   const engSandbox = {
-    console, Date, Math, Map, Set, RegExp, Array, Object, JSON, Number, String, Boolean, Error,
+    console, Date, Math, Map, Set, RegExp, Array, Object, JSON, Number, String, Boolean, Error, URL,
     performance: globalThis.performance
   };
   engSandbox.globalThis = engSandbox;
@@ -550,6 +550,259 @@ async function runTests() {
     `Expected #diag-neural to reflect disabled state, got "${optDoc.getElementById('diag-neural').textContent}"`
   );
   console.log(`✓ Options UI #opt-neural-rerank & #diag-neural verified ("${diagNeuralOn}")`);
+
+  // Restore neuralRerank=true for Stage 15 tests
+  neuralToggle.checked = true;
+  neuralToggle.dispatchEvent(new MockEvent('change', { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 40));
+
+  // 9. Incremental KV-cache equivalence & clear
+  ENG.clearNeuralContextCache(model);
+  assert.strictEqual(model.kvCache.size, 0, 'kvCache must be empty after clearNeuralContextCache');
+  const seqWords = ['мы', 'должны', 'срочно', 'отправить', 'подробный', 'рабочий', 'отчет'];
+  let maxKvDiff = 0;
+  for (let len = 4; len <= seqWords.length; len += 1) {
+    const slice = seqWords.slice(0, len);
+    const ids = ENG.buildNeuralContextIds(model, slice, '', '', false, 'ru', ruMorph);
+    const qKv = ENG.computeNeuralContextQuery(model, ids, ['проект', 'офис'], 'ru', ruMorph);
+    const qFull = ENG.computeNeuralContextQuery(model, ids, ['проект', 'офис'], 'ru', ruMorph, { bypassCache: true });
+    assert(qKv && qFull && qKv.length === qFull.length);
+    for (let d = 0; d < qKv.length; d += 1) {
+      const diff = Math.abs(qKv[d] - qFull[d]);
+      if (diff > maxKvDiff) maxKvDiff = diff;
+    }
+  }
+  assert(maxKvDiff < 1e-4, `Expected incremental KV-cache maxAbsDiff < 1e-4, got ${maxKvDiff}`);
+  assert(model.kvCache.size >= 4, `Expected kvCache to store sequential prefixes, got size=${model.kvCache.size}`);
+  ENG.clearNeuralContextCache(model);
+  assert.strictEqual(model.kvCache.size, 0, 'clearNeuralContextCache must clear kvCache');
+  console.log(`✓ Incremental KV-cache equivalence verified (maxAbsDiff=${maxKvDiff.toExponential(2)})`);
+
+  // 10. next_word Neural v2 + post-comma neural rerank + 1-char guard
+  const qBuy = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'нужно',
+    prevWord: 'купить',
+    topicWords: ['аэропорт', 'рейс', 'чемодан', 'поездка'],
+    semanticRerank: true,
+    neuralRerank: true,
+    limit: 5
+  });
+  assert.strictEqual(qBuy.ok, true);
+  assert(qBuy.suggestions.length > 0 && qBuy.suggestions[0] !== 'в', `1-char preposition "в" must not hijack #1 in open slot, got ${JSON.stringify(qBuy.suggestions)}`);
+
+  const qComma = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prevWord: '',
+    prevPunct: ',',
+    prevClauseWord: 'машина',
+    leftContext: ['я', 'видел', 'новую', 'машина'],
+    semanticRerank: true,
+    neuralRerank: true,
+    limit: 5
+  });
+  assert.strictEqual(qComma.ok, true);
+  assert(qComma.suggestions.includes('которая'), `Post-comma neural rerank must keep morph-agreed "которая", got ${JSON.stringify(qComma.suggestions)}`);
+
+  for (let k = 0; k < 3; k += 1) {
+    await bg2.clientChrome.runtime.sendMessage({
+      type: 'T9_RECORD_SELECTION',
+      word: 'телеграмму',
+      prev2Word: 'нужно',
+      prevWord: 'купить'
+    });
+  }
+  const qNextTri = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'нужно',
+    prevWord: 'купить',
+    topicWords: ['аэропорт', 'рейс'],
+    semanticRerank: true,
+    neuralRerank: true,
+    limit: 5
+  });
+  assert.strictEqual(qNextTri.suggestions[0], 'телеграмму', `userTrigram must dominate next_word neural reranker, got ${JSON.stringify(qNextTri.suggestions)}`);
+  console.log('✓ next_word Neural v2, 1-char guard, post-comma rerank & userTrigram priority verified');
+
+  // 11. 2-Word Ghost Compose & Ctrl+ArrowRight / Tab acceptance
+  const qComposeOff = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'me',
+    prev2Word: 'schedule',
+    prevWord: 'a',
+    topicWords: ['office', 'project', 'team', 'calendar'],
+    ghostCompose: false,
+    limit: 5
+  });
+  assert(!qComposeOff.composePhrase, `Expected no composePhrase when ghostCompose=false, got ${qComposeOff.composePhrase}`);
+
+  const qComposeOn = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 'me',
+    prev2Word: 'schedule',
+    prevWord: 'a',
+    topicWords: ['office', 'project', 'team', 'calendar'],
+    ghostCompose: true,
+    limit: 5
+  });
+  assert.strictEqual(qComposeOn.cached, false, 'ghostCompose=true must not hit ghostCompose=false cache entry');
+  assert(qComposeOn.composePhrase && qComposeOn.composePhrase.indexOf(' ') > 0, `Expected 2-word composePhrase for "schedule a me", got ${JSON.stringify(qComposeOn)}`);
+
+  const nComposeNext = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'looking',
+    prevWord: 'forward',
+    leftContext: ['looking', 'forward'],
+    ghostCompose: true,
+    limit: 5
+  });
+  assert(nComposeNext.composePhrase && nComposeNext.composePhrase.indexOf(' ') > 0, `Expected 2-word composePhrase for "looking forward", got ${JSON.stringify(nComposeNext)}`);
+
+  const nComposeNext2 = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'please',
+    prevWord: 'send',
+    leftContext: ['please', 'send'],
+    ghostCompose: true,
+    limit: 5
+  });
+  assert(nComposeNext2.composePhrase && nComposeNext2.composePhrase.indexOf(' ') > 0, `Expected 2-word composePhrase for "please send", got ${JSON.stringify(nComposeNext2)}`);
+
+  const ghostHarness = createRuntimeHarness(ROOT, {
+    storage: { ...sharedStorage, popupLayout: 'ghost', ghostCompose: true, insertSpaceAfterAccept: true, learningEnabled: false }
+  });
+  await ghostHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const gTa = ghostHarness.doc.createElement('textarea');
+  ghostHarness.doc.body.appendChild(gTa);
+  gTa.focus();
+  gTa.value = 'schedule a me';
+  gTa.selectionStart = gTa.selectionEnd = gTa.value.length;
+  gTa.dispatchEvent(new MockEvent('input', { bubbles: true }));
+  await ghostHarness.flush(150);
+  const gHost = ghostHarness.doc.getElementById('ru-t9-extension-host');
+  assert(gHost && gHost.shadowRoot, 'Ghost popup host must exist');
+  const tailEl = gHost.shadowRoot.querySelector('.t9-rest-tail');
+  assert(tailEl && tailEl.textContent.trim().length > 0, 'Expected .t9-rest-tail for 2-word Ghost Compose phrase');
+  const firstComposeWord = qComposeOn.composePhrase.split(' ')[0];
+  gTa.dispatchEvent(new MockEvent('keydown', { key: 'ArrowRight', ctrlKey: true, cancelable: true, bubbles: true }));
+  await ghostHarness.flush(40);
+  assert.strictEqual(gTa.value, `schedule a ${firstComposeWord} `, `Ctrl+ArrowRight must accept only word 1 + space, got "${gTa.value}"`);
+
+  // Tab accepts full 2-word compose phrase (fresh harness without sessionTopicWords['meeting'])
+  const ghostHarness2 = createRuntimeHarness(ROOT, {
+    storage: { ...sharedStorage, popupLayout: 'ghost', ghostCompose: true, insertSpaceAfterAccept: true, learningEnabled: false }
+  });
+  await ghostHarness2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const gTa2 = ghostHarness2.doc.createElement('textarea');
+  ghostHarness2.doc.body.appendChild(gTa2);
+  gTa2.focus();
+  gTa2.value = 'schedule a me';
+  gTa2.selectionStart = gTa2.selectionEnd = gTa2.value.length;
+  gTa2.dispatchEvent(new MockEvent('input', { bubbles: true }));
+  await ghostHarness2.flush(150);
+  gTa2.dispatchEvent(new MockEvent('keydown', { key: 'Tab', cancelable: true, bubbles: true }));
+  await ghostHarness2.flush(40);
+  assert.strictEqual(gTa2.value, `schedule a ${qComposeOn.composePhrase} `, `Tab must accept full 2-word compose phrase, got "${gTa2.value}"`);
+  console.log(`✓ 2-word Ghost Compose & Ctrl+→ / Tab acceptance verified ("${qComposeOn.composePhrase}", "${nComposeNext.composePhrase}", "${nComposeNext2.composePhrase}")`);
+
+  // 12. On-device domain/site style adaptation, cache isolation & 0 FP on autocorrect
+  assert.strictEqual(ENG.classifySiteDomain('https://github.com/org/repo'), 'tech');
+  assert.strictEqual(ENG.classifySiteDomain('mail.google.com'), 'work');
+  assert.strictEqual(ENG.classifySiteDomain('web.telegram.org'), 'chat');
+  assert.strictEqual(ENG.classifySiteDomain('example.org'), '');
+  const semView = ENG.createSemanticViewFromNeuralLm(model);
+  const techBias = ENG.computeDomainStyleLogitBias(semView, 'tech', 'bug', 'en', null);
+  const workBias = ENG.computeDomainStyleLogitBias(semView, 'work', 'invoice', 'en', null);
+  const chatBias = ENG.computeDomainStyleLogitBias(semView, 'chat', 'awesome', 'en', null);
+  assert(techBias > 0 && techBias <= ENG.T9_WEIGHTS.DOMAIN_STYLE_MAX_LOGIT_BIAS, `Invalid techBias=${techBias}`);
+  assert(workBias > 0 && workBias <= ENG.T9_WEIGHTS.DOMAIN_STYLE_MAX_LOGIT_BIAS, `Invalid workBias=${workBias}`);
+  assert(chatBias > 0 && chatBias <= ENG.T9_WEIGHTS.DOMAIN_STYLE_MAX_LOGIT_BIAS, `Invalid chatBias=${chatBias}`);
+
+  const qDomOff = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 're',
+    prev2Word: 'send',
+    prevWord: 'the',
+    leftContext: ['please', 'send', 'the'],
+    siteHost: 'mail.google.com',
+    siteStyleAdaptation: false,
+    limit: 5
+  });
+  const qDomWork = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 're',
+    prev2Word: 'send',
+    prevWord: 'the',
+    leftContext: ['please', 'send', 'the'],
+    siteHost: 'mail.google.com',
+    siteStyleAdaptation: true,
+    limit: 5
+  });
+  const qDomTech = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_QUERY',
+    prefix: 're',
+    prev2Word: 'send',
+    prevWord: 'the',
+    leftContext: ['please', 'send', 'the'],
+    siteHost: 'github.com',
+    siteStyleAdaptation: true,
+    limit: 5
+  });
+  assert.strictEqual(qDomWork.cached, false, 'siteStyleAdaptation=true must not hit false cache entry');
+  assert.strictEqual(qDomTech.cached, false, 'Different domain profile must use distinct cache key');
+  assert(qDomWork.suggestions.includes('report'), `Expected mail.google.com style to surface "report", got ${JSON.stringify(qDomWork.suggestions)}`);
+  assert.strictEqual(qDomOff.ok, true);
+
+  const acDomain = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_AUTOCORRECT',
+    word: 'form',
+    prevWord: 'the',
+    siteHost: 'github.com',
+    siteStyleAdaptation: true
+  });
+  assert.strictEqual(acDomain.autocorrect, null, 'Domain style adaptation must never affect T9_AUTOCORRECT');
+  console.log(`✓ Domain style adaptation & cache isolation verified (tech=${techBias.toFixed(2)}, work=${workBias.toFixed(2)}, chat=${chatBias.toFixed(2)})`);
+
+  // 13. Session Vocabulary & userDict synergy in T9_NEXT_WORD
+  const nSess = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'документацию',
+    prevWord: 'для',
+    sessionWords: [{ word: 'Константин', count: 3, isProper: true }],
+    limit: 5
+  });
+  const sessIdx = nSess.suggestions.indexOf('Константина');
+  assert(sessIdx !== -1, `Expected Session Vocab declension "Константина" in T9_NEXT_WORD, got ${JSON.stringify(nSess.suggestions)}`);
+  assert.strictEqual(nSess.suggestionSources[sessIdx], 'session', 'Expected source tag "session"');
+
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_USER_DICT_ADD', word: 'промптинг' });
+  const nUd = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'нужно',
+    prevWord: 'изучить',
+    topicWords: ['промптинг', 'модель'],
+    limit: 5
+  });
+  const udIdx = nUd.suggestions.indexOf('промптинг');
+  assert(udIdx !== -1, `Expected userDict word "промптинг" in T9_NEXT_WORD, got ${JSON.stringify(nUd.suggestions)}`);
+  assert.strictEqual(nUd.suggestionSources[udIdx], 'userDict', 'Expected source tag "userDict"');
+  console.log('✓ Session Vocabulary & userDict synergy in T9_NEXT_WORD verified');
+
+  // 14. Options UI toggles (#opt-ghost-compose & #opt-site-style-adaptation)
+  assert(optionsHtml.includes('id="opt-ghost-compose"'), 'options.html missing #opt-ghost-compose');
+  assert(optionsHtml.includes('id="opt-site-style-adaptation"'), 'options.html missing #opt-site-style-adaptation');
+  const ghostToggle = optDoc.getElementById('opt-ghost-compose');
+  const styleToggle = optDoc.getElementById('opt-site-style-adaptation');
+  assert.strictEqual(ghostToggle.checked, true);
+  assert.strictEqual(styleToggle.checked, true);
+  ghostToggle.checked = false;
+  ghostToggle.dispatchEvent(new MockEvent('change', { bubbles: true }));
+  styleToggle.checked = false;
+  styleToggle.dispatchEvent(new MockEvent('change', { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 40));
+  assert.strictEqual(sharedStorage.ghostCompose, false, '#opt-ghost-compose must persist ghostCompose=false');
+  assert.strictEqual(sharedStorage.siteStyleAdaptation, false, '#opt-site-style-adaptation must persist siteStyleAdaptation=false');
+  console.log('✓ Options UI #opt-ghost-compose & #opt-site-style-adaptation verified');
 
   console.log('\nALL NEURAL RERANKER TESTS PASSED!');
 }

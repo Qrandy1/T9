@@ -664,6 +664,12 @@
     if (optNeuralRerankEl) {
       optNeuralRerankEl.checked = currentSettings.neuralRerank !== false;
     }
+    if (optGhostComposeEl) {
+      optGhostComposeEl.checked = currentSettings.ghostCompose !== false;
+    }
+    if (optSiteStyleAdaptationEl) {
+      optSiteStyleAdaptationEl.checked = currentSettings.siteStyleAdaptation !== false;
+    }
     if (optSessionVocabularyEl) {
       optSessionVocabularyEl.checked = currentSettings.sessionVocabulary !== false;
     }

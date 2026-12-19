@@ -924,6 +924,7 @@
           autocorrect: hit.autocorrect,
           autocorrectReason: hit.autocorrectReason,
           translitWord: hit.translitWord || null,
+          ...(hit.composePhrase ? { composePhrase: hit.composePhrase, composeWord2: hit.composeWord2 } : {}),
           ...(midFix || {}),
           cached: true,
           tookMs: performance.now() - startedAt,
@@ -958,7 +959,8 @@
         prev3Word: opts.prev3Word, prev4Word: opts.prev4Word, leftContext: opts.leftContext,
         prevPunct: opts.prevPunct, prevClauseWord: opts.prevClauseWord, isBOS: Boolean(opts.isBOS),
         sessionWords: opts.sessionWords, topicWords, semanticRerank: opts.semanticRerank,
-        neuralRerank: opts.neuralRerank, nowMs: opts.nowMs, disabledScorers: opts.disabledScorers
+        neuralRerank: opts.neuralRerank, siteHost: opts.siteHost, siteStyleAdaptation: opts.siteStyleAdaptation,
+        ghostCompose: opts.ghostCompose, nowMs: opts.nowMs, disabledScorers: opts.disabledScorers
       },
       context
     );
@@ -1044,13 +1046,44 @@
       return '';
     });
 
+    let composePhrase = '';
+    let composeWord2 = '';
+    if (
+      opts.ghostCompose &&
+      !autocorrect &&
+      !isShorthandKey &&
+      merged.length > 0 &&
+      merged[0].indexOf(' ') === -1 &&
+      lowerQuery.length >= 2 &&
+      prefixRes.neuralMeta &&
+      context.neuralLm &&
+      typeof computeNeuralGhostCompose === 'function'
+    ) {
+      const compose = computeNeuralGhostCompose(
+        context.neuralLm,
+        prefixRes.neuralMeta.ctxIds,
+        merged[0],
+        { isPrefixMatch: true, prefixLen: lowerQuery.length, margin: prefixRes.neuralMeta.margin },
+        prefixRes.neuralMeta.topicWords,
+        prefixRes.neuralMeta.langId,
+        prefixRes.neuralMeta.langId === 'ru' ? context.ruMorph : null,
+        { prevWord, hyphenSupport },
+        context
+      );
+      if (compose && compose.phrase) {
+        composePhrase = compose.phrase;
+        composeWord2 = compose.word2;
+      }
+    }
+
     if (canCache) {
       queryCache.set(cacheKey, {
         suggestions: merged.slice(),
         suggestionSources: suggestionSources.slice(),
         autocorrect: autocorrectWord,
         autocorrectReason,
-        translitWord
+        translitWord,
+        ...(composePhrase ? { composePhrase, composeWord2 } : {})
       });
     }
 
@@ -1062,6 +1095,7 @@
       autocorrect: autocorrectWord,
       autocorrectReason,
       translitWord,
+      ...(composePhrase ? { composePhrase, composeWord2 } : {}),
       ...(midFix || {}),
       cached: false,
       tookMs: performance.now() - startedAt,

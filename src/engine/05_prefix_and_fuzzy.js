@@ -184,6 +184,12 @@
       pipeline: 'prefix',
       stage: 'neural',
       description: 'Порог выхода уверенного нейро-лидера на #1 в префиксном ранжировании'
+    },
+    {
+      id: 'prefix.domain_style',
+      pipeline: 'prefix',
+      stage: 'neural',
+      description: 'Локальная адаптация стиля домена/сайта (on-device centroid bias)'
     }
   ]);
 
@@ -356,6 +362,15 @@
         : opts.semanticRerank === false
           ? false
           : settings.neuralRerank !== false);
+    const siteStyleEnabled =
+      !opts.disableSemanticBoost &&
+      (opts.siteStyleAdaptation !== undefined
+        ? opts.siteStyleAdaptation !== false
+        : settings.siteStyleAdaptation !== false);
+    const domainProfile =
+      siteStyleEnabled && opts.siteHost && typeof classifySiteDomain === 'function'
+        ? classifySiteDomain(opts.siteHost)
+        : '';
 
     const { headGovWord, skipGovWords, skipVerbObjMap } = resolvePrefixHeadGovernor(
       prevLower, prev2Lower, prev3Lower, prevIsRu, prevIsEn, ruTargetSlot, context, foldCfg, activeLangSet
@@ -441,6 +456,9 @@
       hasGrammarCtx,
       semanticEnabled,
       neuralEnabled,
+      siteStyleEnabled,
+      domainProfile,
+      neuralMeta: null,
       headGovWord,
       headGovRow,
       skipGovWords,
@@ -1560,7 +1578,62 @@
     }
   }
 
-  // Этап 4: нейро-смешивание (2-layer int8 Transformer + защитный override floor)
+  // Дополняет список тематических слов до 4 in-vocab терминами из Session Vocabulary
+  function collectNeuralTopicWithSession(state, neuralLangId, neuralRuMorph) {
+    const base = Array.isArray(state.topicWords) ? state.topicWords.slice(0, 16) : [];
+    const model = state.context.neuralLm;
+    if (!model || base.length >= 10 || !Array.isArray(state.sessionWords) || state.sessionWords.length === 0) {
+      return base;
+    }
+    const seen = new Set(base.map((w) => String(w || '').trim().toLowerCase()));
+    let added = 0;
+    for (let i = 0; i < state.sessionWords.length && added < 4 && base.length < 12; i += 1) {
+      const it = state.sessionWords[i];
+      const sw = (typeof it === 'string' ? it : (it && it.word ? it.word : '')).trim().toLowerCase();
+      if (!sw || sw.length < 3 || seen.has(sw)) continue;
+      const hit = lookupNeuralWordId(model, sw, neuralLangId, neuralRuMorph);
+      if (hit && hit.id >= model.specialCount) {
+        seen.add(sw);
+        base.push(sw);
+        added += 1;
+      }
+    }
+    return base;
+  }
+
+  function applyPrefixNeuralOverrideFloor(state, candWords, candBaseScores, preRanked, logits, mults, cfg) {
+    if (cfg.bestNeuralIdx <= 0 || isScorerDisabled(state.disabledScorers, 'prefix.neural_override_floor')) return;
+    const bestW = candWords[cfg.bestNeuralIdx];
+    const bestBaseSc = candBaseScores[cfg.bestNeuralIdx];
+    const gapOverPostTop = Number.isFinite(logits[cfg.postTopIdx]) ? cfg.bestNeuralLogit - logits[cfg.postTopIdx] : cfg.gapOverTop0;
+    const canNeuralOverrideTop1 =
+      (!cfg.topIsProtected && (cfg.neuralMargin >= cfg.wNOverrideMarginMin || cfg.gapOverTop0 >= cfg.wNOverrideGapOpen)) ||
+      (cfg.richLeftCtx && cfg.gapOverTop0 >= cfg.wNOverrideGapRich);
+    if (
+      !cfg.weakSingleCtx &&
+      !cfg.topIsHardProtected &&
+      !cfg.topSemBlocked &&
+      canNeuralOverrideTop1 &&
+      gapOverPostTop >= cfg.wNOverridePostGap &&
+      !state.personalProtectedWords.has(bestW) &&
+      !state.starterTriWords.has(bestW)
+    ) {
+      const leadStrength = Math.max(cfg.neuralMargin, cfg.gapOverTop0);
+      let floorTarget = cfg.maxUnprotectedNextSc * (leadStrength >= cfg.wNOverrideStrongLead ? cfg.wNOverrideFloorStrong : cfg.wNOverrideFloorNormal);
+      if (Number.isFinite(cfg.protectedCap) && bestBaseSc < preRanked[0][1] && floorTarget > cfg.protectedCap) {
+        floorTarget = Math.max(bestBaseSc, cfg.protectedCap);
+      }
+      const curBestSc = state.scoredMap.get(bestW) || bestBaseSc;
+      if (floorTarget > curBestSc) {
+        state.scoredMap.set(bestW, floorTarget);
+        if (state.sourceMap.get(bestW) !== 'userDict' && state.sourceMap.get(bestW) !== 'session') {
+          state.sourceMap.set(bestW, 'neural');
+        }
+      }
+    }
+  }
+
+  // Этап 4: нейро-смешивание (2-layer int8 Transformer + защитный override floor + domain style)
   function applyPrefixNeuralRerank(state) {
     if (
       isScorerDisabled(state.disabledScorers, 'prefix.neural_rerank') ||
@@ -1605,10 +1678,11 @@
       neuralRuMorph
     );
     if (!ctxIds) return;
+    const neuralTopics = collectNeuralTopicWithSession(state, neuralLangId, neuralRuMorph);
     const qVec = computeNeuralContextQuery(
       state.context.neuralLm,
       ctxIds,
-      state.topicWords,
+      neuralTopics,
       neuralLangId,
       neuralRuMorph
     );
@@ -1645,6 +1719,7 @@
     const wNSemUnblockLargeGap = T9_WEIGHTS.PREFIX_NEURAL_SEM_UNBLOCK_LARGE_GAP;
     const wNSemUnblockTop0MaxLogit = T9_WEIGHTS.PREFIX_NEURAL_SEM_UNBLOCK_TOP0_MAX_LOGIT;
     const wNPersonalPosDamp = T9_WEIGHTS.PREFIX_NEURAL_PERSONAL_POS_DAMP;
+    const wNPersonalSynergyDamp = T9_WEIGHTS.PREFIX_NEURAL_PERSONAL_SYNERGY_DAMP;
     const wNStarterTriMinMult = T9_WEIGHTS.PREFIX_NEURAL_STARTER_TRI_MIN_MULT;
     const wNStarterTriMaxMult = T9_WEIGHTS.PREFIX_NEURAL_STARTER_TRI_MAX_MULT;
     const wNRuMorphBlockBelow = T9_WEIGHTS.PREFIX_NEURAL_RU_MORPH_BLOCK_BELOW;
@@ -1658,13 +1733,6 @@
     const wNNonTopicBoostCap = T9_WEIGHTS.PREFIX_NEURAL_NON_TOPIC_BOOST_CAP;
     const wNMicroLogitGuard = T9_WEIGHTS.PREFIX_NEURAL_MICRO_LOGIT_GUARD;
     const wNSourceMinMult = T9_WEIGHTS.PREFIX_NEURAL_SOURCE_MIN_MULT;
-    const wNOverrideMarginMin = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_MARGIN_MIN;
-    const wNOverrideGapOpen = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_OPEN;
-    const wNOverrideGapRich = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_RICH;
-    const wNOverridePostGap = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_POST_GAP;
-    const wNOverrideStrongLead = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_STRONG_LEAD;
-    const wNOverrideFloorStrong = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_FLOOR_STRONG;
-    const wNOverrideFloorNormal = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_FLOOR_NORMAL;
 
     const preRanked = Array.from(state.scoredMap.entries()).sort((a, b) => b[1] - a[1]);
     const baseRerankK = Math.min(wNBaseRerankK, preRanked.length);
@@ -1690,6 +1758,14 @@
     const logits = scoreNeuralCandidates(
       state.context.neuralLm, qVec, candWords, neuralLangId, neuralRuMorph, wNTemp
     );
+    if (
+      state.domainProfile &&
+      state.context.semanticEmbeddings &&
+      !isScorerDisabled(state.disabledScorers, 'prefix.domain_style') &&
+      typeof applyDomainStyleBiasToLogits === 'function'
+    ) {
+      applyDomainStyleBiasToLogits(logits, candWords, state.context.semanticEmbeddings, state.domainProfile, neuralLangId, neuralRuMorph);
+    }
 
     const topWord0 = candWords[0];
     const topIsHardProtected = state.personalProtectedWords.has(topWord0) || state.starterTriWords.has(topWord0);
@@ -1765,9 +1841,11 @@
       let m = mults[i];
       if (!Number.isFinite(m) || m === 1.0) continue;
 
+      const srcNow = state.sourceMap.get(w);
       if (state.personalProtectedWords.has(w)) {
         if (m < 1.0) continue;
-        m = 1.0 + (m - 1.0) * wNPersonalPosDamp;
+        const damp = srcNow === 'userDict' || srcNow === 'session' ? wNPersonalSynergyDamp : wNPersonalPosDamp;
+        m = 1.0 + (m - 1.0) * damp;
       } else if (state.starterTriWords.has(w)) {
         m = Math.max(wNStarterTriMinMult, Math.min(wNStarterTriMaxMult, m));
       }
@@ -1818,8 +1896,8 @@
         nextSc > baseSc &&
         m >= wNSourceMinMult &&
         !state.personalProtectedWords.has(w) &&
-        state.sourceMap.get(w) !== 'userDict' &&
-        state.sourceMap.get(w) !== 'session'
+        srcNow !== 'userDict' &&
+        srcNow !== 'session'
       ) {
         state.sourceMap.set(w, 'neural');
       }
@@ -1829,35 +1907,25 @@
       }
     }
 
-    if (bestNeuralIdx > 0 && !isScorerDisabled(state.disabledScorers, 'prefix.neural_override_floor')) {
-      const bestW = candWords[bestNeuralIdx];
-      const bestBaseSc = candBaseScores[bestNeuralIdx];
-      const gapOverPostTop = Number.isFinite(logits[postTopIdx]) ? bestNeuralLogit - logits[postTopIdx] : gapOverTop0;
-      const canNeuralOverrideTop1 =
-        (!topIsProtected && (neuralMargin >= wNOverrideMarginMin || gapOverTop0 >= wNOverrideGapOpen)) ||
-        (richLeftCtx && gapOverTop0 >= wNOverrideGapRich);
-      if (
-        !weakSingleCtx &&
-        !topIsHardProtected &&
-        !topSemBlocked &&
-        canNeuralOverrideTop1 &&
-        gapOverPostTop >= wNOverridePostGap &&
-        !state.personalProtectedWords.has(bestW) &&
-        !state.starterTriWords.has(bestW)
-      ) {
-        const leadStrength = Math.max(neuralMargin, gapOverTop0);
-        let floorTarget = maxUnprotectedNextSc * (leadStrength >= wNOverrideStrongLead ? wNOverrideFloorStrong : wNOverrideFloorNormal);
-        if (Number.isFinite(protectedCap) && bestBaseSc < preRanked[0][1] && floorTarget > protectedCap) {
-          floorTarget = Math.max(bestBaseSc, protectedCap);
-        }
-        const curBestSc = state.scoredMap.get(bestW) || bestBaseSc;
-        if (floorTarget > curBestSc) {
-          state.scoredMap.set(bestW, floorTarget);
-          if (state.sourceMap.get(bestW) !== 'userDict' && state.sourceMap.get(bestW) !== 'session') {
-            state.sourceMap.set(bestW, 'neural');
-          }
-        }
-      }
+    applyPrefixNeuralOverrideFloor(state, candWords, candBaseScores, preRanked, logits, mults, {
+      bestNeuralIdx, bestNeuralLogit, neuralMargin, gapOverTop0, postTopIdx, maxUnprotectedNextSc,
+      protectedCap, topIsProtected, topIsHardProtected, topSemBlocked, richLeftCtx, weakSingleCtx,
+      wNOverrideMarginMin: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_MARGIN_MIN,
+      wNOverrideGapOpen: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_OPEN,
+      wNOverrideGapRich: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_RICH,
+      wNOverridePostGap: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_POST_GAP,
+      wNOverrideStrongLead: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_STRONG_LEAD,
+      wNOverrideFloorStrong: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_FLOOR_STRONG,
+      wNOverrideFloorNormal: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_FLOOR_NORMAL
+    });
+
+    if (state.opts.ghostCompose) {
+      state.neuralMeta = {
+        ctxIds,
+        topicWords: neuralTopics,
+        langId: neuralLangId,
+        margin: neuralMargin
+      };
     }
   }
 
@@ -1884,7 +1952,8 @@
       bestWord,
       secondFreq,
       semanticCtxVec: state.semanticCtxVec,
-      semanticLangId: state.semanticLangId
+      semanticLangId: state.semanticLangId,
+      neuralMeta: state.neuralMeta
     };
   }
 

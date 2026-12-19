@@ -466,6 +466,7 @@
     PREFIX_NEURAL_SEM_UNBLOCK_LARGE_GAP: 6.0, // Отрыв логита для обхода тематического лидера при богатом контексте
     PREFIX_NEURAL_SEM_UNBLOCK_TOP0_MAX_LOGIT: 9.0, // Макс. логит лидера #1, допускающий его обход по большому отрыву
     PREFIX_NEURAL_PERSONAL_POS_DAMP: 0.15, // Смягчение положительного нейромножителя для персональных слов
+    PREFIX_NEURAL_PERSONAL_SYNERGY_DAMP: 0.45, // Смягчение нейро-подтверждения для слов из userDict и Session Vocabulary (без штрафа)
     PREFIX_NEURAL_STARTER_TRI_MIN_MULT: 0.92, // Нижний зажим нейромножителя для стартовых триграмм
     PREFIX_NEURAL_STARTER_TRI_MAX_MULT: 1.25, // Верхний зажим нейромножителя для стартовых триграмм
     PREFIX_NEURAL_RU_MORPH_BLOCK_BELOW: 0.45, // Порог русской морфологии, ниже которого нейро-буст обнуляется
@@ -864,13 +865,14 @@
     NEXT_SEM_INJECT_CAP_RATIO: 0.94, // Доля minAttestedSemFinal для ограничения семантической подкачки
     NEXT_PHRASE_SEM_PERSONAL_DAMP: 0.25, // Смягчение фразовой семантики для персональных триграмм
     NEXT_PHRASE_SEM_PLAIN_DAMP: 0.20, // Смягчение фразовой семантики для обычных многословных кандидатов
-    NEXT_NEURAL_INJECT_CAND_LIMIT: 6, // Число запрашиваемых нейро-кандидатов следующего слова
-    NEXT_NEURAL_INJECT_VOCAB_SCAN: 2400, // Глубина скана словаря нейросети для подкачки следующего слова
+    NEXT_NEURAL_INJECT_CAND_LIMIT: 10, // Число запрашиваемых нейро-кандидатов следующего слова
+    NEXT_NEURAL_INJECT_VOCAB_SCAN: 4500, // Глубина скана словаря нейросети для подкачки следующего слова
     NEXT_NEURAL_INJECT_FALLBACK_TOP: 500, // Базовая опорная оценка, если ranked пуст при нейро-подкачке
     NEXT_NEURAL_INJECT_REF_FALLBACK: 0.80, // Доля existingTop в качестве existingRef при <3 кандидатах
-    NEXT_NEURAL_INJECT_MAX_RICH: 4, // Макс. число подкачиваемых нейро-кандидатов при богатом контексте (3+ слов)
+    NEXT_NEURAL_INJECT_MAX_RICH: 5, // Макс. число подкачиваемых нейро-кандидатов при богатом контексте (3+ слов)
     NEXT_NEURAL_INJECT_MAX_SHORT: 2, // Макс. число подкачиваемых нейро-кандидатов при 2-словном контексте
     NEXT_NEURAL_INJECT_TOPIC_SEM_MIN: 1.24, // Мин. семантика нейро-подкачки при 2-словном контексте и наличии темы
+    NEXT_NEURAL_INJECT_CONFIDENT_DROP: 0.35, // Макс. просадка логита от top-1 для обхода строгого тематического фильтра при нейро-подкачке
     NEXT_NEURAL_INJECT_RICH_FLOOR: 430, // Минимальный вес нейро-подкачки при богатом контексте
     NEXT_NEURAL_INJECT_RICH_REF_MULT: 1.04, // Опорный множитель existingRef для нейро-подкачки при богатом контексте
     NEXT_NEURAL_INJECT_RICH_DROP_CAP: 0.24, // Потолок снижения веса от просадки логита (богатый контекст)
@@ -909,6 +911,47 @@
     NEXT_NEURAL_SEM_PEN_FLOOR_NORMAL: 0.90, // Нижний предел нейро-штрафа при сильной семантике (>=1.40)
     NEXT_NEURAL_SOURCE_MIN_MULT: 1.05, // Порог нейромножителя для пометки источника 'neural' в next-word
     NEXT_MORPH_SOURCE_MIN_MULT: 1.05, // Порог русской морфологии для пометки источника 'morph' в next-word
+    NEXT_NEURAL_LEADER_RU_GRAMMAR_MIN: 0.65, // Мин. русская морфология для выбора нейро-лидера в next-word
+    NEXT_NEURAL_SEM_UNBLOCK_GAP: 2.40, // Отрыв логита для обхода очень сильного семантического лидера в next-word
+    NEXT_NEURAL_OVERRIDE_MARGIN_RICH: 1.05, // Мин. отрыв top-1 от top-2 нейро-логита при богатом контексте (next-word)
+    NEXT_NEURAL_OVERRIDE_MARGIN_MID: 1.45, // Мин. отрыв top-1 от top-2 нейро-логита при 2-словном контексте (next-word)
+    NEXT_NEURAL_OVERRIDE_GAP_RICH: 1.55, // Мин. отрыв нейро-лидера от #1 при богатом контексте (next-word)
+    NEXT_NEURAL_OVERRIDE_GAP_MID: 2.15, // Мин. отрыв нейро-лидера от #1 при 2-словном контексте (next-word)
+    NEXT_NEURAL_OVERRIDE_POST_GAP: 1.10, // Мин. отрыв нейро-лидера от пост-лидера для floor в next-word
+    NEXT_NEURAL_OVERRIDE_STRONG_LEAD: 2.40, // Порог сильного отрыва нейро-лидера для повышенного floor в next-word
+    NEXT_NEURAL_OVERRIDE_FLOOR_STRONG: 1.12, // Множитель floor при сильном отрыве нейро-лидера в next-word
+    NEXT_NEURAL_OVERRIDE_FLOOR_NORMAL: 1.03, // Множитель floor при обычном отрыве нейро-лидера в next-word
+    NEXT_POST_COMMA_NEURAL_MAX_BOOST: 1.55, // Макс. нейромножитель для пост-запятного next-word
+    NEXT_POST_COMMA_NEURAL_MIN_PEN: 0.78, // Мин. штрафной нейромножитель для пост-запятного next-word
+    NEXT_POST_COMMA_NEURAL_ZGAIN: 0.75, // Чувствительность z-score для пост-запятного next-word
+    NEXT_POST_COMMA_VOCAB_SCAN: 3000, // Глубина скана словаря нейросети после запятой
+    NEXT_POST_COMMA_REL_PROTECT: 1.25, // Защитный множитель для согласованного относительного местоимения после запятой
+
+    // === 9. Ghost Compose (2-словное продолжение), адаптация стиля под сайт и синергия Session/userDict ===
+    GHOST_COMPOSE_STEP1_MIN_MARGIN: 0.45, // Мин. отрыв логита на шаге 1 для 2-словного Ghost Compose в next-word
+    GHOST_COMPOSE_STEP2_MIN_LOGIT: 4.2, // Мин. логит 2-го слова для показа 2-словного Ghost Compose
+    GHOST_COMPOSE_STEP2_MIN_MARGIN: 0.95, // Мин. отрыв логита 2-го слова от альтернативы в Ghost Compose
+    GHOST_COMPOSE_NGRAM_CONFIRM_DISCOUNT: 0.42, // Скидка порога отрыва шага 2 при подтверждении N-граммой
+    GHOST_COMPOSE_VOCAB_SCAN: 2200, // Глубина скана словаря нейросети на 2-м шаге Ghost Compose
+    GHOST_COMPOSE_MAX_PHRASE_LEN: 28, // Макс. длина 2-словной фразы Ghost Compose в символах
+    GHOST_COMPOSE_RU_GRAMMAR_MIN: 0.85, // Мин. согласование русской грамматики для 2-го слова Ghost Compose
+    GHOST_COMPOSE_EN_GRAMMAR_MIN: 0.85, // Мин. согласование EN-грамматики для 2-го слова Ghost Compose
+    DOMAIN_STYLE_COS_MIN: 0.26, // Мин. косинусная близость к прототипу стиля домена (tech/work/chat)
+    DOMAIN_STYLE_LOGIT_SLOPE: 1.65, // Наклон сдвига нейро-логита от избытка косинуса к стилю домена
+    DOMAIN_STYLE_MAX_LOGIT_BIAS: 0.65, // Макс. сдвиг нейро-логита от локальной адаптации стиля домена
+    DOMAIN_STYLE_ANCHOR_MIN_BIAS: 0.38, // Минимальный сдвиг нейро-логита для якорного слова профиля домена
+    NEXT_SESSION_MAX_WORDS: 8, // Макс. число терминов Session Vocabulary, проверяемых в next-word
+    NEXT_SESSION_MAX_INJECT: 2, // Макс. число подкачиваемых терминов Session Vocabulary в next-word
+    NEXT_SESSION_BASE_SCORE: 640, // Базовый вес термина Session Vocabulary в next-word
+    NEXT_SESSION_COUNT_STEP: 28, // Прибавка веса термина Session Vocabulary в next-word за каждое упоминание
+    NEXT_SESSION_COUNT_CAP: 110, // Потолок прибавки веса Session Vocabulary от частоты в next-word
+    NEXT_SESSION_PROPER_BONUS: 85, // Бонус имени собственного / CamelCase из Session Vocabulary в next-word
+    NEXT_SESSION_INFLECT_MULT: 1.32, // Множитель просклонённой RU-формы из Session Vocabulary в next-word
+    NEXT_SESSION_CAP_RATIO: 1.05, // Потолок доли лидера #1 для подкачанного термина Session Vocabulary в next-word
+    NEXT_USER_DICT_MAX_INJECT: 2, // Макс. число подкачиваемых слов userDict в next-word
+    NEXT_USER_DICT_BASE_SCORE: 620, // Базовый вес слова из userDict в next-word
+    NEXT_USER_DICT_TOPIC_BONUS: 120, // Бонус слова из userDict, совпавшего с темой контекста в next-word
+    NEXT_USER_DICT_CAP_RATIO: 1.02, // Потолок доли лидера #1 для подкачанного слова из userDict в next-word
 
     // === 8. Унифицированный тематический канал (поверх neural_lm) и Verb->Object skip-биграммы ===
     SEMANTIC_COS_THRESHOLD: 0.22, // Порог косинуса для включения тематического буста
@@ -1865,11 +1908,19 @@
       (adaptiveEnabled ? 256 : 0) |
       ((opts.semanticRerank !== undefined ? opts.semanticRerank !== false : settings.semanticRerank !== false) ? 512 : 0) |
       (opts.isBOS ? 1024 : 0) |
-      ((opts.neuralRerank !== undefined ? opts.neuralRerank !== false : settings.neuralRerank !== false) ? 2048 : 0);
+      ((opts.neuralRerank !== undefined ? opts.neuralRerank !== false : settings.neuralRerank !== false) ? 2048 : 0) |
+      (opts.ghostCompose ? 4096 : 0) |
+      ((opts.siteStyleAdaptation !== undefined ? opts.siteStyleAdaptation !== false : settings.siteStyleAdaptation !== false) ? 8192 : 0);
     const minLen = Math.min(Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2), 5);
     const prio = opts.priorityLanguage || settings.priorityLanguage || 'auto';
     const dir = opts.layoutDirection || settings.layoutDirection || 'both';
     const pkVer = adaptiveEnabled ? (Number(personalKeyVersion) || 0) : 0;
+    const domainTag =
+      (opts.siteStyleAdaptation !== undefined ? opts.siteStyleAdaptation !== false : settings.siteStyleAdaptation !== false) &&
+      opts.siteHost &&
+      typeof classifySiteDomain === 'function'
+        ? classifySiteDomain(opts.siteHost)
+        : '';
     const prev2Lower = opts.prev2Word ? String(opts.prev2Word).trim().toLowerCase() : '';
     const prev3Lower = opts.prev3Word ? String(opts.prev3Word).trim().toLowerCase() : '';
     const prev4Lower = opts.prev4Word ? String(opts.prev4Word).trim().toLowerCase() : '';
@@ -1921,8 +1972,9 @@
         : '';
     const leftCtxTag = leftCtxHash !== 0 ? `|l${leftCtxHash >>> 0}` : '';
     const sessTag = sessionHash !== 0 ? `|s${sessionHash >>> 0}` : '';
+    const domTag = domainTag ? `|d${domainTag}` : '';
     const nowTag = Number.isFinite(nowMs) ? `|n${nowMs}` : '';
-    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${leftCtxTag}${sessTag}${nowTag}`;
+    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${leftCtxTag}${sessTag}${domTag}${nowTag}`;
   }
 
   function isRussianSilentInsert(target, pos) {
@@ -7383,6 +7435,8 @@
   const NEURAL_MAX_SEQ_LEN = 9;
   const NEURAL_ROPE_BASE = 1000.0;
   const NEURAL_CTX_CACHE_CAP = 64;
+  const NEURAL_KV_CACHE_CAP = 16;
+  const NEURAL_SINGLE_CHAR_WORDS = new Set(['в', 'и', 'с', 'к', 'о', 'у', 'я', 'а', 'a', 'i']);
 
   const NEURAL_TOKEN_PAD = 0;
   const NEURAL_TOKEN_UNK = 1;
@@ -7833,13 +7887,17 @@
       ...dense,
       rope,
       scratch,
-      ctxCache: new Map()
+      ctxCache: new Map(),
+      kvCache: new Map()
     };
   }
 
   function clearNeuralContextCache(model) {
     if (model && model.ctxCache) {
       model.ctxCache.clear();
+    }
+    if (model && model.kvCache) {
+      model.kvCache.clear();
     }
   }
 
@@ -8072,39 +8130,8 @@
     return ids;
   }
 
-  function computeNeuralContextQuery(model, tokenIds, topicWords, langId, ruMorph, opts) {
-    if (!model || !tokenIds || tokenIds.length === 0) return null;
-    const seqLen = Math.min(tokenIds.length, NEURAL_MAX_SEQ_LEN);
-
-    const topicIds = [];
-    if (Array.isArray(topicWords) && topicWords.length > 0) {
-      const seenTopic = new Set();
-      const cap = Math.min(topicWords.length, 20);
-      for (let i = 0; i < cap && topicIds.length < 10; i += 1) {
-        const rawT = String(topicWords[i] || '').trim().toLowerCase();
-        if (!rawT || rawT.length < 3 || NEURAL_TOPIC_STOPWORDS.has(rawT)) continue;
-        const foldedT = langId === 'ru' ? foldRuYo(rawT) : rawT;
-        if (NEURAL_TOPIC_STOPWORDS.has(foldedT)) continue;
-        const hit = lookupNeuralWordId(model, rawT, langId, ruMorph);
-        if (hit && hit.id >= model.specialCount && !seenTopic.has(hit.id)) {
-          seenTopic.add(hit.id);
-          topicIds.push(hit.id);
-        }
-      }
-    }
-
-    const bypassCache = Boolean(opts && opts.bypassCache);
-    let cacheKey = '';
-    if (!bypassCache && model.ctxCache) {
-      cacheKey = langId + '|' + tokenIds.slice(0, seqLen).join(',') + '|' + topicIds.join(',');
-      const cached = model.ctxCache.get(cacheKey);
-      if (cached) {
-        model.ctxCache.delete(cacheKey);
-        model.ctxCache.set(cacheKey, cached);
-        return cached;
-      }
-    }
-
+  // Причинный прогон 2-слойного трансформера с инкрементальным KV-кэшем по префиксу tokenIds
+  function neuralRunTransformerWithKvCache(model, tokenIds, seqLen, bypassCache) {
     const dim = model.dim;
     const ffnDim = model.ffnDim;
     const numHeads = model.numHeads;
@@ -8112,21 +8139,55 @@
     const invSqrtHeadDim = model.invSqrtHeadDim;
     const numLayers = model.numLayers;
     const s = model.scratch;
+    const canKv = !bypassCache && Boolean(model.kvCache);
 
-    // 1. Входная проекция + RMSNorm для каждого токена последовательности
-    for (let t = 0; t < seqLen; t += 1) {
+    let fullKey = '';
+    let prefixLen = 0;
+    let prefixEntry = null;
+    if (canKv) {
+      fullKey = String(tokenIds[0]);
+      for (let i = 1; i < seqLen; i += 1) fullKey += ',' + tokenIds[i];
+      const exact = model.kvCache.get(fullKey);
+      if (exact) {
+        model.kvCache.delete(fullKey);
+        model.kvCache.set(fullKey, exact);
+        s.hLast.set(exact.hLast);
+        return;
+      }
+      for (let pLen = seqLen - 1; pLen >= 1; pLen -= 1) {
+        let pKey = String(tokenIds[0]);
+        for (let i = 1; i < pLen; i += 1) pKey += ',' + tokenIds[i];
+        const hit = model.kvCache.get(pKey);
+        if (hit) {
+          prefixLen = pLen;
+          prefixEntry = hit;
+          break;
+        }
+      }
+    }
+
+    const embStart = prefixEntry ? prefixLen : 0;
+    for (let t = embStart; t < seqLen; t += 1) {
       neuralDecodeEmbeddingRow(model, tokenIds[t], s.embBuf);
       neuralMatVecBias(model.wIn, dim, dim, s.embBuf, 0, model.bIn, s.projTmp, 0);
       neuralRmsNorm(s.projTmp, 0, model.normIn, s.x, t * dim, dim);
     }
 
-    // 2. 2-layer Causal Self-Attention + RoPE + SiLU FFN
+    const newKs = canKv ? new Array(numLayers) : null;
+    const newVs = canKv ? new Array(numLayers) : null;
+    const pElems = prefixLen * dim;
+
     for (let l = 0; l < numLayers; l += 1) {
       const layer = model.layers[l];
       const isLastLayer = l === numLayers - 1;
-      const qStart = isLastLayer ? seqLen - 1 : 0;
+      const qStart = isLastLayer ? seqLen - 1 : embStart;
 
-      for (let t = 0; t < seqLen; t += 1) {
+      if (prefixEntry) {
+        s.k.set(prefixEntry.ks[l], 0);
+        s.v.set(prefixEntry.vs[l], 0);
+      }
+
+      for (let t = embStart; t < seqLen; t += 1) {
         const off = t * dim;
         neuralRmsNorm(s.x, off, layer.ln1, s.u, off, dim);
         neuralMatVecNoBias(layer.wk, dim, dim, s.u, off, s.k, off);
@@ -8136,6 +8197,19 @@
           neuralMatVecNoBias(layer.wq, dim, dim, s.u, off, s.q, off);
           neuralApplyRopeInPlace(s.q, off, t, numHeads, headDim, model.rope);
         }
+      }
+
+      if (canKv) {
+        const kSnap = new Float32Array(seqLen * dim);
+        const vSnap = new Float32Array(seqLen * dim);
+        if (prefixEntry && pElems > 0) {
+          kSnap.set(prefixEntry.ks[l], 0);
+          vSnap.set(prefixEntry.vs[l], 0);
+        }
+        kSnap.set(s.k.subarray(pElems, seqLen * dim), pElems);
+        vSnap.set(s.v.subarray(pElems, seqLen * dim), pElems);
+        newKs[l] = kSnap;
+        newVs[l] = vSnap;
       }
 
       for (let t = qStart; t < seqLen; t += 1) {
@@ -8211,9 +8285,60 @@
       }
     }
 
-    // 3. Финальная нормализация последнего скрытого состояния
     const lastOff = (seqLen - 1) * dim;
     neuralRmsNorm(s.x, lastOff, model.lnSeq, s.hLast, 0, dim);
+
+    if (canKv && fullKey) {
+      if (model.kvCache.size >= NEURAL_KV_CACHE_CAP) {
+        const oldest = model.kvCache.keys().next().value;
+        model.kvCache.delete(oldest);
+      }
+      model.kvCache.set(fullKey, {
+        len: seqLen,
+        ks: newKs,
+        vs: newVs,
+        hLast: new Float32Array(s.hLast)
+      });
+    }
+  }
+
+  function computeNeuralContextQuery(model, tokenIds, topicWords, langId, ruMorph, opts) {
+    if (!model || !tokenIds || tokenIds.length === 0) return null;
+    const seqLen = Math.min(tokenIds.length, NEURAL_MAX_SEQ_LEN);
+
+    const topicIds = [];
+    if (Array.isArray(topicWords) && topicWords.length > 0) {
+      const seenTopic = new Set();
+      const cap = Math.min(topicWords.length, 20);
+      for (let i = 0; i < cap && topicIds.length < 10; i += 1) {
+        const rawT = String(topicWords[i] || '').trim().toLowerCase();
+        if (!rawT || rawT.length < 3 || NEURAL_TOPIC_STOPWORDS.has(rawT)) continue;
+        const foldedT = langId === 'ru' ? foldRuYo(rawT) : rawT;
+        if (NEURAL_TOPIC_STOPWORDS.has(foldedT)) continue;
+        const hit = lookupNeuralWordId(model, rawT, langId, ruMorph);
+        if (hit && hit.id >= model.specialCount && !seenTopic.has(hit.id)) {
+          seenTopic.add(hit.id);
+          topicIds.push(hit.id);
+        }
+      }
+    }
+
+    const bypassCache = Boolean(opts && opts.bypassCache);
+    let cacheKey = '';
+    if (!bypassCache && model.ctxCache) {
+      cacheKey = langId + '|' + tokenIds.slice(0, seqLen).join(',') + '|' + topicIds.join(',');
+      const cached = model.ctxCache.get(cacheKey);
+      if (cached) {
+        model.ctxCache.delete(cacheKey);
+        model.ctxCache.set(cacheKey, cached);
+        return cached;
+      }
+    }
+
+    const dim = model.dim;
+    const s = model.scratch;
+
+    neuralRunTransformerWithKvCache(model, tokenIds, seqLen, bypassCache);
 
     // 4. Ветка тематического контекста документа (если переданы topicWords)
     if (topicIds.length > 0) {
@@ -8418,7 +8543,7 @@
     return out;
   }
 
-  function findNeuralNextWordCandidates(model, queryVec, langId, topK, scanLimit, excludeSet) {
+  function findNeuralNextWordCandidates(model, queryVec, langId, topK, scanLimit, excludeSet, extraBiasFn) {
     if (!model || !queryVec) return [];
     const isRu = langId === 'ru';
     const start = isRu ? model.specialCount : model.specialCount + model.ruCount;
@@ -8432,6 +8557,7 @@
     const embScales = model.embScales;
     const vocabBias = model.vocabBias;
     const words = model.words;
+    const hasExtraBias = typeof extraBiasFn === 'function';
 
     const topIds = new Int32Array(kCap);
     const topScores = new Float32Array(kCap);
@@ -8441,7 +8567,7 @@
 
     for (let id = start; id < end; id += 1) {
       const w = words[id];
-      if (!w || w.length < 2) continue;
+      if (!w || (w.length < 2 && !NEURAL_SINGLE_CHAR_WORDS.has(w))) continue;
       if (excludeSet && excludeSet.has(w)) continue;
       const rowOff = id * dim;
       let acc0 = 0.0;
@@ -8454,7 +8580,10 @@
         acc2 += queryVec[d + 2] * embQ[rowOff + d + 2];
         acc3 += queryVec[d + 3] * embQ[rowOff + d + 3];
       }
-      const logit = (acc0 + acc1 + acc2 + acc3) * embScales[id] + vocabBias[id];
+      let logit = (acc0 + acc1 + acc2 + acc3) * embScales[id] + vocabBias[id];
+      if (hasExtraBias) {
+        logit += extraBiasFn(w, id);
+      }
 
       if (filled < kCap) {
         topIds[filled] = id;
@@ -8632,7 +8761,281 @@
       model,
       _ruIso: null,
       _enIso: null,
-      _rowCache: null
+      _rowCache: null,
+      _domainProfiles: null
+    };
+  }
+
+  // === Локальная адаптация стиля под домен/сайт (on-device centroid bias без дообучения весов) ===
+  const DOMAIN_STYLE_TECH_HOSTS = new Set([
+    'github.com', 'gist.github.com', 'gitlab.com', 'bitbucket.org',
+    'stackoverflow.com', 'stackexchange.com', 'superuser.com', 'serverfault.com',
+    'news.ycombinator.com', 'habr.com', 'dev.to', 'npmjs.com', 'pypi.org',
+    'crates.io', 'docs.rs', 'developer.mozilla.org', 'leetcode.com', 'codeforces.com',
+    'linear.app', 'vercel.com', 'cloudflare.com', 'supabase.com', 'docker.com'
+  ]);
+  const DOMAIN_STYLE_WORK_HOSTS = new Set([
+    'mail.google.com', 'outlook.live.com', 'outlook.office.com', 'outlook.office365.com',
+    'mail.yandex.ru', 'mail.ru', 'e.mail.ru', 'docs.google.com', 'sheets.google.com',
+    'slides.google.com', 'drive.google.com', 'notion.so', 'confluence.atlassian.net',
+    'jira.atlassian.net', 'linkedin.com', 'trello.com', 'asana.com', 'monday.com',
+    'slack.com', 'app.slack.com', 'teams.microsoft.com', 'figma.com', 'miro.com'
+  ]);
+  const DOMAIN_STYLE_CHAT_HOSTS = new Set([
+    'web.telegram.org', 'discord.com', 'vk.com', 'web.whatsapp.com', 'reddit.com',
+    'x.com', 'twitter.com', 'instagram.com', 'facebook.com', 'threads.net',
+    'messenger.com', 't.me', 'youtube.com', 'twitch.tv'
+  ]);
+
+  const DOMAIN_STYLE_ANCHORS = Object.freeze({
+    tech: Object.freeze({
+      ru: ['код', 'сервер', 'ошибка', 'база', 'данных', 'функция', 'метод', 'тест', 'ветка', 'коммит', 'релиз', 'конфиг', 'запрос', 'система', 'модуль', 'сборка'],
+      en: ['code', 'server', 'error', 'bug', 'function', 'api', 'database', 'query', 'commit', 'branch', 'deploy', 'build', 'test', 'module', 'config', 'issue']
+    }),
+    work: Object.freeze({
+      ru: ['отчет', 'договор', 'встреча', 'проект', 'задача', 'клиент', 'команда', 'коллеги', 'согласовать', 'подпись', 'срок', 'письмо', 'счет', 'документ', 'план', 'бюджет'],
+      en: ['report', 'meeting', 'project', 'deadline', 'client', 'team', 'invoice', 'contract', 'schedule', 'review', 'please', 'regards', 'attached', 'update', 'proposal', 'approval']
+    }),
+    chat: Object.freeze({
+      ru: ['привет', 'дела', 'нормально', 'класс', 'круто', 'спасибо', 'пожалуйста', 'давай', 'сегодня', 'завтра', 'вечером', 'созвонимся', 'понял', 'хорошо', 'кстати', 'ладно'],
+      en: ['hey', 'thanks', 'awesome', 'cool', 'sure', 'yeah', 'gonna', 'tomorrow', 'tonight', 'later', 'sounds', 'good', 'great', 'please', 'sorry', 'check']
+    })
+  });
+
+  function classifySiteDomain(rawHost) {
+    if (!rawHost || typeof rawHost !== 'string') return '';
+    let host = rawHost.trim().toLowerCase();
+    if (!host) return '';
+    if (host.indexOf('://') !== -1) {
+      try {
+        host = new URL(host).hostname.toLowerCase();
+      } catch (_) {
+        return '';
+      }
+    }
+    host = host.replace(/^www\./, '').replace(/:\d+$/, '');
+    if (!host || host === 'local-file') return '';
+
+    if (DOMAIN_STYLE_TECH_HOSTS.has(host) || host.endsWith('.github.io') || host.endsWith('.stackoverflow.com')) {
+      return 'tech';
+    }
+    if (DOMAIN_STYLE_WORK_HOSTS.has(host) || host.endsWith('.atlassian.net') || host.endsWith('.office.com')) {
+      return 'work';
+    }
+    if (DOMAIN_STYLE_CHAT_HOSTS.has(host) || host.endsWith('.telegram.org') || host.endsWith('.reddit.com')) {
+      return 'chat';
+    }
+    return '';
+  }
+
+  function getDomainStyleProfile(semanticView, profile, langId, ruMorph) {
+    if (!semanticView || !semanticView.isNeuralView || !profile) return null;
+    if (langId !== 'ru' && langId !== 'en') return null;
+    const profMap = DOMAIN_STYLE_ANCHORS[profile];
+    if (!profMap || !profMap[langId]) return null;
+    if (!semanticView._domainProfiles) semanticView._domainProfiles = Object.create(null);
+    const cacheKey = profile + ':' + langId;
+    if (Object.prototype.hasOwnProperty.call(semanticView._domainProfiles, cacheKey)) {
+      return semanticView._domainProfiles[cacheKey];
+    }
+
+    const iso = ensureNeuralSemanticIso(semanticView, langId);
+    const model = semanticView.model;
+    if (!iso || !model) {
+      semanticView._domainProfiles[cacheKey] = null;
+      return null;
+    }
+
+    const anchors = profMap[langId];
+    const anchorSet = new Set();
+    const dim = model.dim;
+    const embQ = model.embQ;
+    const centroid = new Float32Array(dim);
+    let hitCount = 0;
+
+    for (let i = 0; i < anchors.length; i += 1) {
+      const aw = anchors[i];
+      anchorSet.add(aw);
+      const hit = lookupNeuralWordId(model, aw, langId, langId === 'ru' ? ruMorph : null);
+      if (!hit || hit.id < iso.start || hit.id >= iso.start + iso.count) continue;
+      const localIdx = hit.id - iso.start;
+      const ir = iso.invRaw[localIdx];
+      const ic = iso.invCen[localIdx];
+      const off = hit.id * dim;
+      for (let d = 0; d < dim; d += 1) {
+        centroid[d] += (embQ[off + d] * ir - iso.mean[d]) * ic;
+      }
+      hitCount += 1;
+    }
+
+    if (hitCount < 3) {
+      semanticView._domainProfiles[cacheKey] = null;
+      return null;
+    }
+    let normSq = 0.0;
+    for (let d = 0; d < dim; d += 1) normSq += centroid[d] * centroid[d];
+    const invNorm = 1.0 / Math.sqrt(normSq > 1e-9 ? normSq : 1.0);
+    for (let d = 0; d < dim; d += 1) centroid[d] *= invNorm;
+
+    const entry = { vec: centroid, anchorSet };
+    semanticView._domainProfiles[cacheKey] = entry;
+    return entry;
+  }
+
+  function computeDomainStyleLogitBias(semanticView, profile, word, langId, ruMorph) {
+    if (!semanticView || !profile || !word || word.indexOf(' ') !== -1) return 0;
+    const dp = getDomainStyleProfile(semanticView, profile, langId, ruMorph);
+    if (!dp) return 0;
+    const model = semanticView.model;
+    const iso = ensureNeuralSemanticIso(semanticView, langId);
+    if (!model || !iso) return 0;
+
+    const wLow = String(word).trim().toLowerCase();
+    const wFold = langId === 'ru' ? foldRuYo(wLow) : wLow;
+    const isAnchor = dp.anchorSet.has(wLow) || dp.anchorSet.has(wFold);
+
+    const wCosMin = T9_WEIGHTS.DOMAIN_STYLE_COS_MIN;
+    const wSlope = T9_WEIGHTS.DOMAIN_STYLE_LOGIT_SLOPE;
+    const wMaxBias = T9_WEIGHTS.DOMAIN_STYLE_MAX_LOGIT_BIAS;
+    const wAnchorMin = T9_WEIGHTS.DOMAIN_STYLE_ANCHOR_MIN_BIAS;
+
+    const hit = lookupNeuralWordId(model, wLow, langId, langId === 'ru' ? ruMorph : null);
+    if (!hit || hit.id < iso.start || hit.id >= iso.start + iso.count) {
+      return isAnchor ? wAnchorMin : 0;
+    }
+
+    const localIdx = hit.id - iso.start;
+    const ir = iso.invRaw[localIdx];
+    const ic = iso.invCen[localIdx];
+    const dim = model.dim;
+    const embQ = model.embQ;
+    const mean = iso.mean;
+    const cVec = dp.vec;
+    const off = hit.id * dim;
+    let dot = 0.0;
+    for (let d = 0; d < dim; d += 1) {
+      dot += (embQ[off + d] * ir - mean[d]) * ic * cVec[d];
+    }
+
+    let bias = 0;
+    if (dot > wCosMin) {
+      bias = Math.min(wMaxBias, (dot - wCosMin) * wSlope);
+    }
+    if (isAnchor && bias < wAnchorMin) bias = wAnchorMin;
+    return bias;
+  }
+
+  function applyDomainStyleBiasToLogits(logits, words, semanticView, profile, langId, ruMorph) {
+    if (!logits || !words || !semanticView || !profile) return;
+    const dp = getDomainStyleProfile(semanticView, profile, langId, ruMorph);
+    if (!dp) return;
+    const n = Math.min(logits.length, words.length);
+    for (let i = 0; i < n; i += 1) {
+      if (!Number.isFinite(logits[i])) continue;
+      const b = computeDomainStyleLogitBias(semanticView, profile, words[i], langId, ruMorph);
+      if (b > 0) logits[i] += b;
+    }
+  }
+
+  // === 2-словный Ghost Compose поверх KV-кэша neural_lm ===
+  function computeNeuralGhostCompose(model, baseCtxIds, firstWord, step1Info, topicWords, langId, ruMorph, opts, ctx) {
+    if (!model || !Array.isArray(baseCtxIds) || baseCtxIds.length === 0 || !firstWord) return null;
+    if (langId !== 'ru' && langId !== 'en') return null;
+    const w1 = String(firstWord).trim().toLowerCase();
+    if (!w1 || w1.indexOf(' ') !== -1) return null;
+    const context = ctx || {};
+    const ignoredSet = context.ignoredWordsSet;
+    if (ignoredSet && ignoredSet.has(w1)) return null;
+
+    const wStep1MinMargin = T9_WEIGHTS.GHOST_COMPOSE_STEP1_MIN_MARGIN;
+    const wStep2MinLogit = T9_WEIGHTS.GHOST_COMPOSE_STEP2_MIN_LOGIT;
+    const wStep2MinMargin = T9_WEIGHTS.GHOST_COMPOSE_STEP2_MIN_MARGIN;
+    const wNgramDiscount = T9_WEIGHTS.GHOST_COMPOSE_NGRAM_CONFIRM_DISCOUNT;
+    const wVocabScan = T9_WEIGHTS.GHOST_COMPOSE_VOCAB_SCAN;
+    const wMaxPhraseLen = T9_WEIGHTS.GHOST_COMPOSE_MAX_PHRASE_LEN;
+    const wRuGramMin = T9_WEIGHTS.GHOST_COMPOSE_RU_GRAMMAR_MIN;
+    const wEnGramMin = T9_WEIGHTS.GHOST_COMPOSE_EN_GRAMMAR_MIN;
+
+    const isPrefix = Boolean(step1Info && step1Info.isPrefixMatch);
+    const prefixLen = isPrefix ? (Number(step1Info.prefixLen) || 0) : 0;
+    const step1Margin = step1Info && Number.isFinite(step1Info.margin) ? step1Info.margin : 0;
+    if (!isPrefix && step1Margin < wStep1MinMargin) return null;
+    if (isPrefix && prefixLen < 2 && step1Margin < wStep1MinMargin) return null;
+
+    const w1Hit = lookupNeuralWordId(model, w1, langId, langId === 'ru' ? ruMorph : null);
+    if (!w1Hit || w1Hit.id < model.specialCount) return null;
+
+    const step2Ids = baseCtxIds.length >= NEURAL_MAX_SEQ_LEN
+      ? baseCtxIds.slice(baseCtxIds.length - (NEURAL_MAX_SEQ_LEN - 1))
+      : baseCtxIds.slice();
+    step2Ids.push(w1Hit.id);
+
+    const effectiveTopicWords = Array.isArray(topicWords) && topicWords.length >= 2 ? topicWords : [];
+    const qVec2 = computeNeuralContextQuery(model, step2Ids, effectiveTopicWords, langId, langId === 'ru' ? ruMorph : null);
+    if (!qVec2) return null;
+
+    const prevWord = opts && opts.prevWord ? String(opts.prevWord).trim().toLowerCase() : '';
+    const excl = new Set([w1]);
+    if (langId === 'ru') excl.add(foldRuYo(w1));
+    if (prevWord) {
+      excl.add(prevWord);
+      if (langId === 'ru') excl.add(foldRuYo(prevWord));
+    }
+    const cands = findNeuralNextWordCandidates(model, qVec2, langId, 4, wVocabScan, excl);
+    if (!cands || cands.length === 0) return null;
+
+    const top1 = cands[0];
+    const w2 = top1.word;
+    if (!w2 || (w2.length < 2 && !(langId === 'en' && w2 === 'a')) || (ignoredSet && ignoredSet.has(w2))) return null;
+    if (opts && opts.hyphenSupport === false && w2.indexOf('-') !== -1) return null;
+    if (w1.length + 1 + w2.length > wMaxPhraseLen) return null;
+    if (top1.logit < wStep2MinLogit) return null;
+
+    const w1Norm = langId === 'ru' ? foldRuYo(w1) : w1;
+    const w2Norm = langId === 'ru' ? foldRuYo(w2) : w2;
+    const prevNorm = prevWord && langId === 'ru' ? foldRuYo(prevWord) : prevWord;
+    let ngramConfirmed = false;
+    if (context.trigramsByPair && prevWord) {
+      const uTri = context.trigramsByPair.get(prevWord + '\t' + w1);
+      if (uTri && uTri.some((r) => r && r.next === w2)) ngramConfirmed = true;
+    }
+    if (!ngramConfirmed && context.bigramsByPrev) {
+      const uBi = context.bigramsByPrev.get(w1);
+      if (uBi && uBi.some((r) => r && r.next === w2)) ngramConfirmed = true;
+    }
+    if (!ngramConfirmed && context.corpusNgrams) {
+      if (prevWord && typeof lookupCorpusTrigramMatch === 'function') {
+        if (lookupCorpusTrigramMatch(context.corpusNgrams, prevWord, prevNorm, w1, w1Norm, w2, w2Norm, true)) {
+          ngramConfirmed = true;
+        }
+      }
+      if (!ngramConfirmed && typeof lookupCorpusBigramMatch === 'function') {
+        if (lookupCorpusBigramMatch(context.corpusNgrams, w1, w1Norm, w2, w2Norm, true)) {
+          ngramConfirmed = true;
+        }
+      }
+    }
+
+    const step2Margin = cands.length >= 2 ? top1.logit - cands[1].logit : top1.logit;
+    const minMargin = ngramConfirmed ? wStep2MinMargin * wNgramDiscount : wStep2MinMargin;
+    if (step2Margin < minMargin) return null;
+
+    if (langId === 'ru' && ruMorph && typeof inferRuTargetSlot === 'function' && typeof scoreRuSlotAgreement === 'function') {
+      const slot = inferRuTargetSlot(prevWord, w1, ruMorph, null);
+      if (slot && scoreRuSlotAgreement(w2, slot, ruMorph) < wRuGramMin) return null;
+      if (typeof getRuGrammarCaseMultiplier === 'function' && getRuGrammarCaseMultiplier(prevWord, w1, w2) < wRuGramMin) {
+        return null;
+      }
+    } else if (langId === 'en' && typeof getEnGrammarMultiplier === 'function') {
+      if (getEnGrammarMultiplier(prevWord, w1, w2) < wEnGramMin) return null;
+    }
+
+    return {
+      word2: w2,
+      phrase: w1 + ' ' + w2,
+      logit: top1.logit,
+      margin: step2Margin,
+      ngramConfirmed
     };
   }
   /**
@@ -9381,6 +9784,12 @@
       pipeline: 'prefix',
       stage: 'neural',
       description: 'Порог выхода уверенного нейро-лидера на #1 в префиксном ранжировании'
+    },
+    {
+      id: 'prefix.domain_style',
+      pipeline: 'prefix',
+      stage: 'neural',
+      description: 'Локальная адаптация стиля домена/сайта (on-device centroid bias)'
     }
   ]);
 
@@ -9553,6 +9962,15 @@
         : opts.semanticRerank === false
           ? false
           : settings.neuralRerank !== false);
+    const siteStyleEnabled =
+      !opts.disableSemanticBoost &&
+      (opts.siteStyleAdaptation !== undefined
+        ? opts.siteStyleAdaptation !== false
+        : settings.siteStyleAdaptation !== false);
+    const domainProfile =
+      siteStyleEnabled && opts.siteHost && typeof classifySiteDomain === 'function'
+        ? classifySiteDomain(opts.siteHost)
+        : '';
 
     const { headGovWord, skipGovWords, skipVerbObjMap } = resolvePrefixHeadGovernor(
       prevLower, prev2Lower, prev3Lower, prevIsRu, prevIsEn, ruTargetSlot, context, foldCfg, activeLangSet
@@ -9638,6 +10056,9 @@
       hasGrammarCtx,
       semanticEnabled,
       neuralEnabled,
+      siteStyleEnabled,
+      domainProfile,
+      neuralMeta: null,
       headGovWord,
       headGovRow,
       skipGovWords,
@@ -10757,7 +11178,62 @@
     }
   }
 
-  // Этап 4: нейро-смешивание (2-layer int8 Transformer + защитный override floor)
+  // Дополняет список тематических слов до 4 in-vocab терминами из Session Vocabulary
+  function collectNeuralTopicWithSession(state, neuralLangId, neuralRuMorph) {
+    const base = Array.isArray(state.topicWords) ? state.topicWords.slice(0, 16) : [];
+    const model = state.context.neuralLm;
+    if (!model || base.length >= 10 || !Array.isArray(state.sessionWords) || state.sessionWords.length === 0) {
+      return base;
+    }
+    const seen = new Set(base.map((w) => String(w || '').trim().toLowerCase()));
+    let added = 0;
+    for (let i = 0; i < state.sessionWords.length && added < 4 && base.length < 12; i += 1) {
+      const it = state.sessionWords[i];
+      const sw = (typeof it === 'string' ? it : (it && it.word ? it.word : '')).trim().toLowerCase();
+      if (!sw || sw.length < 3 || seen.has(sw)) continue;
+      const hit = lookupNeuralWordId(model, sw, neuralLangId, neuralRuMorph);
+      if (hit && hit.id >= model.specialCount) {
+        seen.add(sw);
+        base.push(sw);
+        added += 1;
+      }
+    }
+    return base;
+  }
+
+  function applyPrefixNeuralOverrideFloor(state, candWords, candBaseScores, preRanked, logits, mults, cfg) {
+    if (cfg.bestNeuralIdx <= 0 || isScorerDisabled(state.disabledScorers, 'prefix.neural_override_floor')) return;
+    const bestW = candWords[cfg.bestNeuralIdx];
+    const bestBaseSc = candBaseScores[cfg.bestNeuralIdx];
+    const gapOverPostTop = Number.isFinite(logits[cfg.postTopIdx]) ? cfg.bestNeuralLogit - logits[cfg.postTopIdx] : cfg.gapOverTop0;
+    const canNeuralOverrideTop1 =
+      (!cfg.topIsProtected && (cfg.neuralMargin >= cfg.wNOverrideMarginMin || cfg.gapOverTop0 >= cfg.wNOverrideGapOpen)) ||
+      (cfg.richLeftCtx && cfg.gapOverTop0 >= cfg.wNOverrideGapRich);
+    if (
+      !cfg.weakSingleCtx &&
+      !cfg.topIsHardProtected &&
+      !cfg.topSemBlocked &&
+      canNeuralOverrideTop1 &&
+      gapOverPostTop >= cfg.wNOverridePostGap &&
+      !state.personalProtectedWords.has(bestW) &&
+      !state.starterTriWords.has(bestW)
+    ) {
+      const leadStrength = Math.max(cfg.neuralMargin, cfg.gapOverTop0);
+      let floorTarget = cfg.maxUnprotectedNextSc * (leadStrength >= cfg.wNOverrideStrongLead ? cfg.wNOverrideFloorStrong : cfg.wNOverrideFloorNormal);
+      if (Number.isFinite(cfg.protectedCap) && bestBaseSc < preRanked[0][1] && floorTarget > cfg.protectedCap) {
+        floorTarget = Math.max(bestBaseSc, cfg.protectedCap);
+      }
+      const curBestSc = state.scoredMap.get(bestW) || bestBaseSc;
+      if (floorTarget > curBestSc) {
+        state.scoredMap.set(bestW, floorTarget);
+        if (state.sourceMap.get(bestW) !== 'userDict' && state.sourceMap.get(bestW) !== 'session') {
+          state.sourceMap.set(bestW, 'neural');
+        }
+      }
+    }
+  }
+
+  // Этап 4: нейро-смешивание (2-layer int8 Transformer + защитный override floor + domain style)
   function applyPrefixNeuralRerank(state) {
     if (
       isScorerDisabled(state.disabledScorers, 'prefix.neural_rerank') ||
@@ -10802,10 +11278,11 @@
       neuralRuMorph
     );
     if (!ctxIds) return;
+    const neuralTopics = collectNeuralTopicWithSession(state, neuralLangId, neuralRuMorph);
     const qVec = computeNeuralContextQuery(
       state.context.neuralLm,
       ctxIds,
-      state.topicWords,
+      neuralTopics,
       neuralLangId,
       neuralRuMorph
     );
@@ -10842,6 +11319,7 @@
     const wNSemUnblockLargeGap = T9_WEIGHTS.PREFIX_NEURAL_SEM_UNBLOCK_LARGE_GAP;
     const wNSemUnblockTop0MaxLogit = T9_WEIGHTS.PREFIX_NEURAL_SEM_UNBLOCK_TOP0_MAX_LOGIT;
     const wNPersonalPosDamp = T9_WEIGHTS.PREFIX_NEURAL_PERSONAL_POS_DAMP;
+    const wNPersonalSynergyDamp = T9_WEIGHTS.PREFIX_NEURAL_PERSONAL_SYNERGY_DAMP;
     const wNStarterTriMinMult = T9_WEIGHTS.PREFIX_NEURAL_STARTER_TRI_MIN_MULT;
     const wNStarterTriMaxMult = T9_WEIGHTS.PREFIX_NEURAL_STARTER_TRI_MAX_MULT;
     const wNRuMorphBlockBelow = T9_WEIGHTS.PREFIX_NEURAL_RU_MORPH_BLOCK_BELOW;
@@ -10855,13 +11333,6 @@
     const wNNonTopicBoostCap = T9_WEIGHTS.PREFIX_NEURAL_NON_TOPIC_BOOST_CAP;
     const wNMicroLogitGuard = T9_WEIGHTS.PREFIX_NEURAL_MICRO_LOGIT_GUARD;
     const wNSourceMinMult = T9_WEIGHTS.PREFIX_NEURAL_SOURCE_MIN_MULT;
-    const wNOverrideMarginMin = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_MARGIN_MIN;
-    const wNOverrideGapOpen = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_OPEN;
-    const wNOverrideGapRich = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_RICH;
-    const wNOverridePostGap = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_POST_GAP;
-    const wNOverrideStrongLead = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_STRONG_LEAD;
-    const wNOverrideFloorStrong = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_FLOOR_STRONG;
-    const wNOverrideFloorNormal = T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_FLOOR_NORMAL;
 
     const preRanked = Array.from(state.scoredMap.entries()).sort((a, b) => b[1] - a[1]);
     const baseRerankK = Math.min(wNBaseRerankK, preRanked.length);
@@ -10887,6 +11358,14 @@
     const logits = scoreNeuralCandidates(
       state.context.neuralLm, qVec, candWords, neuralLangId, neuralRuMorph, wNTemp
     );
+    if (
+      state.domainProfile &&
+      state.context.semanticEmbeddings &&
+      !isScorerDisabled(state.disabledScorers, 'prefix.domain_style') &&
+      typeof applyDomainStyleBiasToLogits === 'function'
+    ) {
+      applyDomainStyleBiasToLogits(logits, candWords, state.context.semanticEmbeddings, state.domainProfile, neuralLangId, neuralRuMorph);
+    }
 
     const topWord0 = candWords[0];
     const topIsHardProtected = state.personalProtectedWords.has(topWord0) || state.starterTriWords.has(topWord0);
@@ -10962,9 +11441,11 @@
       let m = mults[i];
       if (!Number.isFinite(m) || m === 1.0) continue;
 
+      const srcNow = state.sourceMap.get(w);
       if (state.personalProtectedWords.has(w)) {
         if (m < 1.0) continue;
-        m = 1.0 + (m - 1.0) * wNPersonalPosDamp;
+        const damp = srcNow === 'userDict' || srcNow === 'session' ? wNPersonalSynergyDamp : wNPersonalPosDamp;
+        m = 1.0 + (m - 1.0) * damp;
       } else if (state.starterTriWords.has(w)) {
         m = Math.max(wNStarterTriMinMult, Math.min(wNStarterTriMaxMult, m));
       }
@@ -11015,8 +11496,8 @@
         nextSc > baseSc &&
         m >= wNSourceMinMult &&
         !state.personalProtectedWords.has(w) &&
-        state.sourceMap.get(w) !== 'userDict' &&
-        state.sourceMap.get(w) !== 'session'
+        srcNow !== 'userDict' &&
+        srcNow !== 'session'
       ) {
         state.sourceMap.set(w, 'neural');
       }
@@ -11026,35 +11507,25 @@
       }
     }
 
-    if (bestNeuralIdx > 0 && !isScorerDisabled(state.disabledScorers, 'prefix.neural_override_floor')) {
-      const bestW = candWords[bestNeuralIdx];
-      const bestBaseSc = candBaseScores[bestNeuralIdx];
-      const gapOverPostTop = Number.isFinite(logits[postTopIdx]) ? bestNeuralLogit - logits[postTopIdx] : gapOverTop0;
-      const canNeuralOverrideTop1 =
-        (!topIsProtected && (neuralMargin >= wNOverrideMarginMin || gapOverTop0 >= wNOverrideGapOpen)) ||
-        (richLeftCtx && gapOverTop0 >= wNOverrideGapRich);
-      if (
-        !weakSingleCtx &&
-        !topIsHardProtected &&
-        !topSemBlocked &&
-        canNeuralOverrideTop1 &&
-        gapOverPostTop >= wNOverridePostGap &&
-        !state.personalProtectedWords.has(bestW) &&
-        !state.starterTriWords.has(bestW)
-      ) {
-        const leadStrength = Math.max(neuralMargin, gapOverTop0);
-        let floorTarget = maxUnprotectedNextSc * (leadStrength >= wNOverrideStrongLead ? wNOverrideFloorStrong : wNOverrideFloorNormal);
-        if (Number.isFinite(protectedCap) && bestBaseSc < preRanked[0][1] && floorTarget > protectedCap) {
-          floorTarget = Math.max(bestBaseSc, protectedCap);
-        }
-        const curBestSc = state.scoredMap.get(bestW) || bestBaseSc;
-        if (floorTarget > curBestSc) {
-          state.scoredMap.set(bestW, floorTarget);
-          if (state.sourceMap.get(bestW) !== 'userDict' && state.sourceMap.get(bestW) !== 'session') {
-            state.sourceMap.set(bestW, 'neural');
-          }
-        }
-      }
+    applyPrefixNeuralOverrideFloor(state, candWords, candBaseScores, preRanked, logits, mults, {
+      bestNeuralIdx, bestNeuralLogit, neuralMargin, gapOverTop0, postTopIdx, maxUnprotectedNextSc,
+      protectedCap, topIsProtected, topIsHardProtected, topSemBlocked, richLeftCtx, weakSingleCtx,
+      wNOverrideMarginMin: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_MARGIN_MIN,
+      wNOverrideGapOpen: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_OPEN,
+      wNOverrideGapRich: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_RICH,
+      wNOverridePostGap: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_POST_GAP,
+      wNOverrideStrongLead: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_STRONG_LEAD,
+      wNOverrideFloorStrong: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_FLOOR_STRONG,
+      wNOverrideFloorNormal: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_FLOOR_NORMAL
+    });
+
+    if (state.opts.ghostCompose) {
+      state.neuralMeta = {
+        ctxIds,
+        topicWords: neuralTopics,
+        langId: neuralLangId,
+        margin: neuralMargin
+      };
     }
   }
 
@@ -11081,7 +11552,8 @@
       bestWord,
       secondFreq,
       semanticCtxVec: state.semanticCtxVec,
-      semanticLangId: state.semanticLangId
+      semanticLangId: state.semanticLangId,
+      neuralMeta: state.neuralMeta
     };
   }
 
@@ -14154,6 +14626,7 @@
           autocorrect: hit.autocorrect,
           autocorrectReason: hit.autocorrectReason,
           translitWord: hit.translitWord || null,
+          ...(hit.composePhrase ? { composePhrase: hit.composePhrase, composeWord2: hit.composeWord2 } : {}),
           ...(midFix || {}),
           cached: true,
           tookMs: performance.now() - startedAt,
@@ -14188,7 +14661,8 @@
         prev3Word: opts.prev3Word, prev4Word: opts.prev4Word, leftContext: opts.leftContext,
         prevPunct: opts.prevPunct, prevClauseWord: opts.prevClauseWord, isBOS: Boolean(opts.isBOS),
         sessionWords: opts.sessionWords, topicWords, semanticRerank: opts.semanticRerank,
-        neuralRerank: opts.neuralRerank, nowMs: opts.nowMs, disabledScorers: opts.disabledScorers
+        neuralRerank: opts.neuralRerank, siteHost: opts.siteHost, siteStyleAdaptation: opts.siteStyleAdaptation,
+        ghostCompose: opts.ghostCompose, nowMs: opts.nowMs, disabledScorers: opts.disabledScorers
       },
       context
     );
@@ -14274,13 +14748,44 @@
       return '';
     });
 
+    let composePhrase = '';
+    let composeWord2 = '';
+    if (
+      opts.ghostCompose &&
+      !autocorrect &&
+      !isShorthandKey &&
+      merged.length > 0 &&
+      merged[0].indexOf(' ') === -1 &&
+      lowerQuery.length >= 2 &&
+      prefixRes.neuralMeta &&
+      context.neuralLm &&
+      typeof computeNeuralGhostCompose === 'function'
+    ) {
+      const compose = computeNeuralGhostCompose(
+        context.neuralLm,
+        prefixRes.neuralMeta.ctxIds,
+        merged[0],
+        { isPrefixMatch: true, prefixLen: lowerQuery.length, margin: prefixRes.neuralMeta.margin },
+        prefixRes.neuralMeta.topicWords,
+        prefixRes.neuralMeta.langId,
+        prefixRes.neuralMeta.langId === 'ru' ? context.ruMorph : null,
+        { prevWord, hyphenSupport },
+        context
+      );
+      if (compose && compose.phrase) {
+        composePhrase = compose.phrase;
+        composeWord2 = compose.word2;
+      }
+    }
+
     if (canCache) {
       queryCache.set(cacheKey, {
         suggestions: merged.slice(),
         suggestionSources: suggestionSources.slice(),
         autocorrect: autocorrectWord,
         autocorrectReason,
-        translitWord
+        translitWord,
+        ...(composePhrase ? { composePhrase, composeWord2 } : {})
       });
     }
 
@@ -14292,6 +14797,7 @@
       autocorrect: autocorrectWord,
       autocorrectReason,
       translitWord,
+      ...(composePhrase ? { composePhrase, composeWord2 } : {}),
       ...(midFix || {}),
       cached: false,
       tookMs: performance.now() - startedAt,
@@ -15189,6 +15695,11 @@
     findNeuralNextWordCandidates,
     computeNeuralRerankMultipliers,
     createSemanticViewFromNeuralLm,
+    classifySiteDomain,
+    getDomainStyleProfile,
+    computeDomainStyleLogitBias,
+    applyDomainStyleBiasToLogits,
+    computeNeuralGhostCompose,
     parseCorpusNgramsBuffer,
     lookupNgramWordId,
     forEachCorpusBigram,

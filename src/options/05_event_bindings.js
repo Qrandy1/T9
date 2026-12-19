@@ -132,6 +132,16 @@
       savePatch({ neuralRerank: optNeuralRerankEl.checked })
     );
   }
+  if (optGhostComposeEl) {
+    optGhostComposeEl.addEventListener('change', () =>
+      savePatch({ ghostCompose: optGhostComposeEl.checked })
+    );
+  }
+  if (optSiteStyleAdaptationEl) {
+    optSiteStyleAdaptationEl.addEventListener('change', () =>
+      savePatch({ siteStyleAdaptation: optSiteStyleAdaptationEl.checked })
+    );
+  }
   if (optSessionVocabularyEl) {
     optSessionVocabularyEl.addEventListener('change', () =>
       savePatch({ sessionVocabulary: optSessionVocabularyEl.checked })

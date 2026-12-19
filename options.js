@@ -89,6 +89,8 @@
   const optBigramSuggestionsEl = document.getElementById('opt-bigram-suggestions');
   const optSemanticRerankEl = document.getElementById('opt-semantic-rerank');
   const optNeuralRerankEl = document.getElementById('opt-neural-rerank');
+  const optGhostComposeEl = document.getElementById('opt-ghost-compose');
+  const optSiteStyleAdaptationEl = document.getElementById('opt-site-style-adaptation');
   const optSessionVocabularyEl = document.getElementById('opt-session-vocabulary');
   const optEmojiEl = document.getElementById('opt-emoji');
   const optSelectionToolbarEl = document.getElementById('opt-selection-toolbar');
@@ -930,6 +932,12 @@
     }
     if (optNeuralRerankEl) {
       optNeuralRerankEl.checked = currentSettings.neuralRerank !== false;
+    }
+    if (optGhostComposeEl) {
+      optGhostComposeEl.checked = currentSettings.ghostCompose !== false;
+    }
+    if (optSiteStyleAdaptationEl) {
+      optSiteStyleAdaptationEl.checked = currentSettings.siteStyleAdaptation !== false;
     }
     if (optSessionVocabularyEl) {
       optSessionVocabularyEl.checked = currentSettings.sessionVocabulary !== false;
@@ -2261,6 +2269,16 @@
   if (optNeuralRerankEl) {
     optNeuralRerankEl.addEventListener('change', () =>
       savePatch({ neuralRerank: optNeuralRerankEl.checked })
+    );
+  }
+  if (optGhostComposeEl) {
+    optGhostComposeEl.addEventListener('change', () =>
+      savePatch({ ghostCompose: optGhostComposeEl.checked })
+    );
+  }
+  if (optSiteStyleAdaptationEl) {
+    optSiteStyleAdaptationEl.addEventListener('change', () =>
+      savePatch({ siteStyleAdaptation: optSiteStyleAdaptationEl.checked })
     );
   }
   if (optSessionVocabularyEl) {
