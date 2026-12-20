@@ -224,33 +224,24 @@ function fixSelectedText(index, rawText, opts = {}) {
     }
 
     if (res && res.ok && res.autocorrect) {
-      if (
-        res.replacePrevWord &&
-        prevTokenPartIdx >= 0 &&
-        !prevTrail &&
-        !lead &&
-        i > 0 &&
-        parts[i - 1] === ' '
-      ) {
-        if (res.prevReplacement) {
+      if (res.replacePrevWord) {
+        // Ответ относится к паре целиком. При несовпадении границ пропускаем
+        // его, сохраняя текущее слово в истории для следующего запроса.
+        const canEditPair = i >= 2 && prevTokenPartIdx === i - 2 &&
+          !prevTrail && !lead && parts[i - 1] === ' ' &&
+          parts[prevTokenPartIdx] === prevLead + prevRawCore;
+        if (canEditPair && res.prevReplacement) {
           const fixedPrev = applyCaseForSelection(res.prevReplacement, prevRawCore);
           if (fixedPrev !== prevRawCore) {
-            const prevChunkNow = parts[prevTokenPartIdx];
-            if (prevChunkNow === prevLead + prevRawCore) {
-              parts[prevTokenPartIdx] = prevLead + fixedPrev;
-            } else if (prevChunkNow.endsWith(prevRawCore)) {
-              parts[prevTokenPartIdx] =
-                prevChunkNow.slice(0, prevChunkNow.length - prevRawCore.length) + fixedPrev;
-            }
+            parts[prevTokenPartIdx] = prevLead + fixedPrev;
             prevWord = fixedPrev.toLowerCase();
             prevRawCore = fixedPrev;
             changedCount += 1;
           }
-        } else {
+        } else if (canEditPair) {
           const mergedWord = applyCaseForSelection(res.autocorrect, prevRawCore);
-          parts[prevTokenPartIdx] = prevLead + mergedWord + trail;
-          parts[i - 1] = '';
-          parts[i] = '';
+          parts.splice(prevTokenPartIdx, 3, prevLead + mergedWord + trail);
+          i = prevTokenPartIdx;
           changedCount += 1;
           if (/[.!?…\n]/.test(trail) || (i + 1 < parts.length && /\n/.test(parts[i + 1]))) {
             resetPrev(true);
@@ -270,7 +261,14 @@ function fixSelectedText(index, rawText, opts = {}) {
       } else if (res.autocorrect.toLowerCase() !== core.toLowerCase()) {
         const replaced = applyCaseForSelection(res.autocorrect, core);
         if (replaced !== core) {
-          parts[i] = lead + replaced + trail;
+          // После split следующая правка должна затрагивать только последнее
+          // слово. Сохраняем чередование слов и разделителей и для прохода запятых.
+          const fragments = replaced.split(/(\s+)/);
+          fragments[0] = lead + fragments[0];
+          fragments[fragments.length - 1] += trail;
+          parts.splice(i, 1, ...fragments);
+          i += fragments.length - 1;
+          if (fragments.length > 1) lead = '';
           changedCount += 1;
           core = replaced;
         }

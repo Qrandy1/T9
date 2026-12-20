@@ -749,6 +749,35 @@ async function runTests() {
     assert(fixRes2.fixedText.includes('ClickHouse'), 'Session word ClickHouse must stay intact: ' + fixRes2.fixedText);
     assert(fixRes2.fixedText.includes('https://example.com'), 'URL must stay intact: ' + fixRes2.fixedText);
 
+    // B7: a two-word edit must never be applied to the second word alone.
+    const selectionCases = [
+      ['a apple', 'an apple', 1],
+      ['ни кто', 'никто', 1],
+      ['потомучто что', 'потому что', 2],
+      ['Потомучто что что!', 'Потому что!', 3],
+      ['«потомучто что»', '«потому что»', 2],
+      ['я ушел потомучто что устал', 'я ушёл, потому что устал', 4]
+    ];
+    for (const gap of ['  ', '\t', '\n', '\r\n', '\u00a0']) {
+      for (const text of ['a' + gap + 'apple', 'ни' + gap + 'кто']) {
+        selectionCases.push([text, text, 0]);
+      }
+    }
+    for (const text of ['a "apple"', 'a «apple»', 'ни «кто»', '«ни» кто']) {
+      selectionCases.push([text, text, 0]);
+    }
+    for (const [text, expected, count] of selectionCases) {
+      const fix = value => send({ type: 'T9_FIX_SELECTION', text: value, smartRussianCommas: true });
+      const first = await fix(text);
+      assert.strictEqual(first.ok, true);
+      assert.strictEqual(first.fixedText, expected, JSON.stringify(text));
+      assert.strictEqual(first.changedCount, count, JSON.stringify(text));
+      const second = await fix(first.fixedText);
+      assert.strictEqual(second.ok, true);
+      assert.strictEqual(second.fixedText, expected, JSON.stringify(text));
+      assert.strictEqual(second.changedCount, 0, JSON.stringify(text));
+    }
+
     console.log('✓ Upgraded fixSelectedText (lookback, spacebar-miss, merge, case, commas, sessionWords) passed');
   }
 
