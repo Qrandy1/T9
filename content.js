@@ -323,6 +323,7 @@
   let latestAutocorrectRequestId = 0;
   let pendingAutoTrigger = null;
   let autocorrectLogSeq = 0;
+  let selectionActionSeq = 0;
   let pendingLatencySumMs = 0;
   let pendingLatencyCount = 0;
   let pendingLatencySamples = [];
@@ -345,7 +346,76 @@
   let exactSnippetsMap = new Map(); // trigger exact -> { trigger, expansion, caseSensitive }
   let snippetsMap = new Map(); // triggerLower -> { trigger, expansion, caseSensitive }
   let ignoredWordsSet = new Set();
+  let sessionIgnoredWordsSet = new Set();
+  let topSitePolicy = { resolved: false, allowed: true, topAllowed: true, frameAllowed: true, fetching: false, seq: 0 };
+  let lastKnownHref = typeof window !== 'undefined' && window.location ? String(window.location.href || '') : '';
+  let activeAttrObserver = null;
+  let observedTargetEl = null;
   let settings = SETTINGS_MOD ? SETTINGS_MOD.mergeSettings({}) : { ...DEFAULT_SETTINGS };
+
+  function isSubframeWindow() {
+    if (typeof window === 'undefined') return false;
+    try {
+      if (window.top && window.self && window.self !== window.top) return true;
+      if (window.top && window !== window.top) return true;
+      if (window.frameElement) return true;
+    } catch (_) {
+      return true;
+    }
+    return false;
+  }
+
+  function stopWatchingTargetAttributes() {
+    observedTargetEl = null;
+    if (activeAttrObserver) {
+      try { activeAttrObserver.disconnect(); } catch (_) {}
+    }
+  }
+
+  function watchTargetAttributes(el) {
+    if (typeof MutationObserver !== 'function') return;
+    if (!el || el.nodeType !== 1) {
+      stopWatchingTargetAttributes();
+      return;
+    }
+    if (observedTargetEl === el) return;
+    stopWatchingTargetAttributes();
+    if (!activeAttrObserver) {
+      activeAttrObserver = new MutationObserver(() => {
+        if (!observedTargetEl) return;
+        const stillEligible = resolveEditableTarget(observedTargetEl);
+        if (!stillEligible || !isExtensionActiveOnSite(observedTargetEl)) {
+          resetRuntimeState();
+        }
+      });
+    }
+    try {
+      activeAttrObserver.observe(el, {
+        attributes: true,
+        attributeFilter: [
+          'type', 'autocomplete', 'inputmode', 'name', 'id',
+          'readonly', 'disabled', 'contenteditable', 'data-t9-ignore',
+          'spellcheck', 'autocorrect', 'data-gramm', 'aria-disabled', 'aria-readonly'
+        ]
+      });
+      observedTargetEl = el;
+    } catch (_) {
+      observedTargetEl = null;
+    }
+  }
+
+  function checkSpaNavigation() {
+    if (typeof window === 'undefined' || !window.location) return false;
+    const curHref = String(window.location.href || '');
+    if (curHref === lastKnownHref) return false;
+    lastKnownHref = curHref;
+    resetRuntimeState();
+    if (isSubframeWindow()) {
+      topSitePolicy.resolved = false;
+      refreshTopSitePolicy(true);
+    }
+    return true;
+  }
 
   function debugLog(...args) {
     if (settings.debug) {
@@ -361,7 +431,7 @@
   }
 
   function rebuildIgnoredWordsSet(rawIgnored) {
-    const next = new Set();
+    const next = new Set(sessionIgnoredWordsSet);
     if (rawIgnored && typeof rawIgnored === 'object' && !Array.isArray(rawIgnored)) {
       const keys = Object.keys(rawIgnored);
       for (let i = 0; i < keys.length; i += 1) {
@@ -420,18 +490,51 @@
     }
   }
 
-  function getCurrentSiteKey() {
+  function getOwnSiteKey() {
     if (typeof window === 'undefined' || !window.location) return '';
-    const direct = getSiteKeyFromUrl(window.location.href);
-    if (direct) return direct;
-    if (window.location.ancestorOrigins && window.location.ancestorOrigins.length > 0) {
-      const fromAncestor = getSiteKeyFromUrl(window.location.ancestorOrigins[0]);
-      if (fromAncestor) return fromAncestor;
+    return getSiteKeyFromUrl(window.location.href);
+  }
+
+  function getAncestorSiteKeysInfo() {
+    const keys = [];
+    const seen = new Set();
+    let topVerifiedSync = !isSubframeWindow();
+    const pushKey = (rawUrl) => {
+      const k = getSiteKeyFromUrl(rawUrl);
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        keys.push(k);
+      }
+      return k;
+    };
+    if (typeof window !== 'undefined' && window.location) {
+      const ao = window.location.ancestorOrigins;
+      if (ao && ao.length > 0) {
+        topVerifiedSync = true;
+        for (let i = ao.length - 1; i >= 0; i -= 1) {
+          pushKey(ao[i]);
+        }
+      }
+      if (!topVerifiedSync) {
+        try {
+          if (window.top && window.top.location && window.top.location.href) {
+            const topKey = pushKey(window.top.location.href);
+            if (topKey) topVerifiedSync = true;
+          }
+        } catch (_) {}
+      }
     }
     if (typeof document !== 'undefined' && document.referrer) {
-      return getSiteKeyFromUrl(document.referrer);
+      pushKey(document.referrer);
     }
-    return '';
+    return { keys, topVerifiedSync };
+  }
+
+  function getCurrentSiteKey() {
+    const direct = getOwnSiteKey();
+    if (direct) return direct;
+    const anc = getAncestorSiteKeysInfo();
+    return anc.keys.length > 0 ? anc.keys[0] : '';
   }
 
   function isSandboxTestEl(el) {
@@ -451,6 +554,44 @@
     return false;
   }
 
+  function isSingleSiteKeyAllowed(siteKey) {
+    if (settings.siteFilterMode === 'whitelist') {
+      if (!siteKey) return false;
+      return matchesAnySitePattern(siteKey, settings.allowedSites);
+    }
+    if (siteKey && matchesAnySitePattern(siteKey, settings.disabledSites)) {
+      return false;
+    }
+    return true;
+  }
+
+  function hasActiveSiteRestrictions() {
+    return (
+      settings.siteFilterMode === 'whitelist' ||
+      (Array.isArray(settings.disabledSites) && settings.disabledSites.length > 0)
+    );
+  }
+
+  function refreshTopSitePolicy(force) {
+    if (!isSubframeWindow()) return;
+    if (topSitePolicy.fetching && !force) return;
+    const seq = ++topSitePolicy.seq;
+    topSitePolicy.fetching = true;
+    sendBackgroundMessage({ type: 'T9_GET_SITE_POLICY' }, (res) => {
+      if (seq !== topSitePolicy.seq) return;
+      topSitePolicy.fetching = false;
+      if (res && res.ok) {
+        topSitePolicy.resolved = true;
+        topSitePolicy.allowed = Boolean(res.allowed);
+        topSitePolicy.topAllowed = Boolean(res.topAllowed);
+        topSitePolicy.frameAllowed = Boolean(res.frameAllowed);
+        if (!topSitePolicy.allowed) {
+          resetRuntimeState();
+        }
+      }
+    });
+  }
+
   function isExtensionActiveOnSite(targetEl) {
     if (!settings.enabled || isTabPaused) return false;
     if (targetEl && targetEl.closest && targetEl.closest('[data-t9-ignore="true"]')) {
@@ -463,14 +604,40 @@
     ) {
       return isSandboxTestEl(targetEl);
     }
-    const siteKey = getCurrentSiteKey();
-    if (settings.siteFilterMode === 'whitelist') {
-      if (!siteKey) return false;
-      return matchesAnySitePattern(siteKey, settings.allowedSites);
+
+    const ownKey = getOwnSiteKey();
+    if (!isSubframeWindow()) {
+      return isSingleSiteKeyAllowed(ownKey);
     }
-    if (siteKey && matchesAnySitePattern(siteKey, settings.disabledSites)) {
+
+    if (ownKey && !isSingleSiteKeyAllowed(ownKey)) {
       return false;
     }
+
+    const anc = getAncestorSiteKeysInfo();
+    for (let i = 0; i < anc.keys.length; i += 1) {
+      if (!isSingleSiteKeyAllowed(anc.keys[i])) {
+        return false;
+      }
+    }
+
+    if (topSitePolicy.resolved) {
+      if (!topSitePolicy.allowed) return false;
+      return true;
+    }
+
+    refreshTopSitePolicy(false);
+
+    if (hasActiveSiteRestrictions()) {
+      if (anc.topVerifiedSync) {
+        if (!ownKey && settings.siteFilterMode === 'whitelist' && anc.keys.length === 0) {
+          return false;
+        }
+        return true;
+      }
+      return false;
+    }
+
     return true;
   }
 
@@ -479,6 +646,7 @@
     latestAutocorrectRequestId += 1;
     pendingAutoTrigger = null;
     mirrorStyleCache = null;
+    stopWatchingTargetAttributes();
     if (popupDelayTimer) {
       clearTimeout(popupDelayTimer);
       popupDelayTimer = null;
@@ -494,9 +662,13 @@
     lastAutoInsertedSpace = null;
     lastCommittedTokenSig = null;
     lastCompletedByT9Sig = null;
+    pendingLateEditChecks = [];
     sessionTopicWords = [];
     topicCacheState = { el: null, len: -1, contextKey: '', at: 0, words: [] };
-    hidePopup();
+    if (sessionVocabMap) sessionVocabMap.clear();
+    sessionVocabScanState = { at: 0, el: null, fieldLen: -1 };
+    hidePopup(true);
+    hideAutocorrectToast(true);
     hideSelectionToolbar(true);
   }
 
@@ -514,7 +686,11 @@
         rebuildSnippetsMap(items ? items.userSnippets : {});
         rebuildIgnoredWordsSet(items ? items.ignoredWords : {});
         applyThemeAttributes();
-        if (!settings.enabled || isTabPaused) {
+        if (isSubframeWindow()) {
+          topSitePolicy.resolved = false;
+          refreshTopSitePolicy(true);
+        }
+        if (!isExtensionActiveOnSite(activeTarget ? activeTarget.el : null)) {
           resetRuntimeState();
         }
       });
@@ -525,6 +701,7 @@
         if (areaName !== 'local') return;
         const patch = {};
         const keys = Object.keys(changes);
+        let sitePolicyChanged = false;
         for (let i = 0; i < keys.length; i += 1) {
           const k = keys[i];
           if (k === 'userSnippets') {
@@ -532,12 +709,19 @@
           } else if (k === 'ignoredWords') {
             rebuildIgnoredWordsSet(changes.ignoredWords.newValue);
           } else {
+            if (k === 'disabledSites' || k === 'allowedSites' || k === 'siteFilterMode' || k === 'enabled') {
+              sitePolicyChanged = true;
+            }
             patch[k] = changes[k].newValue;
           }
         }
         settings = normalizeSettings({ ...settings, ...patch });
         rebuildLanguagePatterns();
         applyThemeAttributes();
+        if (sitePolicyChanged && isSubframeWindow()) {
+          topSitePolicy.resolved = false;
+          refreshTopSitePolicy(true);
+        }
         if (!isExtensionActiveOnSite(activeTarget ? activeTarget.el : null)) {
           resetRuntimeState();
         } else {
@@ -3622,7 +3806,11 @@
           mode: 'word',
           source: 'toast'
         },
-        () => {}
+        (res) => {
+          if (res && res.temporary) {
+            showStatusToast(`«${originalWord}» не исправляется в этом приватном окне`, 1400);
+          }
+        }
       );
       showStatusToast(`«${originalWord}» больше не автоисправляется`, 1400);
     });
@@ -5354,7 +5542,15 @@
         }
 
         if (!response || !response.ok) {
-          hidePopup();
+          if (response && response.blocked) {
+            if (isSubframeWindow()) {
+              topSitePolicy.resolved = true;
+              topSitePolicy.allowed = false;
+            }
+            resetRuntimeState();
+          } else {
+            hidePopup();
+          }
           return;
         }
 
@@ -5856,10 +6052,15 @@
         ? word.length
         : Math.max(0, word.length - originalPrefix.length);
 
+    const selectionActionId = settings.learningEnabled
+      ? `sel-${Date.now()}-${++selectionActionSeq}`
+      : null;
+
     if (settings.learningEnabled) {
       sendBackgroundMessage(
         {
           type: 'T9_RECORD_SELECTION',
+          actionId: selectionActionId,
           word,
           prevWord: wordInfo.prevWord || null,
           prev2Word: wordInfo.prev2Word || null,
@@ -5882,6 +6083,7 @@
     }
 
     lastAcceptedSuggestion = {
+      actionId: selectionActionId,
       kind: acceptedTarget.kind,
       el: acceptedTarget.el,
       mode: wordInfo.mode,
@@ -5928,8 +6130,13 @@
     }
 
     const lower = rawWord.toLowerCase();
+    sessionIgnoredWordsSet.add(lower);
     ignoredWordsSet.add(lower);
-    sendBackgroundMessage({ type: 'T9_IGNORED_ADD', word: lower }, () => {});
+    sendBackgroundMessage({ type: 'T9_IGNORED_ADD', word: lower }, (res) => {
+      if (res && res.temporary) {
+        showStatusToast(`«${rawWord}» скрыто только в этом приватном окне`, 1400);
+      }
+    });
 
     if (currentAutocorrect && currentAutocorrect.word && currentAutocorrect.word.toLowerCase() === lower) {
       currentAutocorrect = null;
@@ -6311,11 +6518,17 @@
     pendingLateEditChecks = kept;
   }
 
-  function recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet, reason) {
+  function recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet, reason, presetIds = null) {
     const canTrack = Boolean(target && target.el && !isSensitiveField(target.el));
     const canLog = !isSnippet && canTrack;
     const effectiveReason = isSnippet ? 'snippet' : String(reason || 'typo');
-    const logId = canLog ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
+    const logId =
+      presetIds && presetIds.logId !== undefined
+        ? presetIds.logId
+        : canLog
+          ? `ac-${Date.now()}-${++autocorrectLogSeq}`
+          : null;
+    const actionId = presetIds && presetIds.actionId ? presetIds.actionId : logId;
     const snippetMetricId = isSnippet && canTrack ? `sn-${Date.now()}-${++autocorrectLogSeq}` : null;
     if (logId) {
       sendBackgroundMessage(
@@ -6341,6 +6554,7 @@
     if (target.kind === 'input') {
       lastAutocorrect = {
         logId,
+        actionId,
         snippetMetricId,
         reason: effectiveReason,
         kind: 'input',
@@ -6358,6 +6572,7 @@
 
     lastAutocorrect = {
       logId,
+      actionId,
       snippetMetricId,
       reason: effectiveReason,
       kind: 'contenteditable',
@@ -6388,10 +6603,15 @@
       recordSessionTopicWord(replacement);
     }
 
+    const canTrack = Boolean(target && target.el && !isSensitiveField(target.el));
+    const logId = !isSnippet && canTrack ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
+    const actionId = logId || (!isSnippet ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null);
+
     if (!isSnippet && settings.learningEnabled) {
       sendBackgroundMessage(
         {
           type: 'T9_COMMIT_WORD',
+          actionId,
           word: replacement,
           prevWord: wordInfo.prevWord || null,
           prev2Word: wordInfo.prev2Word || null,
@@ -6403,7 +6623,7 @@
     }
 
     debugLog(isSnippet ? 'Раскрыт сниппет:' : 'Автозамена:', wordInfo.prefix, '→', replacement);
-    recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet, reason);
+    recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet, reason, { logId, actionId });
     dismissedSignature = null;
     undoneSignature = null;
     hidePopup(true);
@@ -6426,13 +6646,14 @@
         : null;
 
     let committedWord = false;
-    function commitFinalWord(wordToCommit, isReplacement) {
+    function commitFinalWord(wordToCommit, isReplacement, actionId) {
       if (committedWord || !commitOpts || !settings.learningEnabled || !wordToCommit) return;
       if (isReplacement ? !commitOpts.shouldCommit : !commitOpts.commitRawIfNoFix) return;
       committedWord = true;
       sendBackgroundMessage(
         {
           type: 'T9_COMMIT_WORD',
+          actionId: actionId || undefined,
           word: wordToCommit,
           prevWord: wordInfo.prevWord || null,
           prev2Word: wordInfo.prev2Word || null,
@@ -6574,14 +6795,18 @@
           if (!isSensitiveField(target.el)) {
             recordSessionTopicWord(finalReplacement);
           }
-          commitFinalWord(finalReplacement, true);
+          const canTrackIn = Boolean(target && target.el && !isSensitiveField(target.el));
+          const inLogId = canTrackIn ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
+          const inActionId = inLogId || `ac-${Date.now()}-${++autocorrectLogSeq}`;
+          commitFinalWord(finalReplacement, true, inActionId);
           recordLastAutocorrect(
             target,
             replacePrevWord ? { ...wordInfo, start: replaceStart, prefix: originalSpan } : wordInfo,
             finalReplacement,
             triggerChar,
             false,
-            response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo')
+            response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo'),
+            { logId: inLogId, actionId: inActionId }
           );
           showAutocorrectToast(target, originalSpan, finalReplacement);
           if (typedAfterLen === 0) {
@@ -6658,7 +6883,10 @@
         if (!isSensitiveField(target.el)) {
           recordSessionTopicWord(finalReplacement);
         }
-        commitFinalWord(finalReplacement, true);
+        const canTrackCe = Boolean(target && target.el && !isSensitiveField(target.el));
+        const ceLogId = canTrackCe ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
+        const ceActionId = ceLogId || `ac-${Date.now()}-${++autocorrectLogSeq}`;
+        commitFinalWord(finalReplacement, true, ceActionId);
         if (afterLen === 0) {
           recordLastAutocorrect(
             target,
@@ -6666,7 +6894,8 @@
             finalReplacement,
             triggerChar,
             false,
-            response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo')
+            response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo'),
+            { logId: ceLogId, actionId: ceActionId }
           );
           hidePopup(true);
         } else if (settings.showSuggestions) {
@@ -6722,6 +6951,7 @@
       sendBackgroundMessage(
         {
           type: 'T9_ROLLBACK_SELECTION',
+          actionId: rec.actionId || undefined,
           word: rec.word,
           prevWord: rec.prevWord || null,
           prev2Word: rec.prev2Word || null
@@ -6735,10 +6965,12 @@
         sessionTopicWords = sessionTopicWords.filter((w) => !undoneTokens.has(w));
         topicCacheState.at = 0;
       }
-      sendBackgroundMessage(
-        { type: 'T9_RECORD_DISMISSAL', prefix: rec.originalPrefix, word: rec.word },
-        () => {}
-      );
+      if (settings.learningEnabled) {
+        sendBackgroundMessage(
+          { type: 'T9_RECORD_DISMISSAL', prefix: rec.originalPrefix, word: rec.word },
+          () => {}
+        );
+      }
     }
     debugLog('One-Backspace Undo подсказки:', rec.word, '→', rec.originalPrefix);
     return true;
@@ -6774,6 +7006,7 @@
     sendBackgroundMessage(
       {
         type: 'T9_ROLLBACK_SELECTION',
+        actionId: rec.actionId || undefined,
         word: rec.word,
         prevWord: rec.prevWord || null,
         prev2Word: rec.prev2Word || null
@@ -6818,6 +7051,7 @@
       const originalWord = lastAutocorrect.originalWord;
       const replacedWord = lastAutocorrect.replacedWord;
       const undoLogId = lastAutocorrect.logId;
+      const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
@@ -6842,7 +7076,7 @@
         );
       } else if (!wasSnippet && !isComma) {
         sendBackgroundMessage(
-          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord, reason: undoReason },
+          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, actionId: undoActionId, original: originalWord, replaced: replacedWord, reason: undoReason },
           (res) => {
             if (
               !options.skipAdaptiveToast &&
@@ -6905,6 +7139,7 @@
       const originalWord = lastAutocorrect.originalWord;
       const replacedWord = lastAutocorrect.replacedWord;
       const undoLogId = lastAutocorrect.logId;
+      const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
@@ -6929,7 +7164,7 @@
         );
       } else if (!wasSnippet && !isComma) {
         sendBackgroundMessage(
-          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord, reason: undoReason },
+          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, actionId: undoActionId, original: originalWord, replaced: replacedWord, reason: undoReason },
           (res) => {
             if (
               !options.skipAdaptiveToast &&
@@ -6980,6 +7215,7 @@
   function handleInput(event) {
     if (isProgrammaticEdit) return;
     if (isFromOwnHost(event)) return;
+    checkSpaNavigation();
     if (suggestionContext) hidePopup(true);
     if (event.isComposing || composing) return;
     if (selToolbarOpen) hideSelectionToolbar(true);
@@ -6987,10 +7223,7 @@
     const rawNode = getEventTarget(event);
     const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
     if (!isExtensionActiveOnSite(rawNode || (target && target.el))) {
-      latestRequestId += 1;
-      latestAutocorrectRequestId += 1;
-      pendingAutoTrigger = null;
-      hidePopup(true);
+      resetRuntimeState();
       return;
     }
 
@@ -7010,12 +7243,10 @@
     }
 
     if (!target) {
-      latestRequestId += 1;
-      latestAutocorrectRequestId += 1;
-      pendingAutoTrigger = null;
-      hidePopup();
+      resetRuntimeState();
       return;
     }
+    watchTargetAttributes(target.el);
 
     if (pendingAutoTrigger) {
       let matchesExpectedTrigger = false;
@@ -7100,10 +7331,12 @@
   function handleKeyDown(event) {
     if (isProgrammaticEdit) return;
     if (isFromOwnHost(event) || event.isComposing) return;
+    checkSpaNavigation();
 
     const rawNode = getEventTarget(event);
     const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
     const targetNode = rawNode || (target && target.el);
+    if (target) watchTargetAttributes(target.el);
 
     // Глобальная пауза на текущей вкладке (срабатывает даже когда пауза уже включена, чтобы можно было снять).
     if (
@@ -7237,7 +7470,11 @@
     }
 
     if (!target) {
-      hideSelectionToolbar();
+      if (isOpen || selToolbarOpen || lastAutocorrect || lastAcceptedSuggestion || pendingAutoTrigger) {
+        resetRuntimeState();
+      } else {
+        hideSelectionToolbar();
+      }
       return;
     }
 
@@ -7679,10 +7916,17 @@
         const dismissedWord = suggestions[selectedIndex] || suggestions[0];
         if (dismissedWord) {
           if (activeUsagePopup) activeUsagePopup.dismissed = true;
-          sendBackgroundMessage(
-            { type: 'T9_RECORD_DISMISSAL', prefix: wordInfo.prefix, word: dismissedWord },
-            () => {}
-          );
+          if (settings.learningEnabled) {
+            sendBackgroundMessage(
+              { type: 'T9_RECORD_DISMISSAL', prefix: wordInfo.prefix, word: dismissedWord },
+              () => {}
+            );
+          } else {
+            sendBackgroundMessage(
+              { type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_dismissed', count: 1 },
+              () => {}
+            );
+          }
         }
       }
       dismissedSignature = wordInfo ? getFieldSignature(activeTarget, wordInfo) : null;
@@ -7735,6 +7979,7 @@
 
   function handleMouseUp(event) {
     if (isFromOwnHost(event)) return;
+    checkSpaNavigation();
     const rawNode = getEventTarget(event);
     const directTarget = resolveEditableTarget(rawNode);
     if (!directTarget) {
@@ -7789,6 +8034,7 @@
         hideSelectionToolbar();
       }
       if (!activeFocused) {
+        if (!selFocused) stopWatchingTargetAttributes();
         latestRequestId += 1;
         latestAutocorrectRequestId += 1;
         pendingAutoTrigger = null;
@@ -7884,6 +8130,18 @@
       document.removeEventListener('focusin', handleFocusInBootstrap, true);
       document.removeEventListener('input', handleInputBootstrap, true);
     }
+    document.addEventListener('focusin', (event) => {
+      if (isFromOwnHost(event)) return;
+      checkSpaNavigation();
+      const rawNode = getEventTarget(event);
+      const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+      if (target && isExtensionActiveOnSite(target.el)) {
+        watchTargetAttributes(target.el);
+      } else {
+        stopWatchingTargetAttributes();
+        if (isOpen || selToolbarOpen) hidePopup(true);
+      }
+    }, true);
     document.addEventListener('beforeinput', handlePreviewInput, true);
     document.addEventListener('input', handleInput, true);
     document.addEventListener('compositionstart', () => {
@@ -7909,6 +8167,13 @@
         handleImmediateDismiss();
       }
     });
+    window.addEventListener('popstate', checkSpaNavigation);
+    window.addEventListener('hashchange', checkSpaNavigation);
+    try {
+      if (typeof navigation !== 'undefined' && navigation && typeof navigation.addEventListener === 'function') {
+        navigation.addEventListener('currententrychange', checkSpaNavigation);
+      }
+    } catch (_) {}
     window.addEventListener('blur', () => {
       lastAutocorrect = null;
       lastAcceptedSuggestion = null;
@@ -7931,6 +8196,7 @@
     const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
     if (!target) return;
     activateRuntime();
+    watchTargetAttributes(target.el);
   }
 
   function handleInputBootstrap(event) {
@@ -7947,7 +8213,9 @@
   document.addEventListener('input', handleInputBootstrap, true);
 
   const initialFocusedEl = getDeepActiveElement();
-  if (initialFocusedEl && resolveEditableTarget(initialFocusedEl)) {
+  const initialTarget = initialFocusedEl ? resolveEditableTarget(initialFocusedEl) : null;
+  if (initialTarget) {
     activateRuntime();
+    watchTargetAttributes(initialTarget.el);
   }
 })();

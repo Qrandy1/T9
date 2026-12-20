@@ -136,8 +136,9 @@ function serializeTypingStats() {
   };
 }
 
-function writeTypingStatsToStorage() {
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+function writeTypingStatsToStorage(expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return Promise.resolve({ skipped: true });
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
   pendingSelfTypingStatsWrites += 1;
   let decremented = false;
   const done = () => {
@@ -146,14 +147,16 @@ function writeTypingStatsToStorage() {
       pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
     }
   };
-  try {
-    const maybePromise = chrome.storage.local.set({ typingStats: serializeTypingStats() }, done);
-    if (maybePromise && typeof maybePromise.then === 'function') {
-      maybePromise.then(done, done);
+  return storageLocalSetAsync({ typingStats: serializeTypingStats() }, expectedEpoch).then(
+    (res) => {
+      done();
+      return res;
+    },
+    (err) => {
+      done();
+      throw err;
     }
-  } catch (_) {
-    done();
-  }
+  );
 }
 
 function persistTypingStatsImmediate() {
@@ -161,15 +164,17 @@ function persistTypingStatsImmediate() {
     clearTimeout(saveTypingStatsTimer);
     saveTypingStatsTimer = null;
   }
-  writeTypingStatsToStorage();
+  return writeTypingStatsToStorage(storageResetEpoch);
 }
 
 function schedulePersistTypingStats() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveTypingStatsTimer) clearTimeout(saveTypingStatsTimer);
+  const epoch = storageResetEpoch;
   saveTypingStatsTimer = setTimeout(() => {
     saveTypingStatsTimer = null;
-    writeTypingStatsToStorage();
+    if (epoch !== storageResetEpoch) return;
+    writeTypingStatsToStorage(epoch).catch(() => {});
   }, 1200);
 }
 
@@ -714,8 +719,9 @@ function serializeUsageMetrics() {
   };
 }
 
-function writeUsageMetricsToStorage() {
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+function writeUsageMetricsToStorage(expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return Promise.resolve({ skipped: true });
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
   pendingSelfUsageMetricsWrites += 1;
   let decremented = false;
   const done = () => {
@@ -724,14 +730,16 @@ function writeUsageMetricsToStorage() {
       pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
     }
   };
-  try {
-    const maybePromise = chrome.storage.local.set({ usageMetrics: serializeUsageMetrics() }, done);
-    if (maybePromise && typeof maybePromise.then === 'function') {
-      maybePromise.then(done, done);
+  return storageLocalSetAsync({ usageMetrics: serializeUsageMetrics() }, expectedEpoch).then(
+    (res) => {
+      done();
+      return res;
+    },
+    (err) => {
+      done();
+      throw err;
     }
-  } catch (_) {
-    done();
-  }
+  );
 }
 
 function persistUsageMetricsImmediate() {
@@ -739,15 +747,17 @@ function persistUsageMetricsImmediate() {
     clearTimeout(saveUsageMetricsTimer);
     saveUsageMetricsTimer = null;
   }
-  writeUsageMetricsToStorage();
+  return writeUsageMetricsToStorage(storageResetEpoch);
 }
 
 function schedulePersistUsageMetrics() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveUsageMetricsTimer) clearTimeout(saveUsageMetricsTimer);
+  const epoch = storageResetEpoch;
   saveUsageMetricsTimer = setTimeout(() => {
     saveUsageMetricsTimer = null;
-    writeUsageMetricsToStorage();
+    if (epoch !== storageResetEpoch) return;
+    writeUsageMetricsToStorage(epoch).catch(() => {});
   }, 1200);
 }
 

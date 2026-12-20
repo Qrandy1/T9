@@ -547,7 +547,15 @@
         }
 
         if (!response || !response.ok) {
-          hidePopup();
+          if (response && response.blocked) {
+            if (isSubframeWindow()) {
+              topSitePolicy.resolved = true;
+              topSitePolicy.allowed = false;
+            }
+            resetRuntimeState();
+          } else {
+            hidePopup();
+          }
           return;
         }
 
@@ -1049,10 +1057,15 @@
         ? word.length
         : Math.max(0, word.length - originalPrefix.length);
 
+    const selectionActionId = settings.learningEnabled
+      ? `sel-${Date.now()}-${++selectionActionSeq}`
+      : null;
+
     if (settings.learningEnabled) {
       sendBackgroundMessage(
         {
           type: 'T9_RECORD_SELECTION',
+          actionId: selectionActionId,
           word,
           prevWord: wordInfo.prevWord || null,
           prev2Word: wordInfo.prev2Word || null,
@@ -1075,6 +1088,7 @@
     }
 
     lastAcceptedSuggestion = {
+      actionId: selectionActionId,
       kind: acceptedTarget.kind,
       el: acceptedTarget.el,
       mode: wordInfo.mode,
@@ -1121,8 +1135,13 @@
     }
 
     const lower = rawWord.toLowerCase();
+    sessionIgnoredWordsSet.add(lower);
     ignoredWordsSet.add(lower);
-    sendBackgroundMessage({ type: 'T9_IGNORED_ADD', word: lower }, () => {});
+    sendBackgroundMessage({ type: 'T9_IGNORED_ADD', word: lower }, (res) => {
+      if (res && res.temporary) {
+        showStatusToast(`«${rawWord}» скрыто только в этом приватном окне`, 1400);
+      }
+    });
 
     if (currentAutocorrect && currentAutocorrect.word && currentAutocorrect.word.toLowerCase() === lower) {
       currentAutocorrect = null;

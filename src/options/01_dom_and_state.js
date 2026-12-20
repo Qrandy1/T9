@@ -29,6 +29,7 @@
   const MAX_BIGRAMS = 2000;
   const MAX_TRIGRAMS = 1500;
   const MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024;
+  const BACKUP_SCHEMA_VERSION = 2;
   const COMBINED_PATTERNS = REGISTRY ? REGISTRY.buildCombinedPatterns(LANGUAGES_LIST) : null;
   const PURE_LEARNABLE_RE = COMBINED_PATTERNS
     ? COMBINED_PATTERNS.learnableWordRe
@@ -206,6 +207,11 @@
   const btnImportJsonEl = document.getElementById('btn-import-json');
   const inputImportJsonEl = document.getElementById('input-import-json');
   const backupFeedbackEl = document.getElementById('backup-feedback');
+  const importConfirmBoxEl = document.getElementById('import-confirm-box');
+  const importConfirmSummaryEl = document.getElementById('import-confirm-summary');
+  const importDroppedListEl = document.getElementById('import-dropped-list');
+  const btnImportConfirmEl = document.getElementById('btn-import-confirm');
+  const btnImportCancelEl = document.getElementById('btn-import-cancel');
   const btnResetSettingsEl = document.getElementById('btn-reset-settings');
   const btnResetAllEl = document.getElementById('btn-reset-all');
   const resetFeedbackEl = document.getElementById('reset-feedback');
@@ -265,5 +271,6 @@
   let editingSnippetKey = null;
   let confirmClearDictArmed = false;
   let confirmResetAllArmed = false;
+  let pendingImportResult = null;
   let recordingTarget = null; // 'layoutHotkey' | 'pauseTabHotkey' | null
 

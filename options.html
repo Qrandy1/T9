@@ -824,7 +824,8 @@
             </div>
             <ul class="privacy-bullets">
               <li>Все частотные словари находятся локально в пакете расширения — <strong>текст никогда не отправляется в сеть</strong>.</li>
-              <li>Личный словарь, сниппеты, биграммы и настройки хранятся исключительно в локальном хранилище браузера (<code>chrome.storage.local</code>).</li>
+              <li>Личный словарь, сниппеты, биграммы, отказы подсказок, журнал автозамен и настройки хранятся локально в <code>chrome.storage.local</code> и содержат слова только на вашем устройстве (в инкогнито запись в профиль отключена; полный сброс удаляет всё).</li>
+              <li>Агрегатные метрики полезности (<code>usageMetrics</code>) содержат только числовые счётчики без исходных слов.</li>
               <li>Поля паролей (<code>type="password"</code>), одноразовых кодов (<code>one-time-code</code>, <code>numeric</code>/<code>tel</code>), банковских карт (<code>cc-*</code>, <code>cvv</code>) и капчи отключены всегда на уровне кода.</li>
             </ul>
           </div>
@@ -836,7 +837,7 @@
             <div class="card-actions-between">
               <div>
                 <h2>Статистика печати и тепловая карта</h2>
-                <p class="card-desc">100% локально. Исходные тексты и пароли никогда не сохраняются.</p>
+                <p class="card-desc">100% локально. Целые сообщения и пароли никогда не сохраняются (для топа хранятся лишь локальные пары опечаток).</p>
               </div>
               <button type="button" class="btn-secondary btn-compact" id="btn-reset-typing-stats">Сбросить статистику</button>
             </div>
@@ -919,6 +920,14 @@
               <input type="file" id="input-import-json" accept=".json,application/json" hidden>
             </div>
             <div class="feedback" id="backup-feedback"></div>
+            <div class="import-confirm-box" id="import-confirm-box" hidden>
+              <p class="import-confirm-summary" id="import-confirm-summary"></p>
+              <ul class="item-list import-dropped-list" id="import-dropped-list"></ul>
+              <div class="backup-actions">
+                <button type="button" class="btn-primary" id="btn-import-confirm">Продолжить импорт</button>
+                <button type="button" class="btn-secondary" id="btn-import-cancel">Отменить</button>
+              </div>
+            </div>
           </div>
 
           <div class="card">

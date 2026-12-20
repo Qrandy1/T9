@@ -31,7 +31,8 @@ const ORDERED_TESTS = [
   'test_ru_morphology.js',
   'test_mobile_t9_sprint.js',
   'test_neural_reranker.js',
-  'test_usage_metrics.js'
+  'test_usage_metrics.js',
+  'test_profile_privacy_rollback.js'
 ];
 
 // Suites that explicitly test neural_lm.bin.gz loading/caching or rely on neural reranker output.
@@ -74,7 +75,8 @@ const PARALLEL_PRIORITY_ORDER = [
   'test_relevance_and_perf.js',
   'test_adaptive_and_history.js',
   'test_slang_and_live_speech.js',
-  'test_autocorrect_v2_engine.js'
+  'test_autocorrect_v2_engine.js',
+  'test_profile_privacy_rollback.js'
 ];
 
 function printUsage() {

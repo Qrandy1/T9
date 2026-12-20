@@ -47,7 +47,7 @@ const MIME_TYPES = {
 
 function startStaticServer() {
   return new Promise((resolve, reject) => {
-    const server = http.createServer((req, res) => {
+    const handler = (req, res) => {
       const urlPath = (req.url || '/').split('?')[0];
       if (urlPath === '/favicon.ico') {
         res.writeHead(204);
@@ -68,11 +68,32 @@ function startStaticServer() {
       const ext = path.extname(filePath).toLowerCase();
       res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
       fs.createReadStream(filePath).pipe(res);
-    });
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}` });
+    };
+    const serverV4 = http.createServer(handler);
+    let serverV6 = null;
+    serverV4.on('error', reject);
+    serverV4.listen(0, '127.0.0.1', () => {
+      const port = serverV4.address().port;
+      const done = () => {
+        const wrapper = {
+          close() {
+            serverV4.close();
+            if (serverV6) serverV6.close();
+          }
+        };
+        resolve({ server: wrapper, baseUrl: `http://127.0.0.1:${port}`, port });
+      };
+      try {
+        serverV6 = http.createServer(handler);
+        serverV6.on('error', () => {
+          serverV6 = null;
+          done();
+        });
+        serverV6.listen({ port, host: '::1', ipv6Only: true }, done);
+      } catch (_) {
+        serverV6 = null;
+        done();
+      }
     });
   });
 }
@@ -363,13 +384,14 @@ async function runFixtureSuite(context, serviceWorker, baseUrl, fixture) {
 async function main() {
   const firefox = process.argv.includes('--firefox');
   const headed = process.argv.includes('--headed');
+  const profileOnly = process.argv.includes('--profile-only');
   const t0 = performance.now();
 
   // 1. Ensure fresh dist/chrome and offline ProseMirror fixture bundle
   execFileSync(process.execPath, [path.join(ROOT, 'build.js'), firefox ? 'firefox' : 'chrome'], { stdio: 'pipe' });
   await buildFixtures();
 
-  const { server, baseUrl } = await startStaticServer();
+  const { server, baseUrl, port } = await startStaticServer();
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 't9-e2e-profile-'));
   let context = null;
 
@@ -415,17 +437,26 @@ async function main() {
       serviceWorker = await context.waitForEvent('serviceworker', { timeout: 20000 });
     }
     await waitForExtensionReady(serviceWorker);
-    await require('./cache').cacheCases(context, serviceWorker);
+    if (!profileOnly) {
+      await require('./cache').cacheCases(context, serviceWorker);
 
-    await require('./reliability').runReliability({
-      context, serviceWorker, baseUrl, fixtures, readEditorState, waitForVisibleT9Ui, setPopupLayout
-    });
-    for (const fx of fixtures) {
-      await runFixtureSuite(context, serviceWorker, baseUrl, fx);
+      await require('./reliability').runReliability({
+        context, serviceWorker, baseUrl, fixtures, readEditorState, waitForVisibleT9Ui, setPopupLayout
+      });
+      for (const fx of fixtures) {
+        await runFixtureSuite(context, serviceWorker, baseUrl, fx);
+      }
     }
+    await require('./profile_privacy').runProfilePrivacyCases({
+      context, serviceWorker, baseUrl, port, chromeExtDir: CHROME_EXT_DIR, headed
+    });
 
     const elapsedSec = ((performance.now() - t0) / 1000).toFixed(2);
-    console.log(`\nALL E2E CHECKS PASSED: ${fixtures.length}/${fixtures.length} fixtures in Chromium (${elapsedSec} s)`);
+    console.log(
+      profileOnly
+        ? `\nALL PROFILE/PRIVACY E2E CHECKS PASSED in Chromium (${elapsedSec} s)`
+        : `\nALL E2E CHECKS PASSED: ${fixtures.length}/${fixtures.length} fixtures + reliability + C1-C5 profile/privacy in Chromium (${elapsedSec} s)`
+    );
   } finally {
     if (context) {
       await context.close().catch(() => {});

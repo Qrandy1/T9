@@ -334,7 +334,7 @@ function fixSelectedText(index, rawText, opts = {}) {
   return { fixedText: parts.join(''), changedCount };
 }
 
-function addWordToUserDict(rawWord, source, allowDigits) {
+function addWordToUserDict(rawWord, source, allowDigits, mutations) {
   const word = String(rawWord || '').trim().toLowerCase();
   if (!isLearnableWord(word, allowDigits)) {
     return { added: false, reason: 'invalid' };
@@ -344,19 +344,30 @@ function addWordToUserDict(rawWord, source, allowDigits) {
   }
 
   const existing = userDict[word];
+  const hadUnknown = Object.prototype.hasOwnProperty.call(unknownCounts, word);
+  const prevUnknownCount = hadUnknown ? Number(unknownCounts[word]) || 0 : 0;
   if (existing) {
-    existing.count = (Number(existing.count) || 1) + 1;
+    const prevCount = Number(existing.count) || 1;
+    const prevAddedAt = Number(existing.addedAt) || 0;
+    existing.count = prevCount + 1;
     existing.addedAt = Date.now();
+    if (Array.isArray(mutations)) {
+      mutations.push({ kind: 'userDict_inc', word, delta: 1, prevCount, prevAddedAt });
+    }
   } else {
+    const initialCount = source === 'auto' ? 2 : 1;
     userDict[word] = {
       word,
-      count: source === 'auto' ? 2 : 1,
+      count: initialCount,
       source: source || 'manual',
       addedAt: Date.now()
     };
+    if (Array.isArray(mutations)) {
+      mutations.push({ kind: 'userDict_add', word, initialCount, hadUnknown, prevUnknownCount });
+    }
   }
 
-  if (Object.prototype.hasOwnProperty.call(unknownCounts, word)) {
+  if (hadUnknown) {
     delete unknownCounts[word];
     schedulePersistUnknown();
   }
@@ -427,30 +438,220 @@ function addIgnoredWord(rawWord) {
 
   invalidateQueryCache();
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-    chrome.storage.local.set(storagePatch);
+    storageLocalSetAsync(storagePatch, storageResetEpoch).catch(() => {});
   }
   return { added: true, alreadyExisted: existed, word };
 }
 
-function recordSelectionBoost(rawWord) {
-  if (!bgSettings.learningEnabled) return;
+function recordSelectionBoost(rawWord, mutations) {
+  if (!bgSettings.learningEnabled) return false;
   const word = String(rawWord || '').trim().toLowerCase();
-  if (!isLearnableWord(word, !bgSettings.ignoreWordsWithDigits) || isIgnoredWord(word)) return;
+  if (!isLearnableWord(word, !bgSettings.ignoreWordsWithDigits) || isIgnoredWord(word)) return false;
 
   const now = Date.now();
-  const nextBoost = (Number(userBoosts[word]) || 0) + 1;
+  const hadBoost = Object.prototype.hasOwnProperty.call(userBoosts, word);
+  const prevBoost = hadBoost ? Number(userBoosts[word]) || 0 : 0;
+  const hadTimestamp = Object.prototype.hasOwnProperty.call(userBoostTimestamps, word);
+  const prevTimestamp = hadTimestamp ? Number(userBoostTimestamps[word]) || 0 : 0;
+  const nextBoost = prevBoost + 1;
   userBoosts[word] = nextBoost;
   userBoostTimestamps[word] = now;
   updateUserBoostCacheEntry(word, nextBoost, now);
   schedulePersistBoosts();
 
+  if (Array.isArray(mutations)) {
+    mutations.push({
+      kind: 'boost',
+      word,
+      delta: 1,
+      hadBoost,
+      prevBoost,
+      hadTimestamp,
+      prevTimestamp
+    });
+  }
+
   if (userDict[word]) {
-    userDict[word].count = (Number(userDict[word].count) || 1) + 1;
+    const prevCount = Number(userDict[word].count) || 1;
+    const prevAddedAt = Number(userDict[word].addedAt) || 0;
+    userDict[word].count = prevCount + 1;
     userDict[word].addedAt = now;
+    if (Array.isArray(mutations)) {
+      mutations.push({ kind: 'userDict_inc', word, delta: 1, prevCount, prevAddedAt });
+    }
     rebuildUserDictCache();
     persistUserDictImmediate();
   }
   invalidateQueryCacheForWord(word);
+  return true;
+}
+
+function markActionCancelled(actionId) {
+  const id = actionId ? String(actionId) : '';
+  if (!id) return;
+  cancelledActionIds.add(id);
+  if (cancelledActionIds.size > MAX_UNDONE_ACTION_IDS) {
+    const oldest = cancelledActionIds.values().next().value;
+    if (oldest !== undefined) cancelledActionIds.delete(oldest);
+  }
+}
+
+function storeLearningAction(actionId, mutations) {
+  const id = actionId ? String(actionId) : '';
+  if (!id) return;
+  learningActionLedger.set(id, {
+    rolledBack: false,
+    mutations: Array.isArray(mutations) ? mutations : []
+  });
+  if (learningActionLedger.size > MAX_LEARNING_ACTION_LEDGER) {
+    const oldest = learningActionLedger.keys().next().value;
+    if (oldest !== undefined) learningActionLedger.delete(oldest);
+  }
+}
+
+function rollbackLearningAction(actionId) {
+  const id = actionId ? String(actionId) : '';
+  if (!id) return { found: false, rolledBack: false, revertedCount: 0 };
+  markActionCancelled(id);
+  const entry = learningActionLedger.get(id);
+  if (!entry) {
+    return { found: false, rolledBack: false, revertedCount: 0 };
+  }
+  if (entry.rolledBack) {
+    return { found: true, rolledBack: false, duplicate: true, revertedCount: 0 };
+  }
+  entry.rolledBack = true;
+
+  const list = entry.mutations || [];
+  let revertedCount = 0;
+  let dirtyBoosts = false;
+  let dirtyDict = false;
+  let dirtyUnknown = false;
+  let dirtyBigrams = false;
+  let dirtyTrigrams = false;
+
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const m = list[i];
+    if (!m) continue;
+    if (m.kind === 'trigram') {
+      const pairKey = `${m.prev2}\t${m.prev1}`;
+      const triKey = `${pairKey}\t${m.next}`;
+      const triRec = flatTrigrams.get(triKey);
+      if (triRec) {
+        triRec.count = (Number(triRec.count) || 1) - (m.delta || 1);
+        const tBucket = trigramsByPair.get(pairKey);
+        if (triRec.count <= 0) {
+          flatTrigrams.delete(triKey);
+          if (tBucket) {
+            const idx = tBucket.indexOf(triRec);
+            if (idx !== -1) tBucket.splice(idx, 1);
+            if (tBucket.length === 0) trigramsByPair.delete(pairKey);
+          }
+        } else {
+          if (triRec.count === m.prevCount && m.prevUpdatedAt) {
+            triRec.updatedAt = m.prevUpdatedAt;
+          }
+          if (tBucket) tBucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
+        }
+        dirtyTrigrams = true;
+        revertedCount += 1;
+        invalidateQueryCacheForPair(m.prev1, m.next);
+      }
+    } else if (m.kind === 'bigram') {
+      const biKey = `${m.prev}\t${m.next}`;
+      const biRec = flatBigrams.get(biKey);
+      if (biRec) {
+        biRec.count = (Number(biRec.count) || 1) - (m.delta || 1);
+        const bucket = bigramsByPrev.get(m.prev);
+        if (biRec.count <= 0) {
+          flatBigrams.delete(biKey);
+          if (bucket) {
+            const idx = bucket.indexOf(biRec);
+            if (idx !== -1) bucket.splice(idx, 1);
+            if (bucket.length === 0) bigramsByPrev.delete(m.prev);
+          }
+        } else {
+          if (biRec.count === m.prevCount && m.prevUpdatedAt) {
+            biRec.updatedAt = m.prevUpdatedAt;
+          }
+          if (bucket) bucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
+        }
+        dirtyBigrams = true;
+        revertedCount += 1;
+        invalidateQueryCacheForPair(m.prev, m.next);
+      }
+    } else if (m.kind === 'boost') {
+      if (Object.prototype.hasOwnProperty.call(userBoosts, m.word)) {
+        const nextBoost = (Number(userBoosts[m.word]) || 0) - (m.delta || 1);
+        if (nextBoost <= 0) {
+          delete userBoosts[m.word];
+          delete userBoostTimestamps[m.word];
+          updateUserBoostCacheEntry(m.word, 0, 0);
+        } else {
+          userBoosts[m.word] = nextBoost;
+          if (nextBoost === m.prevBoost && m.hadTimestamp) {
+            userBoostTimestamps[m.word] = m.prevTimestamp;
+          }
+          updateUserBoostCacheEntry(m.word, nextBoost, Number(userBoostTimestamps[m.word]) || 0);
+        }
+        dirtyBoosts = true;
+        revertedCount += 1;
+        invalidateQueryCacheForWord(m.word);
+      }
+    } else if (m.kind === 'userDict_inc') {
+      const rec = userDict[m.word];
+      if (rec) {
+        const curCount = Number(rec.count) || 1;
+        const nextCount = Math.max(1, curCount - (m.delta || 1));
+        rec.count = nextCount;
+        if (nextCount === m.prevCount && m.prevAddedAt) {
+          rec.addedAt = m.prevAddedAt;
+        }
+        dirtyDict = true;
+        revertedCount += 1;
+        invalidateQueryCacheForWord(m.word);
+      }
+    } else if (m.kind === 'userDict_add') {
+      const rec = userDict[m.word];
+      if (rec) {
+        const curCount = Number(rec.count) || 1;
+        if (curCount <= (m.initialCount || 1)) {
+          delete userDict[m.word];
+          if (m.hadUnknown && m.prevUnknownCount > 0) {
+            unknownCounts[m.word] = m.prevUnknownCount;
+            dirtyUnknown = true;
+          }
+        } else {
+          rec.count = Math.max(1, curCount - (m.initialCount || 1));
+        }
+        dirtyDict = true;
+        revertedCount += 1;
+        invalidateQueryCache();
+      }
+    } else if (m.kind === 'unknown_inc') {
+      if (Object.prototype.hasOwnProperty.call(unknownCounts, m.word)) {
+        const nextUnknown = (Number(unknownCounts[m.word]) || 0) - (m.delta || 1);
+        if (nextUnknown <= 0) {
+          delete unknownCounts[m.word];
+        } else {
+          unknownCounts[m.word] = nextUnknown;
+        }
+        dirtyUnknown = true;
+        revertedCount += 1;
+      }
+    }
+  }
+
+  if (dirtyBoosts) schedulePersistBoosts();
+  if (dirtyDict) {
+    rebuildUserDictCache();
+    persistUserDictImmediate();
+  }
+  if (dirtyUnknown) schedulePersistUnknown();
+  if (dirtyBigrams) schedulePersistBigrams();
+  if (dirtyTrigrams) schedulePersistTrigrams();
+
+  return { found: true, rolledBack: revertedCount > 0, revertedCount };
 }
 
 function rollbackSingleTokenLearning(word, prev, prev2) {
@@ -535,8 +736,8 @@ function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
   }
 }
 
-function recordBigramPair(rawPrev, rawNext) {
-  if (!bgSettings.learningEnabled) return;
+function recordBigramPair(rawPrev, rawNext, mutations) {
+  if (!bgSettings.learningEnabled) return false;
   const prev = String(rawPrev || '').trim().toLowerCase();
   const next = String(rawNext || '').trim().toLowerCase();
   const allowDigits = !bgSettings.ignoreWordsWithDigits;
@@ -546,12 +747,15 @@ function recordBigramPair(rawPrev, rawNext) {
     isIgnoredWord(prev) ||
     isIgnoredWord(next)
   ) {
-    return;
+    return false;
   }
 
   const key = `${prev}\t${next}`;
   const now = Date.now();
   let rec = flatBigrams.get(key);
+  const existed = Boolean(rec);
+  const prevCount = existed ? Number(rec.count) || 0 : 0;
+  const prevUpdatedAt = existed ? Number(rec.updatedAt) || 0 : 0;
 
   if (rec) {
     rec.count += 1;
@@ -589,12 +793,17 @@ function recordBigramPair(rawPrev, rawNext) {
     bucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
   }
 
+  if (Array.isArray(mutations)) {
+    mutations.push({ kind: 'bigram', prev, next, delta: 1, existed, prevCount, prevUpdatedAt });
+  }
+
   schedulePersistBigrams();
   invalidateQueryCacheForPair(prev, next);
+  return true;
 }
 
-function recordTrigramTriple(rawPrev2, rawPrev1, rawNext) {
-  if (!bgSettings.learningEnabled) return;
+function recordTrigramTriple(rawPrev2, rawPrev1, rawNext, mutations) {
+  if (!bgSettings.learningEnabled) return false;
   const prev2 = String(rawPrev2 || '').trim().toLowerCase();
   const prev1 = String(rawPrev1 || '').trim().toLowerCase();
   const next = String(rawNext || '').trim().toLowerCase();
@@ -607,13 +816,16 @@ function recordTrigramTriple(rawPrev2, rawPrev1, rawNext) {
     isIgnoredWord(prev1) ||
     isIgnoredWord(next)
   ) {
-    return;
+    return false;
   }
 
   const pairKey = `${prev2}\t${prev1}`;
   const key = `${pairKey}\t${next}`;
   const now = Date.now();
   let rec = flatTrigrams.get(key);
+  const existed = Boolean(rec);
+  const prevCount = existed ? Number(rec.count) || 0 : 0;
+  const prevUpdatedAt = existed ? Number(rec.updatedAt) || 0 : 0;
 
   if (rec) {
     rec.count += 1;
@@ -651,23 +863,36 @@ function recordTrigramTriple(rawPrev2, rawPrev1, rawNext) {
     bucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
   }
 
+  if (Array.isArray(mutations)) {
+    mutations.push({ kind: 'trigram', prev2, prev1, next, delta: 1, existed, prevCount, prevUpdatedAt });
+  }
+
   schedulePersistTrigrams();
   invalidateQueryCacheForPair(prev1, next);
+  return true;
 }
 
 function handleCommittedWord(index, rawWord, rawPrevWord, skipBoostAndBigram, options = {}) {
+  const actionId = options && options.actionId ? String(options.actionId) : '';
+  if (actionId) {
+    if (cancelledActionIds.has(actionId)) return { learned: false, cancelled: true };
+    if (learningActionLedger.has(actionId)) return { learned: false, duplicate: true };
+  }
+
   const word = String(rawWord || '').trim().toLowerCase();
   const allowDigits = !bgSettings.ignoreWordsWithDigits;
-  if (!isLearnableWord(word, allowDigits) || isIgnoredWord(word)) return { learned: false };
+  const learningEnabled = bgSettings.learningEnabled && options.learningEnabled !== false;
+  const mutations = actionId ? [] : null;
 
-  const learningEnabled =
-    options.learningEnabled !== undefined ? options.learningEnabled !== false : bgSettings.learningEnabled;
-  if (!learningEnabled) return { learned: false };
+  if (!learningEnabled || !isLearnableWord(word, allowDigits) || isIgnoredWord(word)) {
+    if (actionId) storeLearningAction(actionId, mutations);
+    return { learned: false };
+  }
 
   if (rawPrevWord && !skipBoostAndBigram) {
-    recordBigramPair(rawPrevWord, word);
+    recordBigramPair(rawPrevWord, word, mutations);
     if (options.prev2Word) {
-      recordTrigramTriple(options.prev2Word, rawPrevWord, word);
+      recordTrigramTriple(options.prev2Word, rawPrevWord, word, mutations);
     }
   }
 
@@ -680,16 +905,23 @@ function handleCommittedWord(index, rawWord, rawPrevWord, skipBoostAndBigram, op
   if (word.length > 2) {
     const norm = normalizeForSearch(word);
     if (!isKnownWord(index, word, norm, bgSettings.yoMode)) {
-      const nextCount = (unknownCounts[word] || 0) + 1;
+      const hadUnknown = Object.prototype.hasOwnProperty.call(unknownCounts, word);
+      const prevUnknown = hadUnknown ? Number(unknownCounts[word]) || 0 : 0;
+      const nextCount = prevUnknown + 1;
       if (nextCount >= threshold) {
-        addWordToUserDict(word, 'auto', allowDigits);
+        addWordToUserDict(word, 'auto', allowDigits, mutations);
+        if (actionId) storeLearningAction(actionId, mutations);
         return { learned: true, word };
       }
       unknownCounts[word] = nextCount;
+      if (Array.isArray(mutations)) {
+        mutations.push({ kind: 'unknown_inc', word, delta: 1, hadUnknown, prevCount: prevUnknown });
+      }
       schedulePersistUnknown();
     }
   }
 
+  if (actionId) storeLearningAction(actionId, mutations);
   return { learned: false };
 }
 
@@ -2078,7 +2310,7 @@ function queryPostCommaNextWordSuggestions(prevClauseWord, limit, rawTopicWords,
   }
 
   const baseCap = Math.max(limit, 10);
-  const baseList = ENGINE.getPostCommaNextSuggestions(prevClauseWord, langId, ruMorph, baseCap, ignoredWordsSet);
+  const baseList = ENGINE.getPostCommaNextSuggestions(prevClauseWord, langId, ruMorph, baseCap, getEffectiveIgnoredWordsSet());
   const rawNeuralRerank = extraCtx && extraCtx.neuralRerank !== undefined ? extraCtx.neuralRerank : undefined;
   const neuralEnabled =
     rawNeuralRerank !== undefined

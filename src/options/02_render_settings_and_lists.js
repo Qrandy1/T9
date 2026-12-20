@@ -55,15 +55,112 @@
     });
   }
 
-  function savePatch(patch) {
+  function storageSetChecked(patch) {
+    if (!chrome.storage || !chrome.storage.local || typeof chrome.storage.local.set !== 'function') {
+      return Promise.reject(new Error('Хранилище браузера недоступно'));
+    }
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const ok = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        reject(err instanceof Error ? err : new Error(String(err || 'Ошибка записи в хранилище')));
+      };
+      try {
+        const ret = chrome.storage.local.set(patch, () => {
+          const lastErr = chrome.runtime && chrome.runtime.lastError;
+          if (lastErr) fail(lastErr.message || lastErr);
+          else ok();
+        });
+        if (ret && typeof ret.then === 'function') {
+          ret.then(ok, fail);
+        }
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
+  function storageGetChecked(keys) {
+    if (!chrome.storage || !chrome.storage.local || typeof chrome.storage.local.get !== 'function') {
+      return Promise.reject(new Error('Хранилище браузера недоступно'));
+    }
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const ok = (items) => {
+        if (settled) return;
+        settled = true;
+        resolve(items);
+      };
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        reject(err instanceof Error ? err : new Error(String(err || 'Ошибка чтения хранилища')));
+      };
+      try {
+        const ret = chrome.storage.local.get(keys, (items) => {
+          const lastErr = chrome.runtime && chrome.runtime.lastError;
+          if (lastErr) fail(lastErr.message || lastErr);
+          else ok(items);
+        });
+        if (ret && typeof ret.then === 'function') {
+          ret.then(ok, fail);
+        }
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
+  function valuesEqualForReadback(a, b) {
+    if (a === b) return true;
+    if (a == null || b == null || typeof a !== typeof b) return false;
+    if (Array.isArray(a) || Array.isArray(b)) {
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i += 1) {
+        if (!valuesEqualForReadback(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    if (typeof a === 'object') {
+      const ka = Object.keys(a);
+      const kb = Object.keys(b);
+      if (ka.length !== kb.length) return false;
+      for (let i = 0; i < ka.length; i += 1) {
+        const k = ka[i];
+        if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
+        if (!valuesEqualForReadback(a[k], b[k])) return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function savePatch(patch, opts) {
+    const prevSettings = currentSettings;
     currentSettings = normalizeSettings({ ...currentSettings, ...patch });
     renderAll();
-    if (chrome.storage && chrome.storage.local) {
-      chrome.storage.local.set(patch, () => {
+    if (!chrome.storage || !chrome.storage.local) {
+      if (opts && typeof opts.onError === 'function') opts.onError(new Error('Хранилище недоступно'));
+      return;
+    }
+    storageSetChecked(patch).then(
+      () => {
         flashSaved();
         updateStorageUsage();
-      });
-    }
+        if (opts && typeof opts.onSuccess === 'function') opts.onSuccess();
+      },
+      (err) => {
+        currentSettings = prevSettings;
+        renderAll();
+        if (opts && typeof opts.onError === 'function') opts.onError(err);
+      }
+    );
   }
 
   function switchTab(tabName) {

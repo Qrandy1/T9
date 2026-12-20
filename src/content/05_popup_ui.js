@@ -882,7 +882,11 @@
           mode: 'word',
           source: 'toast'
         },
-        () => {}
+        (res) => {
+          if (res && res.temporary) {
+            showStatusToast(`«${originalWord}» не исправляется в этом приватном окне`, 1400);
+          }
+        }
       );
       showStatusToast(`«${originalWord}» больше не автоисправляется`, 1400);
     });

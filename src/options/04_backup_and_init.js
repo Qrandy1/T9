@@ -1,13 +1,41 @@
-  function sanitizeUserDict(raw) {
+  function recordDropped(dropped, section, item, reason) {
+    if (!Array.isArray(dropped)) return;
+    dropped.push({ section, item: String(item || ''), reason });
+  }
+
+  function validateLearnableTokenReason(word, effectiveSettings) {
+    const cfg = effectiveSettings || currentSettings;
+    const allowDigits = !cfg.ignoreWordsWithDigits;
+    const allowHyphen = cfg.hyphenSupport !== false;
+    if (!word) return 'пустое слово';
+    if (!allowHyphen && word.indexOf('-') !== -1) {
+      return 'дефисы запрещены настройкой «Поддержка дефисов»';
+    }
+    if (!allowDigits && /\d/.test(word)) {
+      return 'цифры запрещены настройкой «Игнорировать слова с цифрами»';
+    }
+    const re = allowDigits ? ALNUM_LEARNABLE_RE : PURE_LEARNABLE_RE;
+    if (!re.test(word)) {
+      return 'недопустимые символы в слове';
+    }
+    return '';
+  }
+
+  function sanitizeUserDict(raw, effectiveSettings, dropped) {
     const out = {};
     if (!isPlainObject(raw)) return out;
-    const allowDigits = !currentSettings.ignoreWordsWithDigits;
-    const re = allowDigits ? ALNUM_LEARNABLE_RE : PURE_LEARNABLE_RE;
     for (const k of Object.keys(raw)) {
       const entry = raw[k];
-      if (!isPlainObject(entry) || typeof entry.word !== 'string') continue;
+      if (!isPlainObject(entry) || typeof entry.word !== 'string') {
+        recordDropped(dropped, 'Личный словарь', k, 'некорректный формат записи');
+        continue;
+      }
       const word = entry.word.trim().toLowerCase();
-      if (!re.test(word)) continue;
+      const rejectReason = validateLearnableTokenReason(word, effectiveSettings);
+      if (rejectReason) {
+        recordDropped(dropped, 'Личный словарь', word || k, rejectReason);
+        continue;
+      }
       const count = Number(entry.count);
       const addedAt = Number(entry.addedAt);
       const source = typeof entry.source === 'string' && entry.source.trim() ? entry.source.trim() : 'manual';
@@ -21,29 +49,38 @@
     return out;
   }
 
-  function sanitizeIgnoredWords(raw) {
+  function sanitizeIgnoredWords(raw, dropped) {
     const out = {};
     if (!isPlainObject(raw)) return out;
     for (const k of Object.keys(raw)) {
       const entry = raw[k];
       const rawWord = isPlainObject(entry) && typeof entry.word === 'string' ? entry.word : k;
       const word = String(rawWord || '').trim().toLowerCase();
-      if (!word || /\s/.test(word)) continue;
+      if (!word || /\s/.test(word)) {
+        recordDropped(dropped, 'Исключения', rawWord || k, 'пустое слово или пробелы');
+        continue;
+      }
       const addedAt = isPlainObject(entry) ? Number(entry.addedAt) : 0;
       out[word] = { word, addedAt: Number.isFinite(addedAt) && addedAt > 0 ? addedAt : Date.now() };
     }
     return out;
   }
 
-  function sanitizeSuppressedAutocorrects(raw) {
+  function sanitizeSuppressedAutocorrects(raw, dropped) {
     const out = {};
     if (!isPlainObject(raw)) return out;
     for (const k of Object.keys(raw)) {
       const entry = raw[k];
-      if (!isPlainObject(entry)) continue;
+      if (!isPlainObject(entry)) {
+        recordDropped(dropped, 'Подавление автозамен', k, 'некорректный формат записи');
+        continue;
+      }
       const orig = String(entry.original || '').trim().toLowerCase();
       const repl = String(entry.replaced || '').trim().toLowerCase();
-      if (!orig || !repl || orig === repl) continue;
+      if (!orig || !repl || orig === repl) {
+        recordDropped(dropped, 'Подавление автозамен', k, 'некорректная пара замены');
+        continue;
+      }
       const key = `${orig}\t${repl}`;
       const undoCount = Math.max(0, Math.min(999, Math.round(Number(entry.undoCount) || 0)));
       const updatedAt = Number(entry.updatedAt);
@@ -62,29 +99,66 @@
     return out;
   }
 
-  function sanitizeUserBoosts(raw) {
+  function sanitizeUserBoosts(raw, dropped) {
     const out = {};
     if (!isPlainObject(raw)) return out;
     for (const k of Object.keys(raw)) {
       const word = String(k || '').trim().toLowerCase();
-      if (!word || /\s/.test(word)) continue;
+      if (!word || /\s/.test(word)) {
+        recordDropped(dropped, 'Рейтинг слов (boost)', k, 'пустое слово или пробелы');
+        continue;
+      }
       const val = Number(raw[k]);
       if (Number.isFinite(val) && val > 0) {
         out[word] = Math.min(Math.round(val), 10000);
+      } else {
+        recordDropped(dropped, 'Рейтинг слов (boost)', word, 'некорректное значение счётчика');
       }
     }
     return out;
   }
 
-  function sanitizeUserBigrams(raw) {
+  function sanitizeUserBoostTimestamps(raw, validBoosts, dropped) {
+    const out = {};
+    if (!isPlainObject(raw)) return out;
+    const hasFilter = isPlainObject(validBoosts);
+    for (const k of Object.keys(raw)) {
+      const word = String(k || '').trim().toLowerCase();
+      if (!word || /\s/.test(word)) {
+        recordDropped(dropped, 'Время использования (boost)', k, 'пустое слово или пробелы');
+        continue;
+      }
+      if (hasFilter && !Object.prototype.hasOwnProperty.call(validBoosts, word)) {
+        recordDropped(dropped, 'Время использования (boost)', word, 'нет соответствующего слова в рейтинге boost');
+        continue;
+      }
+      const ts = Number(raw[k]);
+      if (Number.isFinite(ts) && ts > 0) {
+        out[word] = Math.round(ts);
+      } else {
+        recordDropped(dropped, 'Время использования (boost)', word, 'некорректная метка времени');
+      }
+    }
+    return out;
+  }
+
+  function sanitizeUserBigrams(raw, effectiveSettings, dropped) {
     if (!Array.isArray(raw)) return [];
     const dedup = new Map();
     for (let i = 0; i < raw.length; i += 1) {
       const item = raw[i];
-      if (!Array.isArray(item) || item.length < 2) continue;
+      if (!Array.isArray(item) || item.length < 2) {
+        recordDropped(dropped, 'Биграммы', `#${i + 1}`, 'некорректный формат записи');
+        continue;
+      }
       const prev = String(item[0] || '').trim().toLowerCase();
       const next = String(item[1] || '').trim().toLowerCase();
-      if (!ALNUM_LEARNABLE_RE.test(prev) || !ALNUM_LEARNABLE_RE.test(next)) continue;
+      const prevReason = validateLearnableTokenReason(prev, effectiveSettings);
+      const nextReason = validateLearnableTokenReason(next, effectiveSettings);
+      if (prevReason || nextReason) {
+        recordDropped(dropped, 'Биграммы', `${prev} ${next}`.trim(), prevReason || nextReason);
+        continue;
+      }
       const count = Number(item[2]);
       const updatedAt = Number(item[3]);
       const safeCount = Number.isFinite(count) && count > 0 ? Math.round(count) : 1;
@@ -98,21 +172,31 @@
     const list = Array.from(dedup.values());
     if (list.length > MAX_BIGRAMS) {
       list.sort((a, b) => b[2] - a[2] || b[3] - a[3]);
+      for (let i = MAX_BIGRAMS; i < list.length; i += 1) {
+        recordDropped(dropped, 'Биграммы', `${list[i][0]} ${list[i][1]}`, `превышен лимит (${MAX_BIGRAMS})`);
+      }
       list.length = MAX_BIGRAMS;
     }
     return list;
   }
 
-  function sanitizeUserTrigrams(raw) {
+  function sanitizeUserTrigrams(raw, effectiveSettings, dropped) {
     if (!Array.isArray(raw)) return [];
     const dedup = new Map();
     for (let i = 0; i < raw.length; i += 1) {
       const item = raw[i];
-      if (!Array.isArray(item) || item.length < 3) continue;
+      if (!Array.isArray(item) || item.length < 3) {
+        recordDropped(dropped, 'Триграммы', `#${i + 1}`, 'некорректный формат записи');
+        continue;
+      }
       const prev2 = String(item[0] || '').trim().toLowerCase();
       const prev1 = String(item[1] || '').trim().toLowerCase();
       const next = String(item[2] || '').trim().toLowerCase();
-      if (!ALNUM_LEARNABLE_RE.test(prev2) || !ALNUM_LEARNABLE_RE.test(prev1) || !ALNUM_LEARNABLE_RE.test(next)) {
+      const r0 = validateLearnableTokenReason(prev2, effectiveSettings);
+      const r1 = validateLearnableTokenReason(prev1, effectiveSettings);
+      const r2 = validateLearnableTokenReason(next, effectiveSettings);
+      if (r0 || r1 || r2) {
+        recordDropped(dropped, 'Триграммы', `${prev2} ${prev1} ${next}`.trim(), r0 || r1 || r2);
         continue;
       }
       const count = Number(item[3]);
@@ -128,22 +212,29 @@
     const list = Array.from(dedup.values());
     if (list.length > MAX_TRIGRAMS) {
       list.sort((a, b) => b[3] - a[3] || b[4] - a[4]);
+      for (let i = MAX_TRIGRAMS; i < list.length; i += 1) {
+        recordDropped(dropped, 'Триграммы', `${list[i][0]} ${list[i][1]} ${list[i][2]}`, `превышен лимит (${MAX_TRIGRAMS})`);
+      }
       list.length = MAX_TRIGRAMS;
     }
     return list;
   }
 
-  function sanitizeUserSnippets(raw) {
+  function sanitizeUserSnippets(raw, dropped) {
     const out = {};
     if (!isPlainObject(raw)) return out;
     for (const k of Object.keys(raw)) {
       const item = raw[k];
       if (!isPlainObject(item) || typeof item.trigger !== 'string' || typeof item.expansion !== 'string') {
+        recordDropped(dropped, 'Сниппеты', k, 'некорректный формат записи');
         continue;
       }
       const trigger = item.trigger.trim();
       const expansion = item.expansion.trim();
-      if (!trigger || /\s/.test(trigger) || !expansion) continue;
+      if (!trigger || /\s/.test(trigger) || !expansion) {
+        recordDropped(dropped, 'Сниппеты', trigger || k, 'пустой триггер/замена или пробел в триггере');
+        continue;
+      }
       const updatedAt = Number(item.updatedAt);
       const caseSensitive = item.caseSensitive === true;
       const mapKey = caseSensitive ? trigger : trigger.toLowerCase();
@@ -157,13 +248,19 @@
     return out;
   }
 
-  function sanitizeKeyMisses(raw) {
+  function sanitizeKeyMisses(raw, dropped) {
     const out = {};
     if (!isPlainObject(raw)) return out;
     for (const ch of Object.keys(raw)) {
-      if (ch.length !== 1) continue;
+      if (ch.length !== 1) {
+        recordDropped(dropped, 'Модель клавиатуры', ch, 'ожидается один символ клавиши');
+        continue;
+      }
       const item = raw[ch];
-      if (!isPlainObject(item) || !isPlainObject(item.wrong)) continue;
+      if (!isPlainObject(item) || !isPlainObject(item.wrong)) {
+        recordDropped(dropped, 'Модель клавиатуры', ch, 'некорректный формат записи');
+        continue;
+      }
       const wrongOut = {};
       let sumWrong = 0;
       for (const wKey of Object.keys(item.wrong)) {
@@ -174,7 +271,10 @@
         wrongOut[wKey] = cleanCnt;
         sumWrong += cleanCnt;
       }
-      if (sumWrong <= 0) continue;
+      if (sumWrong <= 0) {
+        recordDropped(dropped, 'Модель клавиатуры', ch, 'нет валидных промахов');
+        continue;
+      }
       const rawTotal = Number(item.count);
       const cleanTotal =
         Number.isFinite(rawTotal) && rawTotal >= 1
@@ -267,16 +367,24 @@
     }
     if (
       typeof parsed.schemaVersion !== 'number' ||
-      !Number.isFinite(parsed.schemaVersion) ||
-      parsed.schemaVersion < 1
+      !Number.isInteger(parsed.schemaVersion) ||
+      parsed.schemaVersion < 1 ||
+      parsed.schemaVersion > BACKUP_SCHEMA_VERSION
     ) {
-      return { ok: false, error: 'Неподдерживаемая версия схемы резервной копии' };
+      return {
+        ok: false,
+        error:
+          typeof parsed.schemaVersion === 'number' && parsed.schemaVersion > BACKUP_SCHEMA_VERSION
+            ? `Неподдерживаемая версия схемы резервной копии (v${parsed.schemaVersion}; поддерживается до v${BACKUP_SCHEMA_VERSION})`
+            : 'Неподдерживаемая версия схемы резервной копии'
+      };
     }
     if (!isPlainObject(parsed.data)) {
       return { ok: false, error: 'Отсутствует раздел data в резервной копии' };
     }
 
     const data = parsed.data;
+    const migratedFromVersion = parsed.schemaVersion < BACKUP_SCHEMA_VERSION ? parsed.schemaVersion : null;
     const hasAnyKnownSection =
       'settings' in data ||
       'disabledSites' in data ||
@@ -286,6 +394,7 @@
       'ignoredWords' in data ||
       'suppressedAutocorrects' in data ||
       'userBoosts' in data ||
+      'userBoostTimestamps' in data ||
       'userBigrams' in data ||
       'userTrigrams' in data ||
       'userSnippets' in data ||
@@ -316,6 +425,9 @@
     if ('userBoosts' in data && !isPlainObject(data.userBoosts)) {
       return { ok: false, error: 'Повреждён раздел userBoosts' };
     }
+    if ('userBoostTimestamps' in data && !isPlainObject(data.userBoostTimestamps)) {
+      return { ok: false, error: 'Повреждён раздел userBoostTimestamps' };
+    }
     if ('userBigrams' in data && !Array.isArray(data.userBigrams)) {
       return { ok: false, error: 'Повреждён раздел userBigrams' };
     }
@@ -334,9 +446,29 @@
 
     const patchToSave = {};
     const summaryParts = [];
+    const dropped = [];
 
+    // 1. Сначала вычисляем итоговую конфигурацию (включая миграцию устаревших полей настроек).
+    let effectiveSettings = normalizeSettings(currentSettings);
     if ('settings' in data) {
-      const merged = normalizeSettings({ ...currentSettings, ...data.settings });
+      const migratedImported = normalizeSettings(data.settings);
+      const rawSettingsOverlay = { ...data.settings };
+      if (rawSettingsOverlay.yoMode === undefined && typeof rawSettingsOverlay.autoYo === 'boolean') {
+        rawSettingsOverlay.yoMode = migratedImported.yoMode;
+      }
+      if (
+        rawSettingsOverlay.acceptKey === undefined &&
+        (rawSettingsOverlay.acceptWithTab !== undefined || rawSettingsOverlay.acceptWithEnter !== undefined)
+      ) {
+        rawSettingsOverlay.acceptKey = migratedImported.acceptKey;
+      }
+      if (
+        rawSettingsOverlay.digitSelectionMode === undefined &&
+        typeof rawSettingsOverlay.acceptWithDigits === 'boolean'
+      ) {
+        rawSettingsOverlay.digitSelectionMode = migratedImported.digitSelectionMode;
+      }
+      const merged = normalizeSettings({ ...currentSettings, ...rawSettingsOverlay });
       // Если сайты не включены в выборочный экспорт, не затираем их случайными значениями из settings.
       if (!('disabledSites' in data) && !('disabledSites' in data.settings)) {
         merged.disabledSites = currentSettings.disabledSites;
@@ -348,57 +480,74 @@
         merged.siteFilterMode = currentSettings.siteFilterMode;
       }
       Object.assign(patchToSave, merged);
+      effectiveSettings = merged;
       summaryParts.push('настройки');
     }
 
     if ('siteFilterMode' in data) {
       patchToSave.siteFilterMode = data.siteFilterMode === 'whitelist' ? 'whitelist' : 'blacklist';
+      effectiveSettings = { ...effectiveSettings, siteFilterMode: patchToSave.siteFilterMode };
     }
     if ('disabledSites' in data) {
       patchToSave.disabledSites = SETTINGS_MOD
         ? SETTINGS_MOD.sanitizeSiteList(data.disabledSites)
         : data.disabledSites;
+      effectiveSettings = { ...effectiveSettings, disabledSites: patchToSave.disabledSites };
     }
     if ('allowedSites' in data) {
       patchToSave.allowedSites = SETTINGS_MOD
         ? SETTINGS_MOD.sanitizeSiteList(data.allowedSites)
         : data.allowedSites;
+      effectiveSettings = { ...effectiveSettings, allowedSites: patchToSave.allowedSites };
     }
     if ('disabledSites' in data || 'allowedSites' in data || 'siteFilterMode' in data) {
       summaryParts.push('сайты');
     }
 
+    // 2. Восстанавливаем все разделы данных строго по effectiveSettings.
     if ('userDict' in data) {
-      patchToSave.userDict = sanitizeUserDict(data.userDict);
+      patchToSave.userDict = sanitizeUserDict(data.userDict, effectiveSettings, dropped);
       patchToSave.unknownCounts = {};
       summaryParts.push(`слов: ${Object.keys(patchToSave.userDict).length}`);
     }
     if ('ignoredWords' in data) {
-      patchToSave.ignoredWords = sanitizeIgnoredWords(data.ignoredWords);
+      patchToSave.ignoredWords = sanitizeIgnoredWords(data.ignoredWords, dropped);
       summaryParts.push(`исключений: ${Object.keys(patchToSave.ignoredWords).length}`);
     }
     if ('suppressedAutocorrects' in data) {
-      patchToSave.suppressedAutocorrects = sanitizeSuppressedAutocorrects(data.suppressedAutocorrects);
+      patchToSave.suppressedAutocorrects = sanitizeSuppressedAutocorrects(data.suppressedAutocorrects, dropped);
       summaryParts.push(`правил: ${Object.keys(patchToSave.suppressedAutocorrects).length}`);
     }
     if ('userBoosts' in data) {
-      patchToSave.userBoosts = sanitizeUserBoosts(data.userBoosts);
+      patchToSave.userBoosts = sanitizeUserBoosts(data.userBoosts, dropped);
+      if ('userBoostTimestamps' in data) {
+        patchToSave.userBoostTimestamps = sanitizeUserBoostTimestamps(
+          data.userBoostTimestamps,
+          patchToSave.userBoosts,
+          dropped
+        );
+      } else {
+        // Миграция схемы v1 -> v2: в v1 метки времени boost не сохранялись, сбрасываем устаревшие метки приёмника.
+        patchToSave.userBoostTimestamps = {};
+      }
+    } else if ('userBoostTimestamps' in data) {
+      patchToSave.userBoostTimestamps = sanitizeUserBoostTimestamps(data.userBoostTimestamps, null, dropped);
     }
     if ('userBigrams' in data) {
-      patchToSave.userBigrams = sanitizeUserBigrams(data.userBigrams);
+      patchToSave.userBigrams = sanitizeUserBigrams(data.userBigrams, effectiveSettings, dropped);
       summaryParts.push(`биграмм: ${patchToSave.userBigrams.length}`);
     }
     if ('userTrigrams' in data) {
-      patchToSave.userTrigrams = sanitizeUserTrigrams(data.userTrigrams);
+      patchToSave.userTrigrams = sanitizeUserTrigrams(data.userTrigrams, effectiveSettings, dropped);
       summaryParts.push(`триграмм: ${patchToSave.userTrigrams.length}`);
     }
     if ('userSnippets' in data) {
-      patchToSave.userSnippets = sanitizeUserSnippets(data.userSnippets);
+      patchToSave.userSnippets = sanitizeUserSnippets(data.userSnippets, dropped);
       summaryParts.push(`сниппетов: ${Object.keys(patchToSave.userSnippets).length}`);
     }
     let importedKeyMisses;
     if ('personalKeyMisses' in data) {
-      importedKeyMisses = sanitizeKeyMisses(data.personalKeyMisses);
+      importedKeyMisses = sanitizeKeyMisses(data.personalKeyMisses, dropped);
       summaryParts.push(`модель клавиш: ${Object.keys(importedKeyMisses).length}`);
     }
     if ('usageMetrics' in data) {
@@ -410,7 +559,10 @@
       ok: true,
       payload: patchToSave,
       importedKeyMisses,
-      summaryText: summaryParts.join(', ')
+      summaryText: summaryParts.join(', '),
+      dropped,
+      schemaVersion: parsed.schemaVersion,
+      migratedFromVersion
     };
   }
 
