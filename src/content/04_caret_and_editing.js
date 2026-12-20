@@ -730,18 +730,26 @@
           isTargetFocused({kind: 'input', el})) {
         const edit = {before: currentVal, after: nextVal, caret: nextCaret,
           start: el.selectionStart, end: el.selectionEnd, direction: el.selectionDirection};
-        el.setSelectionRange(start, end);
-        let handled = false;
+        let selectionSet = false;
         try {
-          handled = document.execCommand(command, false, replacement);
+          el.setSelectionRange(start, end);
+          selectionSet = true;
         } catch (_) {}
-        if (el.value === nextVal) {
-          inputHistory.set(el, edit);
-          el.setSelectionRange(nextCaret, nextCaret);
-          return true;
+        if (selectionSet) {
+          let handled = false;
+          try {
+            handled = document.execCommand(command, false, replacement);
+          } catch (_) {}
+          if (el.value === nextVal) {
+            inputHistory.set(el, edit);
+            try {
+              el.setSelectionRange(nextCaret, nextCaret);
+            } catch (_) {}
+            return true;
+          }
+          // A controlled field may have processed the event and reformatted the result.
+          if (handled || el.value !== currentVal) return false;
         }
-        // A controlled field may have processed the event and reformatted the result.
-        if (handled || el.value !== currentVal) return false;
       }
 
       let usedNativeSetter = false;

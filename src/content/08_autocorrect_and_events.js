@@ -1067,7 +1067,7 @@
         const upper = event.key.toUpperCase();
         if (target.kind === 'input') {
           const caret = target.el.selectionStart;
-          if (!replaceInputFieldText(target.el, upper, caret, caret)) return false;
+          if (!replaceInputFieldText(target.el, upper, caret, caret)) return;
         } else {
           const sel = getSelectionForNode(target.el);
           if (sel && sel.rangeCount > 0) {
