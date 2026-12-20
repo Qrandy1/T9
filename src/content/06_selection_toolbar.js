@@ -98,7 +98,7 @@
   function replaceSelectionAndKeepSelected(target, info, nextText) {
     if (!target || !target.el) return false;
     if (target.kind === 'input') {
-      replaceInputFieldText(target.el, nextText, info.start, info.end);
+      if (!replaceInputFieldText(target.el, nextText, info.start, info.end)) return false;
       if (typeof target.el.setSelectionRange === 'function') {
         try {
           target.el.setSelectionRange(info.start, info.start + nextText.length);
@@ -181,8 +181,8 @@
       return;
     }
     const target = selToolbarTarget;
-    const liveInfo = getEditableSelectionInfo(target) || selToolbarInfo;
-    if (!liveInfo || !liveInfo.text) {
+    const liveInfo = getEditableSelectionInfo(target);
+    if (!liveInfo || !liveInfo.text || (liveInfo.range && !canReplaceRange(target.el, liveInfo.range))) {
       hideSelectionToolbar(true);
       return;
     }
@@ -190,7 +190,7 @@
     if (action === 'layout') {
       const converted = toggleLayoutString(liveInfo.text);
       if (converted !== liveInfo.text) {
-        replaceSelectionAndKeepSelected(target, liveInfo, converted);
+        if (!replaceSelectionAndKeepSelected(target, liveInfo, converted)) return;
         if (settings.showAutocorrectToast) {
           showStatusToast('Раскладка переключена', 1200);
         }
@@ -204,7 +204,7 @@
     if (action === 'case') {
       const cycled = cycleSelectionCase(liveInfo.text);
       if (cycled !== liveInfo.text) {
-        replaceSelectionAndKeepSelected(target, liveInfo, cycled);
+        if (!replaceSelectionAndKeepSelected(target, liveInfo, cycled)) return;
         if (settings.showAutocorrectToast) {
           showStatusToast('Регистр изменён', 1200);
         }
@@ -218,6 +218,7 @@
     if (action === 'fix') {
       const reqId = ++selToolbarRequestId;
       const expectedText = liveInfo.text;
+      const selection = captureEditContext(target);
       sendBackgroundMessage(
         {
           type: 'T9_FIX_SELECTION',
@@ -242,12 +243,12 @@
           if (reqId !== selToolbarRequestId) return;
           if (!isTargetFocused(target) || !isExtensionActiveOnSite(target.el)) return;
           const currentInfo = getEditableSelectionInfo(target);
-          if (!currentInfo || currentInfo.text !== expectedText) {
+          if (!currentInfo || currentInfo.text !== expectedText || !selection()) {
             hideSelectionToolbar();
             return;
           }
           if (res && res.ok && res.changedCount > 0 && res.fixedText && res.fixedText !== currentInfo.text) {
-            replaceSelectionAndKeepSelected(target, currentInfo, res.fixedText);
+            if (!replaceSelectionAndKeepSelected(target, currentInfo, res.fixedText)) return;
             if (settings.showAutocorrectToast) {
               showStatusToast(`Исправлено слов: ${res.changedCount}`, 1400);
             }
@@ -265,6 +266,7 @@
     if (action === 'translit') {
       const reqId = ++selToolbarRequestId;
       const expectedText = liveInfo.text;
+      const selection = captureEditContext(target);
       sendBackgroundMessage(
         {
           type: 'T9_TRANSLIT_SELECTION',
@@ -277,7 +279,7 @@
           if (reqId !== selToolbarRequestId) return;
           if (!isTargetFocused(target) || !isExtensionActiveOnSite(target.el)) return;
           const currentInfo = getEditableSelectionInfo(target);
-          if (!currentInfo || currentInfo.text !== expectedText) {
+          if (!currentInfo || currentInfo.text !== expectedText || !selection()) {
             hideSelectionToolbar();
             return;
           }
@@ -288,7 +290,7 @@
             res.transliteratedText &&
             res.transliteratedText !== currentInfo.text
           ) {
-            replaceSelectionAndKeepSelected(target, currentInfo, res.transliteratedText);
+            if (!replaceSelectionAndKeepSelected(target, currentInfo, res.transliteratedText)) return;
             if (settings.showAutocorrectToast) {
               showStatusToast(`Транслит переведён (${res.changedCount})`, 1400);
             }

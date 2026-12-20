@@ -1,0 +1,135 @@
+'use strict';
+const assert = require('node:assert/strict');
+
+async function runReliability({context, serviceWorker, baseUrl, fixtures, readEditorState, waitForVisibleT9Ui, setPopupLayout, commands}) {
+  if (serviceWorker) await setPopupLayout(serviceWorker, 'ghost');
+  const failures = [];
+  async function check(name, kind, test) {
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    try {
+      await page.goto(baseUrl + '/' + kind + '.html');
+      await page.waitForTimeout(300);
+      await page.click('#editor');
+      await page.waitForTimeout(150);
+      const ghost = async () => assert(await waitForVisibleT9Ui(page, serviceWorker ? 6000 : 20000, u => u.kind === 'ghost'), 'missing Ghost');
+      await test(page, page.keyboard, () => readEditorState(page, kind), ghost);
+      assert.deepEqual(errors, []);
+      console.log('[PASS]', name, kind);
+    } catch (e) {
+      console.error(name, kind, e.message);
+      failures.push(name + '/' + kind);
+    } finally { await page.close(); }
+  }
+  if (serviceWorker) {
+    await serviceWorker.evaluate(() => {
+      self.accepted = [];
+      chrome.runtime.onMessage.addListener(message => {
+        if (message.type === 'T9_RECORD_SELECTION' || message.suggestionsAccepted ||
+            message.kind === 'suggestion_accepted') self.accepted.push(message.type);
+      });
+    });
+    for (const {kind} of fixtures) {
+      await check('A1', kind, async (page, kb, state, ghost) => {
+        await kb.insertText('прогр');
+        await ghost();
+        await page.evaluate(() => {
+          window.addEventListener('keydown', e => {
+            if (e.key === 'Tab') window.nativeTab = !e.defaultPrevented;
+          });
+        });
+        await serviceWorker.evaluate(() => {
+          setTimeout(() => {
+            const until = performance.now() + 400;
+            while (performance.now() < until) {}
+          }, 0);
+        });
+        await page.waitForTimeout(60);
+        await kb.insertText('есс');
+        await kb.press('Tab');
+        assert.equal((await state()).text, 'прогресс');
+        assert.equal(await page.evaluate(() => window.nativeTab), true);
+        assert.deepEqual(await serviceWorker.evaluate(() => self.accepted), []);
+      });
+    }
+    for (const kind of ['contenteditable', 'prosemirror']) {
+      for (const action of ['case', 'layout', 'fix']) {
+        await check('A2 ' + action, kind, async (page, kb) => {
+          await page.evaluate(() => {
+            const html = '<p>првиет друг<br>cat</p><p><strong>two</strong> <a href="/">words</a><img src="/favicon.ico"></p>';
+            if (window.setDocument) window.setDocument(html);
+            else document.execCommand('insertHTML', false, html);
+          });
+          await page.waitForTimeout(600);
+          await kb.press('Control+a');
+          const snapshot = () => page.evaluate(() => ({
+            html: document.querySelector('#editor').innerHTML,
+            doc: window.__pmView?.state.doc.toJSON()
+          }));
+          const selection = () => page.evaluate(() => {
+            const sel = getSelection();
+            return [sel.toString(), sel.anchorOffset, sel.focusOffset, sel.direction,
+              window.__pmView?.state.selection.toJSON()];
+          });
+          const selected = await selection();
+          assert.match(selected[0], /првиет друг/);
+          const before = await snapshot();
+          assert.match(before.html, /<br>.*<strong>.*<a .*<img/);
+          if (action === 'layout') await kb.press('Alt+r');
+          else await page.locator('[data-action=' + action + ']').click({timeout: 2000});
+          await page.waitForTimeout(300);
+          assert.deepEqual(await snapshot(), before);
+          assert.deepEqual(await selection(), selected);
+          await kb.press('Control+z');
+          await page.waitForTimeout(100);
+          assert.notDeepEqual(await snapshot(), before);
+          await kb.press('Control+Shift+z');
+          await page.waitForTimeout(100);
+          assert.deepEqual(await snapshot(), before);
+        });
+      }
+    }
+    for (const key of ['Tab', 'Space']) {
+      await check('A3 ' + key, 'slate', async (page, kb, state, ghost) => {
+        const prefix = key === 'Tab' ? 'прогр' : 'првиет';
+        await kb.insertText(prefix);
+        await ghost();
+        // Also exercise the original reproduction with an explicit caret refresh.
+        await kb.press('End');
+        await ghost();
+        const verify = async (expected, depth) => {
+          await page.waitForTimeout(300);
+          const {dom, model, serialized, undo, redo} = await page.evaluate(() => window.readSlate());
+          assert.deepEqual([dom, model, serialized], [expected, expected, expected]);
+          assert.equal(undo, depth);
+          assert.equal(redo, 0);
+        };
+        await kb.press(key);
+        const text = prefix + (key === 'Space' ? ' ' : '');
+        await verify(text, 1);
+        await page.focus('#editor');
+        await kb.press('Backspace');
+        await verify(text.slice(0, -1), 2);
+        await kb.press('x');
+        await verify(text.slice(0, -1) + 'x', 3);
+        await kb.press('Control+z');
+        await page.waitForTimeout(100);
+        assert.deepEqual(await page.evaluate(() => window.readSlate()), {
+          dom: text.slice(0, -1), model: text.slice(0, -1), serialized: text.slice(0, -1), undo: 2, redo: 1
+        });
+        await kb.press('Control+Shift+z');
+        await verify(text.slice(0, -1) + 'x', 3);
+      });
+    }
+    await require('./races').raceCases(check, serviceWorker);
+    await require('./fields').fieldCases(check, serviceWorker, fixtures);
+    await serviceWorker.evaluate(() => chrome.storage.local.set({learningEnabled: false}));
+  }
+  const kinds = fixtures.map(f => f.kind);
+  if (serviceWorker) kinds.push('react');
+  await require('./history').historyCases(check, kinds, commands);
+  if (serviceWorker) await serviceWorker.evaluate(() => chrome.storage.local.set({learningEnabled: true}));
+  assert.deepEqual(failures, []);
+}
+module.exports = {runReliability};

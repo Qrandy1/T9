@@ -2,10 +2,11 @@
 'use strict';
 
 /**
- * Минимальный E2E-набор в реальном Chromium (встроенный Chromium от Playwright, НЕ channel: 'chrome')
- * с загруженным MV3-расширением из dist/chrome.
+ * E2E с локальным расширением в Chromium и Firefox через Playwright.
+ * Этап 16.6 добавляет регрессии ввода и кэша, а также React и Slate.
+ * В Firefox запускается отдельная серия B1/B2.
  *
- * Покрывает 3 статичные фикстуры без сети и CDN:
+ * Исходная серия покрывает 3 статичные фикстуры без сети и CDN:
  *   1) textarea
  *   2) contenteditable
  *   3) ProseMirror (локальный бандл esbuild в tests/e2e/dist/)
@@ -21,6 +22,7 @@
  * Запуск:
  *   npm run test:e2e
  *   node tests/e2e/run_e2e.js --headed
+ *   node tests/e2e/run_e2e.js --firefox  (B1/B2, Node 22+, playwright install firefox)
  */
 
 const assert = require('assert');
@@ -101,7 +103,10 @@ async function setPopupLayout(serviceWorker, layout) {
 async function readEditorState(page, kind) {
   return page.evaluate((editorKind) => {
     const normalize = (s) => String(s || '').replace(/\u00A0/g, ' ');
-    if (editorKind === 'textarea') {
+    if (editorKind === 'textarea' || editorKind === 'react') {
+      if (editorKind === 'react' && document.querySelector('output').textContent !== document.querySelector('#editor').value) {
+        throw new Error('React state differs from textarea');
+      }
       const el = document.getElementById('editor');
       return {
         text: normalize(el.value),
@@ -187,7 +192,7 @@ async function waitForVisibleT9Ui(page, timeoutMs = 6000, textPredicate = null) 
           vh: window.innerHeight
         };
       };
-      return inspect(popup, 'popup') || inspect(ghost, 'ghost');
+      return inspect(popup, popup?.dataset.layout === 'ghost' ? 'ghost' : 'popup') || inspect(ghost, 'ghost');
     });
     if (ui && (!textPredicate || textPredicate(ui))) return ui;
     await page.waitForTimeout(60);
@@ -356,11 +361,12 @@ async function runFixtureSuite(context, serviceWorker, baseUrl, fixture) {
 }
 
 async function main() {
+  const firefox = process.argv.includes('--firefox');
   const headed = process.argv.includes('--headed');
   const t0 = performance.now();
 
   // 1. Ensure fresh dist/chrome and offline ProseMirror fixture bundle
-  execFileSync(process.execPath, [path.join(ROOT, 'build.js'), 'chrome'], { stdio: 'pipe' });
+  execFileSync(process.execPath, [path.join(ROOT, 'build.js'), firefox ? 'firefox' : 'chrome'], { stdio: 'pipe' });
   await buildFixtures();
 
   const { server, baseUrl } = await startStaticServer();
@@ -368,6 +374,25 @@ async function main() {
   let context = null;
 
   try {
+    const fixtures = [
+      { kind: 'textarea', file: 'textarea.html', typoInput: 'првиет', typoExpected: 'привет' },
+      { kind: 'contenteditable', file: 'contenteditable.html', typoInput: 'спаисбо', typoExpected: 'спасибо' },
+      { kind: 'prosemirror', file: 'prosemirror.html', typoInput: 'сегдоня', typoExpected: 'сегодня' }
+    ];
+
+    if (firefox) {
+      // Each accepted next word changes the next prediction in this profile.
+      for (const command of ['Control+ArrowRight', 'Alt+ArrowRight', 'Alt+2']) {
+        context = await require('./firefox').launchFirefox(path.join(ROOT, 'dist', 'firefox'));
+        await require('./reliability').runReliability({
+          context, baseUrl, fixtures: command.startsWith('Control') ? fixtures : [],
+          readEditorState, waitForVisibleT9Ui, commands: [command]
+        });
+        await context.close();
+        context = null;
+      }
+      return;
+    }
     const args = [
       `--disable-extensions-except=${CHROME_EXT_DIR}`,
       `--load-extension=${CHROME_EXT_DIR}`,
@@ -390,13 +415,11 @@ async function main() {
       serviceWorker = await context.waitForEvent('serviceworker', { timeout: 20000 });
     }
     await waitForExtensionReady(serviceWorker);
+    await require('./cache').cacheCases(context, serviceWorker);
 
-    const fixtures = [
-      { kind: 'textarea', file: 'textarea.html', typoInput: 'првиет', typoExpected: 'привет' },
-      { kind: 'contenteditable', file: 'contenteditable.html', typoInput: 'спаисбо', typoExpected: 'спасибо' },
-      { kind: 'prosemirror', file: 'prosemirror.html', typoInput: 'сегдоня', typoExpected: 'сегодня' }
-    ];
-
+    await require('./reliability').runReliability({
+      context, serviceWorker, baseUrl, fixtures, readEditorState, waitForVisibleT9Ui, setPopupLayout
+    });
     for (const fx of fixtures) {
       await runFixtureSuite(context, serviceWorker, baseUrl, fx);
     }

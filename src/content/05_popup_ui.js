@@ -1724,6 +1724,7 @@
   }
 
   function hidePopup(immediate) {
+    suggestionContext = null;
     if (popupDelayTimer) {
       clearTimeout(popupDelayTimer);
       popupDelayTimer = null;

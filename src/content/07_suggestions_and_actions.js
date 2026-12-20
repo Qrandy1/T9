@@ -156,6 +156,33 @@
     return `ce:${segments.map((s) => s.text).join('')}`;
   }
 
+  // Store primitive endpoints, never a live Range that follows DOM mutations.
+  function captureEditContext(target) {
+    const el = target.el;
+    if (target.kind === 'input') {
+      const {value, selectionStart, selectionEnd} = el;
+      return () => isTargetFocused(target) && el.value === value &&
+        el.selectionStart === selectionStart && el.selectionEnd === selectionEnd;
+    }
+    const sel = getSelectionForNode(el);
+    if (!sel || !sel.rangeCount) return () => false;
+    const {startContainer, startOffset, endContainer, endOffset} = sel.getRangeAt(0);
+    const text = el.textContent;
+    return () => {
+      const current = getSelectionForNode(el);
+      if (!isTargetFocused(target) || !current || !current.rangeCount || el.textContent !== text) return false;
+      const range = current.getRangeAt(0);
+      return range.startContainer === startContainer && range.startOffset === startOffset &&
+        range.endContainer === endContainer && range.endOffset === endOffset;
+    };
+  }
+
+  let suggestionContext = null;
+  function canAcceptSuggestion(target) {
+    return target && activeTarget && activeTarget.el === target.el && !previewOnly(target.el) &&
+      suggestionContext && suggestionContext();
+  }
+
   function updateForTarget(target, { ignoreDismissed = false } = {}) {
     if (popupDelayTimer) {
       clearTimeout(popupDelayTimer);
@@ -167,6 +194,10 @@
       return;
     }
 
+    if (suggestionContext && (!suggestionContext() || !activeTarget || activeTarget.el !== target.el)) {
+      hidePopup(true);
+    }
+    const reqId = ++latestRequestId;
     const wantSuggestions = settings.showSuggestions;
     const wantTypos = settings.autocorrectTypos;
     const wantLayout = settings.autocorrectLayout;
@@ -187,6 +218,23 @@
       hidePopup();
       return;
     }
+
+    const matchesField = captureEditContext(target);
+    const signature = getFieldSignature(target, wordInfo);
+    const span = wordInfo.wordRange;
+    const startNode = span && span.startContainer;
+    const endNode = span && span.endContainer;
+    const startOffset = span && span.startOffset;
+    const endOffset = span && span.endOffset;
+    suggestionContext = () => {
+      if (reqId !== latestRequestId || !matchesField()) return false;
+      const current = getTokenBeforeCursor(target);
+      if (span && (!current || !current.wordRange || current.wordRange.startContainer !== startNode ||
+          current.wordRange.endContainer !== endNode || current.wordRange.startOffset !== startOffset ||
+          current.wordRange.endOffset !== endOffset)) return false;
+      return current && current.mode === wordInfo.mode && current.start === wordInfo.start &&
+        current.end === wordInfo.end && getFieldSignature(target, current) === signature;
+    };
 
     if (wordInfo.prefix && ignoredWordsSet.has(wordInfo.prefix.toLowerCase())) {
       debugLog('Слово в словаре исключений (игнор-лист):', wordInfo.prefix);
@@ -251,7 +299,6 @@
       }
 
       const dispatchNextQuery = () => {
-        const reqId = ++latestRequestId;
         const expectedCursorSnap = getCursorContextSnapshot(target);
         const queryStartedAt = performance.now();
         const topicWords = collectTopicWords(
@@ -282,7 +329,7 @@
             limit
           },
           (response) => {
-            if (reqId !== latestRequestId) return;
+            if (reqId !== latestRequestId || !suggestionContext || !suggestionContext()) return;
             if (!isExtensionActiveOnSite(target.el) || !settings.showSuggestions || !settings.bigramSuggestions) {
               hidePopup();
               return;
@@ -396,16 +443,7 @@
       undoneSignature !== expectedSignature;
 
     const matchedEmoji = !wordInfo.isMidWord ? getEmojiForWord(wordInfo.prefix) : null;
-    const matchedSnippet =
-      !wordInfo.isMidWord && wordInfo.snippet
-        ? formatSnippetExpansion(
-            wordInfo.snippet.expansion,
-            wordInfo.prefix,
-            wordInfo.snippet.caseSensitive
-          )
-        : null;
-
-    if (!wantSuggestions && !allowAutocorrect && !matchedEmoji && !matchedSnippet) {
+    if (!wantSuggestions && !allowAutocorrect && !matchedEmoji) {
       currentAutocorrect = null;
       currentAutocorrectReason = null;
       hidePopup();
@@ -413,7 +451,6 @@
     }
 
     const executeQuery = () => {
-      const reqId = ++latestRequestId;
       const expectedCursorSnap = getCursorContextSnapshot(target);
       const queryStartedAt = performance.now();
       const topicWords = collectTopicWords(
@@ -491,7 +528,7 @@
           };
 
       sendBackgroundMessage(messagePayload, (response) => {
-        if (reqId !== latestRequestId) return;
+        if (reqId !== latestRequestId || !suggestionContext || !suggestionContext()) return;
         if (!isExtensionActiveOnSite(target.el)) {
           resetRuntimeState();
           return;
@@ -518,27 +555,18 @@
           ? applyCase(response.autocorrect, currentWordInfo.prefix)
           : null;
 
-        if (matchedSnippet && !currentWordInfo.isMidWord) {
-          currentAutocorrect = {
-            signature: expectedSignature,
-            word: matchedSnippet,
-            reason: 'snippet'
-          };
-          currentAutocorrectReason = 'snippet';
-        } else {
-          currentAutocorrect =
-            allowAutocorrect &&
-            autocorrectWord &&
-            autocorrectWord !== currentWordInfo.prefix &&
-            !ignoredWordsSet.has(autocorrectWord.toLowerCase())
-              ? {
-                  signature: expectedSignature,
-                  word: autocorrectWord,
-                  reason: response.autocorrectReason || 'typo'
-                }
-              : null;
-          currentAutocorrectReason = currentAutocorrect ? currentAutocorrect.reason : null;
-        }
+        currentAutocorrect =
+          allowAutocorrect &&
+          autocorrectWord &&
+          autocorrectWord !== currentWordInfo.prefix &&
+          !ignoredWordsSet.has(autocorrectWord.toLowerCase())
+            ? {
+                signature: expectedSignature,
+                word: autocorrectWord,
+                reason: response.autocorrectReason || 'typo'
+              }
+            : null;
+        currentAutocorrectReason = currentAutocorrect ? currentAutocorrect.reason : null;
 
         const liveEmoji = !currentWordInfo.isMidWord ? getEmojiForWord(currentWordInfo.prefix) : null;
 
@@ -590,14 +618,7 @@
         }
         currentMidWordFix = nextMidWordFix;
 
-        if (matchedSnippet && settings.showSuggestions) {
-          nextSuggestions = [matchedSnippet, ...nextSuggestions.filter((w) => w !== matchedSnippet)].slice(
-            0,
-            limit
-          );
-        } else {
-          nextSuggestions = nextSuggestions.slice(0, limit);
-        }
+        nextSuggestions = nextSuggestions.slice(0, limit);
 
         if (
           settings.popupLayout === 'ghost' &&
@@ -606,7 +627,6 @@
           !currentAutocorrect &&
           !currentMidWordFix &&
           !currentIsMidWord &&
-          !matchedSnippet &&
           nextSuggestions.length > 0 &&
           String(nextSuggestions[0]).indexOf(' ') === -1
         ) {
@@ -622,7 +642,6 @@
         }
 
         const nextSources = nextSuggestions.map((w) => {
-          if (matchedSnippet && w === matchedSnippet) return '';
           return sourceByLower.get(String(w).toLowerCase()) || '';
         });
 
@@ -643,7 +662,7 @@
         selectedIndex = 0;
         isOpen = true;
 
-        if (nextSuggestions.length > 0 && !matchedSnippet) {
+        if (nextSuggestions.length > 0) {
           markUsagePopupShown(target, currentWordInfo, 'prefix');
         }
         renderSuggestions(currentWordInfo.prefix, timingText);
@@ -664,7 +683,7 @@
   }
 
   function applyEmojiSuggestion() {
-    if (!activeTarget || !currentEmoji) {
+    if (!canAcceptSuggestion(activeTarget) || !currentEmoji) {
       hidePopup();
       return;
     }
@@ -681,11 +700,11 @@
 
     if (activeTarget.kind === 'input') {
       activeTarget.el.focus({ preventScroll: true });
-      replaceInputFieldText(activeTarget.el, emojiText, wordInfo.end, wordInfo.end);
+      if (!replaceInputFieldText(activeTarget.el, emojiText, wordInfo.end, wordInfo.end)) return false;
     } else {
       const endRange = wordInfo.wordRange.cloneRange();
       endRange.collapse(false);
-      replaceContentEditableText(activeTarget.el, endRange, emojiText);
+      if (!replaceContentEditableText(activeTarget.el, endRange, emojiText)) return false;
     }
 
     dismissedSignature = null;
@@ -766,7 +785,7 @@
       if (start !== end) {
         const selected = value.slice(start, end);
         const converted = toggleLayoutString(selected);
-        replaceInputFieldText(el, converted, start, end);
+        if (!replaceInputFieldText(el, converted, start, end)) return false;
         if (typeof el.setSelectionRange === 'function') {
           try {
             el.setSelectionRange(start, start + converted.length);
@@ -790,7 +809,7 @@
         (res) => {
           if (!res || !res.ok || res.startIdx < 0) return;
           if (!isTargetFocused(target)) return;
-          if ((el.value || '') !== value || el.selectionStart !== start) return;
+          if ((el.value || '') !== value || el.selectionStart !== start || el.selectionEnd !== end) return;
 
           const spanStart = lineStart + res.startIdx;
           const spanEnd = start - trailingLen;
@@ -798,7 +817,7 @@
 
           const rawSpan = value.slice(spanStart, spanEnd);
           const converted = toggleLayoutString(rawSpan);
-          replaceInputFieldText(el, converted, spanStart, spanEnd);
+          if (!replaceInputFieldText(el, converted, spanStart, spanEnd)) return false;
           if (typeof el.setSelectionRange === 'function') {
             try {
               el.setSelectionRange(spanStart + converted.length + trailingLen, spanStart + converted.length + trailingLen);
@@ -822,7 +841,7 @@
       const selected = range.toString();
       if (!selected) return;
       const converted = toggleLayoutString(selected);
-      replaceContentEditableText(target.el, range, converted);
+      if (!replaceContentEditableText(target.el, range, converted)) return false;
       if (converted !== selected && settings.showAutocorrectToast) {
         showStatusToast('Раскладка переключена', 1200);
       }
@@ -837,11 +856,12 @@
     const trimmed = fullText.slice(0, fullText.length - trailingLen);
     if (!trimmed) return;
 
+    const stillCurrent = captureEditContext(target);
     sendBackgroundMessage(
       { type: 'T9_FIND_LAYOUT_SPAN', lineText: trimmed, layoutDirection: settings.layoutDirection },
       (res) => {
         if (!res || !res.ok || res.startIdx < 0) return;
-        if (!isTargetFocused(target)) return;
+        if (!stillCurrent()) return;
         const charCount = fullText.length - res.startIdx;
         const replaceRange = buildRangeForSuffix(segments, range, charCount);
         if (!replaceRange) return;
@@ -849,7 +869,7 @@
         const body = rawText.slice(0, rawText.length - trailingLen);
         const tail = rawText.slice(rawText.length - trailingLen);
         const convertedBody = toggleLayoutString(body);
-        replaceContentEditableText(target.el, replaceRange, convertedBody + tail);
+        if (!replaceContentEditableText(target.el, replaceRange, convertedBody + tail)) return false;
         if (convertedBody !== body && settings.showAutocorrectToast) {
           showStatusToast('Раскладка переключена', 1200);
         }
@@ -870,7 +890,7 @@
       if (!/[^\s.,!?;:…\-—–] $/.test(before)) {
         return false;
       }
-      replaceInputFieldText(el, '. ', caret - 1, caret);
+      if (!replaceInputFieldText(el, '. ', caret - 1, caret)) return false;
       return true;
     }
 
@@ -888,7 +908,7 @@
 
     const spaceRange = buildRangeForSuffix(segments, caretRange, 1);
     if (!spaceRange) return false;
-    replaceContentEditableText(target.el, spaceRange, '. ');
+    if (!replaceContentEditableText(target.el, spaceRange, '. ')) return false;
     return true;
   }
 
@@ -930,9 +950,9 @@
   }
 
   function applySuggestion(index, options = {}) {
-    if (!activeTarget || index < 0 || index >= suggestions.length) {
+    if (!canAcceptSuggestion(activeTarget) || index < 0 || index >= suggestions.length) {
       hidePopup();
-      return;
+      return false;
     }
 
     const acceptedTarget = activeTarget;
@@ -942,13 +962,13 @@
     const wordInfo = getTokenBeforeCursor(acceptedTarget);
     if (!wordInfo) {
       hidePopup();
-      return;
+      return false;
     }
     const isCalc = wordInfo.mode === 'calc' || currentMode === 'calc';
-    const isSnippet =
-      wordInfo.mode === 'snippet' ||
-      (index === 0 && Boolean(currentAutocorrect && currentAutocorrectReason === 'snippet'));
-    const firstWordOnly = Boolean(options && options.firstWordOnly) && !isCalc && !isSnippet;
+    if (wordInfo.mode === 'snippet') {
+      return applyAutocorrectNow(acceptedTarget, wordInfo, rawCandidate, settings.insertSpaceAfterAccept ? ' ' : '', true);
+    }
+    const firstWordOnly = Boolean(options && options.firstWordOnly) && !isCalc;
     const firstSpaceIdx = firstWordOnly ? String(rawCandidate || '').indexOf(' ') : -1;
     const word = firstSpaceIdx > 0 ? String(rawCandidate).slice(0, firstSpaceIdx) : rawCandidate;
     const isMidWord = Boolean(wordInfo.isMidWord);
@@ -956,17 +976,10 @@
     const canBackspaceUndo =
       wordInfo.mode === 'prefix' &&
       !isCalc &&
-      !isSnippet &&
       !isMidWord &&
       Boolean(originalPrefix) &&
       word.length > originalPrefix.length;
     const isSensitive = isSensitiveField(acceptedTarget.el);
-
-    latestRequestId += 1;
-    lastAutocorrect = null;
-    lastAcceptedSuggestion = null;
-    lastAutoInsertedSpace = null;
-    undoneSignature = null;
 
     let appendSpace = '';
     if (!isCalc && !isMidWord && (settings.insertSpaceAfterAccept || firstWordOnly)) {
@@ -988,12 +1001,17 @@
     const insertText = word + appendSpace;
     debugLog(isCalc ? 'Принят расчёт:' : 'Принята подсказка:', word, appendSpace ? '(+пробел)' : '');
 
-    if (acceptedTarget.kind === 'input') {
-      acceptedTarget.el.focus({ preventScroll: true });
-      replaceInputFieldText(acceptedTarget.el, insertText, wordInfo.start, wordInfo.end);
-    } else {
-      replaceContentEditableText(acceptedTarget.el, wordInfo.wordRange, insertText);
-    }
+    if (!canAcceptSuggestion(acceptedTarget)) return false;
+    const applied = acceptedTarget.kind === 'input'
+      ? replaceInputFieldText(acceptedTarget.el, insertText, wordInfo.start, wordInfo.end)
+      : replaceContentEditableText(acceptedTarget.el, wordInfo.wordRange, insertText);
+    if (!applied) return false;
+
+    latestRequestId += 1;
+    lastAutocorrect = null;
+    lastAcceptedSuggestion = null;
+    lastAutoInsertedSpace = null;
+    undoneSignature = null;
 
     if (appendSpace === ' ') {
       lastAutoInsertedSpace = {
@@ -1016,7 +1034,7 @@
       lastCompletedByT9Sig = null;
       dismissedSignature = null;
       hidePopup();
-      return;
+      return true;
     }
 
     if (!isSensitive) {
@@ -1050,12 +1068,10 @@
         { type: 'T9_REPORT_TYPING_STATS', suggestionsAccepted: 1, charsSaved },
         () => {}
       );
-      if (!isSnippet) {
-        sendBackgroundMessage(
-          { type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_accepted', rank: acceptedRank, source: acceptedSource },
-          () => {}
-        );
-      }
+      sendBackgroundMessage(
+        { type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_accepted', rank: acceptedRank, source: acceptedSource },
+        () => {}
+      );
     }
 
     lastAcceptedSuggestion = {
@@ -1085,7 +1101,6 @@
     // Поточное дописывание (Chained Next-Word) после принятия обычной подсказки с автопробелом.
     if (
       !isCalc &&
-      !isSnippet &&
       !isMidWord &&
       appendSpace === ' ' &&
       settings.showSuggestions &&
@@ -1093,6 +1108,7 @@
     ) {
       updateForTarget(acceptedTarget, { ignoreDismissed: true });
     }
+    return true;
   }
 
   function ignoreSuggestionAtIndex(index) {
@@ -1149,7 +1165,7 @@
       if (!/[^\s.,!?;:…\-—–(\[«] $/.test(before)) {
         return false;
       }
-      replaceInputFieldText(el, replacement, caret - 1, caret);
+      if (!replaceInputFieldText(el, replacement, caret - 1, caret)) return false;
       lastAutoInsertedSpace = null;
       debugLog('Умная пунктуация (input): съеден автопробел перед', key);
       return true;
@@ -1169,7 +1185,7 @@
 
     const spaceRange = buildRangeForSuffix(segments, caretRange, 1);
     if (!spaceRange) return false;
-    replaceContentEditableText(target.el, spaceRange, replacement);
+    if (!replaceContentEditableText(target.el, spaceRange, replacement)) return false;
     lastAutoInsertedSpace = null;
     debugLog('Умная пунктуация (CE): съеден автопробел перед', key);
     return true;
@@ -1358,7 +1374,7 @@
       const commaSig = `in:${editStart}:comma:${edit.originalSlice}`;
       if (undoneSignature === commaSig) return false;
 
-      replaceInputFieldText(el, `${edit.replacement} `, editStart, caret);
+      if (!replaceInputFieldText(el, `${edit.replacement} `, editStart, caret)) return false;
       lastAutocorrect = {
         logId: null,
         kind: 'input',
@@ -1396,7 +1412,7 @@
 
     const targetRange = buildRangeForSuffix(segments, caretRange, edit.replaceLen);
     if (!targetRange) return false;
-    replaceContentEditableText(target.el, targetRange, `${edit.replacement} `);
+    if (!replaceContentEditableText(target.el, targetRange, `${edit.replacement} `)) return false;
     lastAutocorrect = {
       logId: null,
       kind: 'contenteditable',

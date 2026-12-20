@@ -24,3 +24,11 @@ view.dom.id = 'editor';
 view.dom.setAttribute('data-testid', 'prosemirror-editor');
 window.__pmView = view;
 window.__pmReady = true;
+
+import { DOMParser } from 'prosemirror-model';
+window.setDocument = html => {
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  const doc = DOMParser.fromSchema(schema).parse(box);
+  view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, doc.content));
+};

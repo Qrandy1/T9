@@ -1910,7 +1910,8 @@
       (opts.isBOS ? 1024 : 0) |
       ((opts.neuralRerank !== undefined ? opts.neuralRerank !== false : settings.neuralRerank !== false) ? 2048 : 0) |
       (opts.ghostCompose ? 4096 : 0) |
-      ((opts.siteStyleAdaptation !== undefined ? opts.siteStyleAdaptation !== false : settings.siteStyleAdaptation !== false) ? 8192 : 0);
+      ((opts.siteStyleAdaptation !== undefined ? opts.siteStyleAdaptation !== false : settings.siteStyleAdaptation !== false) ? 8192 : 0) |
+      (opts.autoYo !== false ? 16384 : 0);
     const minLen = Math.min(Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2), 5);
     const prio = opts.priorityLanguage || settings.priorityLanguage || 'auto';
     const dir = opts.layoutDirection || settings.layoutDirection || 'both';
@@ -1959,7 +1960,10 @@
       const capS = Math.min(sessionWords.length, 24);
       for (let i = 0; i < capS; i += 1) {
         const item = sessionWords[i];
-        const w = typeof item === 'string' ? item : (item && item.word ? String(item.word) : '');
+        const word = typeof item === 'string' ? item : (item && item.word ? String(item.word) : '');
+        const count = Number(item && item.count) || 1;
+        const proper = item && item.isProper !== undefined ? Boolean(item.isProper) : /^[А-ЯЁA-Z]/.test(word.trim());
+        const w = JSON.stringify([word, count, proper]);
         for (let c = 0; c < w.length; c += 1) {
           sessionHash = Math.imul(sessionHash ^ w.charCodeAt(c), 16777619);
         }
@@ -1974,7 +1978,9 @@
     const sessTag = sessionHash !== 0 ? `|s${sessionHash >>> 0}` : '';
     const domTag = domainTag ? `|d${domainTag}` : '';
     const nowTag = Number.isFinite(nowMs) ? `|n${nowMs}` : '';
-    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${leftCtxTag}${sessTag}${domTag}${nowTag}`;
+    // Keep normalized fields for pair invalidation, preserve case for lookback rules.
+    const rawPrev = JSON.stringify([opts.prevWord || '', opts.prev2Word || '']);
+    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${leftCtxTag}${sessTag}${domTag}${nowTag}|r${rawPrev}`;
   }
 
   function isRussianSilentInsert(target, pos) {
