@@ -234,7 +234,7 @@
   function renderUsageMetricsDiag(metrics) {
     if (!diagUsageEl) return;
     if (!metrics || typeof metrics !== 'object') {
-      diagUsageEl.textContent = 'Accept: — · Revert BS: — · BS + поздн. (≤10 с): —';
+      diagUsageEl.textContent = 'Accept: — · Автозамены (без сниппетов): — · Поздн. (≤10 с): —';
       if (diagUsageSubEl) {
         diagUsageSubEl.textContent = 'пока нет данных (счётчики не накапливаются в инкогнито)';
       }
@@ -250,14 +250,28 @@
     const dismissed = Number(sug.dismissed) || 0;
 
     const acTotals = metrics.autocorrectTotals || {};
-    const applied = Number(acTotals.applied) || 0;
-    const undone = Number(acTotals.undone) || 0;
-    const lateEdited = Number(acTotals.lateEdited) || 0;
+    const byType = metrics.autocorrect || {};
+    // Основная доля отмен считается СТРОГО по автозаменам без сниппетов и пунктуации (D3).
+    const coreApplied =
+      acTotals.nonSnippetApplied !== undefined
+        ? Number(acTotals.nonSnippetApplied) || 0
+        : Number(acTotals.coreApplied) || 0;
+    const coreUndone =
+      acTotals.nonSnippetUndone !== undefined
+        ? Number(acTotals.nonSnippetUndone) || 0
+        : Number(acTotals.coreUndone) || 0;
+    const coreLateEdited =
+      acTotals.nonSnippetLateEdited !== undefined
+        ? Number(acTotals.nonSnippetLateEdited) || 0
+        : Number(acTotals.coreLateEdited) || 0;
+
+    const snippetRow = byType.snippet || { applied: acTotals.snippetApplied || 0, undone: acTotals.snippetUndone || 0, lateEdited: acTotals.snippetLateEdited || 0 };
+    const punctRow = byType.punctuation || { applied: acTotals.punctuationApplied || 0, undone: acTotals.punctuationUndone || 0, lateEdited: acTotals.punctuationLateEdited || 0 };
 
     const acceptStr = shown > 0 ? `${((accepted / shown) * 100).toFixed(1)}% (${accepted}/${shown})` : '—';
-    const revertStr = applied > 0 ? `${((undone / applied) * 100).toFixed(1)}% (${undone}/${applied})` : '—';
-    const editCombined = undone + lateEdited;
-    const editStr = applied > 0 ? `${((editCombined / applied) * 100).toFixed(1)}% (${editCombined}/${applied})` : '—';
+    const revertStr = coreApplied > 0 ? `${((coreUndone / coreApplied) * 100).toFixed(1)}% (${coreUndone}/${coreApplied})` : '—';
+    const editCombined = coreUndone + coreLateEdited;
+    const editStr = coreApplied > 0 ? `${((editCombined / coreApplied) * 100).toFixed(1)}% (${editCombined}/${coreApplied})` : '—';
 
     diagUsageEl.textContent = `Accept: ${acceptStr} · Revert BS: ${revertStr} · BS + поздн. (≤10 с): ${editStr}`;
 
@@ -275,9 +289,8 @@
         parts.push(`источники ${srcParts.join(', ')}`);
       }
 
-      const byType = metrics.autocorrect || {};
       const typeParts = [];
-      for (const t of ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet']) {
+      for (const t of ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph']) {
         const row = byType[t];
         if (!row) continue;
         const a = Number(row.applied) || 0;
@@ -288,11 +301,43 @@
         }
       }
       if (typeParts.length > 0) {
-        parts.push(`типы: ${typeParts.join(', ')}`);
+        parts.push(`автозамены: ${typeParts.join(', ')}`);
+      }
+
+      const snA = Number(snippetRow.applied) || 0;
+      const snU = Number(snippetRow.undone) || 0;
+      if (snA > 0 || snU > 0) {
+        parts.push(`сниппеты ${snU}/${snA}`);
+      }
+
+      const puA = Number(punctRow.applied) || 0;
+      const puU = Number(punctRow.undone) || 0;
+      const puL = Number(punctRow.lateEdited) || 0;
+      if (puA > 0 || puU > 0 || puL > 0) {
+        parts.push(puL > 0 ? `пунктуация ${puU}/${puA} (поздн. ${puL})` : `пунктуация ${puU}/${puA}`);
+      }
+
+      if (coreLateEdited > 0) {
+        parts.push(`поздн. правки ${coreLateEdited}`);
       }
 
       const lat = metrics.latency || {};
-      if ((Number(lat.count) || 0) > 0) {
+      const latParts = [];
+      if (lat.engine && (Number(lat.engine.count) || 0) > 0) {
+        latParts.push(`движок p50 ${lat.engine.p50Label || '—'}/p95 ${lat.engine.p95Label || '—'} (n=${lat.engine.count})`);
+      }
+      if (lat.client && (Number(lat.client.count) || 0) > 0) {
+        latParts.push(`ответ p50 ${lat.client.p50Label || '—'}/p95 ${lat.client.p95Label || '—'} (n=${lat.client.count})`);
+      }
+      if (lat.ready && (Number(lat.ready.count) || 0) > 0) {
+        latParts.push(`готовн. p50 ${lat.ready.p50Label || '—'}/p95 ${lat.ready.p95Label || '—'}`);
+      }
+      if (lat.render && (Number(lat.render.count) || 0) > 0) {
+        latParts.push(`отобр. p50 ${lat.render.p50Label || '—'}/p95 ${lat.render.p95Label || '—'}`);
+      }
+      if (latParts.length > 0) {
+        parts.push(`задержки: ${latParts.join('; ')}`);
+      } else if ((Number(lat.count) || 0) > 0) {
         parts.push(`задержка p50 ${lat.p50Label || '—'} / p95 ${lat.p95Label || '—'}`);
       }
 

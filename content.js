@@ -5017,26 +5017,30 @@
       clearTimeout(latencyFlushTimer);
       latencyFlushTimer = null;
     }
-    if (pendingLatencyCount <= 0 && pendingLatencySamples.length === 0) return;
-    const samples = pendingLatencySamples.slice();
-    const sumMs = pendingLatencySumMs;
-    const count = pendingLatencyCount;
+    if (pendingLatencySamples.length === 0) {
+      pendingLatencySumMs = 0;
+      pendingLatencyCount = 0;
+      return;
+    }
+    const entries = pendingLatencySamples.slice();
     pendingLatencySamples = [];
     pendingLatencySumMs = 0;
     pendingLatencyCount = 0;
-    if (samples.length > 0) {
-      sendBackgroundMessage({ type: 'T9_REPORT_LATENCY', samples }, () => {});
-    } else {
-      sendBackgroundMessage({ type: 'T9_REPORT_LATENCY', sumMs, count }, () => {});
-    }
+    sendBackgroundMessage({ type: 'T9_REPORT_LATENCY', entries }, () => {});
   }
 
-  function reportClientLatency(ms) {
+  function reportClientLatency(ms, msgType, stage = 'client') {
     if (!Number.isFinite(ms) || ms < 0 || ms > 60000) return;
-    pendingLatencySumMs += ms;
-    pendingLatencyCount += 1;
-    pendingLatencySamples.push(ms);
-    if (pendingLatencyCount >= 8) {
+    if (stage === 'client') {
+      pendingLatencySumMs += ms;
+      pendingLatencyCount += 1;
+    }
+    pendingLatencySamples.push({
+      stage: stage === 'render' ? 'render' : 'client',
+      ms,
+      msgType: msgType || ''
+    });
+    if (pendingLatencySamples.length >= 8) {
       flushClientLatency();
       return;
     }
@@ -5045,6 +5049,23 @@
         latencyFlushTimer = null;
         flushClientLatency();
       }, 1500);
+    }
+  }
+
+  function reportRenderLatency(renderStartMs, msgType) {
+    if (!Number.isFinite(renderStartMs)) return;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        const dt = performance.now() - renderStartMs;
+        if (Number.isFinite(dt) && dt >= 0 && dt < 60000) {
+          reportClientLatency(dt, msgType, 'render');
+        }
+      });
+    } else {
+      const dt = performance.now() - renderStartMs;
+      if (Number.isFinite(dt) && dt >= 0 && dt < 60000) {
+        reportClientLatency(dt, msgType, 'render');
+      }
     }
   }
 
@@ -5348,7 +5369,8 @@
             }
 
             const roundTripMs = performance.now() - queryStartedAt;
-            reportClientLatency(roundTripMs);
+            const renderStartMs = performance.now();
+            reportClientLatency(roundTripMs, 'T9_NEXT_WORD', 'client');
             const searchMs = typeof response.tookMs === 'number' ? response.tookMs : roundTripMs;
 
             activeTarget = target;
@@ -5376,6 +5398,7 @@
             markUsagePopupShown(target, currentWordInfo, 'next');
             renderSuggestions('', `${searchMs.toFixed(2)} мс`);
             positionPopup(target, currentWordInfo.wordRange || null);
+            reportRenderLatency(renderStartMs, 'T9_NEXT_WORD');
           }
         );
       };
@@ -5649,7 +5672,8 @@
         });
 
         const roundTripMs = performance.now() - queryStartedAt;
-        reportClientLatency(roundTripMs);
+        const renderStartMs = performance.now();
+        reportClientLatency(roundTripMs, 'T9_QUERY', 'client');
         const searchMs = typeof response.tookMs === 'number' ? response.tookMs : roundTripMs;
         const timingText = `${searchMs.toFixed(2)} мс`;
 
@@ -5670,6 +5694,7 @@
         }
         renderSuggestions(currentWordInfo.prefix, timingText);
         positionPopup(target, currentWordInfo.wordRange || null);
+        reportRenderLatency(renderStartMs, 'T9_QUERY');
       });
     };
 
@@ -6389,8 +6414,16 @@
       if (undoneSignature === commaSig) return false;
 
       if (!replaceInputFieldText(el, `${edit.replacement} `, editStart, caret)) return false;
+      const punctId = `punct-${Date.now()}-${++autocorrectLogSeq}`;
+      sendBackgroundMessage(
+        { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_applied', id: punctId },
+        () => {}
+      );
+      recordPendingLateEdit(target, punctId, edit.replacement, 'punctuation', editStart);
       lastAutocorrect = {
-        logId: null,
+        logId: punctId,
+        punctuationMetricId: punctId,
+        reason: 'punctuation',
         kind: 'input',
         el,
         originalWord: edit.originalSlice,
@@ -6427,8 +6460,16 @@
     const targetRange = buildRangeForSuffix(segments, caretRange, edit.replaceLen);
     if (!targetRange) return false;
     if (!replaceContentEditableText(target.el, targetRange, `${edit.replacement} `)) return false;
+    const punctId = `punct-${Date.now()}-${++autocorrectLogSeq}`;
+    sendBackgroundMessage(
+      { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_applied', id: punctId },
+      () => {}
+    );
+    recordPendingLateEdit(target, punctId, edit.replacement, 'punctuation', -1);
     lastAutocorrect = {
-      logId: null,
+      logId: punctId,
+      punctuationMetricId: punctId,
+      reason: 'punctuation',
       kind: 'contenteditable',
       el: target.el,
       originalWord: edit.originalSlice,
@@ -6677,6 +6718,7 @@
       createdAt: Date.now()
     };
 
+    const autoStartedAt = performance.now();
     sendBackgroundMessage(
       {
         type: 'T9_AUTOCORRECT',
@@ -6705,6 +6747,9 @@
         layoutDirection: settings.layoutDirection
       },
       (response) => {
+        if (response && response.ok === true) {
+          reportClientLatency(performance.now() - autoStartedAt, 'T9_AUTOCORRECT', 'client');
+        }
         if (pendingAutoTrigger && pendingAutoTrigger.id === autoReqId) {
           pendingAutoTrigger = null;
         }
@@ -7053,6 +7098,7 @@
       const undoLogId = lastAutocorrect.logId;
       const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
+      const undoPunctId = lastAutocorrect.punctuationMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
@@ -7072,6 +7118,11 @@
       if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
           { type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_undone', id: undoSnippetId },
+          () => {}
+        );
+      } else if (isComma && undoPunctId) {
+        sendBackgroundMessage(
+          { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone', id: undoPunctId },
           () => {}
         );
       } else if (!wasSnippet && !isComma) {
@@ -7141,6 +7192,7 @@
       const undoLogId = lastAutocorrect.logId;
       const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
+      const undoPunctId = lastAutocorrect.punctuationMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
@@ -7160,6 +7212,11 @@
       if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
           { type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_undone', id: undoSnippetId },
+          () => {}
+        );
+      } else if (isComma && undoPunctId) {
+        sendBackgroundMessage(
+          { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone', id: undoPunctId },
           () => {}
         );
       } else if (!wasSnippet && !isComma) {

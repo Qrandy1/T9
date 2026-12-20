@@ -451,6 +451,9 @@ function loadSourcesAndCheck(rootDir, files) {
 }
 
 function createRuntimeHarness(rootDir, opts = {}) {
+  if (opts && Object.prototype.hasOwnProperty.call(opts, 'storage')) {
+    throw new Error('createRuntimeHarness: unsupported option "storage"; pass "initialStorage" instead');
+  }
   const storageData = clone(opts.initialStorage || {});
   const storageListeners = [];
   const bgMessageListeners = [];

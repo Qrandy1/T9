@@ -29,12 +29,19 @@ const MAX_SUGGESTION_DISMISSALS = 300;
 const MAX_TYPING_STATS_DAYS = 30;
 const MAX_TYPO_PAIRS = 100;
 const MAX_SPEED_SAMPLES = 30;
-const USAGE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet'];
+const USAGE_METRICS_VERSION = 2;
+const USAGE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet', 'punctuation'];
 const USAGE_AUTOCORRECT_TYPE_SET = new Set(USAGE_AUTOCORRECT_TYPES);
+const USAGE_CORE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph'];
+const USAGE_CORE_AUTOCORRECT_TYPE_SET = new Set(USAGE_CORE_AUTOCORRECT_TYPES);
 const USAGE_SUGGESTION_SOURCES = ['neural', 'ngram', 'morph', 'userDict', 'session'];
 const USAGE_SUGGESTION_SOURCE_SET = new Set(USAGE_SUGGESTION_SOURCES);
 const USAGE_LATENCY_BOUNDS_MS = [0.5, 1, 2, 4, 8, 16, 32, 64, 128];
 const USAGE_LATENCY_BUCKET_COUNT = USAGE_LATENCY_BOUNDS_MS.length + 1;
+const USAGE_LATENCY_STAGES = ['ready', 'engine', 'client', 'render'];
+const USAGE_LATENCY_STAGE_SET = new Set(USAGE_LATENCY_STAGES);
+const USAGE_LATENCY_MSG_TYPES = ['T9_QUERY', 'T9_NEXT_WORD', 'T9_AUTOCORRECT'];
+const USAGE_LATENCY_MSG_TYPE_SET = new Set(USAGE_LATENCY_MSG_TYPES);
 const MAX_RECENT_AC_METRIC_IDS = 120;
 const MAX_LEARNING_ACTION_LEDGER = 200;
 const MAX_UNDONE_ACTION_IDS = 300;
@@ -1312,8 +1319,27 @@ function computeTypingStatsSummary() {
 }
 
 // =========================================================================
-// Локальные агрегатные метрики полезности (usageMetrics — строго без слов)
+// Локальные агрегатные метрики полезности (usageMetrics v2 — строго без слов)
 // =========================================================================
+function createEmptyLatencyHistogram() {
+  return {
+    buckets: new Array(USAGE_LATENCY_BUCKET_COUNT).fill(0),
+    count: 0,
+    sumMs: 0
+  };
+}
+
+function createEmptyMsgLatencyStats() {
+  return {
+    ready: createEmptyLatencyHistogram(),
+    engine: createEmptyLatencyHistogram(),
+    client: createEmptyLatencyHistogram(),
+    render: createEmptyLatencyHistogram(),
+    cacheHits: 0,
+    cacheMisses: 0
+  };
+}
+
 function createEmptyUsageMetrics() {
   const autocorrect = Object.create(null);
   for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
@@ -1323,8 +1349,14 @@ function createEmptyUsageMetrics() {
   for (let i = 0; i < USAGE_SUGGESTION_SOURCES.length; i += 1) {
     sources[USAGE_SUGGESTION_SOURCES[i]] = 0;
   }
+  const byMessageType = Object.create(null);
+  for (let i = 0; i < USAGE_LATENCY_MSG_TYPES.length; i += 1) {
+    byMessageType[USAGE_LATENCY_MSG_TYPES[i]] = createEmptyMsgLatencyStats();
+  }
   return {
-    version: 1,
+    version: USAGE_METRICS_VERSION,
+    seriesVersion: USAGE_METRICS_VERSION,
+    legacySeriesDiscarded: false,
     suggestions: {
       shown: 0,
       acceptedRank1: 0,
@@ -1335,9 +1367,11 @@ function createEmptyUsageMetrics() {
     sources,
     autocorrect,
     latency: {
-      buckets: new Array(USAGE_LATENCY_BUCKET_COUNT).fill(0),
-      count: 0,
-      sumMs: 0
+      ready: createEmptyLatencyHistogram(),
+      engine: createEmptyLatencyHistogram(),
+      client: createEmptyLatencyHistogram(),
+      render: createEmptyLatencyHistogram(),
+      byMessageType
     }
   };
 }
@@ -1348,9 +1382,47 @@ function toSafeCount(val) {
   return Math.min(1000000000, Math.floor(n));
 }
 
+function normalizeLatencyHistogram(rawHist) {
+  const out = createEmptyLatencyHistogram();
+  if (!rawHist || typeof rawHist !== 'object' || Array.isArray(rawHist)) return out;
+  let bucketSum = 0;
+  if (Array.isArray(rawHist.buckets)) {
+    for (let i = 0; i < USAGE_LATENCY_BUCKET_COUNT; i += 1) {
+      const c = toSafeCount(rawHist.buckets[i]);
+      out.buckets[i] = c;
+      bucketSum += c;
+    }
+  }
+  const rawCount = toSafeCount(rawHist.count);
+  out.count = Math.max(rawCount, bucketSum);
+  const rawSum = Number(rawHist.sumMs);
+  out.sumMs = Number.isFinite(rawSum) && rawSum >= 0 ? Math.round(rawSum * 100) / 100 : 0;
+  return out;
+}
+
+function serializeLatencyHistogram(hist) {
+  const h = hist || createEmptyLatencyHistogram();
+  return {
+    buckets: Array.isArray(h.buckets)
+      ? h.buckets.slice(0, USAGE_LATENCY_BUCKET_COUNT).map((v) => toSafeCount(v))
+      : new Array(USAGE_LATENCY_BUCKET_COUNT).fill(0),
+    count: toSafeCount(h.count),
+    sumMs: Number.isFinite(h.sumMs) && h.sumMs >= 0 ? Math.round(h.sumMs * 100) / 100 : 0
+  };
+}
+
 function normalizeUsageMetrics(raw) {
   const out = createEmptyUsageMetrics();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+
+  // Серии старой схемы (v1 с объединёнными гистограммами и сниппетами) НЕ объединяются с v2.
+  const rawVersion = Number(raw.version) || 1;
+  if (rawVersion !== USAGE_METRICS_VERSION) {
+    out.legacySeriesDiscarded = true;
+    return out;
+  }
+
+  out.legacySeriesDiscarded = Boolean(raw.legacySeriesDiscarded);
 
   if (raw.suggestions && typeof raw.suggestions === 'object' && !Array.isArray(raw.suggestions)) {
     out.suggestions.shown = toSafeCount(raw.suggestions.shown);
@@ -1381,28 +1453,36 @@ function normalizeUsageMetrics(raw) {
   }
 
   if (raw.latency && typeof raw.latency === 'object' && !Array.isArray(raw.latency)) {
-    let bucketSum = 0;
-    if (Array.isArray(raw.latency.buckets)) {
-      for (let i = 0; i < USAGE_LATENCY_BUCKET_COUNT; i += 1) {
-        const c = toSafeCount(raw.latency.buckets[i]);
-        out.latency.buckets[i] = c;
-        bucketSum += c;
+    for (let i = 0; i < USAGE_LATENCY_STAGES.length; i += 1) {
+      const st = USAGE_LATENCY_STAGES[i];
+      out.latency[st] = normalizeLatencyHistogram(raw.latency[st]);
+    }
+    if (raw.latency.byMessageType && typeof raw.latency.byMessageType === 'object') {
+      for (let i = 0; i < USAGE_LATENCY_MSG_TYPES.length; i += 1) {
+        const mt = USAGE_LATENCY_MSG_TYPES[i];
+        const rawMt = raw.latency.byMessageType[mt];
+        if (!rawMt || typeof rawMt !== 'object') continue;
+        const dst = createEmptyMsgLatencyStats();
+        for (let j = 0; j < USAGE_LATENCY_STAGES.length; j += 1) {
+          const st = USAGE_LATENCY_STAGES[j];
+          dst[st] = normalizeLatencyHistogram(rawMt[st]);
+        }
+        dst.cacheHits = toSafeCount(rawMt.cacheHits);
+        dst.cacheMisses = toSafeCount(rawMt.cacheMisses);
+        out.latency.byMessageType[mt] = dst;
       }
     }
-    const rawCount = toSafeCount(raw.latency.count);
-    out.latency.count = Math.max(rawCount, bucketSum);
-    const rawSum = Number(raw.latency.sumMs);
-    out.latency.sumMs = Number.isFinite(rawSum) && rawSum >= 0 ? Math.round(rawSum * 100) / 100 : 0;
   }
 
   return out;
 }
 
-function serializeUsageMetrics() {
+function serializeUsageMetrics(sourceObj) {
+  const src = sourceObj || usageMetrics;
   const autocorrectOut = {};
   for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
     const t = USAGE_AUTOCORRECT_TYPES[i];
-    const item = usageMetrics.autocorrect[t] || { applied: 0, undone: 0, lateEdited: 0 };
+    const item = (src.autocorrect && src.autocorrect[t]) || { applied: 0, undone: 0, lateEdited: 0 };
     autocorrectOut[t] = {
       applied: toSafeCount(item.applied),
       undone: toSafeCount(item.undone),
@@ -1412,25 +1492,40 @@ function serializeUsageMetrics() {
   const sourcesOut = {};
   for (let i = 0; i < USAGE_SUGGESTION_SOURCES.length; i += 1) {
     const s = USAGE_SUGGESTION_SOURCES[i];
-    sourcesOut[s] = toSafeCount(usageMetrics.sources[s]);
+    sourcesOut[s] = toSafeCount(src.sources && src.sources[s]);
+  }
+  const byMessageTypeOut = {};
+  for (let i = 0; i < USAGE_LATENCY_MSG_TYPES.length; i += 1) {
+    const mt = USAGE_LATENCY_MSG_TYPES[i];
+    const row = (src.latency && src.latency.byMessageType && src.latency.byMessageType[mt]) || createEmptyMsgLatencyStats();
+    byMessageTypeOut[mt] = {
+      ready: serializeLatencyHistogram(row.ready),
+      engine: serializeLatencyHistogram(row.engine),
+      client: serializeLatencyHistogram(row.client),
+      render: serializeLatencyHistogram(row.render),
+      cacheHits: toSafeCount(row.cacheHits),
+      cacheMisses: toSafeCount(row.cacheMisses)
+    };
   }
   return {
-    version: 1,
+    version: USAGE_METRICS_VERSION,
+    seriesVersion: USAGE_METRICS_VERSION,
+    legacySeriesDiscarded: Boolean(src.legacySeriesDiscarded),
     suggestions: {
-      shown: toSafeCount(usageMetrics.suggestions.shown),
-      acceptedRank1: toSafeCount(usageMetrics.suggestions.acceptedRank1),
-      acceptedRank2: toSafeCount(usageMetrics.suggestions.acceptedRank2),
-      acceptedRank3Plus: toSafeCount(usageMetrics.suggestions.acceptedRank3Plus),
-      dismissed: toSafeCount(usageMetrics.suggestions.dismissed)
+      shown: toSafeCount(src.suggestions && src.suggestions.shown),
+      acceptedRank1: toSafeCount(src.suggestions && src.suggestions.acceptedRank1),
+      acceptedRank2: toSafeCount(src.suggestions && src.suggestions.acceptedRank2),
+      acceptedRank3Plus: toSafeCount(src.suggestions && src.suggestions.acceptedRank3Plus),
+      dismissed: toSafeCount(src.suggestions && src.suggestions.dismissed)
     },
     sources: sourcesOut,
     autocorrect: autocorrectOut,
     latency: {
-      buckets: usageMetrics.latency.buckets.slice(0, USAGE_LATENCY_BUCKET_COUNT),
-      count: toSafeCount(usageMetrics.latency.count),
-      sumMs: Number.isFinite(usageMetrics.latency.sumMs) && usageMetrics.latency.sumMs >= 0
-        ? Math.round(usageMetrics.latency.sumMs * 100) / 100
-        : 0
+      ready: serializeLatencyHistogram(src.latency && src.latency.ready),
+      engine: serializeLatencyHistogram(src.latency && src.latency.engine),
+      client: serializeLatencyHistogram(src.latency && src.latency.client),
+      render: serializeLatencyHistogram(src.latency && src.latency.render),
+      byMessageType: byMessageTypeOut
     }
   };
 }
@@ -1490,6 +1585,7 @@ function classifyAutocorrectMetricType(rawReason, isSnippet, original, replaced)
   if (isSnippet) return 'snippet';
   const r = String(rawReason || '').trim().toLowerCase();
   if (r === 'snippet') return 'snippet';
+  if (r === 'punctuation' || r === 'comma' || r === 'smart-comma') return 'punctuation';
   if (r === 'lookback') return 'lookback';
   if (r === 'layout') return 'layout';
   if (r === 'split' || r === 'join' || r === 'split/merge') return 'split/merge';
@@ -1587,9 +1683,8 @@ function recordUsageAutocorrectLateEdit(logId, rawReason, original, replaced) {
   return true;
 }
 
-function recordUsageLatency(ms) {
-  const v = Number(ms);
-  if (!Number.isFinite(v) || v < 0 || v >= 60000) return;
+function addLatencySampleToHistogram(hist, v) {
+  if (!hist || !Array.isArray(hist.buckets)) return;
   let bucketIdx = USAGE_LATENCY_BOUNDS_MS.length;
   for (let i = 0; i < USAGE_LATENCY_BOUNDS_MS.length; i += 1) {
     if (v <= USAGE_LATENCY_BOUNDS_MS[i]) {
@@ -1597,10 +1692,35 @@ function recordUsageLatency(ms) {
       break;
     }
   }
-  usageMetrics.latency.buckets[bucketIdx] += 1;
-  usageMetrics.latency.count += 1;
-  usageMetrics.latency.sumMs += v;
-  schedulePersistUsageMetrics();
+  hist.buckets[bucketIdx] += 1;
+  hist.count += 1;
+  hist.sumMs += v;
+}
+
+function recordUsageLatencyStage(stage, ms, msgType, cacheHit) {
+  if (!USAGE_LATENCY_STAGE_SET.has(stage)) return;
+  const v = Number(ms);
+  const validSample = Number.isFinite(v) && v >= 0 && v < 60000;
+  if (validSample) {
+    addLatencySampleToHistogram(usageMetrics.latency[stage], v);
+  }
+  if (msgType && USAGE_LATENCY_MSG_TYPE_SET.has(msgType)) {
+    const mtBucket = usageMetrics.latency.byMessageType[msgType];
+    if (mtBucket) {
+      if (validSample) addLatencySampleToHistogram(mtBucket[stage], v);
+      if (typeof cacheHit === 'boolean') {
+        if (cacheHit) mtBucket.cacheHits += 1;
+        else mtBucket.cacheMisses += 1;
+      }
+    }
+  }
+  if (validSample || typeof cacheHit === 'boolean') {
+    schedulePersistUsageMetrics();
+  }
+}
+
+function recordUsageLatency(ms, stage, msgType) {
+  recordUsageLatencyStage(USAGE_LATENCY_STAGE_SET.has(stage) ? stage : 'client', ms, msgType);
 }
 
 function computeLatencyPercentileFromHistogram(buckets, totalCount, pct) {
@@ -1618,6 +1738,24 @@ function computeLatencyPercentileFromHistogram(buckets, totalCount, pct) {
   return { ms: topBound, label: `>${topBound} мс`, overflow: true };
 }
 
+function summarizeLatencyHistogram(hist) {
+  const h = hist || createEmptyLatencyHistogram();
+  const p50 = computeLatencyPercentileFromHistogram(h.buckets, h.count, 0.5);
+  const p95 = computeLatencyPercentileFromHistogram(h.buckets, h.count, 0.95);
+  return {
+    boundsMs: USAGE_LATENCY_BOUNDS_MS.slice(),
+    buckets: h.buckets.slice(0, USAGE_LATENCY_BUCKET_COUNT),
+    count: h.count,
+    avgMs: h.count > 0 ? h.sumMs / h.count : 0,
+    p50Ms: p50.ms,
+    p50Label: p50.label,
+    p50Overflow: p50.overflow,
+    p95Ms: p95.ms,
+    p95Label: p95.label,
+    p95Overflow: p95.overflow
+  };
+}
+
 function computeUsageMetricsSummary() {
   const snap = serializeUsageMetrics();
   const s = snap.suggestions;
@@ -1627,30 +1765,56 @@ function computeUsageMetricsSummary() {
   let appliedTotal = 0;
   let undoneTotal = 0;
   let lateEditedTotal = 0;
-  let nonSnippetApplied = 0;
-  let nonSnippetUndone = 0;
-  let nonSnippetLateEdited = 0;
+  let coreApplied = 0;
+  let coreUndone = 0;
+  let coreLateEdited = 0;
   for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
     const t = USAGE_AUTOCORRECT_TYPES[i];
     const row = snap.autocorrect[t];
     appliedTotal += row.applied;
     undoneTotal += row.undone;
     lateEditedTotal += row.lateEdited;
-    if (t !== 'snippet') {
-      nonSnippetApplied += row.applied;
-      nonSnippetUndone += row.undone;
-      nonSnippetLateEdited += row.lateEdited;
+    if (USAGE_CORE_AUTOCORRECT_TYPE_SET.has(t)) {
+      coreApplied += row.applied;
+      coreUndone += row.undone;
+      coreLateEdited += row.lateEdited;
     }
   }
+  const snippetRow = snap.autocorrect.snippet || { applied: 0, undone: 0, lateEdited: 0 };
+  const punctuationRow = snap.autocorrect.punctuation || { applied: 0, undone: 0, lateEdited: 0 };
 
   const revertRate = appliedTotal > 0 ? undoneTotal / appliedTotal : 0;
   const totalEditRate = appliedTotal > 0 ? (undoneTotal + lateEditedTotal) / appliedTotal : 0;
-  const nonSnippetRevertRate = nonSnippetApplied > 0 ? nonSnippetUndone / nonSnippetApplied : 0;
-  const p50 = computeLatencyPercentileFromHistogram(snap.latency.buckets, snap.latency.count, 0.5);
-  const p95 = computeLatencyPercentileFromHistogram(snap.latency.buckets, snap.latency.count, 0.95);
+  const coreRevertRate = coreApplied > 0 ? coreUndone / coreApplied : 0;
+  const coreTotalEditRate = coreApplied > 0 ? (coreUndone + coreLateEdited) / coreApplied : 0;
+
+  const readySum = summarizeLatencyHistogram(snap.latency.ready);
+  const engineSum = summarizeLatencyHistogram(snap.latency.engine);
+  const clientSum = summarizeLatencyHistogram(snap.latency.client);
+  const renderSum = summarizeLatencyHistogram(snap.latency.render);
+  const byMessageTypeSum = {};
+  for (let i = 0; i < USAGE_LATENCY_MSG_TYPES.length; i += 1) {
+    const mt = USAGE_LATENCY_MSG_TYPES[i];
+    const row = snap.latency.byMessageType[mt] || createEmptyMsgLatencyStats();
+    const hits = row.cacheHits || 0;
+    const misses = row.cacheMisses || 0;
+    const totalCacheChecks = hits + misses;
+    byMessageTypeSum[mt] = {
+      ready: summarizeLatencyHistogram(row.ready),
+      engine: summarizeLatencyHistogram(row.engine),
+      client: summarizeLatencyHistogram(row.client),
+      render: summarizeLatencyHistogram(row.render),
+      cacheHits: hits,
+      cacheMisses: misses,
+      cacheHitRate: totalCacheChecks > 0 ? hits / totalCacheChecks : 0
+    };
+  }
+  const primaryLat = clientSum.count > 0 ? clientSum : engineSum;
 
   return {
-    version: 1,
+    version: USAGE_METRICS_VERSION,
+    seriesVersion: USAGE_METRICS_VERSION,
+    legacySeriesDiscarded: Boolean(snap.legacySeriesDiscarded),
     suggestions: {
       ...s,
       acceptedTotal
@@ -1662,22 +1826,53 @@ function computeUsageMetricsSummary() {
       applied: appliedTotal,
       undone: undoneTotal,
       lateEdited: lateEditedTotal,
-      nonSnippetApplied,
-      nonSnippetUndone,
-      nonSnippetLateEdited
+      coreApplied,
+      coreUndone,
+      coreLateEdited,
+      nonSnippetApplied: coreApplied,
+      nonSnippetUndone: coreUndone,
+      nonSnippetLateEdited: coreLateEdited,
+      snippetApplied: snippetRow.applied,
+      snippetUndone: snippetRow.undone,
+      snippetLateEdited: snippetRow.lateEdited,
+      punctuationApplied: punctuationRow.applied,
+      punctuationUndone: punctuationRow.undone,
+      punctuationLateEdited: punctuationRow.lateEdited
     },
     revertRate,
     totalEditRate,
-    nonSnippetRevertRate,
+    nonSnippetRevertRate: coreRevertRate,
+    nonSnippetTotalEditRate: coreTotalEditRate,
+    coreRevertRate,
+    coreTotalEditRate,
+    semanticGate: {
+      seriesVersion: USAGE_METRICS_VERSION,
+      comparable: true,
+      eligibleApplied: coreApplied,
+      undone: coreUndone,
+      lateEdited: coreLateEdited,
+      revertRate: coreRevertRate,
+      totalEditRate: coreTotalEditRate,
+      minRequiredApplied: 500,
+      maxRevertRate: 0.02,
+      eligible: coreApplied >= 500 && coreRevertRate < 0.02
+    },
     latency: {
       boundsMs: USAGE_LATENCY_BOUNDS_MS.slice(),
-      buckets: snap.latency.buckets,
-      count: snap.latency.count,
-      avgMs: snap.latency.count > 0 ? snap.latency.sumMs / snap.latency.count : 0,
-      p50Ms: p50.ms,
-      p50Label: p50.label,
-      p95Ms: p95.ms,
-      p95Label: p95.label
+      ready: readySum,
+      engine: engineSum,
+      client: clientSum,
+      render: renderSum,
+      byMessageType: byMessageTypeSum,
+      buckets: primaryLat.buckets,
+      count: primaryLat.count,
+      avgMs: primaryLat.avgMs,
+      p50Ms: primaryLat.p50Ms,
+      p50Label: primaryLat.p50Label,
+      p50Overflow: primaryLat.p50Overflow,
+      p95Ms: primaryLat.p95Ms,
+      p95Label: primaryLat.p95Label,
+      p95Overflow: primaryLat.p95Overflow
     }
   };
 }
@@ -2294,19 +2489,7 @@ function buildFullResetPayload() {
         keyMisses: {},
         speedWindow: []
       },
-      usageMetrics: {
-        version: emptyMetrics.version,
-        suggestions: { ...emptyMetrics.suggestions },
-        sources: { ...emptyMetrics.sources },
-        autocorrect: Object.fromEntries(
-          USAGE_AUTOCORRECT_TYPES.map((t) => [t, { applied: 0, undone: 0, lateEdited: 0 }])
-        ),
-        latency: {
-          buckets: new Array(USAGE_LATENCY_BUCKET_COUNT).fill(0),
-          count: 0,
-          sumMs: 0
-        }
-      }
+      usageMetrics: serializeUsageMetrics(emptyMetrics)
     }
   };
 }
@@ -6022,8 +6205,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_QUERY') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(async (index) => {
+        const readyWaitMs = performance.now() - readyStartedAt;
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', suggestions: [], autocorrect: null, tookMs: 0 });
           return;
@@ -6070,7 +6255,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         );
         if (!incognito) {
           recordEngineLatency(res && res.tookMs);
-          recordUsageLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_QUERY');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_QUERY', Boolean(res && res.cached));
         }
         debugLog('T9_QUERY', message.prefix, '-> suggestions:', res.suggestions, 'autocorrect:', res.autocorrect);
         sendResponse(res);
@@ -6083,8 +6269,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_AUTOCORRECT') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(async (index) => {
+        const readyWaitMs = performance.now() - readyStartedAt;
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', autocorrect: null, tookMs: 0 });
           return;
@@ -6129,7 +6317,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         );
         if (!incognito) {
           recordEngineLatency(res && res.tookMs);
-          recordUsageLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_AUTOCORRECT');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_AUTOCORRECT', Boolean(res && res.cached));
         }
         debugLog('T9_AUTOCORRECT', message.word, '->', res.autocorrect, res.autocorrectReason);
         sendResponse(res);
@@ -6254,38 +6443,44 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_NEXT_WORD') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(() => {
+        const readyWaitMs = performance.now() - readyStartedAt;
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', suggestions: [], tookMs: 0 });
           return;
         }
-        sendResponse(
-          runWithIncognitoOverrides(incognitoOverrides, () =>
-            queryNextWordSuggestions(
-              message.prevWord,
-              message.limit,
-              message.prev2Word,
-              message.topicWords,
-              message.semanticRerank,
-              {
-                prev3Word: message.prev3Word,
-                prev4Word: message.prev4Word,
-                leftContext: message.leftContext,
-                prevPunct: message.prevPunct,
-                prevClauseWord: message.prevClauseWord,
-                isBOS: message.isBOS,
-                sessionWords: message.sessionWords,
-                neuralRerank: message.neuralRerank,
-                siteHost: message.siteHost,
-                siteStyleAdaptation: message.siteStyleAdaptation,
-                ghostCompose: message.ghostCompose,
-                nowMs: message.nowMs,
-                disabledScorers: message.disabledScorers
-              }
-            )
+        const res = runWithIncognitoOverrides(incognitoOverrides, () =>
+          queryNextWordSuggestions(
+            message.prevWord,
+            message.limit,
+            message.prev2Word,
+            message.topicWords,
+            message.semanticRerank,
+            {
+              prev3Word: message.prev3Word,
+              prev4Word: message.prev4Word,
+              leftContext: message.leftContext,
+              prevPunct: message.prevPunct,
+              prevClauseWord: message.prevClauseWord,
+              isBOS: message.isBOS,
+              sessionWords: message.sessionWords,
+              neuralRerank: message.neuralRerank,
+              siteHost: message.siteHost,
+              siteStyleAdaptation: message.siteStyleAdaptation,
+              ghostCompose: message.ghostCompose,
+              nowMs: message.nowMs,
+              disabledScorers: message.disabledScorers
+            }
           )
         );
+        if (!incognito) {
+          recordEngineLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_NEXT_WORD');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_NEXT_WORD', Boolean(res && res.cached));
+        }
+        sendResponse(res);
       })
       .catch((err) => {
         sendResponse({ ok: false, suggestions: [], tookMs: 0, error: String(err) });
@@ -6840,20 +7035,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'T9_REPORT_LATENCY') {
     if (!incognito && evaluateSenderSitePolicy(sender).allowed) {
-      if (Array.isArray(message.samples)) {
+      if (Array.isArray(message.entries)) {
+        for (let i = 0; i < message.entries.length; i += 1) {
+          const item = message.entries[i];
+          if (!item || typeof item !== 'object') continue;
+          const stage = item.stage === 'render' ? 'render' : 'client';
+          const ms = Number(item.ms);
+          if (!Number.isFinite(ms) || ms < 0 || ms >= 60000) continue;
+          if (stage === 'client') recordE2ELatency(ms);
+          recordUsageLatencyStage(stage, ms, item.msgType);
+        }
+      } else if (Array.isArray(message.samples)) {
         for (let i = 0; i < message.samples.length; i += 1) {
           recordE2ELatency(message.samples[i]);
-          recordUsageLatency(message.samples[i]);
+          recordUsageLatencyStage('client', message.samples[i], message.msgType);
         }
       } else if (typeof message.sumMs === 'number' && typeof message.count === 'number' && message.count > 0) {
+        // Агрегат среднего НЕ помещается в перцентильную гистограмму (D3: исключить искажение p50/p95).
         if (Number.isFinite(message.sumMs) && message.sumMs >= 0) {
           e2eLatencySumMs += message.sumMs;
           e2eLatencyCount += message.count;
-          recordUsageLatency(message.sumMs / message.count);
         }
       } else if (typeof message.ms === 'number') {
-        recordE2ELatency(message.ms);
-        recordUsageLatency(message.ms);
+        const stage = message.stage === 'render' ? 'render' : 'client';
+        if (stage === 'client') recordE2ELatency(message.ms);
+        recordUsageLatencyStage(stage, message.ms, message.msgType);
       }
     }
     sendResponse({
@@ -6887,6 +7093,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           recordUsageAutocorrectApplied(message.id || '', 'snippet', true);
         } else if (kind === 'snippet_undone') {
           recordUsageAutocorrectUndone(message.id || '', 'snippet', true);
+        } else if (kind === 'punctuation_applied') {
+          recordUsageAutocorrectApplied(message.id || '', 'punctuation', false);
+        } else if (kind === 'punctuation_undone') {
+          recordUsageAutocorrectUndone(message.id || '', 'punctuation', false);
+        } else if (kind === 'punctuation_late_edit') {
+          recordUsageAutocorrectLateEdit(message.id || '', 'punctuation', '', '');
         } else if (kind === 'autocorrect_late_edit') {
           recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '');
         }

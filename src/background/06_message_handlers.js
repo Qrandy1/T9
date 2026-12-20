@@ -112,8 +112,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_QUERY') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(async (index) => {
+        const readyWaitMs = performance.now() - readyStartedAt;
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', suggestions: [], autocorrect: null, tookMs: 0 });
           return;
@@ -160,7 +162,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         );
         if (!incognito) {
           recordEngineLatency(res && res.tookMs);
-          recordUsageLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_QUERY');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_QUERY', Boolean(res && res.cached));
         }
         debugLog('T9_QUERY', message.prefix, '-> suggestions:', res.suggestions, 'autocorrect:', res.autocorrect);
         sendResponse(res);
@@ -173,8 +176,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_AUTOCORRECT') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(async (index) => {
+        const readyWaitMs = performance.now() - readyStartedAt;
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', autocorrect: null, tookMs: 0 });
           return;
@@ -219,7 +224,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         );
         if (!incognito) {
           recordEngineLatency(res && res.tookMs);
-          recordUsageLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_AUTOCORRECT');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_AUTOCORRECT', Boolean(res && res.cached));
         }
         debugLog('T9_AUTOCORRECT', message.word, '->', res.autocorrect, res.autocorrectReason);
         sendResponse(res);
@@ -344,38 +350,44 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_NEXT_WORD') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(() => {
+        const readyWaitMs = performance.now() - readyStartedAt;
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', suggestions: [], tookMs: 0 });
           return;
         }
-        sendResponse(
-          runWithIncognitoOverrides(incognitoOverrides, () =>
-            queryNextWordSuggestions(
-              message.prevWord,
-              message.limit,
-              message.prev2Word,
-              message.topicWords,
-              message.semanticRerank,
-              {
-                prev3Word: message.prev3Word,
-                prev4Word: message.prev4Word,
-                leftContext: message.leftContext,
-                prevPunct: message.prevPunct,
-                prevClauseWord: message.prevClauseWord,
-                isBOS: message.isBOS,
-                sessionWords: message.sessionWords,
-                neuralRerank: message.neuralRerank,
-                siteHost: message.siteHost,
-                siteStyleAdaptation: message.siteStyleAdaptation,
-                ghostCompose: message.ghostCompose,
-                nowMs: message.nowMs,
-                disabledScorers: message.disabledScorers
-              }
-            )
+        const res = runWithIncognitoOverrides(incognitoOverrides, () =>
+          queryNextWordSuggestions(
+            message.prevWord,
+            message.limit,
+            message.prev2Word,
+            message.topicWords,
+            message.semanticRerank,
+            {
+              prev3Word: message.prev3Word,
+              prev4Word: message.prev4Word,
+              leftContext: message.leftContext,
+              prevPunct: message.prevPunct,
+              prevClauseWord: message.prevClauseWord,
+              isBOS: message.isBOS,
+              sessionWords: message.sessionWords,
+              neuralRerank: message.neuralRerank,
+              siteHost: message.siteHost,
+              siteStyleAdaptation: message.siteStyleAdaptation,
+              ghostCompose: message.ghostCompose,
+              nowMs: message.nowMs,
+              disabledScorers: message.disabledScorers
+            }
           )
         );
+        if (!incognito) {
+          recordEngineLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_NEXT_WORD');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_NEXT_WORD', Boolean(res && res.cached));
+        }
+        sendResponse(res);
       })
       .catch((err) => {
         sendResponse({ ok: false, suggestions: [], tookMs: 0, error: String(err) });
@@ -930,20 +942,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'T9_REPORT_LATENCY') {
     if (!incognito && evaluateSenderSitePolicy(sender).allowed) {
-      if (Array.isArray(message.samples)) {
+      if (Array.isArray(message.entries)) {
+        for (let i = 0; i < message.entries.length; i += 1) {
+          const item = message.entries[i];
+          if (!item || typeof item !== 'object') continue;
+          const stage = item.stage === 'render' ? 'render' : 'client';
+          const ms = Number(item.ms);
+          if (!Number.isFinite(ms) || ms < 0 || ms >= 60000) continue;
+          if (stage === 'client') recordE2ELatency(ms);
+          recordUsageLatencyStage(stage, ms, item.msgType);
+        }
+      } else if (Array.isArray(message.samples)) {
         for (let i = 0; i < message.samples.length; i += 1) {
           recordE2ELatency(message.samples[i]);
-          recordUsageLatency(message.samples[i]);
+          recordUsageLatencyStage('client', message.samples[i], message.msgType);
         }
       } else if (typeof message.sumMs === 'number' && typeof message.count === 'number' && message.count > 0) {
+        // Агрегат среднего НЕ помещается в перцентильную гистограмму (D3: исключить искажение p50/p95).
         if (Number.isFinite(message.sumMs) && message.sumMs >= 0) {
           e2eLatencySumMs += message.sumMs;
           e2eLatencyCount += message.count;
-          recordUsageLatency(message.sumMs / message.count);
         }
       } else if (typeof message.ms === 'number') {
-        recordE2ELatency(message.ms);
-        recordUsageLatency(message.ms);
+        const stage = message.stage === 'render' ? 'render' : 'client';
+        if (stage === 'client') recordE2ELatency(message.ms);
+        recordUsageLatencyStage(stage, message.ms, message.msgType);
       }
     }
     sendResponse({
@@ -977,6 +1000,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           recordUsageAutocorrectApplied(message.id || '', 'snippet', true);
         } else if (kind === 'snippet_undone') {
           recordUsageAutocorrectUndone(message.id || '', 'snippet', true);
+        } else if (kind === 'punctuation_applied') {
+          recordUsageAutocorrectApplied(message.id || '', 'punctuation', false);
+        } else if (kind === 'punctuation_undone') {
+          recordUsageAutocorrectUndone(message.id || '', 'punctuation', false);
+        } else if (kind === 'punctuation_late_edit') {
+          recordUsageAutocorrectLateEdit(message.id || '', 'punctuation', '', '');
         } else if (kind === 'autocorrect_late_edit') {
           recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '');
         }

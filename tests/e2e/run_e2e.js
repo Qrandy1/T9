@@ -204,10 +204,14 @@ async function waitForVisibleT9Ui(page, timeoutMs = 6000, textPredicate = null) 
         const rect = el.getBoundingClientRect();
         if (!(rect.width > 0 && rect.height > 0)) return null;
         const activeEl = el.querySelector('.t9-item.is-active') || el.querySelector('.t9-item');
+        const wordEl = activeEl ? activeEl.querySelector('.t9-word') : null;
         return {
           kind,
+          layout: el.dataset ? (el.dataset.layout || '') : '',
+          ghostMode: el.getAttribute ? (el.getAttribute('data-ghost-mode') || '') : '',
           text: (el.textContent || '').trim(),
           activeText: activeEl ? (activeEl.textContent || '').trim() : (el.textContent || '').trim(),
+          activeWord: wordEl ? (wordEl.textContent || '').trim() : '',
           rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height },
           vw: window.innerWidth,
           vh: window.innerHeight
@@ -273,30 +277,35 @@ async function runFixtureSuite(context, serviceWorker, baseUrl, fixture) {
     await page.click(editorSel);
     await clearEditor(page, fixture.kind);
 
-    // 1. Popup appears inside viewport & Tab accepts without double insertion + caret at end
+    // 1. Popup appears inside viewport & Tab accepts exact active suggestion without double insertion + collapsed caret at end
     await page.keyboard.type('прогр', { delay: 30 });
     const ui = await waitForVisibleT9Ui(page, 6000, (u) => u.activeText.toLowerCase().includes('прогр'));
     assert(ui, `[${fixture.kind}] Expected T9 suggestion UI to appear for "прогр"`);
+    assert(ui.activeWord && ui.activeWord.toLowerCase().startsWith('прогр'), `[${fixture.kind}] Expected exact activeWord in popup, got ${JSON.stringify(ui)}`);
     assert(
       ui.rect.left >= 0 && ui.rect.top >= 0 && ui.rect.right <= ui.vw + 1 && ui.rect.bottom <= ui.vh + 1,
       `[${fixture.kind}] Popup/UI outside viewport: rect=${JSON.stringify(ui.rect)}, viewport=${ui.vw}x${ui.vh}`
     );
 
+    const expectedHorizontalText = `${ui.activeWord} `;
     await page.keyboard.press('Tab');
     const afterTab = await waitForEditorCondition(
       page,
       fixture.kind,
-      (st) => st.text.trim().length > 5 && st.text.trim().startsWith('прогр'),
-      'Tab suggestion acceptance'
+      (st) => st.text === expectedHorizontalText,
+      `Tab exact suggestion acceptance ("${expectedHorizontalText}")`
     );
-    const tabTrim = afterTab.text.trim();
-    assert(!tabTrim.includes('прогрпрогр'), `[${fixture.kind}] Double insertion detected on Tab: "${afterTab.text}"`);
-    assert(tabTrim.split(/\s+/).length === 1, `[${fixture.kind}] Expected single accepted word, got "${afterTab.text}"`);
+    assert.strictEqual(afterTab.text, expectedHorizontalText, `[${fixture.kind}] Exact Tab text mismatch`);
+    assert.strictEqual(afterTab.caretStart, afterTab.caretEnd, `[${fixture.kind}] Caret must be collapsed after Tab`);
     assert.strictEqual(
       afterTab.caretStart,
       afterTab.text.length,
       `[${fixture.kind}] Caret not at end after Tab accept: caret=${afterTab.caretStart}, len=${afterTab.text.length}, text="${afterTab.text}"`
     );
+    if (fixture.kind === 'prosemirror') {
+      const domText = await page.evaluate(() => (document.getElementById('editor').textContent || '').replace(/\u00A0/g, ' '));
+      assert.strictEqual(domText, afterTab.text, '[prosemirror] DOM text diverged from PM model after Tab');
+    }
 
     // 2. Autocorrect on Space: no double insertion + caret at end
     await clearEditor(page, fixture.kind);
@@ -334,17 +343,58 @@ async function runFixtureSuite(context, serviceWorker, baseUrl, fixture) {
       `[${fixture.kind}] Caret not at end after Backspace undo: caret=${afterUndo.caretStart}, len=${afterUndo.text.length}`
     );
 
-    // 4. Ghost mode also renders cleanly inside viewport
+    // 4. Ghost mode renders cleanly with inline/chip mode, accepts exact text on Tab, and supports Ctrl+Z undo
     await setPopupLayout(serviceWorker, 'ghost');
     await clearEditor(page, fixture.kind);
     await page.waitForTimeout(150);
     await page.keyboard.type('прив', { delay: 30 });
-    const ghostUi = await waitForVisibleT9Ui(page, 6000);
+    const ghostUi = await waitForVisibleT9Ui(page, 6000, (u) => u.layout === 'ghost' && u.activeWord.toLowerCase().startsWith('прив'));
     assert(ghostUi, `[${fixture.kind}] Expected Ghost UI to appear for "прив"`);
+    assert(
+      ghostUi.ghostMode === 'inline' || ghostUi.ghostMode === 'chip',
+      `[${fixture.kind}] Expected Ghost mode "inline" or "chip", got "${ghostUi.ghostMode}"`
+    );
     assert(
       ghostUi.rect.left >= 0 && ghostUi.rect.top >= 0 && ghostUi.rect.right <= ghostUi.vw + 1 && ghostUi.rect.bottom <= ghostUi.vh + 1,
       `[${fixture.kind}] Ghost UI outside viewport: rect=${JSON.stringify(ghostUi.rect)}, viewport=${ghostUi.vw}x${ghostUi.vh}`
     );
+    if (fixture.kind === 'prosemirror') {
+      await page.waitForTimeout(600);
+    }
+    const expectedGhostText = `${ghostUi.activeWord} `;
+    await page.keyboard.press('Tab');
+    const afterGhostTab = await waitForEditorCondition(
+      page,
+      fixture.kind,
+      (st) => st.text === expectedGhostText,
+      `Ghost Tab acceptance ("${expectedGhostText}")`
+    );
+    assert.strictEqual(afterGhostTab.caretStart, afterGhostTab.caretEnd, `[${fixture.kind}] Ghost Tab caret must be collapsed`);
+    assert.strictEqual(afterGhostTab.caretStart, afterGhostTab.text.length, `[${fixture.kind}] Ghost Tab caret must be at end`);
+    await page.keyboard.press('Control+z');
+    const afterGhostUndo = await waitForEditorCondition(
+      page,
+      fixture.kind,
+      (st) => st.text !== expectedGhostText,
+      'Ctrl+Z undo after Ghost Tab acceptance'
+    );
+    assert(
+      afterGhostUndo.text.length < expectedGhostText.length,
+      `[${fixture.kind}] Ctrl+Z failed after Ghost Tab: before="${expectedGhostText}", after="${afterGhostUndo.text}"`
+    );
+
+    // 4b. API health verification: distinguish ok=true vs API error
+    const apiCheck = await serviceWorker.evaluate(async () => {
+      const idx = await ensureReady();
+      const qValid = querySuggestions(idx, 'прив', 5, {});
+      const qEmpty = querySuggestions(idx, 'zzzzxqjvbn', 5, {});
+      return {
+        validOk: Boolean(qValid && qValid.ok === true && Array.isArray(qValid.suggestions) && qValid.suggestions.length > 0),
+        emptyOk: Boolean(qEmpty && qEmpty.ok === true && Array.isArray(qEmpty.suggestions) && qEmpty.suggestions.length === 0)
+      };
+    });
+    assert.strictEqual(apiCheck.validOk, true, `[${fixture.kind}] API must return ok=true with non-empty suggestions for "прив"`);
+    assert.strictEqual(apiCheck.emptyOk, true, `[${fixture.kind}] API must return ok=true with empty suggestions (not error) for unknown token`);
 
     // 5. Native / ProseMirror Ctrl+Z undo is not broken by the extension
     await clearEditor(page, fixture.kind);

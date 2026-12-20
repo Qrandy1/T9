@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "note": "Explicit register of strict quality expectations that currently fail on the frozen Stage 16.5 engine/model. Tracked openly in Stage 16.7 and scheduled for resolution in Stage 17. Run with --strict-known or T9_STRICT_KNOWN=1 to fail on these entries.",
+  "knownFailures": [
+    {
+      "id": "morph_prinesi_dve_cha",
+      "suite": "test_ru_morphology.js",
+      "auditRef": "D1 / 7 losses after Stage 15",
+      "plannedFixStage": "17",
+      "summary": "T9_QUERY 'принести две ча' with kitchen topic expects Top-1 'чашки', currently returns 'части' (#1) and 'чашки' is absent from Top-5."
+    },
+    {
+      "id": "morph_okno_otkr_top1",
+      "suite": "test_ru_morphology.js",
+      "auditRef": "D1 (7b099c4 regression)",
+      "plannedFixStage": "17",
+      "summary": "T9_QUERY 'окно откр' expects Top-1 'открыто', currently ranks #3 behind 'открывается' and 'открыть'."
+    },
+    {
+      "id": "morph_oplatit_bankovskoy_top3_agreement",
+      "suite": "test_ru_morphology.js",
+      "auditRef": "D1 (b8d174a tail agreement regression)",
+      "plannedFixStage": "17",
+      "summary": "T9_NEXT_WORD 'оплатить банковской' expects all Top-3 suggestions to have slot agreement >= 2.0; #3 'карты' scores 0.22 while #1 'картой' and #2 'карточкой' agree (2.85)."
+    },
+    {
+      "id": "neural_compose_please_send",
+      "suite": "test_neural_reranker.js",
+      "auditRef": "D1 (b8d174a composePhrase regression)",
+      "plannedFixStage": "17",
+      "summary": "T9_NEXT_WORD 'please send' with ghostCompose=true expects a 2-word composePhrase, currently returns none."
+    },
+    {
+      "id": "benchmark_strict_aynar",
+      "suite": "scripts/benchmark.js",
+      "auditRef": "D1 / B5-B7 (strict mode proper-name FP)",
+      "plannedFixStage": "17",
+      "summary": "T9_AUTOCORRECT in strict mode falsely autocorrects valid name 'Айнар' to 'анна'; soft and normal modes keep 'Айнар' untouched."
+    }
+  ]
+}

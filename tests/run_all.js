@@ -32,7 +32,8 @@ const ORDERED_TESTS = [
   'test_mobile_t9_sprint.js',
   'test_neural_reranker.js',
   'test_usage_metrics.js',
-  'test_profile_privacy_rollback.js'
+  'test_profile_privacy_rollback.js',
+  'test_stage16_7_metrics_and_protocol.js'
 ];
 
 // Suites that explicitly test neural_lm.bin.gz loading/caching or rely on neural reranker output.
@@ -44,7 +45,8 @@ const NEURAL_TESTS = new Set([
   'test_ru_morphology.js',
   'test_mobile_t9_sprint.js',
   'test_neural_reranker.js',
-  'test_usage_metrics.js'
+  'test_usage_metrics.js',
+  'test_stage16_7_metrics_and_protocol.js'
 ]);
 
 // Suites that invoke `build.js all` and remove `dist/`; never run two of them concurrently in --parallel mode.
@@ -76,7 +78,8 @@ const PARALLEL_PRIORITY_ORDER = [
   'test_adaptive_and_history.js',
   'test_slang_and_live_speech.js',
   'test_autocorrect_v2_engine.js',
-  'test_profile_privacy_rollback.js'
+  'test_profile_privacy_rollback.js',
+  'test_stage16_7_metrics_and_protocol.js'
 ];
 
 function printUsage() {
@@ -89,6 +92,7 @@ function printUsage() {
       '  --quick, -q            Run only suites that do not require neural_lm.bin.gz and skip loading it',
       '  --workers=N, -j N      Override parallel worker count (implies --parallel)',
       '  --verbose, -v          Also print buffered stdout for passing suites',
+      '  --strict-known         Treat registered known failures (tests/known_failures.json) as hard failures',
       '  --help, -h             Show this help message'
     ].join('\n')
   );
@@ -99,6 +103,7 @@ function parseArgs(argv) {
     parallel: false,
     quick: false,
     verbose: false,
+    strictKnown: false,
     workers: null
   };
 
@@ -110,6 +115,8 @@ function parseArgs(argv) {
       opts.quick = true;
     } else if (arg === '--verbose' || arg === '-v') {
       opts.verbose = true;
+    } else if (arg === '--strict-known') {
+      opts.strictKnown = true;
     } else if (arg === '--help' || arg === '-h') {
       printUsage();
       process.exit(0);
@@ -170,24 +177,51 @@ function sortForParallel(suiteList) {
   });
 }
 
-function runStep(label, filePath, args = [], nodeArgs = [], verbose = false) {
+function extractKnownFailures(outText) {
+  const found = [];
+  if (!outText) return found;
+  for (const line of outText.split(/\r?\n/)) {
+    if (!line.startsWith('[KNOWN_FAIL] ')) continue;
+    try {
+      found.push(JSON.parse(line.slice('[KNOWN_FAIL] '.length)));
+    } catch (_) {
+      found.push({ id: 'unknown', message: line });
+    }
+  }
+  return found;
+}
+
+function printKnownFailuresSummary(knownFailures) {
+  if (!Array.isArray(knownFailures) || knownFailures.length === 0) return;
+  console.log(`\nKNOWN FAILURES (tracked in tests/known_failures.json): ${knownFailures.length}`);
+  for (const kf of knownFailures) {
+    const stage = kf.stage ? ` [fix: stage ${kf.stage}]` : '';
+    const ref = kf.auditRef ? ` (${kf.auditRef})` : '';
+    console.log(`  - ${kf.id}${stage}${ref}: ${kf.message}`);
+  }
+}
+
+function runStep(label, filePath, args = [], nodeArgs = [], verbose = false, extraEnv = null) {
   const startedAt = Date.now();
   try {
     const out = execFileSync(process.execPath, [...nodeArgs, filePath, ...args], {
       cwd: ROOT,
       encoding: 'utf8',
-      stdio: 'pipe'
+      stdio: 'pipe',
+      env: extraEnv ? { ...process.env, ...extraEnv } : process.env
     });
     const elapsedMs = Date.now() - startedAt;
-    console.log(`[PASS] ${label} (${elapsedMs} ms)`);
+    const knownFailures = extractKnownFailures(out);
+    const kfNote = knownFailures.length > 0 ? ` [known failures: ${knownFailures.length}]` : '';
+    console.log(`[PASS] ${label} (${elapsedMs} ms)${kfNote}`);
     if (verbose && out) process.stdout.write(out);
-    return { ok: true, out, elapsedMs };
+    return { ok: true, out, elapsedMs, knownFailures };
   } catch (err) {
     const elapsedMs = Date.now() - startedAt;
     console.error(`\n[FAIL] ${label} (${elapsedMs} ms)`);
     if (err.stdout) process.stderr.write(err.stdout);
     if (err.stderr) process.stderr.write(err.stderr);
-    return { ok: false, elapsedMs };
+    return { ok: false, elapsedMs, knownFailures: [] };
   }
 }
 
@@ -201,21 +235,27 @@ function runSequential(suiteList, opts, totalStart) {
   }
 
   const nodeArgs = opts.quick ? ['-r', SKIP_NEURAL_PRELOAD] : [];
+  const extraEnv = opts.strictKnown ? { T9_STRICT_KNOWN: '1' } : null;
   let passed = 0;
+  const allKnownFailures = [];
   for (const name of suiteList) {
     const absPath = path.join(TESTS_DIR, name);
     if (!fs.existsSync(absPath)) {
       console.error(`[FAIL] Missing test suite: ${name}`);
       process.exit(1);
     }
-    const res = runStep(name, absPath, [ROOT], nodeArgs, opts.verbose);
+    const res = runStep(name, absPath, [ROOT], nodeArgs, opts.verbose, extraEnv);
     if (!res.ok) {
       console.error(`\nAborted after failure in ${name}. Passed ${passed}/${suiteList.length}.`);
       process.exit(1);
     }
+    if (res.knownFailures && res.knownFailures.length > 0) {
+      allKnownFailures.push(...res.knownFailures);
+    }
     passed += 1;
   }
 
+  printKnownFailuresSummary(allKnownFailures);
   const totalSec = ((Date.now() - totalStart) / 1000).toFixed(2);
   console.log(`\nALL CHECKS PASSED: ${passed}/${suiteList.length} test suites (${totalSec} s)`);
 }
@@ -246,6 +286,7 @@ function runParallel(suiteList, opts, totalStart) {
   let distBusy = false;
   let passed = 0;
   const failed = [];
+  const allKnownFailures = [];
 
   function finishIfDone() {
     if (active > 0 || queue.length > 0) return;
@@ -256,6 +297,7 @@ function runParallel(suiteList, opts, totalStart) {
       );
       process.exit(1);
     }
+    printKnownFailuresSummary(allKnownFailures);
     console.log(
       `\nALL CHECKS PASSED: ${passed}/${suiteList.length} test suites (${totalSec} s, ${modeTags.join(', ')})`
     );
@@ -284,7 +326,8 @@ function runParallel(suiteList, opts, totalStart) {
         env: {
           ...process.env,
           T9_TEST_PARALLEL: '1',
-          T9_TEST_WORKERS: String(maxWorkers)
+          T9_TEST_WORKERS: String(maxWorkers),
+          ...(opts.strictKnown ? { T9_STRICT_KNOWN: '1' } : {})
         }
       });
 
@@ -309,7 +352,10 @@ function runParallel(suiteList, opts, totalStart) {
 
         if (ok) {
           passed += 1;
-          console.log(`[PASS] ${name} (${elapsedMs} ms)`);
+          const kfs = extractKnownFailures(outText);
+          if (kfs.length > 0) allKnownFailures.push(...kfs);
+          const kfNote = kfs.length > 0 ? ` [known failures: ${kfs.length}]` : '';
+          console.log(`[PASS] ${name} (${elapsedMs} ms)${kfNote}`);
           if (opts.verbose) {
             if (outText) process.stdout.write(outText);
             if (errText) process.stderr.write(errText);

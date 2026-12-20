@@ -14,6 +14,7 @@
 import argparse
 import collections
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -341,9 +342,29 @@ def _extract_word_5grams(words):
     return grams
 
 
-def load_benchmark_5grams(root_dir=ROOT):
-    """Собирает все 5-граммы из dev и holdout бенчмарков (KSR + Predict) для строгой деконтаминации."""
+def compute_decontam_filter_hash(root_dir=ROOT):
+    h = hashlib.sha256()
+    for rel in (
+        os.path.join('scripts', 'benchmark_ksr.js'),
+        os.path.join('scripts', 'benchmark_predict.js'),
+        os.path.join('scripts', 'holdout', 'ksr.json'),
+        os.path.join('scripts', 'holdout', 'predict.json'),
+    ):
+        h.update(rel.replace('\\', '/').encode('utf-8') + b'\n')
+        p = os.path.join(root_dir, rel)
+        if os.path.exists(p):
+            with open(p, 'rb') as f:
+                h.update(hashlib.sha256(f.read()).hexdigest().encode('ascii'))
+        else:
+            h.update(b'<missing>')
+        h.update(b'\n')
+    return h.hexdigest()
+
+
+def load_benchmark_decontam_sets(root_dir=ROOT):
+    """Раздельно собирает >=5-граммы для фильтра и короткие (<5 слов) примеры для отдельного аудита (M2)."""
     forbidden = set()
+    short_examples = set()
     scripts_dir = os.path.join(root_dir, 'scripts')
 
     dev_ksr_path = os.path.join(scripts_dir, 'benchmark_ksr.js')
@@ -351,7 +372,12 @@ def load_benchmark_5grams(root_dir=ROOT):
         with open(dev_ksr_path, 'r', encoding='utf-8') as f:
             js_text = f.read()
         for m in re.finditer(r"text\s*:\s*'([^']+)'", js_text):
-            forbidden.update(_extract_word_5grams(BENCHMARK_WORD_RE.findall(m.group(1))))
+            words = BENCHMARK_WORD_RE.findall(m.group(1))
+            grams = _extract_word_5grams(words)
+            if grams:
+                forbidden.update(grams)
+            elif len(words) >= 2:
+                short_examples.add(' '.join(fold_ru(w.lower()) for w in words))
 
     dev_pred_path = os.path.join(scripts_dir, 'benchmark_predict.js')
     if os.path.exists(dev_pred_path):
@@ -368,14 +394,24 @@ def load_benchmark_5grams(root_dir=ROOT):
             em = re.search(r"expected\s*:\s*\[([^\]]+)\]", line)
             if em:
                 for exp_m in re.finditer(r"'([^']+)'", em.group(1)):
-                    forbidden.update(_extract_word_5grams(seq + BENCHMARK_WORD_RE.findall(exp_m.group(1))))
+                    full = seq + BENCHMARK_WORD_RE.findall(exp_m.group(1))
+                    grams = _extract_word_5grams(full)
+                    if grams:
+                        forbidden.update(grams)
+                    elif len(full) >= 2:
+                        short_examples.add(' '.join(fold_ru(w.lower()) for w in full))
 
     holdout_ksr_path = os.path.join(scripts_dir, 'holdout', 'ksr.json')
     if os.path.exists(holdout_ksr_path):
         with open(holdout_ksr_path, 'r', encoding='utf-8') as f:
             data = json.load(f)
         for item in data.get('sentences', []):
-            forbidden.update(_extract_word_5grams(BENCHMARK_WORD_RE.findall(str(item.get('text', '')))))
+            words = BENCHMARK_WORD_RE.findall(str(item.get('text', '')))
+            grams = _extract_word_5grams(words)
+            if grams:
+                forbidden.update(grams)
+            elif len(words) >= 2:
+                short_examples.add(' '.join(fold_ru(w.lower()) for w in words))
 
     holdout_pred_path = os.path.join(scripts_dir, 'holdout', 'predict.json')
     if os.path.exists(holdout_pred_path):
@@ -393,8 +429,19 @@ def load_benchmark_5grams(root_dir=ROOT):
                     if val:
                         seq.extend(BENCHMARK_WORD_RE.findall(str(val)))
             for exp in item.get('expected', []):
-                forbidden.update(_extract_word_5grams(seq + BENCHMARK_WORD_RE.findall(str(exp))))
+                full = seq + BENCHMARK_WORD_RE.findall(str(exp))
+                grams = _extract_word_5grams(full)
+                if grams:
+                    forbidden.update(grams)
+                elif len(full) >= 2:
+                    short_examples.add(' '.join(fold_ru(w.lower()) for w in full))
 
+    return forbidden, short_examples
+
+
+def load_benchmark_5grams(root_dir=ROOT):
+    """Собирает все 5-граммы из dev и validation бенчмарков (KSR + Predict) для строгой деконтаминации."""
+    forbidden, _ = load_benchmark_decontam_sets(root_dir)
     return forbidden
 
 

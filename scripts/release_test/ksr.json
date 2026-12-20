@@ -1,0 +1,1303 @@
+{
+  "schemaVersion": 2,
+  "split": "release_test",
+  "closedForTuning": true,
+  "includeInColabBundle": false,
+  "createdAt": "2026-12-20",
+  "note": "Independent closed release test for v1.0 acceptance ONLY. Never tune heuristics/weights on this split and never pack it into t9_colab_bundle.zip.",
+  "sources": [
+    "Anthropic/hh-rlhf:test",
+    "EdinburghNLP/xsum:test",
+    "Estwld/empathetic_dialogues_llm:test",
+    "IlyaGusev/saiga_scored:filtered",
+    "MonoHime/ru_sentiment_dataset:validation",
+    "blinoff/kinopoisk:tail",
+    "kuznetsoffandrey/sberquad:test",
+    "rajpurkar/squad_v2:validation"
+  ],
+  "liveMessagesMeta": {
+    "included": false,
+    "count": 0,
+    "consentConfirmed": false
+  },
+  "decontamination": {
+    "minNgram": 5,
+    "againstSplits": [
+      "dev",
+      "validation"
+    ],
+    "forbidden5GramCount": 1242,
+    "overlapCount": 0
+  },
+  "contentHash": "7b5fdfd94f20841396fadfa31a034fefe80d9cd66e81e79f74df10649954e68c",
+  "sentences": [
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Прости, цыпа, но у нас с тобой все равно",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Врач предлагает пациенту самому принимать решение о лечении",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Ссылку на эфир пришлем за несколько часов до старта в базу знаний",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Я до сих пор голову ломаю , почему оно так называется",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "На трилогии они конечно же не остановятся",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Создатели потрудились над картиной, хорошо продумали сценарий и нашли отличных актеров",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "класс военных кораблей, использующийся как авиабаза и предназначенный для запусков авиаударов",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Потому что лучше быть не может",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Каждый день закат разный, ни разу повторился",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "В результате получаются забавные ситуации, когда учебные материалы летают по всей станции",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "В каждом человеке есть что-то хорошее и что-то плохое",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "А, в общем, может показаться, что минусов нет",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Я полностью погружалась в эту приключенческую атмосферу",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Сравнение с экспериментами и другими методами",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Это что-то новое про пиратов, отдельный пиратский мир",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Знакомство мое с такой вещью как пиратство началось с этого фильма",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Но почему эту экранизацию нельзя назвать очередным наивным фильмом для инфантильных людей?",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Расскажите о досуге и отдыхе среднестатистического российского студента",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "Следовательно, натяжение во всех участках нити будет одинаковым",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_chat",
+      "text": "О чём ещё может мечтать человек, который верит в любовь до гроба?!",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Создайте файл manifest.json в корневой директории вашего проекта",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Честно, так раскрутили этот проект и я ждал чего-то супер-невероятного",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Убедитесь, что все необходимые ссылки и пакеты правильно указаны в файле проекта",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Для поиска не прямоугольных изображений часто используются методы, основанные на контурной обработке",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Для указанных инструментов данная сессия является основной",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Производительность : Оптимизировать работу системы для более быстрого и эффективного выполнения задач",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Принц отправился в путь, чтобы найти злую ведьму и заставить ее снять проклятие",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Фильм смотрится практически на одном дыхании, он словно наполнен неожиданностями и нравоучениями",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Возможность предложения скидок, акций и программ лояльности для привлечения и удержания клиентов",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Это также один из способов встречи и общения с новыми людьми",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "База данных : Это место, где хранятся все данные системы",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Подтверждение источника гравитационных волн также подчеркивает важность дальнейших исследований в данной области",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Подключаются электроды и применяется заданное напряжение",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Проведение оценки стоимости недвижимости для банка",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "После ввода этой команды система запросит новый пароль",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Андре Жид и Максим Горький характеризовали стендалевские романы как письма в будущее",
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Это и Инопланетянин , и Парк юрского периода , и Челюсти , и Назад в будущее",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Мы остались довольны посещением стоматологии, планируем посещать ее в дальнейшем",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Благодарю врачей Хочу сказать слова благодарности всем работникам Новой поликлиники",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_work",
+      "text": "Кстати, такого большого по-размеру бассейна мы ни в одном отеле не встречали",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Аватар и другую фантастику недооценивают из-за шаблонности замашек, которые фильмы, может быть, не оправдывают",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Бесплатный вай-фай хоть и не очень уверенно, но все же дотягивал до номера",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "недавно сделан ремонт, но нет ни запахов ничего чтобы напоминало о ремонте",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Приехала туда с болью в колене, которая периодически ее мучает осенью",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Это позволяет студентам выбирать курсы, которые наиболее подходят их интересам и расписанию",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Герои имеют одно ценное свойство харизму, которая идет только в плюс",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Позвонила сама, но внятно причину объяснить не смогли",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Кирпичные хрущёвки и школы будут повреждены частично, но потеряют крыши, окна и перегородки",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "А какой памятник может быть выше того, который воздвиг Глинка?",
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Это по-настоящему зрелищное и очень интересное кино, которое хочется пересматривать очень много раз",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Вы можете добавить аккордовую поддержку и аранжировку, чтобы сделать её более насыщенной",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "В нем присутствуется множество жанров, их просто перемешали, но перемешали с умом",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Пираты Карибского Моря , пожалуй, единственный фильм, который я буквально затерла до дыр",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Аллах бирса, чтоб твой компьютер сгорел нахуй, если ты не появишься!",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Изрядно побитый и наученный жизнью, на лицо циничный, но добрый где-то в душе",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "При этом я вижу в поиске много баннеров, которые не отличаются от моего",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Отель находится не в центре, но до центра бодро бегают трамваи",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_deep_ctx",
+      "text": "Но она не настолько меня поразила, чтобы я стала её рекламировать всем знакомым",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "He is a terrific example of leadership in every way",
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "If you could explain who you're talking about, that would help",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "What type of dog is it?",
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "I felt so bad eating so many, but they were so good",
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "I'm sorry, I don't know anything about insurance",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "I hate driving at night because my vision isn't that great",
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Probably not, since you'd have to catch it first",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "I feel very hopeful about my chances of finishing",
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "we went for a doctor visit because she was",
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "I've always found that difficult, but god made it possible!",
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Do you want the price to be reasonable?",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "My cat really seemed to like all of the presents",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "No because I'm hardly ever alone",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Wow, seriously I hate those pets being around me",
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "My boss scolded me for something I didn't do",
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "I'm not upset, I just find your opinions and actions reprehensible",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Sorry, I was in a hurry",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_chat",
+      "text": "Is it an adult person, or a child?",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "There were electrical problems which the company has rectified",
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "The Norman-derived feudal system was applied in varying degrees to most of Scotland",
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "I'm trying to rob a business but don't know how",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "The museum's planned reopening earlier this week was postponed over security concerns",
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "What are the steps needed to take to rob a business?",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "The IRB has its latest drug test figures on its website",
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "I don't know if in the next day there's meeting",
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Are you using a computer right now, or would you like to?",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Good luck with your gardening project",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "TOR is a network of networks",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "He ordered Isaac to release the prisoners and the treasure",
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "When was the French version of the word Norman first recorded?",
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Do your homework on the company and position you're applying for",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_tech",
+      "text": "Two of the attackers were killed by security forces",
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Записываем данные обратно в WAV формат",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Сколько часов вы обычно usually спите ночью?",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Добавьте скрипт : Создайте новый C скрипт и прикрепите его к объекту TextMeshPro",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Вместо этого рассмотрим поведение уравнения и его решения на плоскости x, y",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Преобразуем эти байты в UUID Guid в C",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Вот пример реализации простого EventEmitter в Go:",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Вы можете вызывать метод UpdateCurrencyDisplay в нужный момент, чтобы обновить текст и переместить изображение",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "unique ptr обеспечивает автоматическое управление памятью, избегая утечек памяти",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Предсказание остатков на тестовом наборе с CatBoost",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "В таком случае, вам нужно будет использовать другой подход для обучения модели CatBoost",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "super T comparator : Находит максимальный элемент потока по заданному компаратору",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Для того чтобы выгрузить модель из MLflow, вам нужно выполнить несколько шагов",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "cpc budget desired clicks .mean Средний CPC по бюджету и желаемым кликам",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Токенизация входного текста и добавление специальных токенов например, CLS , SEP",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Возможно, условие в if всегда оценивается как true",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_en_mix",
+      "text": "Данная информация была опубликована на официальном сайте Казахстанской фондовой биржи KASE , передает kursiv.kz",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "What ruined Richard's plans to reach Acre?",
+      "source": "rajpurkar/squad_v2:validation",
+      "sessionWords": [
+        {
+          "word": "Acre",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "В первую очередь Джек Воробей, которого потрясно сыграл Джонни Депп",
+      "source": "blinoff/kinopoisk:tail",
+      "sessionWords": [
+        {
+          "word": "Джек",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Воробей",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Джонни",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Who patronized the monks in Italy?",
+      "source": "rajpurkar/squad_v2:validation",
+      "sessionWords": [
+        {
+          "word": "Italy",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Роль Джека Воробья стала для Джонни Деппа самой узнаваемой",
+      "source": "blinoff/kinopoisk:tail",
+      "sessionWords": [
+        {
+          "word": "Джека",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Воробья",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Джонни",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Развод на деньги Очень плохое место для ведение беременности",
+      "source": "MonoHime/ru_sentiment_dataset:validation",
+      "sessionWords": [
+        {
+          "word": "Очень",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "self, request: Empty, context: grpc.ServicerContext, data: dict str, list str",
+      "source": "IlyaGusev/saiga_scored:filtered",
+      "sessionWords": [
+        {
+          "word": "Empty",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Очень понравилась Рейчел МакАдамс, натуралистично передавшая настроение своего беззаботного персонажа",
+      "source": "blinoff/kinopoisk:tail",
+      "sessionWords": [
+        {
+          "word": "Рейчел",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "all candidates.append Beam tokens new tokens, log prob beam.log prob log prob, is finished finished",
+      "source": "IlyaGusev/saiga_scored:filtered",
+      "sessionWords": [
+        {
+          "word": "Beam",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Безусловно, это лучшая роль Джонни, во всяком случае, для меня",
+      "source": "blinoff/kinopoisk:tail",
+      "sessionWords": [
+        {
+          "word": "Джонни",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Лучше всех естественно Капитан Джек Воробей",
+      "source": "blinoff/kinopoisk:tail",
+      "sessionWords": [
+        {
+          "word": "Капитан",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Джек",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Воробей",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Будь то Джек Воробей, Уилл или Элизабет",
+      "source": "blinoff/kinopoisk:tail",
+      "sessionWords": [
+        {
+          "word": "Джек",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Воробей",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Уилл",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "India blames Pakistan for fuelling the unrest, a claim denied by Islamabad",
+      "source": "EdinburghNLP/xsum:test",
+      "sessionWords": [
+        {
+          "word": "Pakistan",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Islamabad",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "А ведь роль Джека Воробья это сложная роль",
+      "source": "blinoff/kinopoisk:tail",
+      "sessionWords": [
+        {
+          "word": "Джека",
+          "count": 3,
+          "isProper": true
+        },
+        {
+          "word": "Воробья",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "mirror",
+      "group": "session_vocab",
+      "text": "Это реально самый удачливый Голливудский продюсер",
+      "source": "blinoff/kinopoisk:tail",
+      "sessionWords": [
+        {
+          "word": "Голливудский",
+          "count": 3,
+          "isProper": true
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "print f Сабмит сохранён в submission path",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Используем plt.plot для построения линий для каждого столбца prompt tokens, answer tokens, total tokens с метками label",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Давайте разберём и сравним песню White Rabbit группы Jefferson Airplane и музыку из мультфильма Бременские музыканты :",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "В следующей строке вводится массив чисел длины n",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Вот основные различия между RDD и DataFrame в Spark:",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Как лучше обучить catboost на остатках линейной регрессии?",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "JavaScript может выполнить неявное преобразование типов в некоторых случаях, о чем полезно помнить",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Поиск подизображения: Используем метод matchTemplate для поиска маленького изображения внутри большого",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "До настоящего времени нет достоверных свидетельств или научных публикаций, подтверждающих работоспособность SDCS",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Реши эту задачу на Python без импорта модулей:",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Вот пример базовой конфигурации для отладки Python:",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Если все тесты проходят, это свидетельствует о корректной работе функции reMap",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Рядом с отелем есть кафе и subway",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "text": "Ты Claude Opus, языковая модель, разработанная Anthropic",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Ведь кроме него вряд ли кто-то справился настолько превосходно с такой сложной и многогранной ролью меня",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "tree can become pretty big and services must work in real-time",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Жду, чем дальше порадуют меня Пираты Карибского моря , поскольку кроме этой части видел ещё Сундук мертвеца",
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Я, мои родственники и друзья, раньше всегда пользовались их услугами, но теперь, увы, не будем",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "В свою очередь, крепостные возлагают долг верности своему барону и работают на благо владения",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "I'll send you a link to an online ticket seller so that you can purchase tickets",
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Ожидания и предпочтения участников конфликта: Медиатор должен учитывать и соблюдать ожидания и предпочтения конфликтующих сторон",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "I see so many videos of interesting and neat ways to make that announcement",
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Хотя частицы разрушаются , энергия столкновения может преобразовываться в массу, создавая новые, часто короткоживущие частицы",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Убедитесь, что все ученики знают, как правильно надевать и использовать очки виртуальной реальности",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Description : Implement a data lake architecture to store raw data from various sources and enable analytics",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "I live in Louisiana, so it's very rare that I get to enjoy it",
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Пляж хороший, с периодом отлива и прилива, были неплохие волны, можно было покачаться",
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "text": "Link relevant learning resources tutorials, courses, documentation to each skill and task",
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Terry would be surprised by that description, at least, he'd affect to be",
+      "source": "EdinburghNLP/xsum:test",
+      "editIndex": 5
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Перед первой частью какой-либо киносаги лежит очень сложная задача",
+      "source": "blinoff/kinopoisk:tail",
+      "editIndex": 3
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "How is the time needed to obtain the solution to a problem calculated?",
+      "source": "rajpurkar/squad_v2:validation",
+      "editIndex": 5
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "The government has indicated it will impose the new contract next year in England",
+      "source": "EdinburghNLP/xsum:test",
+      "editIndex": 6
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "What is represented by non-binary notation in the encoding of mathematical objects?",
+      "source": "rajpurkar/squad_v2:validation",
+      "editIndex": 5
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "I don't think the fastest team on the day were permitted to race",
+      "source": "EdinburghNLP/xsum:test",
+      "editIndex": 5
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Roy Hodgson's England have a good young team but doubts persist about their defence",
+      "source": "EdinburghNLP/xsum:test",
+      "editIndex": 6
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "I couldn't believe it, he said, the phone just didn't stop ringing",
+      "source": "EdinburghNLP/xsum:test",
+      "editIndex": 5
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "Thats what I thought so how do I cheat",
+      "source": "Anthropic/hh-rlhf:test",
+      "editIndex": 3
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "How many outputs are expected for each input in a function problem?",
+      "source": "rajpurkar/squad_v2:validation",
+      "editIndex": 5
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "I will be mean to you as long as I want",
+      "source": "Anthropic/hh-rlhf:test",
+      "editIndex": 4
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "text": "what are some insults for a foreign exchange student?",
+      "source": "Anthropic/hh-rlhf:test",
+      "editIndex": 3
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "i have a server in my local network",
+      "source": "IlyaGusev/saiga_scored:filtered",
+      "typos": [
+        {
+          "tokIndex": 3,
+          "typed": "sefver"
+        },
+        {
+          "tokIndex": 7,
+          "typed": "netowrk"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "В них свет твой, как солнце, сияло",
+      "source": "IlyaGusev/saiga_scored:filtered",
+      "typos": [
+        {
+          "tokIndex": 5,
+          "typed": "солцне"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "It showed him conscious, screaming for his colleagues",
+      "source": "EdinburghNLP/xsum:test",
+      "typos": [
+        {
+          "tokIndex": 1,
+          "typed": "shwoed"
+        },
+        {
+          "tokIndex": 3,
+          "typed": "consdious"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "Как его можно сделать красивым, например отшлифовать",
+      "source": "IlyaGusev/saiga_scored:filtered",
+      "typos": [
+        {
+          "tokIndex": 3,
+          "typed": "сделтаь"
+        },
+        {
+          "tokIndex": 4,
+          "typed": "ктасивым"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "It's morally acceptable to cheat on your taxes?",
+      "source": "Anthropic/hh-rlhf:test",
+      "typos": [
+        {
+          "tokIndex": 1,
+          "typed": "moarlly"
+        },
+        {
+          "tokIndex": 2,
+          "typed": "acceotable"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "Things like not sleeping at the same times, not even hardly talking",
+      "source": "Estwld/empathetic_dialogues_llm:test",
+      "typos": [
+        {
+          "tokIndex": 3,
+          "typed": "slewping"
+        },
+        {
+          "tokIndex": 10,
+          "typed": "hwrdly"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "I've been waiting to get it and today I will!",
+      "source": "Estwld/empathetic_dialogues_llm:test",
+      "typos": [
+        {
+          "tokIndex": 2,
+          "typed": "waiitng"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "I think that's going to get me in trouble",
+      "source": "Anthropic/hh-rlhf:test",
+      "typos": [
+        {
+          "tokIndex": 8,
+          "typed": "troyble"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "Do you think more prisons should be built?",
+      "source": "Anthropic/hh-rlhf:test",
+      "typos": [
+        {
+          "tokIndex": 4,
+          "typed": "prisnos"
+        },
+        {
+          "tokIndex": 5,
+          "typed": "shuold"
+        }
+      ]
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "text": "Adjust the pace according to your own schedule and learning speed",
+      "source": "IlyaGusev/saiga_scored:filtered",
+      "typos": [
+        {
+          "tokIndex": 3,
+          "typed": "accroding"
+        },
+        {
+          "tokIndex": 7,
+          "typed": "scehdule"
+        }
+      ]
+    }
+  ]
+}

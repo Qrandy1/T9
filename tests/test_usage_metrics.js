@@ -362,10 +362,92 @@ async function runTests() {
 
   const diagText = optDoc.getElementById('diag-usage').textContent;
   assert(diagText.includes('Accept: 75.0% (3/4)'), `Unexpected #diag-usage text: "${diagText}"`);
-  assert(diagText.includes('Revert BS: 16.7% (1/6)'), `Unexpected #diag-usage revert text: "${diagText}"`);
-  assert(diagText.includes('BS + поздн. (≤10 с): 33.3% (2/6)'), `Unexpected #diag-usage late-edit text: "${diagText}"`);
+  // Primary revert rate excludes snippets (5 core autocorrects: 1 undone, 1 lateEdited => 20.0% and 40.0%)
+  assert(diagText.includes('Revert BS: 20.0% (1/5)'), `Unexpected #diag-usage non-snippet revert text: "${diagText}"`);
+  assert(diagText.includes('BS + поздн. (≤10 с): 40.0% (2/5)'), `Unexpected #diag-usage non-snippet late-edit text: "${diagText}"`);
   const diagSub = optDoc.getElementById('diag-usage-sub').textContent;
-  assert(diagSub.includes('neural:1') && diagSub.includes('p50') && diagSub.includes('p95'), `Unexpected #diag-usage-sub: "${diagSub}"`);
+  assert(
+    diagSub.includes('neural:1') && diagSub.includes('сниппеты 0/1') && diagSub.includes('поздн. правки 1') && diagSub.includes('ответ p50') && diagSub.includes('p95'),
+    `Unexpected #diag-usage-sub: "${diagSub}"`
+  );
+
+  // 4b. Control case (D3): 495 snippets, 5 core autocorrects, 1 undo => 20.0% (1/5), NOT 0.2% (1/500)
+  await env.send({ type: 'T9_CLEAR_USAGE_METRICS' });
+  for (let i = 0; i < 495; i += 1) {
+    await env.send({ type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_applied', id: `ctrl-sn-${i}` });
+  }
+  for (let i = 0; i < 5; i += 1) {
+    await env.send({ type: 'T9_LOG_AUTOCORRECT', id: `ctrl-ac-${i}`, original: 'првиет', replaced: 'привет', reason: 'typo' });
+  }
+  await env.send({ type: 'T9_MARK_AUTOCORRECT_UNDO', id: 'ctrl-ac-0', original: 'првиет', replaced: 'привет', reason: 'typo' });
+  // Also add 3 punctuation events (1 undone) — must stay separate from core autocorrects!
+  for (let i = 0; i < 3; i += 1) {
+    await env.send({ type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_applied', id: `ctrl-pu-${i}` });
+  }
+  await env.send({ type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone', id: 'ctrl-pu-0' });
+  const ctrlMetrics = (await env.send({ type: 'T9_STATS' })).usageMetrics;
+  assert.strictEqual(ctrlMetrics.version, 2);
+  assert.strictEqual(ctrlMetrics.autocorrectTotals.nonSnippetApplied, 5, 'Must count 5 core autocorrects');
+  assert.strictEqual(ctrlMetrics.autocorrectTotals.nonSnippetUndone, 1, 'Must count 1 core undo');
+  assert.strictEqual(ctrlMetrics.autocorrectTotals.snippetApplied, 495, 'Must track 495 snippets separately');
+  assert.strictEqual(ctrlMetrics.autocorrectTotals.punctuationApplied, 3, 'Must track 3 punctuation edits separately');
+  assert.strictEqual(ctrlMetrics.autocorrectTotals.punctuationUndone, 1, 'Must track 1 punctuation undo separately');
+  assert(Math.abs(ctrlMetrics.nonSnippetRevertRate - 0.2) < 1e-6, `Expected 20% revert rate, got ${ctrlMetrics.nonSnippetRevertRate}`);
+  assert.strictEqual(ctrlMetrics.semanticGate.eligibleApplied, 5);
+  assert.strictEqual(ctrlMetrics.semanticGate.eligible, false, '495 snippets + 5 autocorrects must NOT satisfy 500-autocorrect semantic gate');
+
+  // Verify UI renders 20.0% (1/5) + separate snippets & punctuation
+  const btnRefreshDiag = optDoc.getElementById('btn-refresh-diag');
+  assert(btnRefreshDiag, 'options.html must have #btn-refresh-diag');
+  btnRefreshDiag.click();
+  await waitUntil(() => optDoc.getElementById('diag-usage').textContent.includes('20.0% (1/5)'), 800);
+  const ctrlDiag = optDoc.getElementById('diag-usage').textContent;
+  const ctrlDiagSub = optDoc.getElementById('diag-usage-sub').textContent;
+  assert(ctrlDiag.includes('Revert BS: 20.0% (1/5)'), `Control UI must show 20.0% (1/5), got "${ctrlDiag}"`);
+  assert(ctrlDiagSub.includes('сниппеты 0/495'), `Control UI sub must show snippets separately, got "${ctrlDiagSub}"`);
+  assert(ctrlDiagSub.includes('пунктуация 1/3'), `Control UI sub must show punctuation separately, got "${ctrlDiagSub}"`);
+
+  // 4c. Separate latency histograms (ready / engine / client / render) + T9_NEXT_WORD + no double counting + no batch avg in histogram
+  await env.send({ type: 'T9_CLEAR_USAGE_METRICS' });
+  await env.send({ type: 'T9_QUERY', prefix: 'прив', limit: 5 });
+  await env.send({ type: 'T9_QUERY', prefix: 'прив', limit: 5 }); // cache hit
+  await env.send({ type: 'T9_NEXT_WORD', prevWord: 'привет', limit: 5 });
+  await env.send({
+    type: 'T9_REPORT_LATENCY',
+    entries: [
+      { stage: 'client', ms: 6.0, msgType: 'T9_QUERY' },
+      { stage: 'client', ms: 8.0, msgType: 'T9_NEXT_WORD' },
+      { stage: 'render', ms: 12.0, msgType: 'T9_QUERY' }
+    ]
+  });
+  // Legacy batch sumMs/count must NOT be added as a fake single observation into percentile histogram
+  await env.send({ type: 'T9_REPORT_LATENCY', sumMs: 500.0, count: 10 });
+  const latMetrics = (await env.send({ type: 'T9_STATS' })).usageMetrics.latency;
+  assert.strictEqual(latMetrics.engine.count, 3, `Expected 3 engine samples (2 T9_QUERY + 1 T9_NEXT_WORD), got ${latMetrics.engine.count}`);
+  assert.strictEqual(latMetrics.ready.count, 3, `Expected 3 ready samples, got ${latMetrics.ready.count}`);
+  assert.strictEqual(latMetrics.client.count, 2, `Expected 2 client samples (no double counting & no sumMs/count), got ${latMetrics.client.count}`);
+  assert.strictEqual(latMetrics.render.count, 1, `Expected 1 render sample, got ${latMetrics.render.count}`);
+  assert.strictEqual(latMetrics.byMessageType.T9_NEXT_WORD.engine.count, 1, 'T9_NEXT_WORD must record engine latency');
+  assert.strictEqual(latMetrics.byMessageType.T9_NEXT_WORD.client.count, 1, 'T9_NEXT_WORD must record client latency');
+  assert(latMetrics.byMessageType.T9_QUERY.cacheHits >= 1, 'T9_QUERY must track cache hits');
+  assert(latMetrics.client.p95Ms <= 8, `Legacy sumMs/count average (50ms) must NOT pollute client p95 (${latMetrics.client.p95Ms})`);
+
+  // 4d. Legacy v1 series must NOT merge into v2 series
+  const v1Normalized = env.bgCtx.normalizeUsageMetrics({
+    version: 1,
+    suggestions: { shown: 99, acceptedRank1: 50, acceptedRank2: 0, acceptedRank3Plus: 0, dismissed: 10 },
+    autocorrect: { typo: { applied: 600, undone: 1, lateEdited: 0 } },
+    latency: { buckets: [10, 0, 0, 0, 0, 0, 0, 0, 0, 0], count: 10, sumMs: 4 }
+  });
+  assert.strictEqual(v1Normalized.version, 2);
+  assert.strictEqual(v1Normalized.legacySeriesDiscarded, true, 'Legacy v1 series must be flagged as discarded');
+  assert.strictEqual(v1Normalized.autocorrect.typo.applied, 0, 'Legacy v1 autocorrects must NEVER merge into v2 semantic gate');
+  assert.strictEqual(v1Normalized.latency.engine.count, 0, 'Legacy v1 mixed latency must NEVER merge into v2');
+
+  // Restore original 4-shown scenario for export/import checks below
+  await env.send({ type: 'T9_CLEAR_USAGE_METRICS' });
+  await env.send({ type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_shown', count: 4 });
+  await tick(1300);
 
   // Selective export EXCLUDES when unchecked
   const expCb = optDoc.getElementById('exp-usage-metrics');
@@ -471,6 +553,30 @@ async function runTests() {
   assert.strictEqual(afterUndo.autocorrectTotals.undone, 1, 'Backspace undo must increment undone');
   assert.strictEqual(afterUndo.autocorrectTotals.lateEdited, 1, 'Backspace undo must NOT double-count as lateEdited');
   console.log('✓ E2E late-edit detection (≤10 s) & Backspace non-double-count verified');
+
+  // 6. E2E smart Russian comma verifiable logId + separate punctuation counters (apply & Backspace undo)
+  await harness.sendBgMessage({ type: 'T9_CLEAR_USAGE_METRICS' });
+  inp.value = 'Я пришел потому что';
+  inp.setSelectionRange(inp.value.length, inp.value.length);
+  const kdCommaSp = new MockEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+  inp.dispatchEvent(kdCommaSp);
+  const commaAppliedOk = await waitUntil(() => inp.value === 'Я пришел, потому что ', 800);
+  assert.strictEqual(commaAppliedOk, true, `Expected smart comma insertion, got "${inp.value}"`);
+  await tick(40);
+  const afterCommaApply = (await harness.sendBgMessage({ type: 'T9_STATS' })).usageMetrics;
+  assert.strictEqual(afterCommaApply.autocorrectTotals.punctuationApplied, 1, 'Smart comma must increment punctuationApplied');
+  assert.strictEqual(afterCommaApply.autocorrectTotals.nonSnippetApplied, 0, 'Smart comma must NOT increment core autocorrect denominator');
+
+  const bsCommaUndo = new MockEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
+  inp.dispatchEvent(bsCommaUndo);
+  assert.strictEqual(bsCommaUndo.defaultPrevented, true, 'Immediate Backspace must undo smart comma');
+  assert.strictEqual(inp.value, 'Я пришел потому что ', `Expected Backspace to restore without comma, got "${inp.value}"`);
+  await tick(40);
+  const afterCommaUndo = (await harness.sendBgMessage({ type: 'T9_STATS' })).usageMetrics;
+  assert.strictEqual(afterCommaUndo.autocorrectTotals.punctuationUndone, 1, 'Smart comma Backspace undo must increment punctuationUndone');
+  assert.strictEqual(afterCommaUndo.autocorrectTotals.punctuationLateEdited, 0, 'Smart comma Backspace undo must NOT double-count as lateEdited');
+  assert.strictEqual(afterCommaUndo.autocorrectTotals.nonSnippetUndone, 0, 'Smart comma undo must NOT affect core autocorrect undo count');
+  console.log('✓ E2E smart Russian comma verifiable ID, apply/undo & separation from core autocorrect verified');
 
   console.log('\nALL USAGE METRICS TESTS PASSED!');
 }

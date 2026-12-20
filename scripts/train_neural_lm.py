@@ -23,6 +23,7 @@
 import argparse
 import collections
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -39,11 +40,37 @@ import urllib.error
 import urllib.request
 
 import numpy as np
-import pyarrow.parquet as pq
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-from torch.utils.data import DataLoader, Dataset
+try:
+    import pyarrow.parquet as pq
+except ImportError:
+    pq = None
+
+try:
+    import torch
+    import torch.nn as nn
+    import torch.nn.functional as F
+    from torch.utils.data import DataLoader, Dataset
+    HAS_TORCH = True
+except ImportError:
+    HAS_TORCH = False
+
+    class _DummyTorch:
+        @staticmethod
+        def no_grad():
+            return lambda fn: fn
+
+    class _DummyNN:
+        Module = object
+        Linear = object
+
+    torch = _DummyTorch()
+    nn = _DummyNN()
+    F = None
+    DataLoader = None
+    Dataset = object
+
+PROTOCOL_VERSION = 2
+NORMALIZATION_VERSION = 'fold_ru_v1_token_scan_v2'
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, 'data')
@@ -704,9 +731,147 @@ def _extract_word_5grams(words):
     return grams
 
 
-def load_benchmark_5grams(root_dir=ROOT):
-    """Собирает все 5-граммы из dev и holdout бенчмарков (KSR + Predict) для деконтаминации корпуса."""
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def compute_vocab_order_hash(words):
+    """SHA-256 по строгому порядку слов в словаре (гарантирует тождественность ID, а не только длину)."""
+    h = hashlib.sha256()
+    for w in words:
+        h.update(str(w).encode('utf-8'))
+        h.update(b'\n')
+    return h.hexdigest()
+
+
+def compute_decontam_filter_hash(root_dir=ROOT):
+    """Отпечаток всех входных файлов деконтаминации (dev + validation); смена любого файла инвалидирует кэш."""
+    h = hashlib.sha256()
+    rel_files = (
+        os.path.join('scripts', 'benchmark_ksr.js'),
+        os.path.join('scripts', 'benchmark_predict.js'),
+        os.path.join('scripts', 'holdout', 'ksr.json'),
+        os.path.join('scripts', 'holdout', 'predict.json'),
+    )
+    for rel in rel_files:
+        h.update(rel.replace('\\', '/').encode('utf-8') + b'\n')
+        abs_p = os.path.join(root_dir, rel)
+        if os.path.exists(abs_p):
+            h.update(_sha256_file(abs_p).encode('ascii'))
+        else:
+            h.update(b'<missing>')
+        h.update(b'\n')
+    return h.hexdigest()
+
+
+def compute_training_inputs_manifest(root_dir=ROOT, data_dir=DATA_DIR, corpus_scale=1.0):
+    """Полный манифест входов обучения (источники, словари, нормализация, фильтр деконтаминации, scale)."""
+    dict_files = (
+        'ru_dict.txt.gz',
+        'en_dict.txt.gz',
+        'modern_dict.json',
+        'slang_dict.json',
+        'bigrams.json',
+        'starter_trigrams.json',
+    )
+    dict_hashes = {}
+    for fname in dict_files:
+        p = os.path.join(data_dir, fname)
+        dict_hashes[fname] = _sha256_file(p) if os.path.exists(p) else '<missing>'
+
+    manifest = {
+        'protocol_version': PROTOCOL_VERSION,
+        'normalization_version': NORMALIZATION_VERSION,
+        'corpus_scale': round(float(corpus_scale), 6),
+        'special_tokens': list(SPECIAL_TOKENS),
+        'target_ru_vocab': TARGET_RU_VOCAB,
+        'target_en_vocab': TARGET_EN_VOCAB,
+        'corpus_sources': [
+            {
+                'name': s['name'],
+                'url': s['url'],
+                'kind': s['kind'],
+                'token_budget': int(s['token_budget']),
+                'repeat': int(s.get('repeat', 1)),
+            }
+            for s in CORPUS_SOURCES
+        ],
+        'dict_hashes': dict_hashes,
+        'decontam_filter_hash': compute_decontam_filter_hash(root_dir),
+    }
+    canon = json.dumps(manifest, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+    manifest_hash = hashlib.sha256(canon.encode('utf-8')).hexdigest()
+    return manifest, manifest_hash
+
+
+def validate_cache_metadata(vmeta, packed, expected_manifest_hash, expected_scale):
+    """Отвергает устаревший, неполный или несовместимый кэш корпуса (M2)."""
+    if not isinstance(vmeta, dict):
+        raise RuntimeError('Incompatible corpus cache: vocab.json root must be a dict')
+    if int(vmeta.get('protocol_version', 0)) != PROTOCOL_VERSION:
+        raise RuntimeError(
+            f'Incompatible corpus cache protocol_version={vmeta.get("protocol_version")} (expected {PROTOCOL_VERSION})'
+        )
+    saved_hash = vmeta.get('inputs_manifest_hash', '')
+    if saved_hash != expected_manifest_hash:
+        raise RuntimeError(
+            f'Incompatible corpus cache inputs_manifest_hash: saved={saved_hash!r}, expected={expected_manifest_hash!r}'
+        )
+    saved_scale = float(vmeta.get('corpus_scale', -1.0))
+    if abs(saved_scale - float(expected_scale)) > 1e-6:
+        raise RuntimeError(
+            f'Incompatible corpus cache corpus_scale: saved={saved_scale}, expected={expected_scale}'
+        )
+    words = vmeta.get('words')
+    if not isinstance(words, list) or len(words) <= SPECIAL_COUNT:
+        raise RuntimeError('Incompatible corpus cache: invalid words list')
+    saved_vocab_hash = vmeta.get('vocab_order_sha256', '')
+    actual_vocab_hash = compute_vocab_order_hash(words)
+    if not saved_vocab_hash or saved_vocab_hash != actual_vocab_hash:
+        raise RuntimeError(
+            f'Incompatible corpus cache vocab_order_sha256 mismatch: saved={saved_vocab_hash!r}, actual={actual_vocab_hash!r}'
+        )
+    if 'tokens' not in packed or 'doc_starts' not in packed or 'doc_langs' not in packed:
+        raise RuntimeError('Incompatible corpus cache: missing required arrays in corpus_packed.npz')
+    if int(packed['tokens'].shape[0]) == 0 or int(packed['doc_langs'].shape[0]) < 2:
+        raise RuntimeError('Incompatible corpus cache: empty tokens or insufficient documents')
+
+
+def validate_checkpoint_manifest(ckpt, arch_meta, expected_manifest_hash, expected_vocab_hash):
+    """Отвергает несовместимый чекпоинт при --resume и --export-only (M2)."""
+    if not isinstance(ckpt, dict):
+        raise RuntimeError('Invalid checkpoint payload')
+    saved_arch = ckpt.get('arch', {})
+    for k, v in arch_meta.items():
+        if saved_arch.get(k) != v:
+            raise RuntimeError(f'Checkpoint arch mismatch on {k}: saved={saved_arch.get(k)}, current={v}')
+    if int(ckpt.get('protocol_version', 0)) != PROTOCOL_VERSION:
+        raise RuntimeError(
+            f'Checkpoint protocol_version mismatch: saved={ckpt.get("protocol_version")}, expected={PROTOCOL_VERSION}'
+        )
+    if ckpt.get('vocab_order_sha256') != expected_vocab_hash:
+        raise RuntimeError(
+            f'Checkpoint vocab_order_sha256 mismatch: saved={ckpt.get("vocab_order_sha256")!r}, current={expected_vocab_hash!r}'
+        )
+    if ckpt.get('inputs_manifest_hash') != expected_manifest_hash:
+        raise RuntimeError(
+            f'Checkpoint inputs_manifest_hash mismatch: saved={ckpt.get("inputs_manifest_hash")!r}, current={expected_manifest_hash!r}'
+        )
+
+
+def load_benchmark_decontam_sets(root_dir=ROOT):
+    """
+    Собирает раздельно:
+      - forbidden_5grams: все >=5-граммы из dev и validation (KSR + Predict) для фильтра корпуса;
+      - short_examples: точные нормализованные короткие примеры (<5 слов) для отдельного аудита,
+        чтобы не вырезать частые короткие биграммы/триграммы из естественного языка (M2).
+    """
     forbidden = set()
+    short_examples = set()
     scripts_dir = os.path.join(root_dir, 'scripts')
 
     # 1. Dev KSR (scripts/benchmark_ksr.js)
@@ -716,7 +881,11 @@ def load_benchmark_5grams(root_dir=ROOT):
             js_text = f.read()
         for m in re.finditer(r"text\s*:\s*'([^']+)'", js_text):
             words = BENCHMARK_WORD_RE.findall(m.group(1))
-            forbidden.update(_extract_word_5grams(words))
+            grams = _extract_word_5grams(words)
+            if grams:
+                forbidden.update(grams)
+            elif len(words) >= 2:
+                short_examples.add(' '.join(fold_ru(w.lower()) for w in words))
 
     # 2. Dev Predict (scripts/benchmark_predict.js)
     dev_pred_path = os.path.join(scripts_dir, 'benchmark_predict.js')
@@ -735,18 +904,27 @@ def load_benchmark_5grams(root_dir=ROOT):
             if em:
                 for exp_m in re.finditer(r"'([^']+)'", em.group(1)):
                     exp_words = BENCHMARK_WORD_RE.findall(exp_m.group(1))
-                    forbidden.update(_extract_word_5grams(seq + exp_words))
+                    full = seq + exp_words
+                    grams = _extract_word_5grams(full)
+                    if grams:
+                        forbidden.update(grams)
+                    elif len(full) >= 2:
+                        short_examples.add(' '.join(fold_ru(w.lower()) for w in full))
 
-    # 3. Holdout KSR (scripts/holdout/ksr.json)
+    # 3. Validation KSR (scripts/holdout/ksr.json)
     holdout_ksr_path = os.path.join(scripts_dir, 'holdout', 'ksr.json')
     if os.path.exists(holdout_ksr_path):
         with open(holdout_ksr_path, 'r', encoding='utf-8') as f:
             data = json.load(f)
         for item in data.get('sentences', []):
             words = BENCHMARK_WORD_RE.findall(str(item.get('text', '')))
-            forbidden.update(_extract_word_5grams(words))
+            grams = _extract_word_5grams(words)
+            if grams:
+                forbidden.update(grams)
+            elif len(words) >= 2:
+                short_examples.add(' '.join(fold_ru(w.lower()) for w in words))
 
-    # 4. Holdout Predict (scripts/holdout/predict.json)
+    # 4. Validation Predict (scripts/holdout/predict.json)
     holdout_pred_path = os.path.join(scripts_dir, 'holdout', 'predict.json')
     if os.path.exists(holdout_pred_path):
         with open(holdout_pred_path, 'r', encoding='utf-8') as f:
@@ -764,13 +942,24 @@ def load_benchmark_5grams(root_dir=ROOT):
                         seq.extend(BENCHMARK_WORD_RE.findall(str(val)))
             for exp in item.get('expected', []):
                 exp_words = BENCHMARK_WORD_RE.findall(str(exp))
-                forbidden.update(_extract_word_5grams(seq + exp_words))
+                full = seq + exp_words
+                grams = _extract_word_5grams(full)
+                if grams:
+                    forbidden.update(grams)
+                elif len(full) >= 2:
+                    short_examples.add(' '.join(fold_ru(w.lower()) for w in full))
 
+    return forbidden, short_examples
+
+
+def load_benchmark_5grams(root_dir=ROOT):
+    """Собирает все 5-граммы из dev и validation бенчмарков (KSR + Predict) для деконтаминации корпуса."""
+    forbidden, _ = load_benchmark_decontam_sets(root_dir)
     return forbidden
 
 
 def filter_benchmark_contaminated_sentences(sents, forbidden_5grams):
-    """Отбрасывает предложения корпуса, разделяющие >=5-грамму с dev или holdout бенчмарком."""
+    """Отбрасывает предложения корпуса, разделяющие >=5-грамму с dev или validation бенчмарком."""
     if not forbidden_5grams or not sents:
         return sents, 0
     kept = []
@@ -785,19 +974,30 @@ def filter_benchmark_contaminated_sentences(sents, forbidden_5grams):
 
 
 def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0,
-                           root_dir=ROOT, corpus_dir=CORPUS_DIR, cache_dir=CACHE_DIR):
-    """Скачивает корпуса, строит словарь 60k и упаковывает бинарный кэш токенов и документов."""
+                           root_dir=ROOT, data_dir=DATA_DIR, corpus_dir=CORPUS_DIR, cache_dir=CACHE_DIR,
+                           rebuild_cache=False):
+    """Скачивает корпуса, строит словарь 60k и упаковывает бинарный кэш с жёсткой проверкой манифеста входов (M2)."""
     os.makedirs(corpus_dir, exist_ok=True)
     os.makedirs(cache_dir, exist_ok=True)
 
     vocab_cache = os.path.join(cache_dir, 'vocab.json')
     corpus_cache = os.path.join(cache_dir, 'corpus_packed.npz')
+    manifest_cache = os.path.join(cache_dir, 'cache_manifest.json')
+    inputs_manifest, expected_manifest_hash = compute_training_inputs_manifest(
+        root_dir=root_dir, data_dir=data_dir, corpus_scale=scale
+    )
 
-    if os.path.exists(vocab_cache) and os.path.exists(corpus_cache):
-        print(f'[cache] Loading cached vocabulary and tokenized corpus from {cache_dir}...', flush=True)
+    if not rebuild_cache and os.path.exists(vocab_cache) and os.path.exists(corpus_cache):
+        print(f'[cache] Validating cached vocabulary and tokenized corpus from {cache_dir}...', flush=True)
         with open(vocab_cache, 'r', encoding='utf-8') as f:
             vmeta = json.load(f)
         packed = np.load(corpus_cache)
+        validate_cache_metadata(vmeta, packed, expected_manifest_hash, scale)
+        print(
+            f'[cache] Manifest verified (protocol=v{PROTOCOL_VERSION}, '
+            f'inputs={expected_manifest_hash[:12]}, vocab={vmeta["vocab_order_sha256"][:12]})',
+            flush=True,
+        )
         return (
             vmeta['words'],
             vmeta['ru_count'],
@@ -807,6 +1007,9 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
             packed['doc_starts'],
             packed['doc_langs'],
         )
+
+    if pq is None:
+        raise RuntimeError('pyarrow is required to build corpus from parquet shards (install pyarrow or use a valid matching cache)')
 
     print('\n=== Шаг 1: Загрузка открытых многодоменных корпусов RU + EN ===', flush=True)
     active_sources = []
@@ -818,8 +1021,12 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
         raise RuntimeError('No corpus shards could be downloaded!')
 
     print('\n=== Шаг 2: Подсчёт частот и построение словаря (~60 000 слов) ===', flush=True)
-    forbidden_5grams = load_benchmark_5grams(root_dir)
-    print(f'  [decontam] Loaded {len(forbidden_5grams):,} benchmark 5-grams (dev + holdout) for filtering', flush=True)
+    forbidden_5grams, short_examples = load_benchmark_decontam_sets(root_dir)
+    print(
+        f'  [decontam] Loaded {len(forbidden_5grams):,} benchmark 5-grams (filter) and '
+        f'{len(short_examples):,} short (<5w) examples (separate audit, filter_hash={inputs_manifest["decontam_filter_hash"][:12]})',
+        flush=True,
+    )
     ru_counts = collections.Counter()
     en_counts = collections.Counter()
 
@@ -965,10 +1172,16 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
         flush=True,
     )
 
+    vocab_order_hash = compute_vocab_order_hash(words)
     tmp_vocab = vocab_cache + '.tmp'
     with open(tmp_vocab, 'w', encoding='utf-8') as f:
         json.dump(
             {
+                'protocol_version': PROTOCOL_VERSION,
+                'corpus_scale': round(float(scale), 6),
+                'inputs_manifest_hash': expected_manifest_hash,
+                'decontam_filter_hash': inputs_manifest['decontam_filter_hash'],
+                'vocab_order_sha256': vocab_order_hash,
                 'words': words,
                 'ru_count': ru_count,
                 'en_count': en_count,
@@ -978,6 +1191,20 @@ def build_vocab_and_corpus(ru_dict, en_dict, priority_ru, priority_en, scale=1.0
             ensure_ascii=False,
         )
     os.replace(tmp_vocab, vocab_cache)
+
+    tmp_manifest = manifest_cache + '.tmp'
+    with open(tmp_manifest, 'w', encoding='utf-8') as f:
+        json.dump(
+            {
+                'inputs_manifest_hash': expected_manifest_hash,
+                'vocab_order_sha256': vocab_order_hash,
+                'manifest': inputs_manifest,
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
+    os.replace(tmp_manifest, manifest_cache)
 
     tmp_corpus = corpus_cache + '.tmp.npz'
     np.savez(tmp_corpus, tokens=tokens, doc_starts=doc_starts_arr, doc_langs=doc_langs_arr)
@@ -1028,6 +1255,18 @@ def build_hard_prefix_tables(words, ru_count, token_freq):
     p2_tab = np.zeros((vocab_size, K2), dtype=np.int32)
     p3_tab = np.zeros((vocab_size, K3), dtype=np.int32)
     p4_tab = np.zeros((vocab_size, K4), dtype=np.int32)
+    p2_exact_counts = np.zeros(vocab_size, dtype=np.int16)
+
+    def _fill_row(tab, row_idx, items, k_cap):
+        if not items:
+            return
+        n = len(items)
+        if n >= k_cap:
+            tab[row_idx, :k_cap] = items[:k_cap]
+        else:
+            tab[row_idx, :n] = items
+            for j in range(n, k_cap):
+                tab[row_idx, j] = items[j % n]
 
     for vid in range(SPECIAL_COUNT, vocab_size):
         w = words[vid]
@@ -1044,9 +1283,10 @@ def build_hard_prefix_tables(words, ru_count, token_freq):
                     seen.add(x)
                     if len(c1) >= K1:
                         break
-        p1_tab[vid, :K1] = c1[:K1]
+        _fill_row(p1_tab, vid, c1, K1)
 
         c2 = [x for x in p2_groups.get((lang, w[:2]), ()) if x != vid] if len(w) >= 2 else []
+        p2_exact_counts[vid] = min(K2, len(c2))
         if len(c2) < K2:
             seen = set(c2)
             seen.add(vid)
@@ -1056,7 +1296,7 @@ def build_hard_prefix_tables(words, ru_count, token_freq):
                     seen.add(x)
                     if len(c2) >= K2:
                         break
-        p2_tab[vid, :K2] = c2[:K2]
+        _fill_row(p2_tab, vid, c2, K2)
 
         c3 = [x for x in p3_groups.get((lang, w[:3]), ()) if x != vid] if len(w) >= 3 else []
         if len(c3) < K3:
@@ -1068,7 +1308,7 @@ def build_hard_prefix_tables(words, ru_count, token_freq):
                     seen.add(x)
                     if len(c3) >= K3:
                         break
-        p3_tab[vid, :K3] = c3[:K3]
+        _fill_row(p3_tab, vid, c3, K3)
 
         # Однокоренные / падежные жёсткие негативы: приоритет p5 (len >= 6), затем p4 (len >= 4), fallback c3
         c4 = [x for x in p5_groups.get((lang, w[:5]), ()) if x != vid] if len(w) >= 6 else []
@@ -1090,13 +1330,17 @@ def build_hard_prefix_tables(words, ru_count, token_freq):
                     seen.add(x)
                     if len(c4) >= K4:
                         break
-        p4_tab[vid, :K4] = c4[:K4]
+        _fill_row(p4_tab, vid, c4, K4)
 
+    n_words_regular = max(1, vocab_size - SPECIAL_COUNT)
+    p2_fb_words = int(np.sum(p2_exact_counts[SPECIAL_COUNT:] < 12))
     print(
-        f'[negatives] Built hard prefix/morph tables: p1={p1_tab.shape}, p2={p2_tab.shape}, p3={p3_tab.shape}, p4={p4_tab.shape}',
+        f'[negatives] Built hard prefix/morph tables: p1={p1_tab.shape}, p2={p2_tab.shape}, '
+        f'p3={p3_tab.shape}, p4={p4_tab.shape} | p2<12 exact fallback words={p2_fb_words}/{n_words_regular} '
+        f'({100.0 * p2_fb_words / n_words_regular:.2f}%)',
         flush=True,
     )
-    return p1_tab, p2_tab, p3_tab, p4_tab
+    return p1_tab, p2_tab, p3_tab, p4_tab, p2_exact_counts
 
 
 def build_content_mask(words):
@@ -1352,8 +1596,23 @@ def build_banded_causal_mask(seq_len, window, device):
     return mask.unsqueeze(0).unsqueeze(0)
 
 
+def derive_batch_seed(base_seed, epoch, global_batch_idx):
+    """Детерминированный seed батча, инвариантный к skip_steps при --resume (M2)."""
+    h = hashlib.blake2b(
+        f'{int(base_seed)}:{int(epoch)}:{int(global_batch_idx)}'.encode('ascii'),
+        digest_size=8,
+    ).digest()
+    return int.from_bytes(h, 'little')
+
+
 class DocumentChunkSampler:
-    """Формирует батчи с окнами последовательности и непересекающимися тематическими словами того же документа."""
+    """
+    Формирует батчи с окнами последовательности и тематическими словами того же документа (M1–M3):
+      - Разбиение train/val выполняется СТРОГО по целым документам (с группировкой дублей) ДО нарезки окон.
+      - Поддерживает маленькие корпуса без пустого train/val split.
+      - В причинном режиме (`topic_mode='causal_left'`) темы берутся ТОЛЬКО из левого (прошлого) контекста документа.
+      - Поддерживает детерминированный `batch_seed` для точного воспроизведения при --resume и честного сравнения raw vs EMA.
+    """
 
     def __init__(self, tokens, doc_starts, doc_langs, content_mask, seq_len=SEQ_LEN, max_topic=8, seed=42):
         self.tokens = tokens
@@ -1362,12 +1621,14 @@ class DocumentChunkSampler:
         self.content_mask = content_mask
         self.seq_len = seq_len
         self.max_topic = max_topic
-        self.rng = np.random.default_rng(seed)
+        self.seed = int(seed)
+        self.rng = np.random.default_rng(self.seed)
 
-        # Собираем индекс валидных чанков (doc_idx, start_pos, chunk_len)
+        # Собираем индекс валидных чанков (doc_idx, start_pos, chunk_len) и список документов с >=1 чанком
         chunks_doc = []
         chunks_pos = []
         chunks_len = []
+        valid_docs = []
         n_docs = len(doc_langs)
         stride = seq_len  # без дублирования
         for d in range(n_docs):
@@ -1376,37 +1637,101 @@ class DocumentChunkSampler:
             dlen = de - ds
             if dlen < 8:
                 continue
+            doc_had_chunk = False
             pos = ds
             while pos + 6 <= de:
                 clen = min(seq_len + 1, de - pos)
                 chunks_doc.append(d)
                 chunks_pos.append(pos)
                 chunks_len.append(clen)
+                doc_had_chunk = True
                 if pos + clen >= de:
                     break
                 pos += stride
+            if doc_had_chunk:
+                valid_docs.append(d)
 
         self.chunks_doc = np.array(chunks_doc, dtype=np.int32)
         self.chunks_pos = np.array(chunks_pos, dtype=np.int64)
         self.chunks_len = np.array(chunks_len, dtype=np.int16)
+        self.valid_docs = np.array(valid_docs, dtype=np.int32)
         self.num_chunks = len(self.chunks_doc)
 
-    def split_train_val(self, val_ratio=0.015):
-        perm = self.rng.permutation(self.num_chunks)
-        n_val = max(2048, min(12000, int(self.num_chunks * val_ratio)))
-        return perm[n_val:], perm[:n_val]
+    def _doc_dedup_key(self, doc_idx):
+        ds = int(self.doc_starts[doc_idx])
+        de = int(self.doc_starts[doc_idx + 1])
+        seg = np.asarray(self.tokens[ds:min(de, ds + 64)], dtype=np.int32)
+        return hashlib.blake2b(seg.tobytes(), digest_size=8).digest()
 
-    def iter_prefetched(self, perm, batch_size, topic_keep_prob=0.55):
+    def split_train_val(self, val_ratio=0.015, max_val_chunks=12000, split_seed=None):
+        """
+        Разбиение на уровне уникальных документов (и групп точных дублей) ДО раздачи окон (M1).
+        Гарантирует:
+          1) 0 общих документов между train и val;
+          2) непустые train и val даже на малых корпусах (>= 2 уникальных документа).
+        """
+        if len(self.valid_docs) < 2:
+            raise ValueError(f'Need at least 2 valid documents for train/val split, got {len(self.valid_docs)}')
+
+        # Группируем документы-дубликаты, чтобы идентичный документ не попал одновременно в train и val
+        groups = collections.defaultdict(list)
+        for d in self.valid_docs.tolist():
+            groups[self._doc_dedup_key(d)].append(d)
+        group_list = list(groups.values())
+        if len(group_list) < 2:
+            # Фоллбэк: если все документы идентичны, делим напрямую по ID документов
+            group_list = [[d] for d in self.valid_docs.tolist()]
+
+        s_rng = np.random.default_rng(self.seed if split_seed is None else int(split_seed))
+        order = s_rng.permutation(len(group_list))
+        n_groups = len(group_list)
+        target_val_groups = max(1, min(n_groups - 1, int(round(n_groups * val_ratio))))
+        # Для больших корпусов поддерживаем достаточно val-чанков, но никогда не отдаём в val > 25% групп
+        max_val_groups = max(1, min(n_groups - 1, int(n_groups * 0.25)))
+        if target_val_groups < max_val_groups and self.num_chunks >= 10000:
+            avg_chunks_per_group = max(1.0, self.num_chunks / float(n_groups))
+            desired_groups = int(math.ceil(min(max_val_chunks, max(2048, int(self.num_chunks * val_ratio))) / avg_chunks_per_group))
+            target_val_groups = max(1, min(max_val_groups, desired_groups))
+
+        val_doc_set = set()
+        for gi in order[:target_val_groups]:
+            for d in group_list[int(gi)]:
+                val_doc_set.add(d)
+
+        is_val = np.array([int(d) in val_doc_set for d in self.chunks_doc], dtype=np.bool_)
+        val_chunks = np.nonzero(is_val)[0]
+        train_chunks = np.nonzero(~is_val)[0]
+
+        if len(val_chunks) == 0 or len(train_chunks) == 0:
+            raise RuntimeError(
+                f'Document-level split produced empty partition: train={len(train_chunks)}, val={len(val_chunks)}'
+            )
+        if max_val_chunks and len(val_chunks) > max_val_chunks:
+            val_chunks = s_rng.permutation(val_chunks)[:max_val_chunks]
+
+        verify_split_isolation(self, train_chunks, val_chunks)
+        return train_chunks, val_chunks
+
+    def iter_prefetched(self, perm, batch_size, topic_keep_prob=0.55, topic_mode='causal_left',
+                        epoch=1, skip_steps=0, base_seed=1000):
         q = queue.Queue(maxsize=8)
         stop_evt = threading.Event()
 
         def producer():
             try:
+                local_idx = 0
                 for start in range(0, len(perm) - batch_size + 1, batch_size):
                     if stop_evt.is_set():
                         break
-                    batch = self.make_batch(perm[start:start + batch_size], topic_keep_prob=topic_keep_prob)
+                    bseed = derive_batch_seed(base_seed, epoch, skip_steps + local_idx)
+                    batch = self.make_batch(
+                        perm[start:start + batch_size],
+                        topic_keep_prob=topic_keep_prob,
+                        topic_mode=topic_mode,
+                        batch_seed=bseed,
+                    )
                     q.put(batch)
+                    local_idx += 1
             finally:
                 q.put(None)
 
@@ -1427,7 +1752,13 @@ class DocumentChunkSampler:
                     break
             th.join(timeout=2.0)
 
-    def make_batch(self, chunk_indices, topic_keep_prob=0.55):
+    def make_batch(self, chunk_indices, topic_keep_prob=0.55, topic_mode='causal_left', batch_seed=None):
+        """
+        topic_mode:
+          - 'causal_left' (по умолчанию, M1): темы извлекаются ТОЛЬКО из прошлого документа [max(ds, pos-96), pos),
+            без заглядывания в будущее!
+          - 'bidirectional': допускает левый и правый контекст (для сценария редактирования в середине текста).
+        """
         B = len(chunk_indices)
         T = self.seq_len
         x_arr = np.zeros((B, T), dtype=np.int64)
@@ -1438,8 +1769,9 @@ class DocumentChunkSampler:
         tokens = self.tokens
         doc_starts = self.doc_starts
         content_mask = self.content_mask
-        rng = self.rng
+        rng = np.random.default_rng(int(batch_seed)) if batch_seed is not None else self.rng
         keep_draws = rng.random(B)
+        allow_right = (topic_mode == 'bidirectional')
 
         for bi, ci in enumerate(chunk_indices):
             d = int(self.chunks_doc[ci])
@@ -1453,18 +1785,16 @@ class DocumentChunkSampler:
             if keep_draws[bi] < topic_keep_prob:
                 ds = int(doc_starts[d])
                 de = int(doc_starts[d + 1])
-                # Предпочитаем слова того же документа ВНЕ текущего окна [pos..pos+clen] (без утечки таргета!)
                 before_len = pos - ds
-                after_len = de - (pos + clen)
-                if before_len >= 6 or after_len >= 6:
-                    # Быстрый отбор без np.unique/rng.choice (экономит CPU на 2 ядрах Colab)
+                after_len = (de - (pos + clen)) if allow_right else 0
+                if before_len >= 6 or (allow_right and after_len >= 6):
                     picked = []
                     seen = set()
                     max_t = self.max_topic
                     ranges = []
                     if before_len > 0:
                         ranges.append((max(ds, pos - 96), pos))
-                    if after_len > 0:
+                    if allow_right and after_len > 0:
                         ranges.append((pos + clen, min(de, pos + clen + 96)))
                     if len(ranges) == 2 and rng.random() < 0.5:
                         ranges.reverse()
@@ -1473,7 +1803,6 @@ class DocumentChunkSampler:
                         if span <= 0:
                             continue
                         offset = int(rng.integers(0, span))
-                        # Проходим по кругу начиная со случайного смещения
                         for k in range(span):
                             idx_t = r0 + ((offset + k) % span)
                             tok_id = int(tokens[idx_t])
@@ -1491,11 +1820,50 @@ class DocumentChunkSampler:
         return x_arr, y_arr, topic_arr, topic_mask
 
 
+def verify_split_isolation(sampler, train_chunks, val_chunks):
+    """Явная проверка M1: непустые train/val и строго 0 общих документов."""
+    if len(train_chunks) == 0 or len(val_chunks) == 0:
+        raise AssertionError(f'Empty split detected: train={len(train_chunks)}, val={len(val_chunks)}')
+    train_docs = set(int(d) for d in sampler.chunks_doc[train_chunks].tolist())
+    val_docs = set(int(d) for d in sampler.chunks_doc[val_chunks].tolist())
+    overlap = train_docs.intersection(val_docs)
+    if overlap:
+        raise AssertionError(f'Document leakage between train and val: {len(overlap)} shared docs')
+    return {'train_docs': len(train_docs), 'val_docs': len(val_docs), 'doc_overlap': 0}
+
+
+def build_fixed_val_batches(sampler, val_chunks, batch_size=128, max_steps=48,
+                            topic_keep_prob=0.55, topic_mode='causal_left', eval_seed=202601):
+    """
+    Предвычисляет детерминированные валидационные батчи с фиксированными темами (M1 + M3),
+    чтобы сравнение raw и EMA всегда шло на идентичных входах и без заглядывания в будущее.
+    """
+    batches = []
+    step_idx = 0
+    for start in range(0, len(val_chunks), batch_size):
+        b_idx = val_chunks[start:start + batch_size]
+        if len(b_idx) < 16 and len(batches) > 0:
+            break
+        bseed = derive_batch_seed(eval_seed, 0, step_idx)
+        x_np, y_np, t_np, tm_np = sampler.make_batch(
+            b_idx,
+            topic_keep_prob=topic_keep_prob,
+            topic_mode=topic_mode,
+            batch_seed=bseed,
+        )
+        batches.append((x_np, y_np, t_np, tm_np))
+        step_idx += 1
+        if step_idx >= max_steps:
+            break
+    return batches
+
+
 class ChunkBatchDataset(Dataset):
-    """Dataset на уровне готовых батчей для multiprocessing DataLoader (num_workers=2 под Colab)."""
+    """Dataset на уровне готовых батчей для multiprocessing DataLoader с детерминированным resume-seed (M2)."""
 
     def __init__(self, tokens, doc_starts, doc_langs, content_mask, perm, batch_size,
-                 seq_len=SEQ_LEN, max_topic=8, topic_keep_prob=0.55, seed=42):
+                 seq_len=SEQ_LEN, max_topic=8, topic_keep_prob=0.55, topic_mode='causal_left',
+                 epoch=1, skip_steps=0, seed=1000):
         self.tokens = tokens
         self.doc_starts = doc_starts
         self.doc_langs = doc_langs
@@ -1505,17 +1873,18 @@ class ChunkBatchDataset(Dataset):
         self.seq_len = seq_len
         self.max_topic = max_topic
         self.topic_keep_prob = topic_keep_prob
-        self.base_seed = seed
+        self.topic_mode = topic_mode
+        self.epoch = int(epoch)
+        self.skip_steps = int(skip_steps)
+        self.base_seed = int(seed)
         self.n_batches = len(perm) // batch_size
         self._sampler = None
 
     def _get_sampler(self):
         if self._sampler is None:
-            info = torch.utils.data.get_worker_info()
-            worker_seed = self.base_seed + (info.id * 10007 if info is not None else 0)
             self._sampler = DocumentChunkSampler(
                 self.tokens, self.doc_starts, self.doc_langs, self.content_mask,
-                seq_len=self.seq_len, max_topic=self.max_topic, seed=worker_seed,
+                seq_len=self.seq_len, max_topic=self.max_topic, seed=self.base_seed,
             )
         return self._sampler
 
@@ -1525,8 +1894,13 @@ class ChunkBatchDataset(Dataset):
     def __getitem__(self, batch_idx):
         s = self._get_sampler()
         start = batch_idx * self.batch_size
+        global_batch_idx = self.skip_steps + int(batch_idx)
+        bseed = derive_batch_seed(self.base_seed, self.epoch, global_batch_idx)
         x_np, y_np, t_np, tm_np = s.make_batch(
-            self.perm[start:start + self.batch_size], topic_keep_prob=self.topic_keep_prob
+            self.perm[start:start + self.batch_size],
+            topic_keep_prob=self.topic_keep_prob,
+            topic_mode=self.topic_mode,
+            batch_seed=bseed,
         )
         return (
             torch.from_numpy(x_np),
@@ -1537,7 +1911,7 @@ class ChunkBatchDataset(Dataset):
 
 
 def compute_dual_loss(model, q_flat, y_flat, valid_mask, proposal_cdf, log_q_prob,
-                      p1_gpu, p2_gpu, p3_gpu, p4_gpu, k_global=2048):
+                      p1_gpu, p2_gpu, p3_gpu, p4_gpu, k_global=2048, generator=None):
     """
     Двойная функция потерь:
       1. Unbiased Log-Q Importance-Sampled Softmax по всему словарю 60k (Next-Word LM)
@@ -1558,7 +1932,7 @@ def compute_dual_loss(model, q_flat, y_flat, valid_mask, proposal_cdf, log_q_pro
     pos_logits = (q * e_pos).sum(dim=-1, dtype=torch.float32) + bias[y]  # [N]
 
     # --- 1. Unbiased Global Sampled Softmax ---
-    u = torch.rand(k_global, device=q.device)
+    u = torch.rand(k_global, device=q.device, generator=generator)
     neg_ids = torch.searchsorted(proposal_cdf, u).clamp(SPECIAL_COUNT, model.vocab_size - 1)  # [K]
     e_gneg = F.embedding(neg_ids, emb_w)  # [K, D]
     gneg_logits = torch.matmul(q, e_gneg.t()).float() + bias[neg_ids].unsqueeze(0)  # [N, K]
@@ -1580,10 +1954,10 @@ def compute_dual_loss(model, q_flat, y_flat, valid_mask, proposal_cdf, log_q_pro
         Nw = yw.shape[0]
 
         # Берём 6 из p1 (32), 10 из p2 (32), 8 из p3 (16), 8 из p4/p5 (16) -> 32 жёстких конкурента
-        r1 = torch.randint(0, 32, (Nw, 6), device=q.device)
-        r2 = torch.randint(0, 32, (Nw, 10), device=q.device)
-        r3 = torch.randint(0, 16, (Nw, 8), device=q.device)
-        r4 = torch.randint(0, 16, (Nw, 8), device=q.device)
+        r1 = torch.randint(0, 32, (Nw, 6), device=q.device, generator=generator)
+        r2 = torch.randint(0, 32, (Nw, 10), device=q.device, generator=generator)
+        r3 = torch.randint(0, 16, (Nw, 8), device=q.device, generator=generator)
+        r4 = torch.randint(0, 16, (Nw, 8), device=q.device, generator=generator)
         n1 = torch.gather(p1_gpu[yw], 1, r1)
         n2 = torch.gather(p2_gpu[yw], 1, r2)
         n3 = torch.gather(p3_gpu[yw], 1, r3)
@@ -1607,19 +1981,31 @@ def compute_dual_loss(model, q_flat, y_flat, valid_mask, proposal_cdf, log_q_pro
 
 @torch.no_grad()
 def evaluate_model(model, sampler, val_chunks, proposal_cdf, log_q_prob, p1_gpu, p2_gpu, p3_gpu, p4_gpu,
-                   cos, sin, full_mask, device, batch_size=128, k_global=512):
+                   cos, sin, full_mask, device, batch_size=128, k_global=512,
+                   fixed_val_batches=None, p2_exact_counts_gpu=None, eval_seed=202601):
+    """
+    Детерминированная причинная оценка (M1 + M3):
+      - использует фиксированные валидационные батчи (`fixed_val_batches`, causal_left) и фиксированный генератор негативов;
+      - раздельно отчитывается по точным (>=12 конкурентов) и резервным (<12) группам p2.
+    """
     model.eval()
     g_sum = 0.0
     p_sum = 0.0
     top1_p2_hits = 0
     top1_p2_total = 0
+    exact_p2_hits = 0
+    exact_p2_total = 0
+    fb_p2_hits = 0
+    fb_p2_total = 0
     steps = 0
 
-    for start in range(0, len(val_chunks), batch_size):
-        b_idx = val_chunks[start:start + batch_size]
-        if len(b_idx) < 16:
-            break
-        x_np, y_np, t_np, tm_np = sampler.make_batch(b_idx, topic_keep_prob=0.55)
+    batches = fixed_val_batches if fixed_val_batches is not None else build_fixed_val_batches(
+        sampler, val_chunks, batch_size=batch_size, max_steps=48, topic_mode='causal_left', eval_seed=eval_seed
+    )
+    eval_gen = torch.Generator(device=device)
+    eval_gen.manual_seed(int(eval_seed))
+
+    for x_np, y_np, t_np, tm_np in batches:
         x = torch.from_numpy(x_np).to(device, non_blocking=True)
         y = torch.from_numpy(y_np).to(device, non_blocking=True)
         t = torch.from_numpy(t_np).to(device, non_blocking=True)
@@ -1632,10 +2018,10 @@ def evaluate_model(model, sampler, val_chunks, proposal_cdf, log_q_prob, p1_gpu,
             vmask = (y_flat != TOKEN_PAD) & (y_flat != TOKEN_UNK) & (y_flat != TOKEN_BOS)
             _, lg, lp = compute_dual_loss(
                 model, q_flat, y_flat, vmask, proposal_cdf, log_q_prob,
-                p1_gpu, p2_gpu, p3_gpu, p4_gpu, k_global=k_global
+                p1_gpu, p2_gpu, p3_gpu, p4_gpu, k_global=k_global, generator=eval_gen
             )
 
-            # Точность Top-1 среди топ-12 конкурентов на тот же 2-буквенный префикс!
+            # Точность Top-1 среди топ-12 конкурентов на тот же 2-буквенный префикс (раздельно exact vs fallback)
             wmask = vmask & (y_flat >= SPECIAL_COUNT)
             if wmask.any():
                 qw = q_flat[wmask]
@@ -1647,18 +2033,27 @@ def evaluate_model(model, sampler, val_chunks, proposal_cdf, log_q_prob, p1_gpu,
                 wins = (pos_l.unsqueeze(1) > neg_l).all(dim=1)
                 top1_p2_hits += int(wins.sum().item())
                 top1_p2_total += int(yw.shape[0])
+                if p2_exact_counts_gpu is not None:
+                    is_exact = p2_exact_counts_gpu[yw] >= 12
+                    is_fb = ~is_exact
+                    exact_p2_hits += int((wins & is_exact).sum().item())
+                    exact_p2_total += int(is_exact.sum().item())
+                    fb_p2_hits += int((wins & is_fb).sum().item())
+                    fb_p2_total += int(is_fb.sum().item())
 
         g_sum += float(lg.item())
         p_sum += float(lp.item())
         steps += 1
-        if steps >= 48:
-            break
 
     model.train()
     return {
         'val_global': g_sum / max(1, steps),
         'val_prefix': p_sum / max(1, steps),
         'val_p2_top1': 100.0 * top1_p2_hits / max(1, top1_p2_total),
+        'val_p2_exact_top1': 100.0 * exact_p2_hits / max(1, exact_p2_total) if exact_p2_total > 0 else 0.0,
+        'val_p2_fallback_top1': 100.0 * fb_p2_hits / max(1, fb_p2_total) if fb_p2_total > 0 else 0.0,
+        'val_p2_fallback_ratio': 100.0 * fb_p2_total / max(1, top1_p2_total),
+        'val_causal_topic_only': True,
     }
 
 
@@ -1787,10 +2182,35 @@ def export_neural_lm(model, words, ru_count, en_count, out_path, parity_out=None
     os.replace(tmp_out, out_path)
 
     gz_size = os.path.getsize(out_path)
+    out_sha256 = _sha256_file(out_path)
+    manifest_out = out_path + '.manifest.json'
+    with open(manifest_out + '.tmp', 'w', encoding='utf-8') as mf:
+        json.dump(
+            {
+                'protocol_version': PROTOCOL_VERSION,
+                'out_file': os.path.basename(out_path),
+                'gz_bytes': gz_size,
+                'raw_bytes': len(raw_blob),
+                'gz_sha256': out_sha256,
+                'vocab_size': vocab_size,
+                'vocab_order_sha256': compute_vocab_order_hash(words),
+                'ru_count': ru_count,
+                'en_count': en_count,
+                'dim': model.dim,
+                'ffn_dim': model.ffn_dim,
+                'num_layers': model.num_layers,
+                'num_heads': model.num_heads,
+                'topic_hidden_dim': model.topic_hidden_dim,
+            },
+            mf,
+            ensure_ascii=False,
+            indent=2,
+        )
+    os.replace(manifest_out + '.tmp', manifest_out)
     print(
         f'[export] Saved {out_path}: raw={len(raw_blob) / 1e6:.2f} MB, '
         f'gz={gz_size / 1e6:.2f} MB (dense={dense_byte_len / 1e3:.1f} KB, '
-        f'vocab={vocab_size:,})',
+        f'vocab={vocab_size:,}, sha256={out_sha256[:12]})',
         flush=True,
     )
 
@@ -1894,9 +2314,12 @@ def export_parity_probe(model, words, ru_count, parity_out):
 
 
 def _save_training_ckpt(ckpt_dir, model, ema, optimizer, scaler, epoch, epoch_step, global_step,
-                        qat_enabled, best_val_p2, arch_meta):
+                        qat_enabled, best_val_p2, arch_meta, inputs_manifest_hash='', vocab_order_hash=''):
     ckpt_path = os.path.join(ckpt_dir, 'last_ckpt.pt')
     payload = {
+        'protocol_version': PROTOCOL_VERSION,
+        'inputs_manifest_hash': inputs_manifest_hash,
+        'vocab_order_sha256': vocab_order_hash,
         'arch': arch_meta,
         'state_dict': {k: v.detach().cpu().clone() for k, v in model.state_dict().items()},
         'ema_state': ema.state_dict() if ema is not None else None,
@@ -1938,6 +2361,8 @@ def main():
     parser.add_argument('--save-every', type=int, default=1000, help='Save last_ckpt.pt every N steps (default: 1000)')
     parser.add_argument('--eval-every', type=int, default=2000, help='Evaluate on val every N steps (default: 2000)')
     parser.add_argument('--resume', action='store_true', help='Resume training from ckpt-dir/last_ckpt.pt')
+    parser.add_argument('--rebuild-cache', action='store_true', help='Force rebuild corpus cache ignoring existing cache')
+    parser.add_argument('--topic-mode', type=str, default='causal_left', choices=['causal_left', 'bidirectional'], help='Topic extraction mode during training (eval is always causal_left)')
     parser.add_argument('--prepare-only', action='store_true', help='Download/tokenize corpus and exit')
     parser.add_argument('--export-only', action='store_true', help='Export best_model.pt (or last_ckpt.pt) and exit')
     parser.add_argument('--max-steps', type=int, default=0, help='Optional cap on optimizer steps (0 = full epochs)')
@@ -1945,27 +2370,36 @@ def main():
     parser.add_argument('--out', type=str, default=OUT_PATH, help='Output .bin.gz path')
     args = parser.parse_args()
 
+    if not HAS_TORCH and not args.prepare_only:
+        raise RuntimeError('PyTorch is required for training/export (only --prepare-only and protocol checks work without torch)')
+
     ckpt_dir = args.ckpt_dir or args.cache_dir
     os.makedirs(ckpt_dir, exist_ok=True)
 
     t_start = time.time()
-    torch.manual_seed(42)
+    if HAS_TORCH:
+        torch.manual_seed(42)
     np.random.seed(42)
     random.seed(42)
 
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    if device.type == 'cuda':
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu') if HAS_TORCH else None
+    if HAS_TORCH and device.type == 'cuda':
         props = torch.cuda.get_device_properties(0)
         print(f'[GPU] Using {props.name} ({props.total_memory / 1e9:.2f} GB VRAM, CUDA {torch.version.cuda})', flush=True)
         torch.backends.cudnn.benchmark = True
-    else:
+    elif HAS_TORCH:
         print('[WARN] CUDA not available, falling back to CPU!', flush=True)
 
+    _, expected_manifest_hash = compute_training_inputs_manifest(
+        root_dir=args.root_dir, data_dir=args.data_dir, corpus_scale=args.corpus_scale
+    )
     ru_dict, en_dict, priority_ru, priority_en = load_reference_dictionaries(data_dir=args.data_dir)
     words, ru_count, en_count, token_freq, tokens, doc_starts, doc_langs = build_vocab_and_corpus(
         ru_dict, en_dict, priority_ru, priority_en, scale=args.corpus_scale,
-        root_dir=args.root_dir, corpus_dir=args.corpus_dir, cache_dir=args.cache_dir,
+        root_dir=args.root_dir, data_dir=args.data_dir, corpus_dir=args.corpus_dir,
+        cache_dir=args.cache_dir, rebuild_cache=args.rebuild_cache,
     )
+    vocab_order_hash = compute_vocab_order_hash(words)
     if args.prepare_only:
         print(f'[done] Corpus preparation complete in {(time.time() - t_start) / 60.0:.1f} min -> {args.cache_dir}', flush=True)
         return
@@ -1998,18 +2432,28 @@ def main():
             raise FileNotFoundError(f'No checkpoint found in {ckpt_dir} (expected best_model.pt or last_ckpt.pt)')
         print(f'[export-only] Loading checkpoint {src_ckpt}', flush=True)
         data = torch.load(src_ckpt, map_location=device, weights_only=False)
+        validate_checkpoint_manifest(data, arch_meta, expected_manifest_hash, vocab_order_hash)
         model.load_state_dict(data['state_dict'])
         model.set_qat(False)
         export_neural_lm(model, words, ru_count, en_count, args.out, parity_out=args.parity_out or None)
         print(f'[done] Export-only finished in {(time.time() - t_start):.1f}s', flush=True)
         return
 
-    p1_tab, p2_tab, p3_tab, p4_tab = build_hard_prefix_tables(words, ru_count, token_freq)
+    p1_tab, p2_tab, p3_tab, p4_tab, p2_exact_counts = build_hard_prefix_tables(words, ru_count, token_freq)
     content_mask = build_content_mask(words)
 
     sampler = DocumentChunkSampler(tokens, doc_starts, doc_langs, content_mask, seq_len=SEQ_LEN)
     train_chunks, val_chunks = sampler.split_train_val(val_ratio=0.015)
-    print(f'[data] Chunks: train={len(train_chunks):,}, val={len(val_chunks):,}', flush=True)
+    split_info = verify_split_isolation(sampler, train_chunks, val_chunks)
+    fixed_val_batches = build_fixed_val_batches(
+        sampler, val_chunks, batch_size=args.batch_size, max_steps=48, topic_mode='causal_left', eval_seed=202601
+    )
+    print(
+        f'[data] Document-isolated split: train={len(train_chunks):,} chunks ({split_info["train_docs"]:,} docs), '
+        f'val={len(val_chunks):,} chunks ({split_info["val_docs"]:,} docs), doc_overlap={split_info["doc_overlap"]}, '
+        f'fixed_val_batches={len(fixed_val_batches)} (causal_left)',
+        flush=True,
+    )
 
     # Proposal distribution q(w) ~ freq(w)^0.75 для Unbiased Sampled Softmax
     prop = np.zeros(vocab_size, dtype=np.float64)
@@ -2022,6 +2466,7 @@ def main():
     p2_gpu = torch.from_numpy(p2_tab).long().to(device)
     p3_gpu = torch.from_numpy(p3_tab).long().to(device)
     p4_gpu = torch.from_numpy(p4_tab).long().to(device)
+    p2_exact_counts_gpu = torch.from_numpy(p2_exact_counts).to(device)
 
     # Инициализируем vocab_bias логарифмом частоты слова для мгновенной сходимости!
     with torch.no_grad():
@@ -2083,10 +2528,7 @@ def main():
     if args.resume and os.path.exists(last_ckpt_path):
         print(f'[resume] Loading {last_ckpt_path}...', flush=True)
         ckpt = torch.load(last_ckpt_path, map_location=device, weights_only=False)
-        saved_arch = ckpt.get('arch', {})
-        for k, v in arch_meta.items():
-            if saved_arch.get(k) != v:
-                raise RuntimeError(f'Checkpoint arch mismatch on {k}: saved={saved_arch.get(k)}, current={v}')
+        validate_checkpoint_manifest(ckpt, arch_meta, expected_manifest_hash, vocab_order_hash)
         model.load_state_dict(ckpt['state_dict'])
         if ema is not None and ckpt.get('ema_state') is not None:
             ema.load_state_dict(ckpt['ema_state'], device)
@@ -2107,6 +2549,7 @@ def main():
                 pass
         if os.path.exists(best_ckpt_path):
             bckpt = torch.load(best_ckpt_path, map_location='cpu', weights_only=False)
+            validate_checkpoint_manifest(bckpt, arch_meta, expected_manifest_hash, vocab_order_hash)
             best_state = bckpt.get('state_dict')
             best_val_p2 = max(best_val_p2, float(bckpt.get('val_p2_top1', -1.0)))
         print(
@@ -2131,6 +2574,7 @@ def main():
             model, sampler, val_chunks, proposal_cdf, log_q_prob,
             p1_gpu, p2_gpu, p3_gpu, p4_gpu, cos, sin, mask_full, device,
             batch_size=args.batch_size, k_global=val_k_global,
+            fixed_val_batches=fixed_val_batches, p2_exact_counts_gpu=p2_exact_counts_gpu,
         )
         chosen_tag = 'raw'
         chosen_ev = ev_raw
@@ -2142,6 +2586,7 @@ def main():
                 model, sampler, val_chunks, proposal_cdf, log_q_prob,
                 p1_gpu, p2_gpu, p3_gpu, p4_gpu, cos, sin, mask_full, device,
                 batch_size=args.batch_size, k_global=val_k_global,
+                fixed_val_batches=fixed_val_batches, p2_exact_counts_gpu=p2_exact_counts_gpu,
             )
             if ev_ema['val_p2_top1'] >= ev_raw['val_p2_top1']:
                 chosen_tag = 'ema'
@@ -2149,14 +2594,18 @@ def main():
                 chosen_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
             ema.restore(model, backup)
             print(
-                f'  [VAL step {global_step}] raw p2={ev_raw["val_p2_top1"]:.2f}% (g={ev_raw["val_global"]:.4f}, p={ev_raw["val_prefix"]:.4f}) | '
-                f'ema p2={ev_ema["val_p2_top1"]:.2f}% (g={ev_ema["val_global"]:.4f}, p={ev_ema["val_prefix"]:.4f}) -> {chosen_tag}',
+                f'  [VAL step {global_step}] raw p2={ev_raw["val_p2_top1"]:.2f}% '
+                f'(exact={ev_raw["val_p2_exact_top1"]:.2f}%, fb={ev_raw["val_p2_fallback_top1"]:.2f}% [{ev_raw["val_p2_fallback_ratio"]:.1f}%], '
+                f'g={ev_raw["val_global"]:.4f}, p={ev_raw["val_prefix"]:.4f}) | '
+                f'ema p2={ev_ema["val_p2_top1"]:.2f}% (exact={ev_ema["val_p2_exact_top1"]:.2f}%, '
+                f'g={ev_ema["val_global"]:.4f}, p={ev_ema["val_prefix"]:.4f}) -> {chosen_tag}',
                 flush=True,
             )
         else:
             print(
                 f'  [VAL step {global_step}] global={ev_raw["val_global"]:.4f} | '
-                f'prefix={ev_raw["val_prefix"]:.4f} | 2-char prefix Top-1={ev_raw["val_p2_top1"]:.2f}%',
+                f'prefix={ev_raw["val_prefix"]:.4f} | 2-char p2={ev_raw["val_p2_top1"]:.2f}% '
+                f'(exact={ev_raw["val_p2_exact_top1"]:.2f}%, fb={ev_raw["val_p2_fallback_ratio"]:.1f}%)',
                 flush=True,
             )
 
@@ -2165,9 +2614,14 @@ def main():
             best_state = chosen_state
             atomic_torch_save(
                 {
+                    'protocol_version': PROTOCOL_VERSION,
+                    'inputs_manifest_hash': expected_manifest_hash,
+                    'vocab_order_sha256': vocab_order_hash,
                     'arch': arch_meta,
                     'state_dict': best_state,
                     'val_p2_top1': best_val_p2,
+                    'val_p2_exact_top1': chosen_ev['val_p2_exact_top1'],
+                    'val_p2_fallback_ratio': chosen_ev['val_p2_fallback_ratio'],
                     'val_global': chosen_ev['val_global'],
                     'val_prefix': chosen_ev['val_prefix'],
                     'source': chosen_tag,
@@ -2205,7 +2659,8 @@ def main():
             ds = ChunkBatchDataset(
                 tokens, doc_starts, doc_langs, content_mask,
                 perm_remaining, args.batch_size,
-                seq_len=SEQ_LEN, topic_keep_prob=0.55, seed=1000 + epoch * 97 + skip_steps,
+                seq_len=SEQ_LEN, topic_keep_prob=0.55, topic_mode=args.topic_mode,
+                epoch=epoch, skip_steps=skip_steps, seed=1000,
             )
             batch_iter = DataLoader(
                 ds,
@@ -2218,7 +2673,10 @@ def main():
         else:
             batch_iter = (
                 (torch.from_numpy(x_np), torch.from_numpy(y_np), torch.from_numpy(t_np), torch.from_numpy(tm_np))
-                for x_np, y_np, t_np, tm_np in sampler.iter_prefetched(perm_remaining, args.batch_size, topic_keep_prob=0.55)
+                for x_np, y_np, t_np, tm_np in sampler.iter_prefetched(
+                    perm_remaining, args.batch_size, topic_keep_prob=0.55,
+                    topic_mode=args.topic_mode, epoch=epoch, skip_steps=skip_steps, base_seed=1000,
+                )
             )
 
         for x_cpu, y_cpu, t_cpu, tm_cpu in batch_iter:
@@ -2299,6 +2757,7 @@ def main():
                 _save_training_ckpt(
                     ckpt_dir, model, ema, optimizer, scaler, epoch, ep_step,
                     global_step, qat_active, best_val_p2, arch_meta,
+                    inputs_manifest_hash=expected_manifest_hash, vocab_order_hash=vocab_order_hash,
                 )
 
         # Конец эпохи: всегда оцениваем (если не оценили прямо на последнем шаге) и сохраняем чекпоинт
@@ -2308,6 +2767,7 @@ def main():
         _save_training_ckpt(
             ckpt_dir, model, ema, optimizer, scaler, next_epoch, 0,
             global_step, qat_active, best_val_p2, arch_meta,
+            inputs_manifest_hash=expected_manifest_hash, vocab_order_hash=vocab_order_hash,
         )
 
     if best_state is not None:

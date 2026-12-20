@@ -611,19 +611,7 @@ function buildFullResetPayload() {
         keyMisses: {},
         speedWindow: []
       },
-      usageMetrics: {
-        version: emptyMetrics.version,
-        suggestions: { ...emptyMetrics.suggestions },
-        sources: { ...emptyMetrics.sources },
-        autocorrect: Object.fromEntries(
-          USAGE_AUTOCORRECT_TYPES.map((t) => [t, { applied: 0, undone: 0, lateEdited: 0 }])
-        ),
-        latency: {
-          buckets: new Array(USAGE_LATENCY_BUCKET_COUNT).fill(0),
-          count: 0,
-          sumMs: 0
-        }
-      }
+      usageMetrics: serializeUsageMetrics(emptyMetrics)
     }
   };
 }

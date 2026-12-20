@@ -285,14 +285,38 @@
     return out;
   }
 
-  const BACKUP_USAGE_AC_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet'];
+  const BACKUP_USAGE_VERSION = 2;
+  const BACKUP_USAGE_AC_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet', 'punctuation'];
   const BACKUP_USAGE_SOURCES = ['neural', 'ngram', 'morph', 'userDict', 'session'];
   const BACKUP_USAGE_LATENCY_BUCKETS = 10;
+  const BACKUP_USAGE_LATENCY_STAGES = ['ready', 'engine', 'client', 'render'];
+  const BACKUP_USAGE_LATENCY_MSG_TYPES = ['T9_QUERY', 'T9_NEXT_WORD', 'T9_AUTOCORRECT'];
 
   function sanitizeUsageMetrics(raw) {
     const safeInt = (v) => {
       const n = Number(v);
       return Number.isFinite(n) && n > 0 ? Math.min(1000000000, Math.floor(n)) : 0;
+    };
+    const emptyHist = () => ({
+      buckets: new Array(BACKUP_USAGE_LATENCY_BUCKETS).fill(0),
+      count: 0,
+      sumMs: 0
+    });
+    const sanitizeHist = (h) => {
+      const out = emptyHist();
+      if (!isPlainObject(h)) return out;
+      let sumBuckets = 0;
+      if (Array.isArray(h.buckets)) {
+        for (let i = 0; i < BACKUP_USAGE_LATENCY_BUCKETS; i += 1) {
+          const c = safeInt(h.buckets[i]);
+          out.buckets[i] = c;
+          sumBuckets += c;
+        }
+      }
+      out.count = Math.max(safeInt(h.count), sumBuckets);
+      const rawSum = Number(h.sumMs);
+      out.sumMs = Number.isFinite(rawSum) && rawSum >= 0 ? Math.round(rawSum * 100) / 100 : 0;
+      return out;
     };
     const suggestions = {
       shown: 0,
@@ -305,14 +329,48 @@
     for (const s of BACKUP_USAGE_SOURCES) sources[s] = 0;
     const autocorrect = {};
     for (const t of BACKUP_USAGE_AC_TYPES) autocorrect[t] = { applied: 0, undone: 0, lateEdited: 0 };
+    const byMessageType = {};
+    for (const mt of BACKUP_USAGE_LATENCY_MSG_TYPES) {
+      byMessageType[mt] = {
+        ready: emptyHist(),
+        engine: emptyHist(),
+        client: emptyHist(),
+        render: emptyHist(),
+        cacheHits: 0,
+        cacheMisses: 0
+      };
+    }
     const latency = {
-      buckets: new Array(BACKUP_USAGE_LATENCY_BUCKETS).fill(0),
-      count: 0,
-      sumMs: 0
+      ready: emptyHist(),
+      engine: emptyHist(),
+      client: emptyHist(),
+      render: emptyHist(),
+      byMessageType
     };
 
     if (!isPlainObject(raw)) {
-      return { version: 1, suggestions, sources, autocorrect, latency };
+      return {
+        version: BACKUP_USAGE_VERSION,
+        seriesVersion: BACKUP_USAGE_VERSION,
+        legacySeriesDiscarded: false,
+        suggestions,
+        sources,
+        autocorrect,
+        latency
+      };
+    }
+    // Не объединяем несопоставимую серию v1 с v2
+    const rawVer = Number(raw.version) || 1;
+    if (rawVer !== BACKUP_USAGE_VERSION) {
+      return {
+        version: BACKUP_USAGE_VERSION,
+        seriesVersion: BACKUP_USAGE_VERSION,
+        legacySeriesDiscarded: true,
+        suggestions,
+        sources,
+        autocorrect,
+        latency
+      };
     }
     if (isPlainObject(raw.suggestions)) {
       suggestions.shown = safeInt(raw.suggestions.shown);
@@ -336,19 +394,30 @@
       }
     }
     if (isPlainObject(raw.latency)) {
-      let sumBuckets = 0;
-      if (Array.isArray(raw.latency.buckets)) {
-        for (let i = 0; i < BACKUP_USAGE_LATENCY_BUCKETS; i += 1) {
-          const c = safeInt(raw.latency.buckets[i]);
-          latency.buckets[i] = c;
-          sumBuckets += c;
+      for (const st of BACKUP_USAGE_LATENCY_STAGES) {
+        latency[st] = sanitizeHist(raw.latency[st]);
+      }
+      if (isPlainObject(raw.latency.byMessageType)) {
+        for (const mt of BACKUP_USAGE_LATENCY_MSG_TYPES) {
+          const rawMt = raw.latency.byMessageType[mt];
+          if (!isPlainObject(rawMt)) continue;
+          for (const st of BACKUP_USAGE_LATENCY_STAGES) {
+            byMessageType[mt][st] = sanitizeHist(rawMt[st]);
+          }
+          byMessageType[mt].cacheHits = safeInt(rawMt.cacheHits);
+          byMessageType[mt].cacheMisses = safeInt(rawMt.cacheMisses);
         }
       }
-      latency.count = Math.max(safeInt(raw.latency.count), sumBuckets);
-      const rawSum = Number(raw.latency.sumMs);
-      latency.sumMs = Number.isFinite(rawSum) && rawSum >= 0 ? Math.round(rawSum * 100) / 100 : 0;
     }
-    return { version: 1, suggestions, sources, autocorrect, latency };
+    return {
+      version: BACKUP_USAGE_VERSION,
+      seriesVersion: BACKUP_USAGE_VERSION,
+      legacySeriesDiscarded: Boolean(raw.legacySeriesDiscarded),
+      suggestions,
+      sources,
+      autocorrect,
+      latency
+    };
   }
 
   function parseAndValidateBackup(rawText) {

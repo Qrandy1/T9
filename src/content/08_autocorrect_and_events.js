@@ -230,6 +230,7 @@
       createdAt: Date.now()
     };
 
+    const autoStartedAt = performance.now();
     sendBackgroundMessage(
       {
         type: 'T9_AUTOCORRECT',
@@ -258,6 +259,9 @@
         layoutDirection: settings.layoutDirection
       },
       (response) => {
+        if (response && response.ok === true) {
+          reportClientLatency(performance.now() - autoStartedAt, 'T9_AUTOCORRECT', 'client');
+        }
         if (pendingAutoTrigger && pendingAutoTrigger.id === autoReqId) {
           pendingAutoTrigger = null;
         }
@@ -606,6 +610,7 @@
       const undoLogId = lastAutocorrect.logId;
       const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
+      const undoPunctId = lastAutocorrect.punctuationMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
@@ -625,6 +630,11 @@
       if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
           { type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_undone', id: undoSnippetId },
+          () => {}
+        );
+      } else if (isComma && undoPunctId) {
+        sendBackgroundMessage(
+          { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone', id: undoPunctId },
           () => {}
         );
       } else if (!wasSnippet && !isComma) {
@@ -694,6 +704,7 @@
       const undoLogId = lastAutocorrect.logId;
       const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
+      const undoPunctId = lastAutocorrect.punctuationMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
@@ -713,6 +724,11 @@
       if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
           { type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_undone', id: undoSnippetId },
+          () => {}
+        );
+      } else if (isComma && undoPunctId) {
+        sendBackgroundMessage(
+          { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone', id: undoPunctId },
           () => {}
         );
       } else if (!wasSnippet && !isComma) {

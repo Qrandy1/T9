@@ -259,13 +259,60 @@ function tokenizeSentence(text) {
   return tokens;
 }
 
-function matchSuggestionSpan(suggestions, tokens, idx, topK) {
+function clearRuntimeCaches(ctx) {
+  if (!ctx) return;
+  vm.runInContext(
+    `queryCache.clear();
+     if (typeof neuralLm !== "undefined" && neuralLm && typeof T9_ENGINE.clearNeuralContextCache === "function") {
+       T9_ENGINE.clearNeuralContextCache(neuralLm);
+       if ((neuralLm.ctxCache && neuralLm.ctxCache.size !== 0) || (neuralLm.kvCache && neuralLm.kvCache.size !== 0)) {
+         throw new Error("Neural context/KV caches were not cleared");
+       }
+     }`,
+    ctx
+  );
+}
+
+const SMART_PUNCT_CHARS = new Set([',', '.', '!', '?', ':', ';']);
+
+function computeWindowRawKeys(tokens, startIdx, endIdx) {
+  let raw = 0;
+  for (let i = startIdx; i < endIdx; i += 1) {
+    const tk = tokens[i];
+    raw += tk.word.length + tk.punctAfter.length + (i < endIdx - 1 ? 1 : 0);
+  }
+  return raw;
+}
+
+function formatWindowTargetText(tokens, startIdx, endIdx) {
+  const parts = [];
+  for (let i = startIdx; i < endIdx; i += 1) {
+    parts.push(`${tokens[i].word}${tokens[i].punctAfter}`);
+  }
+  return parts.join(' ');
+}
+
+function computeTypoRecoveryCost(typedWord, targetWord) {
+  const a = String(typedWord || '');
+  const b = String(targetWord || '');
+  if (a.toLowerCase() === b.toLowerCase()) return a.length;
+  const al = a.toLowerCase();
+  const bl = b.toLowerCase();
+  let lcp = 0;
+  const lim = Math.min(al.length, bl.length);
+  while (lcp < lim && al[lcp] === bl[lcp]) lcp += 1;
+  // User typed `a`, then presses (a.length - lcp) Backspaces and types (b.length - lcp) chars to produce `b`.
+  return a.length + (a.length - lcp) + (b.length - lcp);
+}
+
+function matchSuggestionSpan(suggestions, tokens, idx, topK, maxEndIdx) {
   if (!Array.isArray(suggestions) || suggestions.length === 0) return 0;
   const cap = Math.min(suggestions.length, topK);
+  const limitEnd = Number.isInteger(maxEndIdx) ? Math.min(tokens.length, maxEndIdx) : tokens.length;
   let bestWords = 0;
   for (let i = 0; i < cap; i += 1) {
     const sParts = String(suggestions[i] || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (sParts.length === 0 || idx + sParts.length > tokens.length) continue;
+    if (sParts.length === 0 || idx + sParts.length > limitEnd) continue;
     let ok = true;
     for (let k = 0; k < sParts.length; k += 1) {
       if (sParts[k] !== tokens[idx + k].word.toLowerCase()) {
@@ -284,40 +331,116 @@ function matchSuggestionSpan(suggestions, tokens, idx, topK) {
   return bestWords;
 }
 
-function loadHoldoutKsr() {
-  const p = path.join(ROOT, 'scripts', 'holdout', 'ksr.json');
-  if (!fs.existsSync(p)) {
-    throw new Error(`Holdout file not found: ${p}. Run "node scripts/build_holdout.js" first.`);
+function loadKsrDataset(filePath, label) {
+  const abs = path.isAbsolute(filePath) ? filePath : path.join(ROOT, filePath);
+  if (!fs.existsSync(abs)) {
+    throw new Error(`KSR dataset file not found: ${abs}`);
   }
-  const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+  const data = JSON.parse(fs.readFileSync(abs, 'utf8'));
   return {
+    label: label || data.split || path.basename(abs),
     meta: data,
     sentences: Array.isArray(data.sentences) ? data.sentences : []
   };
 }
 
-async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
-  vm.runInContext('queryCache.clear(); if (typeof T9_ENGINE.clearNeuralContextCache === "function") T9_ENGINE.clearNeuralContextCache();', ctx);
+function loadHoldoutKsr() {
+  return loadKsrDataset(path.join(ROOT, 'scripts', 'holdout', 'ksr.json'), 'VALIDATION (former holdout)');
+}
+
+function loadReleaseTestKsr() {
+  return loadKsrDataset(path.join(ROOT, 'scripts', 'release_test', 'ksr.json'), 'RELEASE_TEST (closed)');
+}
+
+function buildStepContext(tokens, i, fullContext) {
+  const prevTok = i > 0 ? tokens[i - 1] : null;
+  const prev2Tok = i > 1 ? tokens[i - 2] : null;
+  const prev3Tok = i > 2 ? tokens[i - 3] : null;
+  const prev4Tok = i > 3 ? tokens[i - 4] : null;
+
+  const prevPunct = prevTok ? prevTok.punctAfter.slice(-1) : '';
+  const isSentenceEnd = prevPunct === '.' || prevPunct === '!' || prevPunct === '?';
+  const isComma = prevPunct === ',';
+  const isBOS = i === 0 || isSentenceEnd;
+
+  const prevWord = !prevTok || isSentenceEnd || isComma ? '' : prevTok.word;
+  const prev2Word = prevWord && prev2Tok && !prev2Tok.punctAfter ? prev2Tok.word : '';
+  const prev3Word = fullContext && prev2Word && prev3Tok && !prev3Tok.punctAfter ? prev3Tok.word : '';
+  const prev4Word = fullContext && prev3Word && prev4Tok && !prev4Tok.punctAfter ? prev4Tok.word : '';
+  const prevClauseWord = fullContext && isComma && prevTok ? prevTok.word : '';
+  const leftContext = [];
+  if (fullContext) {
+    if (isComma && prevTok) {
+      for (let k = i - 1; k >= 0 && leftContext.length < 6; k -= 1) {
+        if (k < i - 1 && /[.!?;:]/.test(tokens[k].punctAfter)) break;
+        leftContext.push(tokens[k].word);
+      }
+      leftContext.reverse();
+    } else if (prevWord) {
+      for (let k = i - 1; k >= 0 && leftContext.length < 8; k -= 1) {
+        if (k < i - 1 && /[.!?;:,]/.test(tokens[k].punctAfter)) break;
+        leftContext.push(tokens[k].word);
+      }
+      leftContext.reverse();
+    }
+  }
+  return { prevWord, prev2Word, prev3Word, prev4Word, prevPunct, prevClauseWord, isComma, isBOS, leftContext };
+}
+
+function normalizeEvalMode(modeOrOpts, extraOpts) {
+  const extra = extraOpts || {};
+  const isObj = modeOrOpts && typeof modeOrOpts === 'object';
+  const baseBool = isObj ? Boolean(modeOrOpts.fullMode !== false) : Boolean(modeOrOpts);
+  return {
+    fullContext: isObj && modeOrOpts.fullContext !== undefined ? Boolean(modeOrOpts.fullContext) : baseBool,
+    semanticRerank: isObj && modeOrOpts.semanticRerank !== undefined ? Boolean(modeOrOpts.semanticRerank) : baseBool,
+    neuralRerank: isObj && modeOrOpts.neuralRerank !== undefined ? Boolean(modeOrOpts.neuralRerank) : baseBool,
+    legacyMode: isObj ? Boolean(modeOrOpts.legacyMode) : Boolean(extra.legacyMode),
+    disabledScorers: extra.disabledScorers,
+    nowMs: extra.nowMs
+  };
+}
+
+function makeEmptyKsrBucket(part) {
+  return {
+    part: part || 'mirror',
+    rawKeys: 0,
+    keysTop1: 0,
+    keysTop3: 0,
+    queries: 0,
+    msSum: 0,
+    count: 0,
+    composeFullAccepts: 0,
+    composeWordAccepts: 0,
+    autoSpacesSaved: 0,
+    smartPunctEvents: 0,
+    autocorrectFixes: 0,
+    typoRecoveries: 0,
+    textMismatches: 0,
+    apiErrors: 0
+  };
+}
+
+async function evalStream(send, ctx, modeOrOpts, sentencesList, extraOpts) {
+  clearRuntimeCaches(ctx);
+  const cfg = normalizeEvalMode(modeOrOpts, extraOpts);
   const list = Array.isArray(sentencesList) ? sentencesList : SENTENCES;
-  const opts = extraOpts || {};
-  const disabledScorers = opts.disabledScorers;
-  const nowMs = opts.nowMs;
   const byGroup = Object.create(null);
   const byPart = {
-    mirror: { rawKeys: 0, keysTop1: 0, keysTop3: 0, queries: 0, msSum: 0, count: 0 },
-    extended: { rawKeys: 0, keysTop1: 0, keysTop3: 0, queries: 0, msSum: 0, count: 0 }
+    mirror: makeEmptyKsrBucket('mirror'),
+    extended: makeEmptyKsrBucket('extended')
   };
-  const total = { rawKeys: 0, keysTop1: 0, keysTop3: 0, queries: 0, msSum: 0, count: 0 };
+  const total = makeEmptyKsrBucket('all');
 
   for (const sc of list) {
     const part = sc.part === 'extended' ? 'extended' : 'mirror';
     if (!byGroup[sc.group]) {
-      byGroup[sc.group] = { part, rawKeys: 0, keysTop1: 0, keysTop3: 0, queries: 0, msSum: 0, count: 0 };
+      byGroup[sc.group] = makeEmptyKsrBucket(part);
     }
     const g = byGroup[sc.group];
     const pBucket = byPart[part];
     const tokens = tokenizeSentence(sc.text);
-    const sessAll = fullMode && Array.isArray(sc.sessionWords) ? sc.sessionWords : [];
+    const sessAll = cfg.fullContext && Array.isArray(sc.sessionWords) ? sc.sessionWords : [];
     const typoMap = new Map();
     if (Array.isArray(sc.typos)) {
       for (const tp of sc.typos) {
@@ -329,13 +452,18 @@ async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
     const hasEditSpan = Number.isInteger(sc.editIndex) && sc.editIndex > 0 && sc.editIndex < tokens.length;
     const startIdx = hasEditSpan ? sc.editIndex : 0;
     const endIdx = hasEditSpan ? Math.min(tokens.length, sc.editIndex + 4) : tokens.length;
+    // Единый знаменатель для обеих стратегий (Top-1 и Top-3) строго по целевому окну [startIdx, endIdx).
+    const sharedWindowRawKeys = computeWindowRawKeys(tokens, startIdx, endIdx);
+    const targetWindowText = formatWindowTargetText(tokens, startIdx, endIdx);
 
-    // Считаем независимую симуляцию для Top-1 и Top-3, чтобы многословные фразы считались точно
     async function simForTopK(topK) {
-      let rawKeys = 0;
+      let legacyRawKeys = 0;
       let usedKeys = 0;
       let queries = 0;
       let msSum = 0;
+      let apiErrors = 0;
+      let typoRecoveries = 0;
+      const producedParts = [];
       const localTopic = [];
       if (hasEditSpan) {
         for (let k = 0; k < tokens.length; k += 1) {
@@ -344,67 +472,39 @@ async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
         }
       }
       let i = startIdx;
+      const matchCap = cfg.legacyMode ? tokens.length : endIdx;
 
       while (i < endIdx) {
         const cur = tokens[i];
-        const prevTok = i > 0 ? tokens[i - 1] : null;
-        const prev2Tok = i > 1 ? tokens[i - 2] : null;
-        const prev3Tok = i > 2 ? tokens[i - 3] : null;
-        const prev4Tok = i > 3 ? tokens[i - 4] : null;
-
-        const prevPunct = prevTok ? prevTok.punctAfter.slice(-1) : '';
-        const isSentenceEnd = prevPunct === '.' || prevPunct === '!' || prevPunct === '?';
-        const isComma = prevPunct === ',';
-        const isBOS = i === 0 || isSentenceEnd;
-
-        const prevWord = !prevTok || isSentenceEnd || isComma ? '' : prevTok.word;
-        const prev2Word = prevWord && prev2Tok && !prev2Tok.punctAfter ? prev2Tok.word : '';
-        const prev3Word = fullMode && prev2Word && prev3Tok && !prev3Tok.punctAfter ? prev3Tok.word : '';
-        const prev4Word = fullMode && prev3Word && prev4Tok && !prev4Tok.punctAfter ? prev4Tok.word : '';
-        const prevClauseWord = fullMode && isComma && prevTok ? prevTok.word : '';
-        const leftContext = [];
-        if (fullMode) {
-          if (isComma && prevTok) {
-            for (let k = i - 1; k >= 0 && leftContext.length < 6; k -= 1) {
-              if (k < i - 1 && /[.!?;:]/.test(tokens[k].punctAfter)) break;
-              leftContext.push(tokens[k].word);
-            }
-            leftContext.reverse();
-          } else if (prevWord) {
-            for (let k = i - 1; k >= 0 && leftContext.length < 8; k -= 1) {
-              if (k < i - 1 && /[.!?;:,]/.test(tokens[k].punctAfter)) break;
-              leftContext.push(tokens[k].word);
-            }
-            leftContext.reverse();
-          }
-        }
+        const stepCtx = buildStepContext(tokens, i, cfg.fullContext);
 
         // 1) Проверка T9_NEXT_WORD после пробела / запятой
         let acceptedSpan = 0;
         let typedChars = 0;
-        if (prevWord || (fullMode && isComma)) {
+        if (stepCtx.prevWord || (cfg.fullContext && stepCtx.isComma)) {
           const t0 = performance.now();
           const nw = await send({
             type: 'T9_NEXT_WORD',
-            prevWord,
-            prev2Word,
-            prev3Word,
-            prev4Word,
-            leftContext,
-            prevPunct: fullMode ? prevPunct : '',
-            prevClauseWord,
-            isBOS: fullMode ? isBOS : false,
+            prevWord: stepCtx.prevWord,
+            prev2Word: stepCtx.prev2Word,
+            prev3Word: stepCtx.prev3Word,
+            prev4Word: stepCtx.prev4Word,
+            leftContext: stepCtx.leftContext,
+            prevPunct: cfg.fullContext ? stepCtx.prevPunct : '',
+            prevClauseWord: stepCtx.prevClauseWord,
+            isBOS: cfg.fullContext ? stepCtx.isBOS : false,
             sessionWords: sessAll,
-            topicWords: fullMode ? localTopic.slice(-16) : [],
-            semanticRerank: fullMode,
-            neuralRerank: fullMode,
-            nowMs,
-            disabledScorers,
+            topicWords: cfg.fullContext ? localTopic.slice(-16) : [],
+            semanticRerank: cfg.semanticRerank,
+            neuralRerank: cfg.neuralRerank,
+            nowMs: cfg.nowMs,
+            disabledScorers: cfg.disabledScorers,
             limit: 5
           });
           msSum += performance.now() - t0;
           queries += 1;
-          acceptedSpan = matchSuggestionSpan(nw && nw.suggestions, tokens, i, topK);
+          if (!nw || nw.ok !== true) apiErrors += 1;
+          acceptedSpan = matchSuggestionSpan(nw && nw.ok === true && nw.suggestions, tokens, i, topK, matchCap);
         }
 
         // 2) Посимвольный ввод префикса (если не приняли сразу после пробела)
@@ -423,25 +523,26 @@ async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
             const q = await send({
               type: 'T9_QUERY',
               prefix: pref,
-              prevWord,
-              prev2Word,
-              prev3Word,
-              prev4Word,
-              leftContext,
-              prevPunct: fullMode ? prevPunct : '',
-              prevClauseWord,
-              isBOS: fullMode ? isBOS : false,
+              prevWord: stepCtx.prevWord,
+              prev2Word: stepCtx.prev2Word,
+              prev3Word: stepCtx.prev3Word,
+              prev4Word: stepCtx.prev4Word,
+              leftContext: stepCtx.leftContext,
+              prevPunct: cfg.fullContext ? stepCtx.prevPunct : '',
+              prevClauseWord: stepCtx.prevClauseWord,
+              isBOS: cfg.fullContext ? stepCtx.isBOS : false,
               sessionWords: prefSess,
-              topicWords: fullMode ? localTopic.slice(-16) : [],
-              semanticRerank: fullMode,
-              neuralRerank: fullMode,
-              nowMs,
-              disabledScorers,
+              topicWords: cfg.fullContext ? localTopic.slice(-16) : [],
+              semanticRerank: cfg.semanticRerank,
+              neuralRerank: cfg.neuralRerank,
+              nowMs: cfg.nowMs,
+              disabledScorers: cfg.disabledScorers,
               limit: 5
             });
             msSum += performance.now() - t0;
             queries += 1;
-            const span = matchSuggestionSpan(q && q.suggestions, tokens, i, topK);
+            if (!q || q.ok !== true) apiErrors += 1;
+            const span = matchSuggestionSpan(q && q.ok === true && q.suggestions, tokens, i, topK, matchCap);
             if (span > 0) {
               let spanChars = 0;
               for (let s = 0; s < span; s += 1) {
@@ -459,35 +560,401 @@ async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
           let spanRaw = 0;
           for (let s = 0; s < acceptedSpan; s += 1) {
             const tk = tokens[i + s];
-            spanRaw += tk.word.length + tk.punctAfter.length + (i + s < tokens.length - 1 ? 1 : 0);
+            const needsSpaceAfter = cfg.legacyMode ? (i + s < tokens.length - 1) : (i + s < endIdx - 1);
+            spanRaw += tk.word.length + tk.punctAfter.length + (needsSpaceAfter ? 1 : 0);
             if (tk.word.length >= 4) localTopic.push(tk.word.toLowerCase());
+            producedParts.push(`${tk.word}${tk.punctAfter}`);
           }
           const lastTk = tokens[i + acceptedSpan - 1];
-          const savedPresses = typedChars + 1 + lastTk.punctAfter.length + (i + acceptedSpan < tokens.length ? 1 : 0);
-          rawKeys += spanRaw;
+          const needsTrailingSpace = cfg.legacyMode ? (i + acceptedSpan < tokens.length) : (i + acceptedSpan < endIdx);
+          const savedPresses = typedChars + 1 + lastTk.punctAfter.length + (needsTrailingSpace ? 1 : 0);
+          legacyRawKeys += spanRaw;
           usedKeys += Math.min(spanRaw, savedPresses);
           i += acceptedSpan;
         } else {
-          const wRaw = cur.word.length + cur.punctAfter.length + (i < tokens.length - 1 ? 1 : 0);
-          rawKeys += wRaw;
-          usedKeys += wRaw;
+          const needsTrailingSpace = cfg.legacyMode ? (i < tokens.length - 1) : (i < endIdx - 1);
+          const wRaw = cur.word.length + cur.punctAfter.length + (needsTrailingSpace ? 1 : 0);
+          legacyRawKeys += wRaw;
+          if (cfg.legacyMode) {
+            usedKeys += wRaw;
+          } else {
+            const typedSource = typoMap.get(i) || cur.word;
+            const wordCost = computeTypoRecoveryCost(typedSource, cur.word);
+            if (typedSource.toLowerCase() !== cur.word.toLowerCase()) typoRecoveries += 1;
+            usedKeys += wordCost + cur.punctAfter.length + (needsTrailingSpace ? 1 : 0);
+          }
+          producedParts.push(`${cur.word}${cur.punctAfter}`);
           if (cur.word.length >= 4) localTopic.push(cur.word.toLowerCase());
           i += 1;
         }
       }
 
-      return { rawKeys, usedKeys, queries, msSum };
+      const producedText = producedParts.join(' ');
+      const textMismatch = producedText !== targetWindowText ? 1 : 0;
+      return {
+        rawKeys: cfg.legacyMode ? legacyRawKeys : sharedWindowRawKeys,
+        usedKeys,
+        queries,
+        msSum,
+        apiErrors,
+        typoRecoveries,
+        textMismatch,
+        producedText,
+        targetWindowText
+      };
     }
 
     const r1 = await simForTopK(1);
     const r3 = await simForTopK(3);
+    const denomRaw = cfg.legacyMode ? r1.rawKeys : sharedWindowRawKeys;
     for (const bucket of [g, pBucket, total]) {
       bucket.count += 1;
-      bucket.rawKeys += r1.rawKeys;
+      bucket.rawKeys += denomRaw;
       bucket.keysTop1 += r1.usedKeys;
       bucket.keysTop3 += r3.usedKeys;
       bucket.queries += r1.queries;
       bucket.msSum += r1.msSum;
+      bucket.typoRecoveries += r1.typoRecoveries;
+      bucket.textMismatches += r1.textMismatch + r3.textMismatch;
+      bucket.apiErrors += r1.apiErrors + r3.apiErrors;
+    }
+  }
+
+  return { byGroup, byPart, total };
+}
+
+async function evalStreamLegacy(send, ctx, fullMode, sentencesList, extraOpts) {
+  return evalStream(send, ctx, { fullContext: Boolean(fullMode), semanticRerank: Boolean(fullMode), neuralRerank: Boolean(fullMode), legacyMode: true }, sentencesList, extraOpts);
+}
+
+/**
+ * Режим реального ввода в UI (Этап 16.7 / D2):
+ * - Ghost Compose: Tab принимает всю 2-словную фразу (+ автопробел), Ctrl+→ принимает только 1-е слово (+ автопробел)
+ * - Автопробел (insertSpaceAfterAccept=true) экономит нажатие пробела перед следующим словом
+ * - Умная пунктуация (trySmartPunctuation) съедает автопробел перед [, . ! ? ; :] и ставит пробел после знака
+ * - Автокоррекция опечаток (T9_AUTOCORRECT) на пробеле/пунктуации; при отсутствии исправления — честная цена Backspace + перенабор
+ * - Проверка посимвольного равенства итогового текста с эталонным окном
+ */
+async function evalStreamRealistic(send, ctx, modeOrOpts, sentencesList, extraOpts) {
+  clearRuntimeCaches(ctx);
+  const cfg = normalizeEvalMode(modeOrOpts !== undefined ? modeOrOpts : true, extraOpts);
+  const list = Array.isArray(sentencesList) ? sentencesList : SENTENCES;
+  const byGroup = Object.create(null);
+  const byPart = {
+    mirror: makeEmptyKsrBucket('mirror'),
+    extended: makeEmptyKsrBucket('extended')
+  };
+  const total = makeEmptyKsrBucket('all');
+
+  function matchRealisticOption(res, tokens, idx, topK, endIdx, typedChars) {
+    if (!res || res.ok !== true) return null;
+    const suggestions = Array.isArray(res.suggestions) ? res.suggestions.slice() : [];
+    let best = null;
+    const consider = (spanWords, mode, keyCost) => {
+      if (spanWords <= 0 || idx + spanWords > endIdx) return;
+      // Проверяем экономию (учитываем автопробел если после принятого фрагмента ещё есть токены)
+      let rawSpan = 0;
+      for (let s = 0; s < spanWords; s += 1) {
+        rawSpan += tokens[idx + s].word.length + (idx + s < endIdx - 1 ? 1 : 0);
+      }
+      const lastHasPunct = Boolean(tokens[idx + spanWords - 1].punctAfter);
+      const afterHasMore = idx + spanWords < endIdx;
+      const spaceAfterIncluded = !lastHasPunct && afterHasMore;
+      const effectiveCost = typedChars + keyCost + (spaceAfterIncluded ? 0 : 0);
+      const gain = rawSpan - effectiveCost;
+      if (gain < 1) return;
+      if (!best || gain > best.gain || (gain === best.gain && spanWords > best.spanWords)) {
+        best = { spanWords, mode, keyCost, gain };
+      }
+    };
+
+    // 1. Ghost Compose (rank 1 display): full phrase via Tab (1 key) or first word via Ctrl+→ (1 chord)
+    if (res.composePhrase && suggestions.length > 0 && String(suggestions[0]).indexOf(' ') === -1) {
+      const cParts = String(res.composePhrase).trim().toLowerCase().split(/\s+/).filter(Boolean);
+      if (cParts.length >= 2) {
+        let fullMatch = idx + cParts.length <= endIdx;
+        if (fullMatch) {
+          for (let k = 0; k < cParts.length; k += 1) {
+            if (cParts[k] !== tokens[idx + k].word.toLowerCase()) { fullMatch = false; break; }
+            if (k < cParts.length - 1 && tokens[idx + k].punctAfter) { fullMatch = false; break; }
+          }
+        }
+        if (fullMatch) {
+          consider(cParts.length, 'compose_full', 1);
+        } else if (cParts[0] === tokens[idx].word.toLowerCase()) {
+          // Ctrl+ArrowRight accepts only word 1 when word 2 differs!
+          consider(1, 'compose_word', 1);
+        }
+      }
+    }
+
+    // 2. Standard Top-K suggestions (rank 1 = Tab / 1 key; rank 2..3 = Alt+digit / 1 chord)
+    const cap = Math.min(suggestions.length, topK);
+    for (let r = 0; r < cap; r += 1) {
+      const sParts = String(suggestions[r] || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+      if (sParts.length === 0) continue;
+      if (idx + sParts.length <= endIdx) {
+        let ok = true;
+        for (let k = 0; k < sParts.length; k += 1) {
+          if (sParts[k] !== tokens[idx + k].word.toLowerCase()) { ok = false; break; }
+          if (k < sParts.length - 1 && tokens[idx + k].punctAfter) { ok = false; break; }
+        }
+        if (ok) {
+          consider(sParts.length, sParts.length > 1 ? 'phrase_full' : 'word_accept', 1);
+          continue;
+        }
+      }
+      // If rank 1 is a multi-word phrase whose 1st word matches, Ctrl+ArrowRight accepts word 1
+      if (r === 0 && sParts.length >= 2 && sParts[0] === tokens[idx].word.toLowerCase()) {
+        consider(1, 'compose_word', 1);
+      }
+    }
+    return best;
+  }
+
+  for (const sc of list) {
+    const part = sc.part === 'extended' ? 'extended' : 'mirror';
+    if (!byGroup[sc.group]) {
+      byGroup[sc.group] = makeEmptyKsrBucket(part);
+    }
+    const g = byGroup[sc.group];
+    const pBucket = byPart[part];
+    const tokens = tokenizeSentence(sc.text);
+    const sessAll = cfg.fullContext && Array.isArray(sc.sessionWords) ? sc.sessionWords : [];
+    const typoMap = new Map();
+    if (Array.isArray(sc.typos)) {
+      for (const tp of sc.typos) {
+        if (tp && Number.isInteger(tp.tokIndex) && tp.typed) {
+          typoMap.set(tp.tokIndex, String(tp.typed));
+        }
+      }
+    }
+    const hasEditSpan = Number.isInteger(sc.editIndex) && sc.editIndex > 0 && sc.editIndex < tokens.length;
+    const startIdx = hasEditSpan ? sc.editIndex : 0;
+    const endIdx = hasEditSpan ? Math.min(tokens.length, sc.editIndex + 4) : tokens.length;
+    const sharedWindowRawKeys = computeWindowRawKeys(tokens, startIdx, endIdx);
+    const targetWindowText = formatWindowTargetText(tokens, startIdx, endIdx);
+
+    async function simRealistic(topK) {
+      let usedKeys = 0;
+      let queries = 0;
+      let msSum = 0;
+      let composeFullAccepts = 0;
+      let composeWordAccepts = 0;
+      let autoSpacesSaved = 0;
+      let smartPunctEvents = 0;
+      let autocorrectFixes = 0;
+      let typoRecoveries = 0;
+      let apiErrors = 0;
+      let buffer = '';
+      let autoSpacePending = false;
+
+      const localTopic = [];
+      if (hasEditSpan) {
+        for (let k = 0; k < tokens.length; k += 1) {
+          if (k >= startIdx && k < endIdx) continue;
+          if (tokens[k].word.length >= 4) localTopic.push(tokens[k].word.toLowerCase());
+        }
+      }
+
+      let i = startIdx;
+      while (i < endIdx) {
+        const cur = tokens[i];
+        const stepCtx = buildStepContext(tokens, i, cfg.fullContext);
+        let chosen = null;
+        let typedChars = 0;
+
+        // 1) Next-word prediction (including Ghost Compose)
+        if (stepCtx.prevWord || (cfg.fullContext && stepCtx.isComma)) {
+          const t0 = performance.now();
+          const nw = await send({
+            type: 'T9_NEXT_WORD',
+            prevWord: stepCtx.prevWord,
+            prev2Word: stepCtx.prev2Word,
+            prev3Word: stepCtx.prev3Word,
+            prev4Word: stepCtx.prev4Word,
+            leftContext: stepCtx.leftContext,
+            prevPunct: cfg.fullContext ? stepCtx.prevPunct : '',
+            prevClauseWord: stepCtx.prevClauseWord,
+            isBOS: cfg.fullContext ? stepCtx.isBOS : false,
+            sessionWords: sessAll,
+            topicWords: cfg.fullContext ? localTopic.slice(-16) : [],
+            semanticRerank: cfg.semanticRerank,
+            neuralRerank: cfg.neuralRerank,
+            ghostCompose: true,
+            nowMs: cfg.nowMs,
+            disabledScorers: cfg.disabledScorers,
+            limit: 5
+          });
+          msSum += performance.now() - t0;
+          queries += 1;
+          if (!nw || nw.ok !== true) apiErrors += 1;
+          chosen = matchRealisticOption(nw, tokens, i, topK, endIdx, 0);
+        }
+
+        // 2) Prefix typing with Ghost Compose
+        if (!chosen) {
+          const typedSource = typoMap.get(i) || cur.word;
+          const wLen = typedSource.length;
+          for (let c = 1; c < wLen; c += 1) {
+            const pref = typedSource.slice(0, c);
+            const prefLow = pref.toLowerCase();
+            const prefSess =
+              sessAll.length > 0
+                ? sessAll.filter((it) => it.word.toLowerCase().startsWith(prefLow))
+                : [];
+            const t0 = performance.now();
+            const q = await send({
+              type: 'T9_QUERY',
+              prefix: pref,
+              prevWord: stepCtx.prevWord,
+              prev2Word: stepCtx.prev2Word,
+              prev3Word: stepCtx.prev3Word,
+              prev4Word: stepCtx.prev4Word,
+              leftContext: stepCtx.leftContext,
+              prevPunct: cfg.fullContext ? stepCtx.prevPunct : '',
+              prevClauseWord: stepCtx.prevClauseWord,
+              isBOS: cfg.fullContext ? stepCtx.isBOS : false,
+              sessionWords: prefSess,
+              topicWords: cfg.fullContext ? localTopic.slice(-16) : [],
+              semanticRerank: cfg.semanticRerank,
+              neuralRerank: cfg.neuralRerank,
+              ghostCompose: true,
+              nowMs: cfg.nowMs,
+              disabledScorers: cfg.disabledScorers,
+              limit: 5
+            });
+            msSum += performance.now() - t0;
+            queries += 1;
+            if (!q || q.ok !== true) apiErrors += 1;
+            const opt = matchRealisticOption(q, tokens, i, topK, endIdx, c);
+            if (opt) {
+              typedChars = c;
+              chosen = opt;
+              break;
+            }
+          }
+        }
+
+        if (chosen) {
+          const span = chosen.spanWords;
+          if (chosen.mode === 'compose_full') composeFullAccepts += 1;
+          else if (chosen.mode === 'compose_word') composeWordAccepts += 1;
+
+          // Typed prefix + 1 accept keypress (Tab / Ctrl+→ / Alt+digit)
+          usedKeys += typedChars + chosen.keyCost;
+          const acceptedWords = [];
+          for (let s = 0; s < span; s += 1) {
+            acceptedWords.push(tokens[i + s].word);
+            if (tokens[i + s].word.length >= 4) localTopic.push(tokens[i + s].word.toLowerCase());
+          }
+          // insertSpaceAfterAccept inserts words + trailing space
+          buffer += `${acceptedWords.join(' ')} `;
+          autoSpacePending = true;
+
+          const lastTk = tokens[i + span - 1];
+          const hasMore = i + span < endIdx;
+          if (lastTk.punctAfter) {
+            const firstPunct = lastTk.punctAfter[0];
+            if (autoSpacePending && SMART_PUNCT_CHARS.has(firstPunct)) {
+              // trySmartPunctuation eats auto-space, writes punct + trailing space in 1 keypress!
+              buffer = buffer.slice(0, -1) + lastTk.punctAfter + (hasMore ? ' ' : '');
+              usedKeys += lastTk.punctAfter.length;
+              smartPunctEvents += 1;
+              if (hasMore) autoSpacesSaved += 1;
+              autoSpacePending = false;
+            } else {
+              // Backspace removes auto-space, then type punctuation + space if needed
+              buffer = buffer.slice(0, -1) + lastTk.punctAfter + (hasMore ? ' ' : '');
+              usedKeys += 1 + lastTk.punctAfter.length + (hasMore ? 1 : 0);
+              autoSpacePending = false;
+            }
+          } else if (hasMore) {
+            // Auto-space stays in buffer, saving the Space keypress!
+            autoSpacesSaved += 1;
+            autoSpacePending = false;
+          } else {
+            // End of window: trailing auto-space trimmed cleanly (no extra Space needed)
+            buffer = buffer.slice(0, -1);
+            autoSpacePending = false;
+          }
+          i += span;
+        } else {
+          // No suggestion accepted: type full word (or typo -> T9_AUTOCORRECT -> or manual recovery)
+          const typedSource = typoMap.get(i) || cur.word;
+          const hasMore = i < endIdx - 1;
+          const hasTypo = typedSource.toLowerCase() !== cur.word.toLowerCase();
+          let fixedByAutocorrect = false;
+          if (hasTypo && (hasMore || cur.punctAfter)) {
+            const t0 = performance.now();
+            const ac = await send({
+              type: 'T9_AUTOCORRECT',
+              word: typedSource,
+              prevWord: stepCtx.prevWord,
+              prev2Word: stepCtx.prev2Word,
+              leftContext: stepCtx.leftContext,
+              nowMs: cfg.nowMs,
+              disabledScorers: cfg.disabledScorers
+            });
+            msSum += performance.now() - t0;
+            queries += 1;
+            if (!ac || ac.ok !== true) apiErrors += 1;
+            if (ac && ac.ok === true && ac.autocorrect && ac.autocorrect.toLowerCase() === cur.word.toLowerCase()) {
+              fixedByAutocorrect = true;
+              autocorrectFixes += 1;
+            }
+          }
+          if (fixedByAutocorrect) {
+            usedKeys += typedSource.length + cur.punctAfter.length + (hasMore ? 1 : 0);
+          } else {
+            const wordCost = computeTypoRecoveryCost(typedSource, cur.word);
+            if (hasTypo) typoRecoveries += 1;
+            usedKeys += wordCost + cur.punctAfter.length + (hasMore ? 1 : 0);
+          }
+          buffer += `${cur.word}${cur.punctAfter}${hasMore ? ' ' : ''}`;
+          autoSpacePending = false;
+          if (cur.word.length >= 4) localTopic.push(cur.word.toLowerCase());
+          i += 1;
+        }
+      }
+
+      const producedText = buffer;
+      const textMismatch = producedText !== targetWindowText ? 1 : 0;
+      return {
+        rawKeys: sharedWindowRawKeys,
+        usedKeys,
+        queries,
+        msSum,
+        composeFullAccepts,
+        composeWordAccepts,
+        autoSpacesSaved,
+        smartPunctEvents,
+        autocorrectFixes,
+        typoRecoveries,
+        apiErrors,
+        textMismatch,
+        producedText,
+        targetWindowText
+      };
+    }
+
+    const r1 = await simRealistic(1);
+    const r3 = await simRealistic(3);
+    for (const bucket of [g, pBucket, total]) {
+      bucket.count += 1;
+      bucket.rawKeys += sharedWindowRawKeys;
+      bucket.keysTop1 += r1.usedKeys;
+      bucket.keysTop3 += r3.usedKeys;
+      bucket.queries += r1.queries;
+      bucket.msSum += r1.msSum;
+      bucket.composeFullAccepts += r1.composeFullAccepts;
+      bucket.composeWordAccepts += r1.composeWordAccepts;
+      bucket.autoSpacesSaved += r1.autoSpacesSaved;
+      bucket.smartPunctEvents += r1.smartPunctEvents;
+      bucket.autocorrectFixes += r1.autocorrectFixes;
+      bucket.typoRecoveries += r1.typoRecoveries;
+      bucket.textMismatches += r1.textMismatch + r3.textMismatch;
+      bucket.apiErrors += r1.apiErrors + r3.apiErrors;
     }
   }
 
@@ -528,17 +995,37 @@ function printKsrTable(title, groupKeys, baseByGroup, fullByGroup, baseTotal, fu
 
 async function main() {
   const argv = process.argv.slice(2);
-  const isHoldout = argv.includes('--holdout');
+  const isValidation = argv.includes('--holdout') || argv.includes('--validation');
+  const isReleaseTest = argv.includes('--release-test');
+  const customArg = argv.find((a) => a.startsWith('--dataset='));
   const withGap = argv.includes('--gap');
-  const dataset = isHoldout ? loadHoldoutKsr() : { meta: null, sentences: SENTENCES };
+  const withRealistic = argv.includes('--realistic') || !argv.includes('--no-realistic');
+  const withLegacy = argv.includes('--legacy');
+  const withChannels = argv.includes('--channels');
+
+  let dataset;
+  let splitKind = 'dev';
+  if (customArg) {
+    splitKind = 'external';
+    dataset = loadKsrDataset(customArg.slice('--dataset='.length));
+  } else if (isReleaseTest) {
+    splitKind = 'release_test';
+    dataset = loadReleaseTestKsr();
+  } else if (isValidation) {
+    splitKind = 'validation';
+    dataset = loadHoldoutKsr();
+  } else {
+    dataset = { label: 'DEV', meta: null, sentences: SENTENCES };
+  }
   const sentences = dataset.sentences;
+  const isExternal = splitKind !== 'dev';
 
   const { send, ctx } = createEnv();
   const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
   const neuralNote = stats.neuralVocabSize
     ? `, нейро: ${stats.neuralVocabSize} слов (dim=${stats.neuralDim})`
     : '';
-  const modeTag = isHoldout ? 'HOLDOUT (aggregates only)' : 'DEV';
+  const modeTag = isExternal ? `${dataset.label} (aggregates only)` : 'DEV';
   console.log(
     `[KSR Benchmark | ${modeTag}] Слов: ${stats.totalWords}${neuralNote}, предложений: ${sentences.length}\n`
   );
@@ -549,15 +1036,29 @@ async function main() {
     await send({ type: 'T9_NEXT_WORD', prevWord: 'привет', semanticRerank: true, limit: 5 });
   }
 
-  const base = await evalStream(send, ctx, false, sentences);
-  const full = await evalStream(send, ctx, true, sentences);
+  // Одинаковый контекст при переключении каналов (D2): base отключает семантику и нейро при том же левом контексте
+  const base = await evalStream(send, ctx, { fullContext: true, semanticRerank: false, neuralRerank: false }, sentences);
+  const full = await evalStream(send, ctx, { fullContext: true, semanticRerank: true, neuralRerank: true }, sentences);
+  const realistic = withRealistic
+    ? await evalStreamRealistic(send, ctx, { fullContext: true, semanticRerank: true, neuralRerank: true }, sentences)
+    : null;
+  const legacyFull = withLegacy
+    ? await evalStreamLegacy(send, ctx, true, sentences)
+    : null;
 
-  if (isHoldout) {
+  const totalApiErrors = base.total.apiErrors + full.total.apiErrors + (realistic ? realistic.total.apiErrors : 0);
+  const totalMismatches = base.total.textMismatches + full.total.textMismatches + (realistic ? realistic.total.textMismatches : 0);
+
+  if (isExternal) {
     const mirrorGroups = Object.keys(full.byGroup).filter((g) => full.byGroup[g].part === 'mirror');
     const extendedGroups = Object.keys(full.byGroup).filter((g) => full.byGroup[g].part === 'extended');
-    printKsrTable('=== MIRROR (одноимённые с dev группы) ===', mirrorGroups, base.byGroup, full.byGroup, base.byPart.mirror, full.byPart.mirror);
-    console.log('');
-    printKsrTable('=== EXTENDED (расширенные сложные сценарии, отдельно от dev-разрыва) ===', extendedGroups, base.byGroup, full.byGroup, base.byPart.extended, full.byPart.extended);
+    if (mirrorGroups.length > 0) {
+      printKsrTable('=== MIRROR (одноимённые с dev группы, одинаковый контекст) ===', mirrorGroups, base.byGroup, full.byGroup, base.byPart.mirror, full.byPart.mirror);
+      console.log('');
+    }
+    if (extendedGroups.length > 0) {
+      printKsrTable('=== EXTENDED (расширенные сложные сценарии, отдельно от dev-разрыва) ===', extendedGroups, base.byGroup, full.byGroup, base.byPart.extended, full.byPart.extended);
+    }
 
     const ft = full.total;
     const bt = base.total;
@@ -567,15 +1068,41 @@ async function main() {
     const baseTop3 = ksrNum(bt.rawKeys, bt.keysTop3);
     const avgMsTotal = ft.queries > 0 ? ft.msSum / ft.queries : 0;
     console.log(
-      `\n[HOLDOUT OVERALL] Top-1 ${baseTop1.toFixed(1)}% -> ${fullTop1.toFixed(1)}% (${fullTop1 - baseTop1 >= 0 ? '+' : ''}${(fullTop1 - baseTop1).toFixed(1)} п.п.), ` +
+      `\n[${dataset.label} OVERALL] Top-1 ${baseTop1.toFixed(1)}% -> ${fullTop1.toFixed(1)}% (${fullTop1 - baseTop1 >= 0 ? '+' : ''}${(fullTop1 - baseTop1).toFixed(1)} п.п.), ` +
         `Top-3 ${baseTop3.toFixed(1)}% -> ${fullTop3.toFixed(1)}% (${fullTop3 - baseTop3 >= 0 ? '+' : ''}${(fullTop3 - baseTop3).toFixed(1)} п.п.), ` +
-        `queries=${ft.queries}, avg=${avgMsTotal.toFixed(3)} мс/шаг`
+        `queries=${ft.queries}, avg=${avgMsTotal.toFixed(3)} мс/шаг, apiErr=${totalApiErrors}, textMismatch=${totalMismatches}`
     );
+    if (realistic) {
+      const rt = realistic.total;
+      console.log(
+        `[REALISTIC UI MODE] Top-1 ${ksrPct(rt.rawKeys, rt.keysTop1)}, Top-3 ${ksrPct(rt.rawKeys, rt.keysTop3)} ` +
+          `(raw=${rt.rawKeys}, composeFull=${rt.composeFullAccepts}, composeWord=${rt.composeWordAccepts}, ` +
+          `autoSpace=${rt.autoSpacesSaved}, smartPunct=${rt.smartPunctEvents}, acFixes=${rt.autocorrectFixes}, typoRec=${rt.typoRecoveries})`
+      );
+    }
+    if (legacyFull) {
+      const lt = legacyFull.total;
+      console.log(`[LEGACY COMPARISON] Top-1 ${ksrPct(lt.rawKeys, lt.keysTop1)}, Top-3 ${ksrPct(lt.rawKeys, lt.keysTop3)} (raw=${lt.rawKeys})`);
+    }
 
-    if (withGap) {
-      const devFull = await evalStream(send, ctx, true, SENTENCES);
-      console.log('\n=== Индикатор переобучения (dev - holdout, ТОЛЬКО зеркальная часть) ===');
-      console.log('Группа          | Dev Top-1 | Holdout Top-1 | Разрыв (dev-holdout)');
+    if (withChannels) {
+      const semOnly = await evalStream(send, ctx, { fullContext: true, semanticRerank: true, neuralRerank: false }, sentences);
+      const neuralOnly = await evalStream(send, ctx, { fullContext: true, semanticRerank: false, neuralRerank: true }, sentences);
+      console.log('\n=== Раздельные каналы KSR при одинаковом контексте ===');
+      for (const [lbl, r] of [
+        ['none       ', base],
+        ['sem only   ', semOnly],
+        ['neural only', neuralOnly],
+        ['sem+neural ', full]
+      ]) {
+        console.log(`  ${lbl}: Top-1 ${ksrPct(r.total.rawKeys, r.total.keysTop1)}, Top-3 ${ksrPct(r.total.rawKeys, r.total.keysTop3)}`);
+      }
+    }
+
+    if (withGap && mirrorGroups.length > 0) {
+      const devFull = await evalStream(send, ctx, { fullContext: true, semanticRerank: true, neuralRerank: true }, SENTENCES);
+      console.log('\n=== Индикатор переобучения (dev - validation, ТОЛЬКО зеркальная часть) ===');
+      console.log('Группа          | Dev Top-1 | Val Top-1     | Разрыв (dev-val)');
       console.log('----------------+-----------+---------------+---------------------');
       for (const grp of mirrorGroups) {
         const df = devFull.byGroup[grp];
@@ -598,7 +1125,7 @@ async function main() {
       );
     }
 
-    if (fullTop1 < baseTop1 || avgMsTotal >= 4.0) {
+    if (totalApiErrors > 0 || totalMismatches > 0 || fullTop1 < baseTop1 || avgMsTotal >= 4.0) {
       process.exitCode = 1;
     }
     return;
@@ -613,12 +1140,39 @@ async function main() {
   const baseTop3 = ksrNum(bt.rawKeys, bt.keysTop3);
   const avgMsTotal = ft.queries > 0 ? ft.msSum / ft.queries : 0;
   console.log(
-    `\nПрирост KSR: Top-1 +${(fullTop1 - baseTop1).toFixed(1)} п.п. (${fullTop1.toFixed(1)}%), ` +
+    `\nПрирост KSR (одинаковый контекст): Top-1 +${(fullTop1 - baseTop1).toFixed(1)} п.п. (${fullTop1.toFixed(1)}%), ` +
       `Top-3 +${(fullTop3 - baseTop3).toFixed(1)} п.п. (${fullTop3.toFixed(1)}%), ` +
-      `queries=${ft.queries}, avg=${avgMsTotal.toFixed(3)} мс/шаг`
+      `queries=${ft.queries}, avg=${avgMsTotal.toFixed(3)} мс/шаг, apiErr=${totalApiErrors}, textMismatch=${totalMismatches}`
   );
+  if (realistic) {
+    const rt = realistic.total;
+    console.log(
+      `Режим реального ввода (Ghost Compose + Ctrl+→ + autoSpace + punct): ` +
+        `Top-1 ${ksrPct(rt.rawKeys, rt.keysTop1)}, Top-3 ${ksrPct(rt.rawKeys, rt.keysTop3)} ` +
+        `(raw=${rt.rawKeys}, composeFull=${rt.composeFullAccepts}, composeWord=${rt.composeWordAccepts}, ` +
+        `autoSpace=${rt.autoSpacesSaved}, smartPunct=${rt.smartPunctEvents}, acFixes=${rt.autocorrectFixes})`
+    );
+  }
+  if (legacyFull) {
+    const lt = legacyFull.total;
+    console.log(`Прежний симулятор (legacy): Top-1 ${ksrPct(lt.rawKeys, lt.keysTop1)}, Top-3 ${ksrPct(lt.rawKeys, lt.keysTop3)} (raw=${lt.rawKeys})`);
+  }
 
-  if (fullTop1 < baseTop1 || avgMsTotal >= 3.5) {
+  if (withChannels) {
+    const semOnly = await evalStream(send, ctx, { fullContext: true, semanticRerank: true, neuralRerank: false }, sentences);
+    const neuralOnly = await evalStream(send, ctx, { fullContext: true, semanticRerank: false, neuralRerank: true }, sentences);
+    console.log('\n=== Раздельные каналы KSR при одинаковом контексте ===');
+    for (const [lbl, r] of [
+      ['none       ', base],
+      ['sem only   ', semOnly],
+      ['neural only', neuralOnly],
+      ['sem+neural ', full]
+    ]) {
+      console.log(`  ${lbl}: Top-1 ${ksrPct(r.total.rawKeys, r.total.keysTop1)}, Top-3 ${ksrPct(r.total.rawKeys, r.total.keysTop3)}`);
+    }
+  }
+
+  if (totalApiErrors > 0 || totalMismatches > 0 || fullTop1 < baseTop1 || avgMsTotal >= 3.5) {
     process.exitCode = 1;
   }
 }
@@ -630,4 +1184,20 @@ if (require.main === module) {
   });
 }
 
-module.exports = { SENTENCES, tokenizeSentence, matchSuggestionSpan, createEnv, evalStream, loadHoldoutKsr, ksrNum };
+module.exports = {
+  SENTENCES,
+  tokenizeSentence,
+  computeWindowRawKeys,
+  formatWindowTargetText,
+  computeTypoRecoveryCost,
+  matchSuggestionSpan,
+  createEnv,
+  clearRuntimeCaches,
+  evalStream,
+  evalStreamLegacy,
+  evalStreamRealistic,
+  loadKsrDataset,
+  loadHoldoutKsr,
+  loadReleaseTestKsr,
+  ksrNum
+};

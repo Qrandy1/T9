@@ -315,38 +315,146 @@ function findBestRank(suggestions, expectedList) {
   return best;
 }
 
-function loadHoldoutPredict() {
-  const p = path.join(ROOT, 'scripts', 'holdout', 'predict.json');
-  if (!fs.existsSync(p)) {
-    throw new Error(`Holdout file not found: ${p}. Run "node scripts/build_holdout.js" first.`);
+function clearRuntimeCaches(ctx) {
+  if (!ctx) return;
+  vm.runInContext(
+    `queryCache.clear();
+     if (typeof neuralLm !== "undefined" && neuralLm && typeof T9_ENGINE.clearNeuralContextCache === "function") {
+       T9_ENGINE.clearNeuralContextCache(neuralLm);
+       if ((neuralLm.ctxCache && neuralLm.ctxCache.size !== 0) || (neuralLm.kvCache && neuralLm.kvCache.size !== 0)) {
+         throw new Error("Neural context/KV caches were not cleared");
+       }
+     }`,
+    ctx
+  );
+}
+
+function getPredictInputKey(tc) {
+  return JSON.stringify([
+    tc.type || 'query',
+    tc.prefix || '',
+    tc.prev4Word || '',
+    tc.prev3Word || '',
+    tc.prev2Word || '',
+    tc.prevWord || '',
+    Array.isArray(tc.leftContext) ? tc.leftContext : null,
+    tc.prevPunct || '',
+    tc.prevClauseWord || '',
+    Boolean(tc.isBOS),
+    Array.isArray(tc.topicWords) ? tc.topicWords : []
+  ]);
+}
+
+function analyzeDatasetComposition(casesList, defaultTopicOrigin) {
+  const list = Array.isArray(casesList) ? casesList : [];
+  const seenKeys = new Set();
+  let multiExpected = 0;
+  let withTopics = 0;
+  const topicOrigins = Object.create(null);
+  for (const tc of list) {
+    seenKeys.add(getPredictInputKey(tc));
+    if (Array.isArray(tc.expected) && tc.expected.length > 1) multiExpected += 1;
+    const hasTopics = Array.isArray(tc.topicWords) && tc.topicWords.length > 0;
+    if (hasTopics) {
+      withTopics += 1;
+      const origin = tc.topicOrigin || (tc.group === 'ext_mid_edit' ? 'left_right_window' : defaultTopicOrigin || 'unknown');
+      topicOrigins[origin] = (topicOrigins[origin] || 0) + 1;
+    } else {
+      topicOrigins.none = (topicOrigins.none || 0) + 1;
+    }
   }
-  const data = JSON.parse(fs.readFileSync(p, 'utf8'));
   return {
+    total: list.length,
+    uniqueInputs: seenKeys.size,
+    duplicateInputs: list.length - seenKeys.size,
+    multiExpected,
+    multiExpectedPct: pctNum(multiExpected, list.length),
+    withTopics,
+    withTopicsPct: pctNum(withTopics, list.length),
+    topicOrigins
+  };
+}
+
+function loadPredictDataset(filePath, label) {
+  const abs = path.isAbsolute(filePath) ? filePath : path.join(ROOT, filePath);
+  if (!fs.existsSync(abs)) {
+    throw new Error(`Predict dataset file not found: ${abs}`);
+  }
+  const data = JSON.parse(fs.readFileSync(abs, 'utf8'));
+  return {
+    label: label || data.split || path.basename(abs),
     meta: data,
     cases: Array.isArray(data.cases) ? data.cases : []
   };
 }
 
-async function runMode(send, ctx, semanticRerank, casesList, extraOpts) {
-  vm.runInContext('queryCache.clear(); if (typeof T9_ENGINE.clearNeuralContextCache === "function") T9_ENGINE.clearNeuralContextCache();', ctx);
+function loadHoldoutPredict() {
+  return loadPredictDataset(path.join(ROOT, 'scripts', 'holdout', 'predict.json'), 'VALIDATION (former holdout)');
+}
+
+function loadReleaseTestPredict() {
+  return loadPredictDataset(path.join(ROOT, 'scripts', 'release_test', 'predict.json'), 'RELEASE_TEST (closed)');
+}
+
+function makeEmptyPredictBucket(part) {
+  return {
+    part: part || 'mirror',
+    count: 0,
+    top1: 0,
+    top3: 0,
+    top5: 0,
+    mrrSum: 0,
+    primaryTop1: 0,
+    primaryMrrSum: 0,
+    msSum: 0,
+    composeTriggered: 0,
+    composeFirstTokenTop1: 0,
+    composeFullPhraseTop1: 0,
+    composeChangedFirstWord: 0
+  };
+}
+
+function percentileFromSorted(sortedArr, p) {
+  if (!sortedArr.length) return 0;
+  const idx = Math.min(sortedArr.length - 1, Math.max(0, Math.ceil(sortedArr.length * p) - 1));
+  return sortedArr[idx];
+}
+
+async function runMode(send, ctx, modeOrOpts, casesList, extraOpts) {
+  clearRuntimeCaches(ctx);
   const list = Array.isArray(casesList) ? casesList : CASES;
   const opts = extraOpts || {};
+  const isObjMode = modeOrOpts && typeof modeOrOpts === 'object';
+  const semanticRerank = isObjMode ? Boolean(modeOrOpts.semanticRerank) : Boolean(modeOrOpts);
+  const neuralRerank = isObjMode
+    ? (modeOrOpts.neuralRerank !== undefined ? Boolean(modeOrOpts.neuralRerank) : semanticRerank)
+    : (opts.neuralRerank !== undefined ? Boolean(opts.neuralRerank) : semanticRerank);
+  const ghostCompose = isObjMode ? Boolean(modeOrOpts.ghostCompose) : Boolean(opts.ghostCompose);
   const disabledScorers = opts.disabledScorers;
   const nowMs = opts.nowMs;
+
   const byGroup = Object.create(null);
   const byPart = {
-    mirror: { count: 0, top1: 0, top3: 0, top5: 0, mrrSum: 0, msSum: 0 },
-    extended: { count: 0, top1: 0, top3: 0, top5: 0, mrrSum: 0, msSum: 0 }
+    mirror: makeEmptyPredictBucket('mirror'),
+    extended: makeEmptyPredictBucket('extended')
   };
-  const total = { count: 0, top1: 0, top3: 0, top5: 0, mrrSum: 0, msSum: 0 };
+  const total = makeEmptyPredictBucket('all');
+  const dedupTotal = makeEmptyPredictBucket('dedup');
+  const seenInputKeys = new Set();
+  const latencies = [];
+  let apiErrors = 0;
 
   for (const tc of list) {
     const part = tc.part === 'extended' ? 'extended' : 'mirror';
     if (!byGroup[tc.group]) {
-      byGroup[tc.group] = { part, count: 0, top1: 0, top3: 0, top5: 0, mrrSum: 0, msSum: 0 };
+      byGroup[tc.group] = makeEmptyPredictBucket(part);
     }
     const g = byGroup[tc.group];
     const pBucket = byPart[part];
+    const inputKey = getPredictInputKey(tc);
+    const isUniqueInput = !seenInputKeys.has(inputKey);
+    if (isUniqueInput) seenInputKeys.add(inputKey);
+
     const t0 = performance.now();
     const res =
       tc.type === 'next'
@@ -362,7 +470,8 @@ async function runMode(send, ctx, semanticRerank, casesList, extraOpts) {
             isBOS: Boolean(tc.isBOS),
             topicWords: tc.topicWords || [],
             semanticRerank,
-            neuralRerank: semanticRerank,
+            neuralRerank,
+            ghostCompose,
             nowMs,
             disabledScorers,
             limit: 5
@@ -380,25 +489,81 @@ async function runMode(send, ctx, semanticRerank, casesList, extraOpts) {
             isBOS: Boolean(tc.isBOS),
             topicWords: tc.topicWords || [],
             semanticRerank,
-            neuralRerank: semanticRerank,
+            neuralRerank,
+            ghostCompose,
             nowMs,
             disabledScorers,
             limit: 5
           });
     const elapsed = performance.now() - t0;
-    const rank = findBestRank(res && res.suggestions, tc.expected);
+    latencies.push(elapsed);
 
-    for (const bucket of [g, pBucket, total]) {
+    if (!res || res.ok !== true || !Array.isArray(res.suggestions)) {
+      apiErrors += 1;
+    }
+
+    const suggestions = res && res.ok === true && Array.isArray(res.suggestions) ? res.suggestions : [];
+    const rank = findBestRank(suggestions, tc.expected);
+    const primaryRank = findBestRank(suggestions, Array.isArray(tc.expected) ? tc.expected.slice(0, 1) : []);
+
+    // Моделирование Ghost Compose отображения (07_suggestions_and_actions.js): разделяем первый токен и полную фразу
+    let displayedTop1 = suggestions.length > 0 ? String(suggestions[0]) : '';
+    let composeTriggered = false;
+    let composeChangedFirstWord = false;
+    if (
+      ghostCompose &&
+      res &&
+      res.ok === true &&
+      res.composePhrase &&
+      displayedTop1 &&
+      displayedTop1.indexOf(' ') === -1
+    ) {
+      const phrase = String(res.composePhrase);
+      const validPrefix =
+        tc.type === 'next' ||
+        !tc.prefix ||
+        phrase.toLowerCase().startsWith(String(tc.prefix).toLowerCase());
+      if (validPrefix) {
+        composeTriggered = true;
+        const origFirst = displayedTop1.toLowerCase();
+        const compFirst = phrase.split(/\s+/)[0].toLowerCase();
+        if (origFirst !== compFirst) composeChangedFirstWord = true;
+        displayedTop1 = phrase;
+      }
+    }
+    const displayedFirstTok = displayedTop1 ? displayedTop1.split(/\s+/)[0].toLowerCase() : '';
+    const expectedLower = (Array.isArray(tc.expected) ? tc.expected : []).map((e) => String(e).toLowerCase());
+    const expectedFirstTokens = expectedLower.map((e) => e.split(/\s+/)[0]);
+    const composeFirstHit = Boolean(displayedFirstTok && expectedFirstTokens.includes(displayedFirstTok));
+    const composeFullHit = Boolean(displayedTop1 && expectedLower.includes(displayedTop1.toLowerCase()));
+
+    const targets = isUniqueInput ? [g, pBucket, total, dedupTotal] : [g, pBucket, total];
+    for (const bucket of targets) {
       bucket.count += 1;
       bucket.msSum += elapsed;
       if (rank === 1) bucket.top1 += 1;
       if (rank > 0 && rank <= 3) bucket.top3 += 1;
       if (rank > 0 && rank <= 5) bucket.top5 += 1;
       if (rank > 0) bucket.mrrSum += 1 / rank;
+      if (primaryRank === 1) bucket.primaryTop1 += 1;
+      if (primaryRank > 0) bucket.primaryMrrSum += 1 / primaryRank;
+      if (composeTriggered) bucket.composeTriggered += 1;
+      if (composeChangedFirstWord) bucket.composeChangedFirstWord += 1;
+      if (composeFirstHit) bucket.composeFirstTokenTop1 += 1;
+      if (composeFullHit) bucket.composeFullPhraseTop1 += 1;
     }
   }
 
-  return { byGroup, byPart, total };
+  latencies.sort((a, b) => a - b);
+  return {
+    byGroup,
+    byPart,
+    total,
+    dedupTotal,
+    apiErrors,
+    p50Ms: percentileFromSorted(latencies, 0.5),
+    p95Ms: percentileFromSorted(latencies, 0.95)
+  };
 }
 
 function pctNum(n, d) {
@@ -441,19 +606,45 @@ function printPredictTable(title, groupKeys, baseByGroup, semByGroup, baseTotal,
 
 async function main() {
   const argv = process.argv.slice(2);
-  const isHoldout = argv.includes('--holdout');
+  const isValidation = argv.includes('--holdout') || argv.includes('--validation');
+  const isReleaseTest = argv.includes('--release-test');
+  const customArg = argv.find((a) => a.startsWith('--dataset='));
   const withGap = argv.includes('--gap');
-  const dataset = isHoldout ? loadHoldoutPredict() : { meta: null, cases: CASES };
+  const withChannels = argv.includes('--channels');
+
+  let dataset;
+  let splitKind = 'dev';
+  if (customArg) {
+    splitKind = 'external';
+    dataset = loadPredictDataset(customArg.slice('--dataset='.length));
+  } else if (isReleaseTest) {
+    splitKind = 'release_test';
+    dataset = loadReleaseTestPredict();
+  } else if (isValidation) {
+    splitKind = 'validation';
+    dataset = loadHoldoutPredict();
+  } else {
+    dataset = { label: 'DEV', meta: null, cases: CASES };
+  }
   const cases = dataset.cases;
+  const isExternal = splitKind !== 'dev';
+  const defaultTopicOrigin = isExternal ? 'external_document' : 'manual_curated';
+  const comp = analyzeDatasetComposition(cases, defaultTopicOrigin);
 
   const { send, ctx } = createEnv();
   const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
   const neuralInfo = stats.neuralVocabSize
     ? `, нейро: ${stats.neuralVocabSize} слов (RU: ${stats.neuralRuCount}, EN: ${stats.neuralEnCount}, dim=${stats.neuralDim})`
     : '';
-  const modeTag = isHoldout ? 'HOLDOUT (aggregates only)' : 'DEV';
+  const modeTag = isExternal ? `${dataset.label} (aggregates only)` : 'DEV';
   console.log(
-    `[Predict Benchmark | ${modeTag}] Слов: ${stats.totalWords}, векторов: ${stats.semanticVectorsCount} (RU: ${stats.semanticRuVectors}, EN: ${stats.semanticEnVectors})${neuralInfo}, кейсов: ${cases.length}\n`
+    `[Predict Benchmark | ${modeTag}] Слов: ${stats.totalWords}, векторов: ${stats.semanticVectorsCount} (RU: ${stats.semanticRuVectors}, EN: ${stats.semanticEnVectors})${neuralInfo}, кейсов: ${cases.length}`
+  );
+  console.log(
+    `[Dataset Profile] уникальных входов: ${comp.uniqueInputs}/${comp.total}, ` +
+      `альт. ответов (>1): ${comp.multiExpected}/${comp.total} (${comp.multiExpectedPct.toFixed(1)}%), ` +
+      `с темой: ${comp.withTopics}/${comp.total} (${comp.withTopicsPct.toFixed(1)}%), ` +
+      `источник тем: ${JSON.stringify(comp.topicOrigins)}\n`
   );
 
   // Прогрев JIT перед замером latency
@@ -476,15 +667,20 @@ async function main() {
     });
   }
 
-  const base = await runMode(send, ctx, false, cases);
-  const sem = await runMode(send, ctx, true, cases);
+  const base = await runMode(send, ctx, { semanticRerank: false, neuralRerank: false }, cases);
+  const sem = await runMode(send, ctx, { semanticRerank: true, neuralRerank: true }, cases);
+  const composeEval = await runMode(send, ctx, { semanticRerank: true, neuralRerank: true, ghostCompose: true }, cases);
 
-  if (isHoldout) {
+  if (isExternal) {
     const mirrorGroups = Object.keys(sem.byGroup).filter((g) => sem.byGroup[g].part === 'mirror');
     const extendedGroups = Object.keys(sem.byGroup).filter((g) => sem.byGroup[g].part === 'extended');
-    printPredictTable('=== MIRROR (одноимённые с dev группы) ===', mirrorGroups, base.byGroup, sem.byGroup, base.byPart.mirror, sem.byPart.mirror);
-    console.log('');
-    printPredictTable('=== EXTENDED (расширенные сложные сценарии, отдельно от dev-разрыва) ===', extendedGroups, base.byGroup, sem.byGroup, base.byPart.extended, sem.byPart.extended);
+    if (mirrorGroups.length > 0) {
+      printPredictTable('=== MIRROR (одноимённые с dev группы) ===', mirrorGroups, base.byGroup, sem.byGroup, base.byPart.mirror, sem.byPart.mirror);
+      console.log('');
+    }
+    if (extendedGroups.length > 0) {
+      printPredictTable('=== EXTENDED (расширенные сложные сценарии, отдельно от dev-разрыва) ===', extendedGroups, base.byGroup, sem.byGroup, base.byPart.extended, sem.byPart.extended);
+    }
 
     const bt = base.total;
     const st = sem.total;
@@ -494,14 +690,37 @@ async function main() {
     const deltaTop1 = pctNum(st.top1, st.count) - pctNum(bt.top1, bt.count);
     const deltaMrr = sMrr - bMrr;
     console.log(
-      `\n[HOLDOUT OVERALL] Top-1 ${fmtPct(bt.top1, bt.count)} -> ${fmtPct(st.top1, st.count)} (${deltaTop1 >= 0 ? '+' : ''}${deltaTop1.toFixed(1)} п.п.), ` +
-        `MRR ${bMrr.toFixed(3)} -> ${sMrr.toFixed(3)} (${deltaMrr >= 0 ? '+' : ''}${deltaMrr.toFixed(3)}), avg=${avgMs.toFixed(3)} мс`
+      `\n[${dataset.label} OVERALL] Top-1 ${fmtPct(bt.top1, bt.count)} -> ${fmtPct(st.top1, st.count)} (${deltaTop1 >= 0 ? '+' : ''}${deltaTop1.toFixed(1)} п.п.), ` +
+        `MRR ${bMrr.toFixed(3)} -> ${sMrr.toFixed(3)} (${deltaMrr >= 0 ? '+' : ''}${deltaMrr.toFixed(3)}), ` +
+        `avg=${avgMs.toFixed(3)} мс (p50=${sem.p50Ms.toFixed(3)}, p95=${sem.p95Ms.toFixed(3)})`
+    );
+    console.log(
+      `[D2 Controls] Dedup (${sem.dedupTotal.count}): Top-1 ${fmtPct(sem.dedupTotal.top1, sem.dedupTotal.count)}, MRR ${(sem.dedupTotal.mrrSum / Math.max(1, sem.dedupTotal.count)).toFixed(3)} | ` +
+        `Primary-only Top-1: ${fmtPct(st.primaryTop1, st.count)} | ` +
+        `Ghost Compose: triggered=${composeEval.total.composeTriggered}/${composeEval.total.count}, first-token Top-1=${fmtPct(composeEval.total.composeFirstTokenTop1, composeEval.total.count)}, full-phrase Top-1=${fmtPct(composeEval.total.composeFullPhraseTop1, composeEval.total.count)} | ` +
+        `API errors=${base.apiErrors + sem.apiErrors + composeEval.apiErrors}`
     );
 
-    if (withGap) {
-      const devSem = await runMode(send, ctx, true, CASES);
-      console.log('\n=== Индикатор переобучения (dev - holdout, ТОЛЬКО зеркальная часть) ===');
-      console.log('Группа             | Dev Top-1 | Holdout Top-1 | Разрыв (dev-holdout) | Dev MRR | Holdout MRR');
+    if (withChannels) {
+      const semOnly = await runMode(send, ctx, { semanticRerank: true, neuralRerank: false }, cases);
+      const neuralOnly = await runMode(send, ctx, { semanticRerank: false, neuralRerank: true }, cases);
+      console.log('\n=== Раздельные каналы при одинаковом контексте ===');
+      for (const [lbl, r] of [
+        ['none       ', base],
+        ['sem only   ', semOnly],
+        ['neural only', neuralOnly],
+        ['sem+neural ', sem]
+      ]) {
+        console.log(
+          `  ${lbl}: Top-1 ${fmtPct(r.total.top1, r.total.count)} (${r.total.top1}/${r.total.count}), Top-3 ${fmtPct(r.total.top3, r.total.count)}, MRR ${(r.total.mrrSum / Math.max(1, r.total.count)).toFixed(3)}`
+        );
+      }
+    }
+
+    if (withGap && mirrorGroups.length > 0) {
+      const devSem = await runMode(send, ctx, { semanticRerank: true, neuralRerank: true }, CASES);
+      console.log('\n=== Индикатор переобучения (dev - validation, ТОЛЬКО зеркальная часть) ===');
+      console.log('Группа             | Dev Top-1 | Val Top-1     | Разрыв (dev-val)     | Dev MRR | Val MRR');
       console.log('-------------------+-----------+---------------+----------------------+---------+------------');
       for (const grp of mirrorGroups) {
         const ds = devSem.byGroup[grp];
@@ -532,7 +751,7 @@ async function main() {
       );
     }
 
-    if (sMrr < bMrr || avgMs >= 5.0) {
+    if (base.apiErrors + sem.apiErrors + composeEval.apiErrors > 0 || sMrr < bMrr || avgMs >= 5.0) {
       process.exitCode = 1;
     }
     return;
@@ -550,12 +769,34 @@ async function main() {
   const deltaTop5 = ((st.top5 - bt.top5) / st.count) * 100;
   const deltaMrr = sMrr - bMrr;
   console.log(
-    `\nПрирост семантики: Top-1 ${deltaTop1 >= 0 ? '+' : ''}${deltaTop1.toFixed(1)} п.п., ` +
+    `\nПрирост семантики+нейро: Top-1 ${deltaTop1 >= 0 ? '+' : ''}${deltaTop1.toFixed(1)} п.п., ` +
       `Top-3 ${deltaTop3 >= 0 ? '+' : ''}${deltaTop3.toFixed(1)} п.п., ` +
       `Top-5 ${deltaTop5 >= 0 ? '+' : ''}${deltaTop5.toFixed(1)} п.п., ` +
       `MRR ${deltaMrr >= 0 ? '+' : ''}${deltaMrr.toFixed(3)}, ` +
-      `avg=${avgMs.toFixed(3)} мс`
+      `avg=${avgMs.toFixed(3)} мс (p50=${sem.p50Ms.toFixed(3)}, p95=${sem.p95Ms.toFixed(3)})`
   );
+  console.log(
+    `Срезы D2: Dedup (${sem.dedupTotal.count} уник.): Top-1 ${fmtPct(sem.dedupTotal.top1, sem.dedupTotal.count)}, MRR ${(sem.dedupTotal.mrrSum / Math.max(1, sem.dedupTotal.count)).toFixed(3)} | ` +
+      `Primary-only Top-1: ${fmtPct(st.primaryTop1, st.count)} | ` +
+      `Ghost Compose: triggered=${composeEval.total.composeTriggered}/${composeEval.total.count}, first-token Top-1=${fmtPct(composeEval.total.composeFirstTokenTop1, composeEval.total.count)}, full-phrase Top-1=${fmtPct(composeEval.total.composeFullPhraseTop1, composeEval.total.count)} | ` +
+      `API errors=${base.apiErrors + sem.apiErrors + composeEval.apiErrors}`
+  );
+
+  if (withChannels) {
+    const semOnly = await runMode(send, ctx, { semanticRerank: true, neuralRerank: false }, cases);
+    const neuralOnly = await runMode(send, ctx, { semanticRerank: false, neuralRerank: true }, cases);
+    console.log('\n=== Раздельные каналы при одинаковом контексте ===');
+    for (const [lbl, r] of [
+      ['none       ', base],
+      ['sem only   ', semOnly],
+      ['neural only', neuralOnly],
+      ['sem+neural ', sem]
+    ]) {
+      console.log(
+        `  ${lbl}: Top-1 ${fmtPct(r.total.top1, r.total.count)} (${r.total.top1}/${r.total.count}), Top-3 ${fmtPct(r.total.top3, r.total.count)}, MRR ${(r.total.mrrSum / Math.max(1, r.total.count)).toFixed(3)}`
+      );
+    }
+  }
 
   const neutralBase = base.byGroup.neutral_control;
   const neutralSem = sem.byGroup.neutral_control;
@@ -568,7 +809,12 @@ async function main() {
     );
   }
 
-  if (sMrr < bMrr || avgMs >= 5.0 || (neutralBase && neutralSem && neutralSemMrr < neutralBaseMrr - 0.01)) {
+  if (
+    base.apiErrors + sem.apiErrors + composeEval.apiErrors > 0 ||
+    sMrr < bMrr ||
+    avgMs >= 5.0 ||
+    (neutralBase && neutralSem && neutralSemMrr < neutralBaseMrr - 0.01)
+  ) {
     process.exitCode = 1;
   }
 }
@@ -580,4 +826,16 @@ if (require.main === module) {
   });
 }
 
-module.exports = { CASES, createEnv, runMode, findBestRank, loadHoldoutPredict, pctNum };
+module.exports = {
+  CASES,
+  createEnv,
+  clearRuntimeCaches,
+  getPredictInputKey,
+  analyzeDatasetComposition,
+  runMode,
+  findBestRank,
+  loadPredictDataset,
+  loadHoldoutPredict,
+  loadReleaseTestPredict,
+  pctNum
+};
