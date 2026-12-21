@@ -122,6 +122,22 @@ async function runReliability({context, serviceWorker, baseUrl, fixtures, readEd
         await verify(text.slice(0, -1) + 'x', 3);
       });
     }
+    await check('B5+B6 Space and selection', 'textarea', async (page, kb) => {
+      const field = page.locator('#editor');
+      for (const [phrase, expected] of require('../helpers/context_cases')) {
+        await field.fill(phrase);
+        await page.waitForTimeout(150);
+        await kb.press('Space');
+        await page.waitForTimeout(300);
+        assert.equal(await field.inputValue(), expected + ' ', 'Space: ' + phrase);
+
+        await field.fill(phrase);
+        await kb.press('Control+a');
+        await page.locator('[data-action=fix]').click({timeout: 3000});
+        await page.waitForTimeout(300);
+        assert.equal(await field.inputValue(), expected, 'selection: ' + phrase);
+      }
+    });
     await require('./races').raceCases(check, serviceWorker);
     await require('./fields').fieldCases(check, serviceWorker, fixtures);
     await serviceWorker.evaluate(() => chrome.storage.local.set({learningEnabled: false}));

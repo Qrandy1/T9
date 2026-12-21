@@ -594,11 +594,14 @@
     if (state.prevLower) {
       const wRuTsyaMinFreq = T9_WEIGHTS.FUZZY_RU_TSYA_MIN_FREQ;
       if (lowerQuery.endsWith('ться') && lowerQuery.length >= 6) {
+        // Preserve the infinitive through an intervening dative pronoun.
+        if (state.knownFreq > 0 && RU_DATIVE_IMPERSONAL_SUBJECTS.has(state.prevLower) && RU_INFINITIVE_TRIGGERS.has(state.prev2Lower)) {
+          return { autocorrect: null, extras: [] };
+        }
         const shouldBeFinite =
           RU_STRICT_FINITE_SUBJECTS.has(state.prevLower) ||
           (RU_DATIVE_IMPERSONAL_SUBJECTS.has(state.prevLower) &&
-            RU_DATIVE_IMPERSONAL_TSYA.has(lowerQuery) &&
-            (!state.prev2Lower || !RU_INFINITIVE_TRIGGERS.has(state.prev2Lower)));
+            RU_DATIVE_IMPERSONAL_TSYA.has(lowerQuery));
         if (shouldBeFinite) {
           const tsyaHit = pickBestIndexedWordForLang(
             index, normQuery.slice(0, -4) + 'тся', 'ru', state.strictYoEnabled, state.yoMode, ignoredWordsSet, state.hyphenSupport, foldCfg, userDict

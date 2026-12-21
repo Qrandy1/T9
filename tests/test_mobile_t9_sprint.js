@@ -372,6 +372,27 @@ async function runTests() {
   await tick(50);
   assert.strictEqual(inp.value, 'ClickHouse ', `Page term ClickHouse must be protected from autocorrect, got "${inp.value}"`);
 
+  // B5+B6: verify the entire phrase through Space and the selection fixer.
+  for (const [phrase, expected] of require('./helpers/context_cases')) {
+    inp.value = phrase;
+    inp.setSelectionRange(phrase.length, phrase.length);
+    inp.dispatchEvent(new MockEvent('input', { bubbles: true, inputType: 'insertText' }));
+    await tick(40);
+    const space = new MockEvent('keydown', { bubbles: true, cancelable: true, key: ' ', code: 'Space' });
+    inp.dispatchEvent(space);
+    if (!space.defaultPrevented) {
+      inp.value += ' ';
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+      inp.dispatchEvent(new MockEvent('input', { bubbles: true, inputType: 'insertText', data: ' ' }));
+    }
+    await tick(60);
+    assert.strictEqual(inp.value, expected + ' ', 'Space: ' + phrase);
+    const fixed = await env.sendBgMessage({ type: 'T9_FIX_SELECTION', text: phrase });
+    assert.strictEqual(fixed.ok, true);
+    assert.strictEqual(fixed.fixedText, expected, 'selection: ' + phrase);
+    assert.strictEqual(fixed.changedCount, Number(expected !== phrase));
+  }
+
   // 5b) E2E Lookback in input preserving 2nd word case ("a Apple " -> "an Apple ") + Backspace Undo
   inp.value = 'a Apple';
   inp.setSelectionRange(inp.value.length, inp.value.length);
