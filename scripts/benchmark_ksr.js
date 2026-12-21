@@ -84,6 +84,16 @@ const SENTENCES = [
   { group: 'en_tech', text: 'the client needs to sign the contract and pay the invoice' },
   { group: 'en_tech', text: 'please make sure the backup completed without any error' },
 
+  // Опечатки в начале слова, чтобы проверить ввод до принятия подсказки.
+  { group: 'ext_typos', part: 'extended', text: 'привет как прошла встреча', typos: [{ tokIndex: 0, typed: 'пирвет' }] },
+  { group: 'ext_typos', part: 'extended', text: 'отправь документы до обеда', typos: [{ tokIndex: 0, typed: 'оправь' }] },
+  { group: 'ext_typos', part: 'extended', text: 'проверь новый pull request', typos: [{ tokIndex: 0, typed: 'ппроверь' }] },
+  { group: 'ext_typos', part: 'extended', text: 'завтра обсудим проект с командой', typos: [{ tokIndex: 2, typed: 'прокет' }] },
+  { group: 'ext_typos', part: 'extended', text: 'please send the report today', typos: [{ tokIndex: 0, typed: 'pelase' }] },
+  { group: 'ext_typos', part: 'extended', text: 'thanks for the update', typos: [{ tokIndex: 0, typed: 'tanks' }] },
+  { group: 'ext_typos', part: 'extended', text: 'check the server logs', typos: [{ tokIndex: 0, typed: 'ccheck' }] },
+  { group: 'ext_typos', part: 'extended', text: 'пришли новый link в чат', typos: [{ tokIndex: 2, typed: 'lunk' }] },
+
   // 5b. Живой смешанный текст RU+EN (code-switching) (10)
   { group: 'ru_en_mix', text: 'надо задеплоить новый билд на прод и проверить логи' },
   { group: 'ru_en_mix', text: 'я сделал commit и отправил pull request на ревью' },
@@ -1100,7 +1110,8 @@ async function main() {
     }
 
     if (withGap && mirrorGroups.length > 0) {
-      const devFull = await evalStream(send, ctx, { fullContext: true, semanticRerank: true, neuralRerank: true }, SENTENCES);
+      const mirrorDev = SENTENCES.filter(sc => mirrorGroups.includes(sc.group));
+      const devFull = await evalStream(send, ctx, { fullContext: true, semanticRerank: true, neuralRerank: true }, mirrorDev);
       console.log('\n=== Индикатор переобучения (dev - validation, ТОЛЬКО зеркальная часть) ===');
       console.log('Группа          | Dev Top-1 | Val Top-1     | Разрыв (dev-val)');
       console.log('----------------+-----------+---------------+---------------------');
