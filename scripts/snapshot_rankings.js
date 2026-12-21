@@ -22,7 +22,7 @@ const DEFAULT_SNAPSHOT_PATH = path.join(ROOT, 'temp', 'rankings_before.json');
 const FIXED_NOW_MS = 1700000000000;
 
 const { CASES: PREDICT_CASES } = require('./benchmark_predict');
-const { SENTENCES: KSR_SENTENCES, tokenizeSentence, matchSuggestionSpan } = require('./benchmark_ksr');
+const { SENTENCES: KSR_SENTENCES, tokenizeSentence, matchSuggestionSpan, getEditContext } = require('./benchmark_ksr');
 const { TYPO_CASES, CONTEXT_PREFIX_CASES, VALID_WORDS } = require('./benchmark');
 const { HARD_TYPO_CASES, VALID_HARD_WORDS, VALID_CONTEXT_PHRASES } = require('./benchmark_hard');
 
@@ -247,11 +247,11 @@ async function snapshotKsrSentences(send, ctx, sentences) {
     const sc = sentences[sIdx];
     const tokens = tokenizeSentence(sc.text);
     const sessAll = Array.isArray(sc.sessionWords) ? sc.sessionWords : [];
-    const localTopic = [];
+    const { startIdx, endIdx, topicWords: localTopic } = getEditContext(tokens, sc.editIndex);
     const steps = [];
-    let i = 0;
+    let i = startIdx;
 
-    while (i < tokens.length) {
+    while (i < endIdx) {
       const cur = tokens[i];
       const prevTok = i > 0 ? tokens[i - 1] : null;
       const prev2Tok = i > 1 ? tokens[i - 2] : null;
@@ -304,7 +304,7 @@ async function snapshotKsrSentences(send, ctx, sentences) {
         });
         const sug = top5(nw && nw.suggestions);
         steps.push({ tok: i, kind: 'next', top5: sug });
-        acceptedSpan = matchSuggestionSpan(sug, tokens, i, 1);
+        acceptedSpan = matchSuggestionSpan(sug, tokens, i, 1, endIdx);
       }
 
       if (acceptedSpan === 0) {
@@ -336,7 +336,7 @@ async function snapshotKsrSentences(send, ctx, sentences) {
           });
           const sug = top5(q && q.suggestions);
           steps.push({ tok: i, kind: 'query', p: pref, top5: sug });
-          const span = matchSuggestionSpan(sug, tokens, i, 1);
+          const span = matchSuggestionSpan(sug, tokens, i, 1, endIdx);
           if (span > 0) {
             let spanChars = 0;
             for (let s = 0; s < span; s += 1) {

@@ -214,7 +214,19 @@ const CASES = [
   { group: 'ru_case_inflection', type: 'query', prefix: 'ка', prev3Word: 'оплатить', prev2Word: 'новой', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карточкой'] },
   { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'машина', topicWords: ['дорога', 'город'], expected: ['которая'] },
   { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'письмо', topicWords: ['почта', 'ответ'], expected: ['которое'] },
-  { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'документы', topicWords: ['офис', 'договор'], expected: ['которые'] }
+  { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'документы', topicWords: ['офис', 'договор'], expected: ['которые'] },
+
+  // RU ↔ EN: дополнение при смене языка и продолжение после переключения.
+  { group: 'ru_en_mix', type: 'query', prev2Word: 'я', prevWord: 'отправил', prefix: 'pu', expected: ['pull'] },
+  { group: 'ru_en_mix', type: 'query', prev2Word: 'обновить', prevWord: 'наш', prefix: 'ser', expected: ['server'] },
+  { group: 'ru_en_mix', type: 'query', prev2Word: 'перенесли', prevWord: 'общий', prefix: 'dead', expected: ['deadline'] },
+  { group: 'ru_en_mix', type: 'query', prev2Word: 'please', prevWord: 'check', prefix: 'отч', expected: ['отчёт', 'отчет'] },
+  { group: 'ru_en_mix', type: 'query', prev2Word: 'me', prevWord: 'know', prefix: 'ког', expected: ['когда'] },
+  { group: 'ru_en_mix', type: 'query', prev2Word: 'pull', prevWord: 'request', prefix: 'гот', expected: ['готов'] },
+  { group: 'ru_en_mix', type: 'next', prev2Word: 'отправил', prevWord: 'pull', expected: ['request'] },
+  { group: 'ru_en_mix', type: 'next', prev2Word: 'нужен', prevWord: 'code', expected: ['review'] },
+  { group: 'ru_en_mix', type: 'next', prev2Word: 'please', prevWord: 'пришли', expected: ['мне'] },
+  { group: 'ru_en_mix', type: 'next', prev3Word: 'thanks', prev2Word: 'до', prevWord: 'скорой', expected: ['встречи'] }
 ];
 
 function createEnv() {
@@ -499,7 +511,7 @@ async function main() {
     );
 
     if (withGap) {
-      const devSem = await runMode(send, ctx, true, CASES);
+      const devSem = await runMode(send, ctx, true, CASES.filter(tc => mirrorGroups.includes(tc.group)));
       console.log('\n=== Индикатор переобучения (dev - holdout, ТОЛЬКО зеркальная часть) ===');
       console.log('Группа             | Dev Top-1 | Holdout Top-1 | Разрыв (dev-holdout) | Dev MRR | Holdout MRR');
       console.log('-------------------+-----------+---------------+----------------------+---------+------------');

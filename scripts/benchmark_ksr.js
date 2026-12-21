@@ -84,6 +84,46 @@ const SENTENCES = [
   { group: 'en_tech', text: 'the client needs to sign the contract and pay the invoice' },
   { group: 'en_tech', text: 'please make sure the backup completed without any error' },
 
+  // Длинные переписки. Реплики разделены переносами, тема накапливается в пределах одного чата.
+  {
+    group: 'long_chat',
+    text: `привет! успел посмотреть мой pull request по авторизации?
+да, оставил пару комментариев про refresh token. надо проверить вход после долгого перерыва.
+хорошо, добавлю тест и обновлю описание. а что с релизом?
+пока ждём ответ от команды поддержки. у них сегодня много обращений.
+тогда давай перенесём встречу на завтра и спокойно проверим все изменения.
+sounds good. пришли мне ссылку на новый билд когда закончишь.
+готово, тесты прошли. можно возвращаться к проверке авторизации.`
+  },
+  {
+    group: 'long_chat',
+    text: `мы уже купили билеты на поезд до москвы. ты с нами?
+да, только мне нужно забрать документы из офиса перед поездкой.
+no problem. давай встретимся у главного входа на вокзал за час до отправления.
+отлично! а где будем жить на выходных?
+я нашла небольшой отель рядом с парком. free cancellation до пятницы.
+тогда бронируй два номера и пришли адрес в общий чат.
+хорошо, вечером отправлю подтверждение бронирования и расписание поездов.`
+  },
+  {
+    group: 'long_chat',
+    text: `can you send me the latest version of the report?
+sure, i just need to check the numbers for last month.
+thanks! please add a short summary before the first table.
+хорошо, а график по продажам оставляем на первой странице?
+да, клиент просил показать динамику за последний квартал.
+got it. the updated report is now in the shared folder.
+looks good to me. we can send it to the client after lunch.`
+  },
+
+  // Повторный набор четырёх слов внутри уже написанного сообщения.
+  { group: 'mid_edit', editIndex: 2, text: 'я отправлю обновлённый pull request сегодня после обеда в общий чат' },
+  { group: 'mid_edit', editIndex: 3, text: 'если отчёт готов, please send его команде до начала встречи' },
+  { group: 'mid_edit', editIndex: 2, text: 'после demo давай обсудим условия доставки с менеджером на встрече' },
+  { group: 'mid_edit', editIndex: 3, text: 'can you check настройки уведомлений перед следующим звонком с клиентом?' },
+  { group: 'mid_edit', editIndex: 4, text: 'мы успеем до пятницы обновить расписание для review и предупредить участников' },
+  { group: 'mid_edit', editIndex: 3, text: 'before the meeting добавь краткое описание задачи в shared folder' },
+
   // 5b. Живой смешанный текст RU+EN (code-switching) (10)
   { group: 'ru_en_mix', text: 'надо задеплоить новый билд на прод и проверить логи' },
   { group: 'ru_en_mix', text: 'я сделал commit и отправил pull request на ревью' },
@@ -259,13 +299,13 @@ function tokenizeSentence(text) {
   return tokens;
 }
 
-function matchSuggestionSpan(suggestions, tokens, idx, topK) {
+function matchSuggestionSpan(suggestions, tokens, idx, topK, endIdx = tokens.length) {
   if (!Array.isArray(suggestions) || suggestions.length === 0) return 0;
   const cap = Math.min(suggestions.length, topK);
   let bestWords = 0;
   for (let i = 0; i < cap; i += 1) {
     const sParts = String(suggestions[i] || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (sParts.length === 0 || idx + sParts.length > tokens.length) continue;
+    if (sParts.length === 0 || idx + sParts.length > endIdx) continue;
     let ok = true;
     for (let k = 0; k < sParts.length; k += 1) {
       if (sParts[k] !== tokens[idx + k].word.toLowerCase()) {
@@ -294,6 +334,18 @@ function loadHoldoutKsr() {
     meta: data,
     sentences: Array.isArray(data.sentences) ? data.sentences : []
   };
+}
+
+function getEditContext(tokens, editIndex) {
+  const hasEditSpan = Number.isInteger(editIndex) && editIndex > 0 && editIndex < tokens.length;
+  const startIdx = hasEditSpan ? editIndex : 0;
+  const endIdx = hasEditSpan ? Math.min(tokens.length, editIndex + 4) : tokens.length;
+  const topicWords = hasEditSpan
+    ? tokens.slice(0, startIdx).concat(tokens.slice(endIdx))
+        .filter(token => token.word.length >= 4)
+        .map(token => token.word.toLowerCase())
+    : [];
+  return { startIdx, endIdx, topicWords };
 }
 
 async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
@@ -326,9 +378,7 @@ async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
         }
       }
     }
-    const hasEditSpan = Number.isInteger(sc.editIndex) && sc.editIndex > 0 && sc.editIndex < tokens.length;
-    const startIdx = hasEditSpan ? sc.editIndex : 0;
-    const endIdx = hasEditSpan ? Math.min(tokens.length, sc.editIndex + 4) : tokens.length;
+    const { startIdx, endIdx, topicWords } = getEditContext(tokens, sc.editIndex);
 
     // Считаем независимую симуляцию для Top-1 и Top-3, чтобы многословные фразы считались точно
     async function simForTopK(topK) {
@@ -336,13 +386,7 @@ async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
       let usedKeys = 0;
       let queries = 0;
       let msSum = 0;
-      const localTopic = [];
-      if (hasEditSpan) {
-        for (let k = 0; k < tokens.length; k += 1) {
-          if (k >= startIdx && k < endIdx) continue;
-          if (tokens[k].word.length >= 4) localTopic.push(tokens[k].word.toLowerCase());
-        }
-      }
+      const localTopic = topicWords.slice();
       let i = startIdx;
 
       while (i < endIdx) {
@@ -404,7 +448,7 @@ async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
           });
           msSum += performance.now() - t0;
           queries += 1;
-          acceptedSpan = matchSuggestionSpan(nw && nw.suggestions, tokens, i, topK);
+          acceptedSpan = matchSuggestionSpan(nw && nw.suggestions, tokens, i, topK, endIdx);
         }
 
         // 2) Посимвольный ввод префикса (если не приняли сразу после пробела)
@@ -441,7 +485,7 @@ async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
             });
             msSum += performance.now() - t0;
             queries += 1;
-            const span = matchSuggestionSpan(q && q.suggestions, tokens, i, topK);
+            const span = matchSuggestionSpan(q && q.suggestions, tokens, i, topK, endIdx);
             if (span > 0) {
               let spanChars = 0;
               for (let s = 0; s < span; s += 1) {
@@ -459,16 +503,16 @@ async function evalStream(send, ctx, fullMode, sentencesList, extraOpts) {
           let spanRaw = 0;
           for (let s = 0; s < acceptedSpan; s += 1) {
             const tk = tokens[i + s];
-            spanRaw += tk.word.length + tk.punctAfter.length + (i + s < tokens.length - 1 ? 1 : 0);
+            spanRaw += tk.word.length + tk.punctAfter.length + (i + s < endIdx - 1 ? 1 : 0);
             if (tk.word.length >= 4) localTopic.push(tk.word.toLowerCase());
           }
           const lastTk = tokens[i + acceptedSpan - 1];
-          const savedPresses = typedChars + 1 + lastTk.punctAfter.length + (i + acceptedSpan < tokens.length ? 1 : 0);
+          const savedPresses = typedChars + 1 + lastTk.punctAfter.length + (i + acceptedSpan < endIdx ? 1 : 0);
           rawKeys += spanRaw;
           usedKeys += Math.min(spanRaw, savedPresses);
           i += acceptedSpan;
         } else {
-          const wRaw = cur.word.length + cur.punctAfter.length + (i < tokens.length - 1 ? 1 : 0);
+          const wRaw = cur.word.length + cur.punctAfter.length + (i < endIdx - 1 ? 1 : 0);
           rawKeys += wRaw;
           usedKeys += wRaw;
           if (cur.word.length >= 4) localTopic.push(cur.word.toLowerCase());
@@ -573,7 +617,7 @@ async function main() {
     );
 
     if (withGap) {
-      const devFull = await evalStream(send, ctx, true, SENTENCES);
+      const devFull = await evalStream(send, ctx, true, SENTENCES.filter(sc => mirrorGroups.includes(sc.group)));
       console.log('\n=== Индикатор переобучения (dev - holdout, ТОЛЬКО зеркальная часть) ===');
       console.log('Группа          | Dev Top-1 | Holdout Top-1 | Разрыв (dev-holdout)');
       console.log('----------------+-----------+---------------+---------------------');
@@ -630,4 +674,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { SENTENCES, tokenizeSentence, matchSuggestionSpan, createEnv, evalStream, loadHoldoutKsr, ksrNum };
+module.exports = { SENTENCES, tokenizeSentence, matchSuggestionSpan, getEditContext, createEnv, evalStream, loadHoldoutKsr, ksrNum };
