@@ -247,6 +247,50 @@ C07 `reportClientLatency/flushClientLatency`, B06 54, 107, 213–242, 652–666 
 
 Потоковый KSR DEV остался 34,0% / 41,6%. Число клавиш совпало в каждой группе, ошибок API и расхождений текста нет. Целевой набор Node, статическая проверка и обе сборки прошли.
 
+#### Итоги этапа 17 (B5–B6, расширенный DEV и системные правки ранжирования)
+
+**1. Завершение B5–B6 и закрытие `benchmark_strict_aynar`:**
+- В `src/engine/04_grammar_and_phrases.js` расширено `EN_CONSONANT_U_RE` (`unicor`, `utens`, `unilat`, `unison`, `usurp`, `uter`, `urol`, `eu`, `ewe`), в `src/engine/06_query_and_autocorrect.js` убран чрезмерно широкий ранний выход на `^(?:u|eu)`, возвращавший пропуск `a umbrella → an umbrella` и `a update → an update`. Добавлены оба случая в `tests/helpers/context_cases.js`.
+- В `src/engine/05b_fuzzy_layout.js` добавлена защита `isTitleCaseWord` при `edits >= 2 && adjCost >= 1.45` (без фонетических/схлопнутых кандидатов и бустов) — «Айнар» сохранён во всех режимах, включая `strict` (**0/40 FP** в `soft`, `normal` и `strict`). Проверка в `scripts/benchmark.js` стала жёсткой, `benchmark_strict_aynar` удалён из `tests/known_failures.json`.
+
+**2. Расширение DEV Predict и KSR (`--validation --gap`):**
+- Перенесены и приведены к схеме 16.7 все 4 extended-группы (`ext_code_switch`, `ext_typos`, `ext_long_chat`, `ext_mid_edit`): `DEV Predict` вырос до **215** кейсов (`181` Mirror + `34` Extended), `DEV KSR` — до **93** элементов (`70` Mirror + `23` Extended). Таблицы `MIRROR` и `EXTENDED` выводятся раздельно, `scripts/benchmark_context.js` получил флаг `--validation` и определение языка по целевому слову.
+- Аудит `node scripts/audit_dataset_splits.js` — **AUDIT PASSED** (`decontam SHA-256 = 72b586bc7b1a7f18ba4597fd208d512877b7e701fe4fcf5361f49c28c035b1c9`): `dev__release_test = 0/0/0/0`, `validation__release_test = 0/0/0/0`, `dev__validation = 0/0/0/1`.
+
+**3. Системные правки ранжирования (без подгонки под DEV и без обращения к `release_test`):**
+- **3A (`morph_oplatit_bankovskoy_top3_agreement`):** в `src/background/05_queries_and_learning.js` при сильном русском слоте семантика не выталкивает несогласованные падежи (`ruGramMult < 0.45`), а `topLogit` для `relDrop` при `next.neural_inject` берётся от первого грамматически допустимого кандидата. Тест «оплатить банковской» выдаёт все 3 согласованных варианта (`>= 2.0`, `[XPASS]`), запись удалена из `tests/known_failures.json`.
+- **3B (`PREFIX_NEURAL_OVERRIDE_GAP_BI2: 3.4`):** в `src/engine/01b_weights.js` и `src/engine/05_prefix_and_fuzzy.js` добавлен обход 1-словной корпусной биграммы при `leftWords.length >= 2` и решающем отрыве нейро-логита (`>= 3.4`; персональные слова и стартовые триграммы остаются защищены).
+- **3C (сильный русский именной слот):** при несогласованном служебном лидере (`top0RuGram < 0.25`) допускается обход грамматически согласованным нейро-лидером (`bestRuGram >= 2.0`, `gapOverTop0 >= 0.3`).
+
+**4. Финальные матрицы абляций `benchmark_context.js` (одинаковый контекст):**
+
+| Режим | DEV Predict (215) Top-1 / Top-3 / MRR (w/l) | DEV KSR (93) Top-1 / Top-3 | Validation Predict (360) Top-1 / Top-3 / MRR (w/l) |
+|---|---|---|---|
+| `full` | **171 / 195 / 0.8512** (0/0) | 30.6% / 38.4% | **164 / 223 / 0.5413** (0/0) |
+| `no_semantics` | 166 / 188 / 0.8188 (4/9) | 30.7% / 38.5% | 163 / 226 / 0.5401 (6/7) |
+| `no_transformer` | 113 / 164 / 0.6484 (3/61) | 23.0% / 32.5% | 103 / 168 / 0.3805 (4/65) |
+| `neither` | 88 / 126 / 0.5007 (1/84) | 22.8% / 32.5% | 100 / 164 / 0.3695 (3/67) |
+| `no_topics` | 144 / 168 / 0.7268 (4/31) | 30.1% / 38.5% | 150 / 218 / 0.5144 (6/20) |
+| `no_prefix_grammar_scorer` | 166 / 194 / 0.8339 (1/6) | 30.3% / 37.8% | 164 / 215 / 0.5320 (2/2) |
+
+Отключение семантики снижает Top-1 и MRR и на DEV, и на Validation — веса семантики оставлены без изменений.
+
+**5. Сравнение Stage 16.7 → Stage 17 (включая однократный финальный агрегированный замер закрытого `release_test`):**
+
+| Сплит / Метрика | Stage 16.7 | Stage 17 | Δ |
+|---|---:|---:|---:|
+| `known_failures.json` | 5 | **3** | −2 (`benchmark_strict_aynar`, `morph_oplatit_bankovskoy_top3_agreement`) |
+| `benchmark.js` `strict` FP | 1/40 (`Айнар→Анна`) | **0/40 (`Айнар=OK`)** | 0 FP во всех 3 режимах |
+| DEV Predict Mirror Top-1 / MRR | 85.6% / 0.901 | **87.8% / 0.918** | +2.2 п.п. / +0.017 |
+| DEV Predict Extended (34) | — | **35.3% / 0.495** | новый срез (разрыв с Val +2.3 п.п.) |
+| VALIDATION Predict Mirror Top-1 / MRR | 50.0% / 0.574 | **50.4% / 0.578** | +0.4 п.п. / +0.004 |
+| VALIDATION Predict Overall Top-1 / Top-3 / MRR | 45.3% / 61.7% / 0.539 | **45.6% / 61.9% / 0.541** | +0.3 / +0.2 / +0.003 |
+| RELEASE_TEST Predict Mirror Top-1 / MRR | 27.4% / 0.340 | **28.4% / 0.349** | +1.0 п.п. / +0.009 |
+| RELEASE_TEST Predict Overall Top-1 / Top-3 / MRR | 28.1% / 44.1% / 0.362 | **28.9% / 44.4% / 0.369** | +0.8 / +0.3 / +0.007 |
+| RELEASE_TEST KSR Overall Top-1 / Realistic Top-3 | 24.3% / 45.2% | **24.4% / 45.3%** | +0.1 / +0.1 (`queries 6216→6211`) |
+
+**Оставшиеся 3 записи в `tests/known_failures.json`** переведены на `plannedFixStage: "next_model_retrain"` как честные ограничения замороженной модели 16.5: `morph_prinesi_dve_cha` (#2, логиты −0.65 vs −0.62), `morph_okno_otkr_top1` (#3 за грамматически верным «открывается» +3.51 vs +0.55) и `neural_compose_please_send` (step-2 margin 0.265 ниже защитного порога Ghost Compose).
+
 ### P1 · M1. Внутреннее разбиение обучения не изолирует документы
 
 `scripts/train_neural_lm.py` `DocumentChunkSampler` 1368–1397, `make_batch` 1452–1488. Разбиение после нарезки окон с шагом 32 при длине 33 оставляет соседние окна одного документа в разных частях. Темы берутся с обеих сторон окна в пределах 96 позиций. При обычном продолжении текст справа ещё неизвестен.

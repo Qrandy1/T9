@@ -161,8 +161,72 @@ const SENTENCES = [
       { word: 'Playwright', count: 3, isProper: true },
       { word: 'ContentEditable', count: 2, isProper: true }
     ]
-  }
+  },
+
+  // === EXTENDED (одноимённые с validation группы, отдельно от DEV Mirror) ===
+  // 1. ext_code_switch (6): смешанная речь RU+EN с переключениями в обе стороны
+  { group: 'ext_code_switch', part: 'extended', text: 'отправь свежий build в staging и проверь ошибки в логах' },
+  { group: 'ext_code_switch', part: 'extended', text: 'after the call пришли пожалуйста updated презентацию для клиента' },
+  { group: 'ext_code_switch', part: 'extended', text: 'мы перевели сервис на docker и обновили конфиг для deploy' },
+  { group: 'ext_code_switch', part: 'extended', text: 'please скинь ссылку на figma макет до начала встречи' },
+  { group: 'ext_code_switch', part: 'extended', text: 'я поправил баг в backend и открыл новый merge request' },
+  { group: 'ext_code_switch', part: 'extended', text: 'keep me posted когда команда закончит тестирование release' },
+
+  // 2. ext_long_chat (3 многорепликовых диалога из stage-17-mixed-benchmarks 82b9a00)
+  {
+    group: 'ext_long_chat',
+    part: 'extended',
+    text: `привет! успел посмотреть мой pull request по авторизации?
+да, оставил пару комментариев про refresh token. надо проверить вход после долгого перерыва.
+хорошо, добавлю тест и обновлю описание. а что с релизом?
+пока ждём ответ от команды поддержки. у них сегодня много обращений.
+тогда давай перенесём встречу на завтра и спокойно проверим все изменения.
+sounds good. пришли мне ссылку на новый билд когда закончишь.
+готово, тесты прошли. можно возвращаться к проверке авторизации.`
+  },
+  {
+    group: 'ext_long_chat',
+    part: 'extended',
+    text: `мы уже купили билеты на поезд до москвы. ты с нами?
+да, только мне нужно забрать документы из офиса перед поездкой.
+no problem. давай встретимся у главного входа на вокзал за час до отправления.
+отлично! а где будем жить на выходных?
+я нашла небольшой отель рядом с парком. free cancellation до пятницы.
+тогда бронируй два номера и пришли адрес в общий чат.
+хорошо, вечером отправлю подтверждение бронирования и расписание поездов.`
+  },
+  {
+    group: 'ext_long_chat',
+    part: 'extended',
+    text: `can you send me the latest version of the report?
+sure, i just need to check the numbers for last month.
+thanks! please add a short summary before the first table.
+хорошо, а график по продажам оставляем на первой странице?
+да, клиент просил показать динамику за последний квартал.
+got it. the updated report is now in the shared folder.
+looks good to me. we can send it to the client after lunch.`
+  },
+
+  // 3. ext_mid_edit (6 правок в середине предложения из stage-17-mixed-benchmarks 82b9a00)
+  { group: 'ext_mid_edit', part: 'extended', editIndex: 2, text: 'я отправлю обновлённый pull request сегодня после обеда в общий чат' },
+  { group: 'ext_mid_edit', part: 'extended', editIndex: 3, text: 'если отчёт готов, please send его команде до начала встречи' },
+  { group: 'ext_mid_edit', part: 'extended', editIndex: 2, text: 'после demo давай обсудим условия доставки с менеджером на встрече' },
+  { group: 'ext_mid_edit', part: 'extended', editIndex: 3, text: 'can you check настройки уведомлений перед следующим звонком с клиентом?' },
+  { group: 'ext_mid_edit', part: 'extended', editIndex: 4, text: 'мы успеем до пятницы обновить расписание для review и предупредить участников' },
+  { group: 'ext_mid_edit', part: 'extended', editIndex: 3, text: 'before the meeting добавь краткое описание задачи в shared folder' },
+
+  // 4. ext_typos (8 RU/EN фраз на базе eed2100: контекстные несловарные опечатки внутри фразы)
+  { group: 'ext_typos', part: 'extended', text: 'привет как прошла встреча', typos: [{ tokIndex: 3, typed: 'всртеча' }] },
+  { group: 'ext_typos', part: 'extended', text: 'отправь документы до обеда', typos: [{ tokIndex: 1, typed: 'докумнеты' }] },
+  { group: 'ext_typos', part: 'extended', text: 'проверь новый pull request', typos: [{ tokIndex: 0, typed: 'ппроверь' }] },
+  { group: 'ext_typos', part: 'extended', text: 'завтра обсудим проект с командой', typos: [{ tokIndex: 2, typed: 'прокет' }] },
+  { group: 'ext_typos', part: 'extended', text: 'please send the report today', typos: [{ tokIndex: 3, typed: 'reprot' }] },
+  { group: 'ext_typos', part: 'extended', text: 'thanks for the update', typos: [{ tokIndex: 3, typed: 'upadte' }] },
+  { group: 'ext_typos', part: 'extended', text: 'check the server logs', typos: [{ tokIndex: 2, typed: 'sevre' }] },
+  { group: 'ext_typos', part: 'extended', text: 'пришли новый link в чат', typos: [{ tokIndex: 2, typed: 'lunk' }] }
 ];
+
+const MIRROR_SENTENCES = SENTENCES.filter((sc) => sc.part !== 'extended');
 
 function createEnv() {
   const storageData = {
@@ -1100,7 +1164,8 @@ async function main() {
     }
 
     if (withGap && mirrorGroups.length > 0) {
-      const devFull = await evalStream(send, ctx, { fullContext: true, semanticRerank: true, neuralRerank: true }, SENTENCES);
+      const mirrorDev = SENTENCES.filter((sc) => mirrorGroups.includes(sc.group));
+      const devFull = await evalStream(send, ctx, { fullContext: true, semanticRerank: true, neuralRerank: true }, mirrorDev);
       console.log('\n=== Индикатор переобучения (dev - validation, ТОЛЬКО зеркальная часть) ===');
       console.log('Группа          | Dev Top-1 | Val Top-1     | Разрыв (dev-val)');
       console.log('----------------+-----------+---------------+---------------------');
@@ -1123,6 +1188,34 @@ async function main() {
       console.log(
         `${'MIRROR TOTAL'.padEnd(15)} | ${devTot1.toFixed(1).padStart(8)}% | ${mirTot1.toFixed(1).padStart(12)}% | ${totGap >= 0 ? '+' : ''}${totGap.toFixed(1)} п.п.${totGap > 5 ? '  [! >5 п.п.]' : ''}`
       );
+
+      if (extendedGroups.length > 0) {
+        const extDev = SENTENCES.filter((sc) => sc.part === 'extended' && extendedGroups.includes(sc.group));
+        if (extDev.length > 0) {
+          const devExtFull = await evalStream(send, ctx, { fullContext: true, semanticRerank: true, neuralRerank: true }, extDev);
+          console.log('\n=== Сопоставление EXTENDED-групп KSR (dev vs validation) ===');
+          console.log('Группа          | Dev Top-1 | Val Top-1     | Разрыв (dev-val)');
+          console.log('----------------+-----------+---------------+---------------------');
+          for (const grp of extendedGroups) {
+            const df = devExtFull.byGroup[grp];
+            const hf = full.byGroup[grp];
+            if (!df || !hf) continue;
+            const d1 = ksrNum(df.rawKeys, df.keysTop1);
+            const h1 = ksrNum(hf.rawKeys, hf.keysTop1);
+            const gap = d1 - h1;
+            console.log(
+              `${grp.padEnd(15)} | ${d1.toFixed(1).padStart(8)}% | ${h1.toFixed(1).padStart(12)}% | ${gap >= 0 ? '+' : ''}${gap.toFixed(1)} п.п.`
+            );
+          }
+          const de1 = ksrNum(devExtFull.total.rawKeys, devExtFull.total.keysTop1);
+          const ve1 = ksrNum(full.byPart.extended.rawKeys, full.byPart.extended.keysTop1);
+          const eGap = de1 - ve1;
+          console.log('----------------+-----------+---------------+---------------------');
+          console.log(
+            `${'EXTENDED TOTAL'.padEnd(15)} | ${de1.toFixed(1).padStart(8)}% | ${ve1.toFixed(1).padStart(12)}% | ${eGap >= 0 ? '+' : ''}${eGap.toFixed(1)} п.п.`
+          );
+        }
+      }
     }
 
     if (totalApiErrors > 0 || totalMismatches > 0 || fullTop1 < baseTop1 || avgMsTotal >= 4.0) {
@@ -1131,7 +1224,21 @@ async function main() {
     return;
   }
 
-  printKsrTable('', Object.keys(full.byGroup), base.byGroup, full.byGroup, base.total, full.total);
+  const devMirrorGroups = Object.keys(full.byGroup).filter((g) => full.byGroup[g].part === 'mirror');
+  const devExtendedGroups = Object.keys(full.byGroup).filter((g) => full.byGroup[g].part === 'extended');
+  if (devExtendedGroups.length > 0) {
+    printKsrTable('=== DEV MIRROR (сопоставимо с базовым бейзлайном 70 фраз) ===', devMirrorGroups, base.byGroup, full.byGroup, base.byPart.mirror, full.byPart.mirror);
+    console.log('');
+    printKsrTable('=== DEV EXTENDED (расширенные сложные сценарии) ===', devExtendedGroups, base.byGroup, full.byGroup, base.byPart.extended, full.byPart.extended);
+    const bm = base.byPart.mirror;
+    const fm = full.byPart.mirror;
+    console.log(
+      `\n[DEV MIRROR] Top-1 ${ksrPct(bm.rawKeys, bm.keysTop1)} -> ${ksrPct(fm.rawKeys, fm.keysTop1)}, ` +
+        `Top-3 ${ksrPct(bm.rawKeys, bm.keysTop3)} -> ${ksrPct(fm.rawKeys, fm.keysTop3)}`
+    );
+  } else {
+    printKsrTable('', Object.keys(full.byGroup), base.byGroup, full.byGroup, base.total, full.total);
+  }
   const bt = base.total;
   const ft = full.total;
   const fullTop1 = ksrNum(ft.rawKeys, ft.keysTop1);
@@ -1186,6 +1293,7 @@ if (require.main === module) {
 
 module.exports = {
   SENTENCES,
+  MIRROR_SENTENCES,
   tokenizeSentence,
   computeWindowRawKeys,
   formatWindowTargetText,

@@ -2022,6 +2022,16 @@ function scoreNextWordCandidates(state) {
       if (!isPhrase) {
         let sm = state.semMultCache.get(word);
         if (sm === undefined) sm = state.computeNextSemMult(word);
+        // 3A: В сильном русском слоте семантика не должна выталкивать несогласованные падежи.
+        if (
+          state.prevLangId === 'ru' &&
+          state.ruTargetSlot &&
+          state.ruTargetSlot.strength === 'strong' &&
+          cand.ruGramMult < 0.45 &&
+          sm > 1.0
+        ) {
+          sm = 1.0;
+        }
         cand.semMult = sm;
       } else if (typeof ENGINE.computePhraseSemanticBoost === 'function') {
         cand.phraseSemMult = ENGINE.computePhraseSemanticBoost(
@@ -2113,7 +2123,16 @@ function applyNextWordNeuralRerank(state, ranked) {
       neuralLm, qVec, state.prevLangId, T9_WEIGHTS.NEXT_NEURAL_INJECT_CAND_LIMIT, T9_WEIGHTS.NEXT_NEURAL_INJECT_VOCAB_SCAN, nExcl, domainBiasFn
     );
     if (nNextCands.length > 0) {
-      const topLogit = nNextCands[0].logit;
+      let topLogit = nNextCands[0].logit;
+      if (state.prevLangId === 'ru' && state.ruTargetSlot && state.ruTargetSlot.strength === 'strong') {
+        for (let k = 0; k < nNextCands.length; k += 1) {
+          const kw = nNextCands[k].word;
+          if (kw && kw.length >= 2 && state.canSuggestNext(kw, 'ru') && state.getRuNextGrammarMult(kw) >= wRuGramInjectMin) {
+            topLogit = nNextCands[k].logit;
+            break;
+          }
+        }
+      }
       const existingTop = ranked.length > 0 ? ranked[0][1] : T9_WEIGHTS.NEXT_NEURAL_INJECT_FALLBACK_TOP;
       const existingRef = ranked.length >= 3 ? ranked[2][1] : existingTop * T9_WEIGHTS.NEXT_NEURAL_INJECT_REF_FALLBACK;
       const existingMap = new Set();
@@ -2221,7 +2240,12 @@ function applyNextWordNeuralRerank(state, ranked) {
     }
     if (state.semanticCtxVec && state.hasDistinctTopicWord) {
       const sm = state.semMultCache.get(cand);
-      if (m < 1.0 && sm !== undefined && sm >= wNnSemProtectAt) {
+      const isWeakRuSlotMismatch =
+        state.prevLangId === 'ru' &&
+        state.ruTargetSlot &&
+        state.ruTargetSlot.strength === 'strong' &&
+        state.getRuNextGrammarMult(cand) < 0.45;
+      if (!isWeakRuSlotMismatch && m < 1.0 && sm !== undefined && sm >= wNnSemProtectAt) {
         m = Math.max(sm >= wNnSemStrongAt ? wNnSemPenFloorStrong : wNnSemPenFloorNormal, m);
       }
     }

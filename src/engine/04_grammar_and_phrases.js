@@ -289,7 +289,7 @@
   const EN_CONTRACTION_S_RE = /^(?:it|he|she|that|there|what|who|let|here)'s$/;
   const EN_VERB_SUFFIX_RE = /(?:ize|ise|ify)$/;
   const EN_VOWEL_H_RE = /^(?:hour|honest|honor|honour|heir)/;
-  const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|unit|unio|uniq|unif|univ|unanim|util|utop|ukule|uran|euro|euphem|euphor|eulog|euthan|ewe)/;
+  const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|usurp|unit|unio|uniq|unif|univ|unicor|unilat|unison|unanim|utens|util|utop|uter|ukule|uran|urol|eu|ewe)/;
   const EN_CONSONANT_ONE_RE = /^(?:one(?:s|-|$)|once$)/;
   const EN_PLURAL_EXCEPT_RE = /(?:ss|us|is|ous|ics|news|series|species|lens|bus|gas|plus|basis|crisis|thesis|status|campus|bonus|virus|focus|atlas|canvas|chaos)$/;
   const EN_IRREGULAR_PLURALS = new Set([

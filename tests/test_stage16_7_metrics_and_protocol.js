@@ -55,7 +55,7 @@ async function runTests() {
   assert.strictEqual(threwOnStorage, true, 'createRuntimeHarness must reject unsupported "storage" option');
 
   const reg = loadKnownFailuresRegistry();
-  assert(reg.list.length >= 5, `Expected >= 5 tracked known failures, got ${reg.list.length}`);
+  assert(reg.list.length >= 1, `Expected >= 1 tracked known failure, got ${reg.list.length}`);
   for (const item of reg.list) {
     assert(item.id && item.suite && item.plannedFixStage, `Invalid known failure entry: ${JSON.stringify(item)}`);
   }

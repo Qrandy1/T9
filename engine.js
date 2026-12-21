@@ -487,6 +487,7 @@
     PREFIX_NEURAL_SOURCE_MIN_MULT: 1.05, // Порог нейромножителя для пометки источника 'neural'
     PREFIX_NEURAL_OVERRIDE_MARGIN_MIN: 1.6, // Мин. отрыв лучшего нейро-логита от 2-го для обхода незащищённого лидера
     PREFIX_NEURAL_OVERRIDE_GAP_OPEN: 2.2, // Мин. отрыв лучшего нейро-логита от #1 для обхода незащищённого лидера
+    PREFIX_NEURAL_OVERRIDE_GAP_BI2: 3.4, // Мин. отрыв нейро-логита для обхода 1-словной корпусной биграммы при 2+ словах слева
     PREFIX_NEURAL_OVERRIDE_GAP_RICH: 2.6, // Мин. отрыв лучшего нейро-логита от #1 при богатом контексте (3+ слов)
     PREFIX_NEURAL_OVERRIDE_POST_GAP: 1.5, // Мин. отрыв лучшего нейро-логита от пост-лидера для применения floor
     PREFIX_NEURAL_OVERRIDE_STRONG_LEAD: 2.8, // Порог сильного отрыва нейро-лидера для повышенного floor
@@ -2642,7 +2643,7 @@
   const EN_CONTRACTION_S_RE = /^(?:it|he|she|that|there|what|who|let|here)'s$/;
   const EN_VERB_SUFFIX_RE = /(?:ize|ise|ify)$/;
   const EN_VOWEL_H_RE = /^(?:hour|honest|honor|honour|heir)/;
-  const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|unit|unio|uniq|unif|univ|unanim|util|utop|ukule|uran|euro|euphem|euphor|eulog|euthan|ewe)/;
+  const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|usurp|unit|unio|uniq|unif|univ|unicor|unilat|unison|unanim|utens|util|utop|uter|ukule|uran|urol|eu|ewe)/;
   const EN_CONSONANT_ONE_RE = /^(?:one(?:s|-|$)|once$)/;
   const EN_PLURAL_EXCEPT_RE = /(?:ss|us|is|ous|ics|news|series|species|lens|bus|gas|plus|basis|crisis|thesis|status|campus|bonus|virus|focus|atlas|canvas|chaos)$/;
   const EN_IRREGULAR_PLURALS = new Set([
@@ -11232,15 +11233,26 @@
     const bestW = candWords[cfg.bestNeuralIdx];
     const bestBaseSc = candBaseScores[cfg.bestNeuralIdx];
     const gapOverPostTop = Number.isFinite(logits[cfg.postTopIdx]) ? cfg.bestNeuralLogit - logits[cfg.postTopIdx] : cfg.gapOverTop0;
+    const isTopRuNominalMismatch = Boolean(
+      cfg.strongRuNominalMismatch &&
+        !cfg.topIsHardProtected &&
+        cfg.bestRuGram >= 2.0 &&
+        cfg.gapOverTop0 >= 0.3
+    );
     const canNeuralOverrideTop1 =
       (!cfg.topIsProtected && (cfg.neuralMargin >= cfg.wNOverrideMarginMin || cfg.gapOverTop0 >= cfg.wNOverrideGapOpen)) ||
-      (cfg.richLeftCtx && cfg.gapOverTop0 >= cfg.wNOverrideGapRich);
+      (!cfg.topIsHardProtected && cfg.hasTwoWordCtx && cfg.gapOverTop0 >= cfg.wNOverrideGapBi2) ||
+      (cfg.richLeftCtx && cfg.gapOverTop0 >= cfg.wNOverrideGapRich) ||
+      isTopRuNominalMismatch;
+    const postTopOk =
+      gapOverPostTop >= cfg.wNOverridePostGap ||
+      (isTopRuNominalMismatch && (cfg.postTopIdx === 0 || cfg.postTopRuGram < 0.25));
     if (
       !cfg.weakSingleCtx &&
       !cfg.topIsHardProtected &&
       !cfg.topSemBlocked &&
       canNeuralOverrideTop1 &&
-      gapOverPostTop >= cfg.wNOverridePostGap &&
+      postTopOk &&
       !state.personalProtectedWords.has(bestW) &&
       !state.starterTriWords.has(bestW)
     ) {
@@ -11401,6 +11413,7 @@
       computeSemanticBoost(
         state.semanticCtxVec, topWord0, state.context.semanticEmbeddings, neuralLangId, neuralRuMorph
       ) >= wNTopStrongSemMin;
+    const hasTwoWordCtx = leftWords.length >= 2;
     const richLeftCtx = leftWords.length >= 3;
     const weakSingleCtx = leftWords.length <= 1 && !state.hasDistinctTopicWord && state.prevPunct !== ',';
 
@@ -11456,7 +11469,12 @@
       topHasStrongSem &&
       !(richLeftCtx &&
         ((state.distinctTopicCount < 3 && gapOverTop0 >= wNSemUnblockFewTopicsGap) ||
-          (gapOverTop0 >= wNSemUnblockLargeGap && Number.isFinite(logits[0]) && logits[0] < wNSemUnblockTop0MaxLogit)));
+          (gapOverTop0 >= wNSemUnblockLargeGap && Number.isFinite(logits[0]) && logits[0] < wNSemUnblockTop0MaxLogit))) &&
+      !(hasTwoWordCtx &&
+        !topIsHardProtected &&
+        gapOverTop0 >= wNSemUnblockLargeGap &&
+        Number.isFinite(logits[0]) &&
+        logits[0] < wNSemUnblockTop0MaxLogit);
 
     let maxUnprotectedNextSc = preRanked[0][1];
     let postTopIdx = 0;
@@ -11533,11 +11551,24 @@
       }
     }
 
+    const isStrongRuNominalSlot = Boolean(
+      state.prevIsRu &&
+        state.ruTargetSlot &&
+        state.ruTargetSlot.strength === 'strong' &&
+        state.ruTargetSlot.expectsNominal
+    );
+    const top0RuGram = isStrongRuNominalSlot ? getPrefixRuGrammarMult(state, topWord0) : 1;
+    const bestRuGram = isStrongRuNominalSlot && bestNeuralIdx > 0 ? getPrefixRuGrammarMult(state, candWords[bestNeuralIdx]) : 1;
+    const postTopRuGram = isStrongRuNominalSlot ? getPrefixRuGrammarMult(state, candWords[postTopIdx]) : 1;
+
     applyPrefixNeuralOverrideFloor(state, candWords, candBaseScores, preRanked, logits, mults, {
       bestNeuralIdx, bestNeuralLogit, neuralMargin, gapOverTop0, postTopIdx, maxUnprotectedNextSc,
-      protectedCap, topIsProtected, topIsHardProtected, topSemBlocked, richLeftCtx, weakSingleCtx,
+      protectedCap, topIsProtected, topIsHardProtected, topSemBlocked, hasTwoWordCtx, richLeftCtx, weakSingleCtx,
+      strongRuNominalMismatch: isStrongRuNominalSlot && top0RuGram < 0.25,
+      bestRuGram, postTopRuGram,
       wNOverrideMarginMin: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_MARGIN_MIN,
       wNOverrideGapOpen: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_OPEN,
+      wNOverrideGapBi2: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_BI2,
       wNOverrideGapRich: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_RICH,
       wNOverridePostGap: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_POST_GAP,
       wNOverrideStrongLead: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_STRONG_LEAD,
@@ -12416,6 +12447,7 @@
       rawToken,
       isDoubleCapsToken: allowTypos && isAccidentalDoubleCaps(rawToken),
       isMidSentenceCapitalized: isMidSentenceProperNoun(rawToken, prevLower),
+      isTitleCaseWord: Boolean(rawToken && /^[А-ЯЁA-Z][а-яёa-z]{2,}$/.test(rawToken)),
       sessionWordsList: Array.isArray(opts.sessionWords) ? opts.sessionWords : [],
       nowMs: Number.isFinite(context.nowMs) ? context.nowMs : (Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now()),
       disabledScorers: normalizeDisabledScorers(opts.disabledScorers || context.disabledScorers),
@@ -13106,6 +13138,17 @@
 
     const ctxMatch = state.ctxLookup ? lookupContextMatch(state.ctxLookup, word, candNorm, state.foldCfg) : null;
     if (state.isMidSentenceCapitalized && !hasBoost && !ctxMatch && (adjCost > w.properMaxCost || effectiveFreq < w.properMinFreq)) return;
+    if (
+      state.isTitleCaseWord &&
+      !hasBoost &&
+      !ctxMatch &&
+      edits >= 2 &&
+      adjCost >= 1.45 &&
+      kindFlags !== 'phonetic' &&
+      kindFlags !== 'collapsed'
+    ) {
+      return;
+    }
 
     const costLimit = effectiveFreq >= w.highFreqCostThresh || ctxMatch ? state.thresholds.highFreqMaxCost : state.thresholds.maxCost;
     if (adjCost > costLimit && !hasBoost) return;
@@ -14131,9 +14174,6 @@
           const currFreq = getBestKnownFrequency(index, lowerQuery, normQuery, yoMode);
           if (currFreq >= T9_WEIGHTS.LOOKBACK_EN_ART_MIN_FREQ) {
             const vowelSound = startsWithEnVowelSound(lowerQuery);
-            // Initial u/eu has several pronunciations. Only change the
-            // article when the existing pronunciation rules resolve it.
-            if (/^(?:u|eu)/.test(lowerQuery) && !EN_CONSONANT_U_RE.test(lowerQuery)) return null;
             if (prevLower === 'a' && vowelSound) {
               return mkPrevOnly('an');
             }

@@ -426,6 +426,7 @@
       rawToken,
       isDoubleCapsToken: allowTypos && isAccidentalDoubleCaps(rawToken),
       isMidSentenceCapitalized: isMidSentenceProperNoun(rawToken, prevLower),
+      isTitleCaseWord: Boolean(rawToken && /^[А-ЯЁA-Z][а-яёa-z]{2,}$/.test(rawToken)),
       sessionWordsList: Array.isArray(opts.sessionWords) ? opts.sessionWords : [],
       nowMs: Number.isFinite(context.nowMs) ? context.nowMs : (Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now()),
       disabledScorers: normalizeDisabledScorers(opts.disabledScorers || context.disabledScorers),
@@ -1116,6 +1117,17 @@
 
     const ctxMatch = state.ctxLookup ? lookupContextMatch(state.ctxLookup, word, candNorm, state.foldCfg) : null;
     if (state.isMidSentenceCapitalized && !hasBoost && !ctxMatch && (adjCost > w.properMaxCost || effectiveFreq < w.properMinFreq)) return;
+    if (
+      state.isTitleCaseWord &&
+      !hasBoost &&
+      !ctxMatch &&
+      edits >= 2 &&
+      adjCost >= 1.45 &&
+      kindFlags !== 'phonetic' &&
+      kindFlags !== 'collapsed'
+    ) {
+      return;
+    }
 
     const costLimit = effectiveFreq >= w.highFreqCostThresh || ctxMatch ? state.thresholds.highFreqMaxCost : state.thresholds.maxCost;
     if (adjCost > costLimit && !hasBoost) return;

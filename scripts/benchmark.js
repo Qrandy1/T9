@@ -15,7 +15,6 @@ const fs = require('fs');
 const path = require('path');
 const v8 = require('v8');
 const vm = require('vm');
-const { checkExpectation } = require('../tests/helpers/known_failures');
 
 function triggerBenchmarkGC() {
   try {
@@ -579,17 +578,12 @@ async function runBenchmark() {
     };
   }
 
-  // Явный контроль "Айнар" в strict: фиксируется как известное падение до этапа 17, не скрывается
-  let strictUnexpectedFps = modeMatrix.strict.wordFps.filter((x) => x.word !== 'Айнар');
-  checkExpectation(
-    'benchmark_strict_aynar',
-    () => {
-      if (modeMatrix.strict.aynarGot && modeMatrix.strict.aynarGot !== 'Айнар') {
-        throw new Error(`strict mode falsely replaced "Айнар" -> "${modeMatrix.strict.aynarGot}"`);
-      }
-    },
-    { suite: 'scripts/benchmark.js' }
-  );
+  // Строгий контроль "Айнар" в strict: валидные имена собственные не должны заменяться на далёкие слова
+  const strictAynarFailed = Boolean(modeMatrix.strict.aynarGot && modeMatrix.strict.aynarGot !== 'Айнар');
+  if (strictAynarFailed) {
+    console.log(`[FAIL] strict mode falsely replaced "Айнар" -> "${modeMatrix.strict.aynarGot}"`);
+  }
+  const strictUnexpectedFps = modeMatrix.strict.wordFps;
 
   const warmStarted = performance.now();
   for (const tc of TYPO_CASES) {
@@ -704,6 +698,7 @@ async function runBenchmark() {
     modeMatrix.soft.wordFps.length > 0 ||
     modeMatrix.soft.ctxFps.length > 0 ||
     strictUnexpectedFps.length > 0 ||
+    strictAynarFailed ||
     modeMatrix.strict.ctxFps.length > 0 ||
     ctxPrefixHits < CONTEXT_PREFIX_CASES.length ||
     !heapOk ||

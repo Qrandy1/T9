@@ -14,12 +14,19 @@ const MODES = [
   { name: 'no_prefix_grammar_scorer', disabledScorers: ['prefix.grammar_morph'] }
 ];
 
+function detectTargetLanguage(tc) {
+  const probe = tc.type === 'next'
+    ? (Array.isArray(tc.expected) && tc.expected[0] ? String(tc.expected[0]) : String(tc.prevWord || ''))
+    : String(tc.prefix || (Array.isArray(tc.expected) && tc.expected[0]) || '');
+  return /[а-яё]/i.test(probe) ? 'ru' : 'en';
+}
+
 function summarizePredict(cases, ranks, baseline) {
   const groups = {};
   const wins = [];
   const losses = [];
   for (const [i, tc] of cases.entries()) {
-    const language = /[а-яё]/i.test([tc.prefix, tc.prevWord, tc.prev2Word].join(' ')) ? 'ru' : 'en';
+    const language = detectTargetLanguage(tc);
     const key = language + '/' + tc.group;
     const group = groups[key] ||= { count: 0, top1: 0, top3: 0, reciprocalRank: 0, wins: 0, losses: 0 };
     const rank = ranks[i];
@@ -48,6 +55,11 @@ function withoutTopics(send, omitTopics) {
 }
 
 async function main() {
+  const isValidation = process.argv.includes('--validation') || process.argv.includes('--holdout');
+  const predCases = isValidation ? predict.loadHoldoutPredict().cases : predict.CASES;
+  const ksrSentences = isValidation ? ksr.loadHoldoutKsr().sentences : ksr.SENTENCES;
+  const splitName = isValidation ? 'validation' : 'dev';
+
   const p = predict.createEnv();
   const k = process.argv.includes('--ksr') ? ksr.createEnv() : null;
   for (const env of [p, k].filter(Boolean)) {
@@ -71,19 +83,20 @@ async function main() {
       const response = await send(message);
       suggestions.push(response.suggestions);
       return response;
-    }, p.ctx, mode, predict.CASES, options);
+    }, p.ctx, mode, predCases, options);
     assert.equal(result.apiErrors, 0, name + ' Predict API errors');
-    assert.equal(suggestions.length, predict.CASES.length);
-    const ranks = predict.CASES.map((tc, i) => predict.findBestRank(suggestions[i], tc.expected));
+    assert.equal(suggestions.length, predCases.length);
+    const ranks = predCases.map((tc, i) => predict.findBestRank(suggestions[i], tc.expected));
     baseline ||= ranks;
     const { count, top1, top3, mrrSum } = result.total;
     const row = {
+      split: splitName,
       mode: name,
-      predict: { count, top1, top3, mrr: mrrSum / count, ...summarizePredict(predict.CASES, ranks, baseline) }
+      predict: { count, top1, top3, mrr: mrrSum / count, ...summarizePredict(predCases, ranks, baseline) }
     };
 
     if (k) {
-      const stream = await ksr.evalStream(withoutTopics(k.send, omitTopics), k.ctx, mode, ksr.SENTENCES, options);
+      const stream = await ksr.evalStream(withoutTopics(k.send, omitTopics), k.ctx, mode, ksrSentences, options);
       assert.equal(stream.total.apiErrors, 0, name + ' KSR API errors');
       assert.equal(stream.total.textMismatches, 0, name + ' KSR text mismatches');
       row.ksr = Object.fromEntries(Object.entries({ all: stream.total, ...stream.byGroup })

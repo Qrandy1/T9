@@ -400,9 +400,6 @@
           const currFreq = getBestKnownFrequency(index, lowerQuery, normQuery, yoMode);
           if (currFreq >= T9_WEIGHTS.LOOKBACK_EN_ART_MIN_FREQ) {
             const vowelSound = startsWithEnVowelSound(lowerQuery);
-            // Initial u/eu has several pronunciations. Only change the
-            // article when the existing pronunciation rules resolve it.
-            if (/^(?:u|eu)/.test(lowerQuery) && !EN_CONSONANT_U_RE.test(lowerQuery)) return null;
             if (prevLower === 'a' && vowelSound) {
               return mkPrevOnly('an');
             }

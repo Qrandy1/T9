@@ -14,6 +14,8 @@ module.exports = [
   ['its a', "it's a"],
   ['a unicorn', 'a unicorn'],
   ['a utensil', 'a utensil'],
+  ['a umbrella', 'an umbrella'],
+  ['a update', 'an update'],
   ['an umbrella', 'an umbrella'],
   ['a apple', 'an apple'],
   ['an user', 'a user'],

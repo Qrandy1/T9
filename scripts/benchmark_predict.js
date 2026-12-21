@@ -214,8 +214,80 @@ const CASES = [
   { group: 'ru_case_inflection', type: 'query', prefix: 'ка', prev3Word: 'оплатить', prev2Word: 'новой', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карточкой'] },
   { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'машина', topicWords: ['дорога', 'город'], expected: ['которая'] },
   { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'письмо', topicWords: ['почта', 'ответ'], expected: ['которое'] },
-  { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'документы', topicWords: ['офис', 'договор'], expected: ['которые'] }
+  { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'документы', topicWords: ['офис', 'договор'], expected: ['которые'] },
+
+  // === EXTENDED (одноимённые с validation группы, отдельно от DEV Mirror) ===
+  // 1. ext_code_switch (10): смена языка RU->EN и EN->RU на границе слова (из stage-17-typos 9b5b7fa)
+  ...[
+    ['я уже отправил', 'pull', ['код', 'request', 'ветка']],
+    ['перед релизом обнови наш', 'server', ['логи', 'запросы', 'database']],
+    ['нам снова перенесли общий', 'deadline', ['проект', 'сроки', 'релиз']],
+    ['после тестов отправь на', 'review', ['задача', 'изменения']],
+    ['завтра перед созвоном пришлю', 'link', ['встреча', 'zoom', 'календарь']],
+    ['по итогам встречи please check', 'отчёт', ['данные', 'таблица', 'продажи'], ['отчёт', 'отчет']],
+    ['насчёт поездки let me know', 'когда', ['билеты', 'вылет', 'время']],
+    ['по задаче первый pull request', 'готов', ['код', 'тесты', 'ревью']],
+    ['для нашей встречи please', 'пришли', ['материалы', 'почта', 'повестка']],
+    ['я обновил дизайн please', 'проверь', ['макет', 'кнопки', 'цвет']]
+  ].map(([context, target, topicWords, expectedList]) => {
+    const leftContext = context.split(' ');
+    return {
+      group: 'ext_code_switch', part: 'extended', type: 'query',
+      prefix: target.slice(0, 2), expected: expectedList || [target], topicWords, leftContext,
+      prevWord: leftContext[leftContext.length - 1], prev2Word: leftContext[leftContext.length - 2]
+    };
+  }),
+
+  // 2. ext_typos (8): одна перестановка или соседняя клавиша в 5-буквенном префиксе (из 9b5b7fa)
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'докму', prev2Word: 'пришли', prevWord: 'мне', topicWords: ['подпись', 'договор'], expected: ['документы'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'всрте', prev2Word: 'перенести', prevWord: 'нашу', topicWords: ['завтра', 'офис'], expected: ['встречу'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'почмн', prev2Word: 'надо', prevWord: 'быстро', topicWords: ['машина', 'ремонт'], expected: ['починить'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'рачпи', prev2Word: 'посмотри', prevWord: 'новое', topicWords: ['поезда', 'вокзал'], expected: ['расписание'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'mesas', prev2Word: 'send', prevWord: 'a', topicWords: ['phone', 'chat'], expected: ['message'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'proej', prev2Word: 'finish', prevWord: 'the', topicWords: ['deadline', 'team'], expected: ['project'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'tompr', prev2Word: 'see', prevWord: 'you', topicWords: ['morning', 'office'], expected: ['tomorrow'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'wewth', prev2Word: 'check', prevWord: 'the', topicWords: ['rain', 'forecast'], expected: ['weather'] },
+
+  // 3. ext_long_chat (8): длинный многорепликовый левый контекст (6–12 слов) + тема
+  ...[
+    ['мы уже обсудили задачу на созвоне и решили обновить новый', 'ре', 'релиз', ['проект', 'сроки', 'тесты', 'билд']],
+    ['вчера команда провела ревью кода и попросила поправить критичную', 'ош', 'ошибку', ['сервер', 'логи', 'баг', 'тесты']],
+    ['я заехал в магазин за продуктами но забыл купить свежий', 'хл', 'хлеб', ['молоко', 'сыр', 'ужин', 'кухня']],
+    ['поездка на выходные подтверждена и нам осталось забронировать удобный', 'от', 'отель', ['билеты', 'поезд', 'город', 'номер']],
+    ['we reviewed all the slides together and need to update the', 'fi', 'final', ['report', 'presentation', 'client', 'meeting']],
+    ['the build passed on staging so we can safely start the', 'de', 'deploy', ['server', 'release', 'logs', 'production']],
+    ['thanks for sharing the notes please send me the updated', 'sc', 'schedule', ['meeting', 'calendar', 'team', 'tomorrow']],
+    ['our laptop battery died during the call so I need the', 'ch', 'charger', ['laptop', 'power', 'cable', 'office']]
+  ].map(([context, prefix, target, topicWords]) => {
+    const leftContext = context.split(' ');
+    return {
+      group: 'ext_long_chat', part: 'extended', type: 'query',
+      prefix, expected: [target], topicWords, leftContext,
+      prevWord: leftContext[leftContext.length - 1], prev2Word: leftContext[leftContext.length - 2]
+    };
+  }),
+
+  // 4. ext_mid_edit (8): правка в середине предложения (тема из левого и правого окна)
+  ...[
+    ['я отправлю обновлённый', 'до', 'договор', ['подпись', 'клиент', 'неделя', 'сделка']],
+    ['завтра мы планируем провести', 'вс', 'встречу', ['команда', 'офис', 'проект', 'обсудить']],
+    ['нужно проверить состояние нашего', 'се', 'сервера', ['логи', 'ошибка', 'перезагрузка', 'база']],
+    ['она купила билеты на', 'по', 'поезд', ['вокзал', 'москва', 'отправление', 'выходные']],
+    ['please review the updated', 'co', 'code', ['repository', 'tests', 'bug', 'branch']],
+    ['before the meeting add a', 'sh', 'short', ['summary', 'notes', 'document', 'team']],
+    ['we need to pay the', 'in', 'invoice', ['client', 'contract', 'friday', 'account']],
+    ['check the network and restart the', 'da', 'database', ['server', 'error', 'backup', 'logs']]
+  ].map(([context, prefix, target, topicWords]) => {
+    const leftContext = context.split(' ');
+    return {
+      group: 'ext_mid_edit', part: 'extended', type: 'query',
+      prefix, expected: [target], topicWords, topicOrigin: 'left_right_window', leftContext,
+      prevWord: leftContext[leftContext.length - 1], prev2Word: leftContext[leftContext.length - 2]
+    };
+  })
 ];
+
+const MIRROR_CASES = CASES.filter((tc) => tc.part !== 'extended');
 
 function createEnv() {
   const storageData = {
@@ -718,7 +790,8 @@ async function main() {
     }
 
     if (withGap && mirrorGroups.length > 0) {
-      const devSem = await runMode(send, ctx, { semanticRerank: true, neuralRerank: true }, CASES);
+      const mirrorDev = CASES.filter((tc) => mirrorGroups.includes(tc.group));
+      const devSem = await runMode(send, ctx, { semanticRerank: true, neuralRerank: true }, mirrorDev);
       console.log('\n=== Индикатор переобучения (dev - validation, ТОЛЬКО зеркальная часть) ===');
       console.log('Группа             | Dev Top-1 | Val Top-1     | Разрыв (dev-val)     | Dev MRR | Val MRR');
       console.log('-------------------+-----------+---------------+----------------------+---------+------------');
@@ -749,6 +822,40 @@ async function main() {
           `${(totGap >= 0 ? '+' : '') + totGap.toFixed(1)} п.п.${totGap > 5 ? ' [! >5 п.п.]' : ''}`.padEnd(20) +
           ` | ${dTotMrr.toFixed(3).padStart(7)} | ${hTotMrr.toFixed(3).padStart(11)}`
       );
+
+      if (extendedGroups.length > 0) {
+        const extDev = CASES.filter((tc) => tc.part === 'extended' && extendedGroups.includes(tc.group));
+        if (extDev.length > 0) {
+          const devExtSem = await runMode(send, ctx, { semanticRerank: true, neuralRerank: true }, extDev);
+          console.log('\n=== Сопоставление EXTENDED-групп (dev vs validation) ===');
+          console.log('Группа             | Dev Top-1 | Val Top-1     | Разрыв (dev-val)     | Dev MRR | Val MRR');
+          console.log('-------------------+-----------+---------------+----------------------+---------+------------');
+          for (const grp of extendedGroups) {
+            const ds = devExtSem.byGroup[grp];
+            const hs = sem.byGroup[grp];
+            if (!ds || !hs) continue;
+            const d1 = pctNum(ds.top1, ds.count);
+            const h1 = pctNum(hs.top1, hs.count);
+            const gap = d1 - h1;
+            const dMrr = ds.mrrSum / Math.max(1, ds.count);
+            const hMrr = hs.mrrSum / Math.max(1, hs.count);
+            console.log(
+              `${grp.padEnd(18)} | ${d1.toFixed(1).padStart(8)}% | ${h1.toFixed(1).padStart(12)}% | ` +
+                `${(gap >= 0 ? '+' : '') + gap.toFixed(1)} п.п.`.padEnd(20) +
+                ` | ${dMrr.toFixed(3).padStart(7)} | ${hMrr.toFixed(3).padStart(11)}`
+            );
+          }
+          const de1 = pctNum(devExtSem.total.top1, devExtSem.total.count);
+          const ve1 = pctNum(sem.byPart.extended.top1, sem.byPart.extended.count);
+          const eGap = de1 - ve1;
+          console.log('-------------------+-----------+---------------+----------------------+---------+------------');
+          console.log(
+            `${'EXTENDED TOTAL'.padEnd(18)} | ${de1.toFixed(1).padStart(8)}% | ${ve1.toFixed(1).padStart(12)}% | ` +
+              `${(eGap >= 0 ? '+' : '') + eGap.toFixed(1)} п.п.`.padEnd(20) +
+              ` | ${(devExtSem.total.mrrSum / Math.max(1, devExtSem.total.count)).toFixed(3).padStart(7)} | ${(sem.byPart.extended.mrrSum / Math.max(1, sem.byPart.extended.count)).toFixed(3).padStart(11)}`
+          );
+        }
+      }
     }
 
     if (base.apiErrors + sem.apiErrors + composeEval.apiErrors > 0 || sMrr < bMrr || avgMs >= 5.0) {
@@ -757,7 +864,22 @@ async function main() {
     return;
   }
 
-  printPredictTable('', Object.keys(sem.byGroup), base.byGroup, sem.byGroup, base.total, sem.total);
+  const devMirrorGroups = Object.keys(sem.byGroup).filter((g) => sem.byGroup[g].part === 'mirror');
+  const devExtendedGroups = Object.keys(sem.byGroup).filter((g) => sem.byGroup[g].part === 'extended');
+  if (devExtendedGroups.length > 0) {
+    printPredictTable('=== DEV MIRROR (сопоставимо с базовым бейзлайном 181 кейс) ===', devMirrorGroups, base.byGroup, sem.byGroup, base.byPart.mirror, sem.byPart.mirror);
+    console.log('');
+    printPredictTable('=== DEV EXTENDED (расширенные сложные сценарии) ===', devExtendedGroups, base.byGroup, sem.byGroup, base.byPart.extended, sem.byPart.extended);
+    const bm = base.byPart.mirror;
+    const sm = sem.byPart.mirror;
+    console.log(
+      `\n[DEV MIRROR] Top-1 ${fmtPct(bm.top1, bm.count)} -> ${fmtPct(sm.top1, sm.count)} ` +
+        `(${(pctNum(sm.top1, sm.count) - pctNum(bm.top1, bm.count)).toFixed(1)} п.п.), ` +
+        `MRR ${(bm.mrrSum / bm.count).toFixed(3)} -> ${(sm.mrrSum / sm.count).toFixed(3)}`
+    );
+  } else {
+    printPredictTable('', Object.keys(sem.byGroup), base.byGroup, sem.byGroup, base.total, sem.total);
+  }
 
   const bt = base.total;
   const st = sem.total;
@@ -768,6 +890,14 @@ async function main() {
   const deltaTop3 = ((st.top3 - bt.top3) / st.count) * 100;
   const deltaTop5 = ((st.top5 - bt.top5) / st.count) * 100;
   const deltaMrr = sMrr - bMrr;
+  const devMirBase = base.byPart.mirror;
+  const devMirSem = sem.byPart.mirror;
+  if (devExtendedGroups.length > 0 && devMirSem.count > 0) {
+    console.log(
+      `[DEV OVERALL] Top-1 ${fmtPct(bt.top1, bt.count)} -> ${fmtPct(st.top1, st.count)}, MRR ${bMrr.toFixed(3)} -> ${sMrr.toFixed(3)}, ` +
+        `Mirror Top-1 ${fmtPct(devMirSem.top1, devMirSem.count)} (base ${fmtPct(devMirBase.top1, devMirBase.count)})`
+    );
+  }
   console.log(
     `\nПрирост семантики+нейро: Top-1 ${deltaTop1 >= 0 ? '+' : ''}${deltaTop1.toFixed(1)} п.п., ` +
       `Top-3 ${deltaTop3 >= 0 ? '+' : ''}${deltaTop3.toFixed(1)} п.п., ` +
@@ -828,6 +958,7 @@ if (require.main === module) {
 
 module.exports = {
   CASES,
+  MIRROR_CASES,
   createEnv,
   clearRuntimeCaches,
   getPredictInputKey,
