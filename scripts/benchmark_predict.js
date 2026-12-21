@@ -214,7 +214,38 @@ const CASES = [
   { group: 'ru_case_inflection', type: 'query', prefix: 'ка', prev3Word: 'оплатить', prev2Word: 'новой', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карточкой'] },
   { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'машина', topicWords: ['дорога', 'город'], expected: ['которая'] },
   { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'письмо', topicWords: ['почта', 'ответ'], expected: ['которое'] },
-  { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'документы', topicWords: ['офис', 'договор'], expected: ['которые'] }
+  { group: 'ru_case_inflection', type: 'query', prefix: 'кот', prev2Word: '', prevWord: '', prevPunct: ',', prevClauseWord: 'документы', topicWords: ['офис', 'договор'], expected: ['которые'] },
+
+  // Смена языка на границе слов, как в validation ext_code_switch.
+  ...[
+    ['я уже отправил', 'pull', ['код', 'request', 'ветка']],
+    ['перед релизом обнови наш', 'server', ['логи', 'запросы', 'database']],
+    ['нам снова перенесли общий', 'deadline', ['проект', 'сроки', 'релиз']],
+    ['после тестов отправь на', 'review', ['задача', 'изменения']],
+    ['завтра перед созвоном пришлю', 'link', ['встреча', 'zoom', 'календарь']],
+    ['по итогам встречи please check', 'отчёт', ['данные', 'таблица', 'продажи']],
+    ['насчёт поездки let me know', 'когда', ['билеты', 'вылет', 'время']],
+    ['по задаче первый pull request', 'готов', ['код', 'тесты', 'ревью']],
+    ['для нашей встречи please', 'пришли', ['материалы', 'почта', 'повестка']],
+    ['я обновил дизайн please', 'проверь', ['макет', 'кнопки', 'цвет']]
+  ].map(([context, target, topicWords]) => {
+    const leftContext = context.split(' ');
+    return {
+      group: 'ext_code_switch', part: 'extended', type: 'query',
+      prefix: target.slice(0, 2), expected: [target], topicWords, leftContext,
+      prevWord: leftContext.at(-1), prev2Word: leftContext.at(-2)
+    };
+  }),
+
+  // Как в validation ext_typos: одна перестановка или соседняя клавиша в первых пяти буквах.
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'докму', prev2Word: 'пришли', prevWord: 'мне', topicWords: ['подпись', 'договор'], expected: ['документы'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'всрте', prev2Word: 'перенести', prevWord: 'нашу', topicWords: ['завтра', 'офис'], expected: ['встречу'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'почмн', prev2Word: 'надо', prevWord: 'быстро', topicWords: ['машина', 'ремонт'], expected: ['починить'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'рачпи', prev2Word: 'посмотри', prevWord: 'новое', topicWords: ['поезда', 'вокзал'], expected: ['расписание'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'mesas', prev2Word: 'send', prevWord: 'a', topicWords: ['phone', 'chat'], expected: ['message'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'proej', prev2Word: 'finish', prevWord: 'the', topicWords: ['deadline', 'team'], expected: ['project'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'tompr', prev2Word: 'see', prevWord: 'you', topicWords: ['morning', 'office'], expected: ['tomorrow'] },
+  { group: 'ext_typos', part: 'extended', type: 'query', prefix: 'wewth', prev2Word: 'check', prevWord: 'the', topicWords: ['rain', 'forecast'], expected: ['weather'] }
 ];
 
 function createEnv() {
@@ -718,7 +749,8 @@ async function main() {
     }
 
     if (withGap && mirrorGroups.length > 0) {
-      const devSem = await runMode(send, ctx, { semanticRerank: true, neuralRerank: true }, CASES);
+      const mirrorDev = CASES.filter(tc => mirrorGroups.includes(tc.group));
+      const devSem = await runMode(send, ctx, { semanticRerank: true, neuralRerank: true }, mirrorDev);
       console.log('\n=== Индикатор переобучения (dev - validation, ТОЛЬКО зеркальная часть) ===');
       console.log('Группа             | Dev Top-1 | Val Top-1     | Разрыв (dev-val)     | Dev MRR | Val MRR');
       console.log('-------------------+-----------+---------------+----------------------+---------+------------');
