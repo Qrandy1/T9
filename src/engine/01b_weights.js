@@ -64,6 +64,7 @@
     PREFIX_SESSION_PROPER_BONUS: 9000, // Бонус за имя собственное / CamelCase в Session Vocabulary
     PREFIX_SESSION_INFLECT_MULT: 1.55, // Множитель просклонённой формы русского термина из Session Vocabulary
     PREFIX_SEM_FLOOR_CAND_CAP: 8, // Макс. число семантических кандидатов для инъекции на коротких префиксах (<=2)
+    PREFIX_SEM_FLOOR_RU_STRONG_SLOT_CAP: 16, // Дополнительные кандидаты для согласования в сильном русском слоте
     PREFIX_SEM_FLOOR_VERB_COS_MIN: 0.30, // Мин. косинус Verb->Object для учёта в семантическом пороге
     PREFIX_SEM_FLOOR_VERB_COS_SLOPE: 0.45, // Наклон бонуса косинуса Verb->Object в семантическом пороге
     PREFIX_SEM_FLOOR_VERB_BONUS_CAP: 0.18, // Потолок косинусного бонуса Verb->Object в семантическом пороге
@@ -635,6 +636,7 @@
     SEMANTIC_PHRASE_BOOST_DAMP: 0.85, // Смягчение фразового тематического буста
     SEMANTIC_PREFIX1_MIN_COS: 0.44, // Мин. косинус для семантических кандидатов 1-буквенного префикса
     SEMANTIC_PREFIX2_MIN_COS: 0.30, // Мин. косинус для семантических кандидатов 2-буквенного префикса (калибровано под 4-слойное пространство neural_lm v2)
+    SEMANTIC_PREFIX2_RU_NUMERAL_MIN_COS: 0.18, // Порог отбора перед проверкой согласования с русским числительным
     SEMANTIC_PREFIX1_MAX_SCAN: 140, // Макс. глубина скана бакета 1-буквенного семантического поиска
     SEMANTIC_PREFIX2_MAX_SCAN: 384, // Макс. глубина скана бакета 2-буквенного семантического поиска
     SEMANTIC_NEXT_MIN_COS: 0.44, // Мин. косинус для семантической подкачки следующего слова

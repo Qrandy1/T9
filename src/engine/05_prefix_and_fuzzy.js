@@ -1302,14 +1302,22 @@
     }
 
     const index = state.index;
-    const semCandCap = T9_WEIGHTS.PREFIX_SEM_FLOOR_CAND_CAP;
+    const hasStrongRuNominalSlot =
+      state.semanticLangId === 'ru' &&
+      state.ruMorph &&
+      state.ruTargetSlot?.strength === 'strong' &&
+      state.ruTargetSlot.expectsNominal;
+    const semCandCap = hasStrongRuNominalSlot
+      ? T9_WEIGHTS.PREFIX_SEM_FLOOR_RU_STRONG_SLOT_CAP
+      : T9_WEIGHTS.PREFIX_SEM_FLOOR_CAND_CAP;
     const semCands = findSemanticPrefixCandidates(
       state.semanticCtxVec,
       state.normPrefix,
       state.context.semanticEmbeddings,
       state.semanticLangId,
       semCandCap,
-      state.semanticLangId === 'ru' ? state.ruMorph : null
+      state.semanticLangId === 'ru' ? state.ruMorph : null,
+      state.ruTargetSlot?.source === 'num'
     );
     const prioMult = resolveWordLangPriorityWeight(state.semanticLangId, state.priorityLang);
     const wSfVerbCosMin = T9_WEIGHTS.PREFIX_SEM_FLOOR_VERB_COS_MIN;

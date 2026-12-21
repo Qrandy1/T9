@@ -168,6 +168,8 @@ async function runTests() {
   const deepQueries = [
     { prefix: 'ст', prev3Word: 'лежит', prev2Word: 'прямо', prevWord: 'на', topicWords: ['кухня', 'завтрак', 'чашка', 'тарелка'], expected: ['столе'], topK: 2 },
     { prefix: 'пр', prev3Word: 'написать', prev2Word: 'очень', prevWord: 'длинную', topicWords: ['сервере', 'код', 'система'], expected: ['программу'], topK: 1 },
+    { prefix: 'пр', prev2Word: 'доволен', prevWord: 'новой', topicWords: ['сервер', 'код', 'компьютер', 'система'], expected: ['программой'], topK: 3 },
+    { prefix: 'ча', prev2Word: 'принести', prevWord: 'две', topicWords: ['кофе', 'завтрак', 'кухня', 'блюдце'], expected: ['чашки'], topK: 3 },
     { prefix: 'ка', prev3Word: 'оплатить', prev2Word: 'новой', prevWord: 'банковской', topicWords: ['банк', 'счет', 'деньги', 'магазин'], expected: ['картой', 'карточкой'], topK: 3 },
     { prefix: 'кот', prevPunct: ',', prevClauseWord: 'машина', expected: ['которая'], topK: 1 },
     { prefix: 'кот', prevPunct: ',', prevClauseWord: 'письмо', expected: ['которое'], topK: 1 },

@@ -2184,7 +2184,7 @@
     return out;
   }
 
-  function findSemanticPrefixCandidates(ctxVec, normPrefix, embeddings, langId, maxResults, ruMorph) {
+  function findSemanticPrefixCandidates(ctxVec, normPrefix, embeddings, langId, maxResults, ruMorph, isNumeralSlot) {
     if (!ctxVec || !normPrefix || !embeddings || !embeddings.vectors || !embeddings.words) return [];
     if (langId !== 'ru' && langId !== 'en') return [];
     const pLen = normPrefix.length;
@@ -2230,9 +2230,12 @@
       }
     }
 
-    const minCos = pLen === 1 ? SEMANTIC_PREFIX1_MIN_COS : SEMANTIC_PREFIX2_MIN_COS;
+    let minCos = pLen === 1 ? SEMANTIC_PREFIX1_MIN_COS : SEMANTIC_PREFIX2_MIN_COS;
+    if (pLen === 2 && langId === 'ru' && isNumeralSlot) {
+      minCos = T9_WEIGHTS.SEMANTIC_PREFIX2_RU_NUMERAL_MIN_COS;
+    }
     const maxScan = Math.min(bucket.length, pLen === 1 ? SEMANTIC_PREFIX1_MAX_SCAN : SEMANTIC_PREFIX2_MAX_SCAN);
-    const cap = Math.max(1, Math.min(Number(maxResults) || 4, 8));
+    const cap = Math.max(1, Math.min(Number(maxResults) || 4, T9_WEIGHTS.PREFIX_SEM_FLOOR_RU_STRONG_SLOT_CAP));
     const lim4 = dim - 3;
     const top = [];
 
