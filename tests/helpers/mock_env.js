@@ -457,6 +457,8 @@ function createRuntimeHarness(rootDir, opts = {}) {
   const storageData = clone(opts.initialStorage || {});
   const storageListeners = [];
   const bgMessageListeners = [];
+  // Необязательный отправитель клиентских сообщений (например, { tab: { incognito: true } }).
+  const clientSender = opts.sender && typeof opts.sender === 'object' ? opts.sender : {};
   const sources = loadSourcesAndCheck(
     rootDir,
     opts.files || [
@@ -492,7 +494,7 @@ function createRuntimeHarness(rootDir, opts = {}) {
             };
             let handled = false;
             for (const fn of bgMessageListeners) {
-              if (fn(msg, {}, finish) === true) handled = true;
+              if (fn(msg, clientSender, finish) === true) handled = true;
             }
             if (!handled && !settled) {
               reject(new Error('Unhandled runtime message: ' + msg.type));

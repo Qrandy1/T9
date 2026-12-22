@@ -14,7 +14,8 @@
     "test:quick": "node tests/run_all.js --parallel --quick",
     "e2e:fixtures": "node tests/e2e/build_fixtures.js",
     "test:e2e": "node tests/e2e/run_e2e.js",
-    "bench": "node scripts/benchmark.js"
+    "bench": "node scripts/benchmark.js",
+    "bench:punctuation": "node scripts/benchmark_punctuation.js"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
