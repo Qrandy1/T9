@@ -54,9 +54,70 @@ function applyCaseForSelection(replacement, source) {
   return replacement;
 }
 
+function buildPunctuationRuleOptions(opts) {
+  const o = opts || {};
+  return {
+    typographySpaces: o.typographySpaces !== undefined ? Boolean(o.typographySpaces) : bgSettings.typographySpaces !== false,
+    typographyQuotes: o.typographyQuotes !== undefined ? Boolean(o.typographyQuotes) : bgSettings.typographyQuotes !== false,
+    typographyEllipsis: o.typographyEllipsis !== undefined ? Boolean(o.typographyEllipsis) : bgSettings.typographyEllipsis !== false,
+    typographyDash: o.typographyDash !== undefined ? Boolean(o.typographyDash) : bgSettings.typographyDash !== false,
+    typographyRanges: o.typographyRanges !== undefined ? Boolean(o.typographyRanges) : bgSettings.typographyRanges !== false,
+    isFiniteVerb: (word) => Boolean(ruMorph && ENGINE.lookupRuVerb(word, ruMorph)),
+    nominalReadings: (word) => ruMorph ? ENGINE.analyzeRuNominalWord(word, word.toLocaleLowerCase('ru').replace(/ё/g, 'е'), ruMorph) : null,
+    nominalListCompatible: (items) => {
+      if (!ruMorph || !Array.isArray(items) || items.length < 3) return false;
+      const lists = items.map((word) => ENGINE.analyzeRuNominalWord(
+        word,
+        word.toLocaleLowerCase('ru').replace(/ё/g, 'е'),
+        ruMorph
+      ));
+      if (lists.some((list) => !Array.isArray(list))) return false;
+      let common = 0x7fffffff;
+      for (const list of lists) {
+        let wordCases = 0;
+        for (const reading of list) {
+          if (reading.pos === 'noun') wordCases |= reading.caseMask;
+        }
+        common &= wordCases;
+      }
+      return Boolean(common & ~ENGINE.RU_CASE_NOM);
+    }
+  };
+}
+
 function fixSelectedText(index, rawText, opts = {}) {
   if (typeof rawText !== 'string' || !rawText || rawText.length > 4000) {
-    return { fixedText: typeof rawText === 'string' ? rawText : '', changedCount: 0 };
+    return { fixedText: typeof rawText === 'string' ? rawText : '', changedCount: 0, edits: [] };
+  }
+
+  const enableSmartCommas =
+    opts.smartRussianCommas !== undefined
+      ? Boolean(opts.smartRussianCommas)
+      : bgSettings.smartRussianCommas !== false;
+  const enabledLanguages = Array.isArray(opts.enabledLanguages) ? opts.enabledLanguages : bgSettings.enabledLanguages;
+  const canUsePunctuationRules =
+    enableSmartCommas &&
+    (!Array.isArray(enabledLanguages) || enabledLanguages.includes('ru')) &&
+    typeof T9_PUNCTUATION_RULES !== 'undefined';
+
+  // Явное действие «Пунктуация» в мини-панели: только знаки и типографика,
+  // слова, разметка и абзацы не меняются. Превью возвращает список правок.
+  if (opts.punctuationOnly) {
+    if (!canUsePunctuationRules) return { fixedText: rawText, changedCount: 0, edits: [] };
+    const punctuation = T9_PUNCTUATION_RULES.apply(rawText, buildPunctuationRuleOptions(opts));
+    return {
+      fixedText: punctuation.text,
+      changedCount: punctuation.edits.length,
+      edits: punctuation.edits.map((edit) => ({
+        start: edit.start,
+        end: edit.end,
+        original: edit.original,
+        replacement: edit.replacement,
+        reason: edit.reason,
+        category: edit.category,
+        subtype: edit.subtype || ''
+      }))
+    };
   }
 
   const parts = rawText.split(/(\s+)/);
@@ -273,39 +334,8 @@ function fixSelectedText(index, rawText, opts = {}) {
     }
   }
 
-  const enableSmartCommas =
-    opts.smartRussianCommas !== undefined
-      ? Boolean(opts.smartRussianCommas)
-      : bgSettings.smartRussianCommas !== false;
-  const enabledLanguages = Array.isArray(opts.enabledLanguages) ? opts.enabledLanguages : bgSettings.enabledLanguages;
-  if (
-    enableSmartCommas &&
-    (!Array.isArray(enabledLanguages) || enabledLanguages.includes('ru')) &&
-    (!opts.aggressiveness || opts.aggressiveness !== 'soft') &&
-    typeof T9_PUNCTUATION_RULES !== 'undefined'
-  ) {
-    const punctuation = T9_PUNCTUATION_RULES.apply(parts.join(''), {
-      isFiniteVerb: (word) => Boolean(ruMorph && ENGINE.lookupRuVerb(word, ruMorph)),
-      nominalReadings: (word) => ruMorph ? ENGINE.analyzeRuNominalWord(word, word.toLocaleLowerCase('ru').replace(/ё/g, 'е'), ruMorph) : null,
-      nominalListCompatible: (items) => {
-        if (!ruMorph || !Array.isArray(items) || items.length < 3) return false;
-        const lists = items.map((word) => ENGINE.analyzeRuNominalWord(
-          word,
-          word.toLocaleLowerCase('ru').replace(/ё/g, 'е'),
-          ruMorph
-        ));
-        if (lists.some((list) => !Array.isArray(list))) return false;
-        let common = 0x7fffffff;
-        for (const list of lists) {
-          let wordCases = 0;
-          for (const reading of list) {
-            if (reading.pos === 'noun') wordCases |= reading.caseMask;
-          }
-          common &= wordCases;
-        }
-        return Boolean(common & ~ENGINE.RU_CASE_NOM);
-      }
-    });
+  if (canUsePunctuationRules && (!opts.aggressiveness || opts.aggressiveness !== 'soft')) {
+    const punctuation = T9_PUNCTUATION_RULES.apply(parts.join(''), buildPunctuationRuleOptions(opts));
     if (punctuation.edits.length) {
       changedCount += punctuation.edits.length;
       return { fixedText: punctuation.text, changedCount };

@@ -1237,7 +1237,13 @@
 
   function computeSmartRussianCommaEdit(rawBeforeCaret) {
     if (!rawBeforeCaret || !globalThis.T9_PUNCTUATION_RULES) return null;
-    return globalThis.T9_PUNCTUATION_RULES.findAtBoundary(rawBeforeCaret.replace(/\u00A0/g, ' '));
+    return globalThis.T9_PUNCTUATION_RULES.findAtBoundary(rawBeforeCaret.replace(/\u00A0/g, ' '), {
+      typographySpaces: settings.typographySpaces !== false,
+      typographyQuotes: settings.typographyQuotes !== false,
+      typographyEllipsis: settings.typographyEllipsis !== false,
+      typographyDash: settings.typographyDash !== false,
+      typographyRanges: settings.typographyRanges !== false
+    });
   }
 
   function tryApplySmartRussianComma(target) {

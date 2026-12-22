@@ -741,6 +741,11 @@
     optDoubleSpaceEl.checked = currentSettings.doubleSpaceDot;
     optAutoCapEl.checked = currentSettings.autoCapitalize;
     optSmartRuCommasEl.checked = currentSettings.smartRussianCommas;
+    optTypographySpacesEl.checked = currentSettings.typographySpaces !== false;
+    optTypographyQuotesEl.checked = currentSettings.typographyQuotes !== false;
+    optTypographyEllipsisEl.checked = currentSettings.typographyEllipsis !== false;
+    optTypographyDashEl.checked = currentSettings.typographyDash !== false;
+    optTypographyRangesEl.checked = currentSettings.typographyRanges !== false;
     optIgnoreUppercaseEl.checked = currentSettings.ignoreUppercase;
     optIgnoreDigitsEl.checked = currentSettings.ignoreWordsWithDigits;
     optIgnoreUrlsEl.checked = currentSettings.ignoreUrlsAndTags;

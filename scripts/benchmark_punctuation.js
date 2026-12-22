@@ -62,11 +62,11 @@ const ISOLATION_SETTINGS = {
 
 const VARIANTS = {
   current: {
-    title: 'Общие контекстные правила (17.5-A)',
+    title: 'Общие правила пунктуации и типографики (17.5-A/B)',
     available: true
   },
   rules_v2: {
-    title: 'Общие контекстные правила (17.5-A)',
+    title: 'Общие правила пунктуации и типографики (17.5-A/B)',
     available: true
   },
   model: {

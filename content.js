@@ -63,6 +63,165 @@
     return !/(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|`[^`]*`|(?:^|\s)\/[\w/-]+)/iu.test(text);
   }
 
+  // Технические и программные фрагменты не участвуют в типографике:
+  // фигурные скобки, стрелки, сравнения, теги и типовые CLI-команды.
+  function isCodeLikeText(text) {
+    return /[{}`]|=>|===?|!==?|<\/?[a-z][^>]*>|\b(?:echo|printf|grep|sed|awk|curl|wget|npm|npx|node|python|git|docker|kubectl|chmod|sudo)\b/i.test(text);
+  }
+
+  function typographyFlags(options) {
+    const opts = options || {};
+    if (opts.typography === false) {
+      return { spaces: false, quotes: false, ellipsis: false, dash: false, ranges: false };
+    }
+    const nested = opts.typography && typeof opts.typography === 'object' ? opts.typography : null;
+    const read = (fullKey, shortKey) => {
+      if (opts[fullKey] !== undefined) return opts[fullKey] !== false;
+      if (nested && nested[shortKey] !== undefined) return nested[shortKey] !== false;
+      return true;
+    };
+    return {
+      spaces: read('typographySpaces', 'spaces'),
+      quotes: read('typographyQuotes', 'quotes'),
+      ellipsis: read('typographyEllipsis', 'ellipsis'),
+      dash: read('typographyDash', 'dash'),
+      ranges: read('typographyRanges', 'ranges')
+    };
+  }
+
+  function rangesOverlap(aStart, aEnd, bStart, bEnd) {
+    if (aStart === aEnd) return bStart <= aStart && aStart <= bEnd;
+    if (bStart === bEnd) return aStart <= bStart && bStart <= aEnd;
+    return aStart < bEnd && aEnd > bStart;
+  }
+
+  function pushTypographyEdit(edits, text, start, end, replacement, reason, subtype) {
+    if (start < 0 || end < start || end > text.length) return false;
+    const original = text.slice(start, end);
+    if (original === replacement) return false;
+    for (const existing of edits) {
+      if (rangesOverlap(start, end, existing.start, existing.end)) return false;
+    }
+    edits.push({
+      start,
+      end,
+      original,
+      replacement,
+      reason,
+      action: 'apply',
+      category: 'typography',
+      subtype
+    });
+    return true;
+  }
+
+  function hasCalculatorContext(text) {
+    return /\d[ \t]*[+*/=][ \t]*\d|[+*/=][ \t]*\d/.test(text);
+  }
+
+  function appendTypographyEdits(source, edits, options, flags) {
+    if (!flags) return;
+    const atBoundary = Boolean(options && options.atBoundary);
+
+    // 1. Многоточие одним знаком (до правила пробелов, чтобы не спорить за точки).
+    if (flags.ellipsis) {
+      const re = /[ \t]*\.{3,}/g;
+      let m;
+      while ((m = re.exec(source)) !== null) {
+        const start = m.index;
+        const end = start + m[0].length;
+        const next = source[end] || '';
+        if (/\d/.test(next)) continue;
+        const replacement = /[A-Za-zА-Яа-яЁё]/.test(next) ? '… ' : '…';
+        pushTypographyEdit(edits, source, start, end, replacement, 'Многоточие одним знаком', 'ellipsis');
+      }
+    }
+
+    // 2. Пробелы у знаков препинания: убираем пробел перед знаком и
+    // нормализуем один пробел после него, если дальше идёт слово.
+    if (flags.spaces) {
+      const closeRe = /[ \t]+([,.;:!?…»)\]])([ \t]*)/g;
+      let m;
+      while ((m = closeRe.exec(source)) !== null) {
+        const mark = m[1];
+        const markIndex = m.index + m[0].indexOf(mark);
+        if (mark === '.' && (source[markIndex - 1] === '.' || source[markIndex + 1] === '.')) continue;
+        if (mark === '…' && source[markIndex + 1] === '.') continue;
+        const start = m.index;
+        const end = start + m[0].length;
+        const after = source[end] || '';
+        const replacement = mark + (/[\p{L}\p{N}]/u.test(after) || /[«("'\[“„]/u.test(after) ? ' ' : '');
+        pushTypographyEdit(
+          edits,
+          source,
+          start,
+          end,
+          replacement,
+          mark === '…' ? 'Пробел перед многоточием' : 'Пробел перед знаком препинания',
+          'spaces'
+        );
+      }
+      const openRe = /([«(\[])[ \t]+/g;
+      while ((m = openRe.exec(source)) !== null) {
+        pushTypographyEdit(edits, source, m.index, m.index + m[0].length, m[1], 'Пробел после открывающей скобки или кавычки', 'spaces');
+      }
+    }
+
+    // 3. Прямые кавычки вокруг словесного текста → «ёлочки».
+    if (flags.quotes) {
+      const re = /"([^"\n]{1,200})"/g;
+      let m;
+      while ((m = re.exec(source)) !== null) {
+        const inner = m[1];
+        if (!/[А-Яа-яЁё]/.test(inner)) continue;
+        if (/[{}<>=/\\|;]/.test(inner)) continue;
+        if (/^\s|\s$/.test(inner)) continue;
+        const start = m.index;
+        const end = start + m[0].length;
+        const prev = start > 0 ? source[start - 1] : '';
+        const next = source[end] || '';
+        if (/[\p{L}\p{N}_]/u.test(prev) || /[\p{L}\p{N}_]/u.test(next)) continue;
+        pushTypographyEdit(edits, source, start, end, `«${inner}»`, 'Кавычки-ёлочки', 'quotes');
+      }
+    }
+
+    // 4. Диапазоны чисел: только с пробелами вокруг дефиса и вне арифметики.
+    if (flags.ranges && !hasCalculatorContext(source)) {
+      const re = /(?<![\p{L}\p{N}.,])(\d+)[ \t]+[-–—][ \t]+(\d+)(?![\p{N}])/gu;
+      let m;
+      while ((m = re.exec(source)) !== null) {
+        const start = m.index;
+        const end = start + m[0].length;
+        const rest = source.slice(end);
+        if (!atBoundary) {
+          if (!/^[ \t]+\p{L}/u.test(rest)) continue;
+        } else if (!(rest === '' || /^[ \t]*$/.test(rest) || /^[ \t]+\p{L}/u.test(rest))) {
+          continue;
+        }
+        pushTypographyEdit(edits, source, start, end, `${m[1]}–${m[2]}`, 'Короткое тире в диапазоне', 'ranges');
+      }
+    }
+
+    // 5. Тире: в начале реплики, между словами и одиночный дефис при вводе.
+    if (flags.dash) {
+      const startRe = /(^|\n)([ \t]*)-[ \t]+/g;
+      let m;
+      while ((m = startRe.exec(source)) !== null) {
+        const start = m.index + m[1].length;
+        const end = m.index + m[0].length;
+        pushTypographyEdit(edits, source, start, end, '— ', 'Тире в начале реплики', 'dash');
+      }
+      if (atBoundary && /^[ \t]*-[ \t]*$/.test(source)) {
+        const idx = source.indexOf('-');
+        pushTypographyEdit(edits, source, idx, source.length, '—', 'Тире в начале реплики', 'dash');
+      }
+      const dashRe = /(?<=\p{L})[ \t]+[-–][ \t]+(?=\p{L})/gu;
+      while ((m = dashRe.exec(source)) !== null) {
+        pushTypographyEdit(edits, source, m.index, m.index + m[0].length, ' — ', 'Тире между словами', 'dash');
+      }
+    }
+  }
+
   function isVerb(word, opts) {
     if (!word) return false;
     if (opts && typeof opts.isFiniteVerb === 'function') {
@@ -219,6 +378,20 @@
         ['вместо', 'для'].includes(current.lower) && next.lower === 'того' && next2 && next2.lower === 'чтобы';
       if (!compound) continue;
       if (current.lower === 'так' && list[i - 1] && ['все', 'всё'].includes(list[i - 1].lower)) continue;
+      let compoundEndIndex = i + 1;
+      if (current.lower === 'несмотря') {
+        if (list[i + 2] && list[i + 2].lower === 'то') {
+          compoundEndIndex = i + 2;
+          if (list[i + 3] && ['что', 'чтобы'].includes(list[i + 3].lower)) compoundEndIndex = i + 3;
+        }
+      } else if (['вместо', 'для'].includes(current.lower)) {
+        compoundEndIndex = i + 2;
+      }
+      const afterCompound = list[compoundEndIndex + 1];
+      const compoundSpanEnd = afterCompound ? afterCompound.start : source.length;
+      // Запятая уже стоит внутри составного союза («несмотря на то, что»,
+      // «вместо того, чтобы»): повторный проход не должен добавлять вторую.
+      if (/,/.test(source.slice(current.start, compoundSpanEnd))) continue;
       const afterIndex = ['вместо', 'для'].includes(current.lower) ? i + 3 : i + 2;
       const hasRightPredicate = hasClausePredicate(list, afterIndex, Math.min(list.length, afterIndex + 7), opts);
       if (hasRightPredicate || opts.atBoundary && afterIndex === list.length ||
@@ -390,6 +563,10 @@
       addHint(source.length, source.trim(), 'Вопросительная интонация не определяется надёжно по тексту', 'question');
     }
 
+    if (!isCodeLikeText(source)) {
+      appendTypographyEdits(source, edits, opts, typographyFlags(opts));
+    }
+
     edits.sort((a, b) => a.start - b.start || a.end - b.end);
     const unique = [];
     let last = -1;
@@ -439,6 +616,38 @@
           category: 'intro'
         };
       }
+    }
+    // Типографика применяется ко всему уже набранному префиксу: при нажатии
+    // пробела можно исправить и знак перед последним словом, и несколько знаков сразу.
+    const typographyEdits = result.edits.filter((item) => item.category === 'typography');
+    if (typographyEdits.length > 0) {
+      const relevant = result.edits
+        .slice()
+        .sort((a, b) => a.start - b.start || a.end - b.end);
+      let firstStart = source.length;
+      for (const item of relevant) firstStart = Math.min(firstStart, item.start);
+      let value = source.slice(firstStart);
+      for (let i = relevant.length - 1; i >= 0; i -= 1) {
+        const item = relevant[i];
+        const relStart = item.start - firstStart;
+        const relEnd = item.end - firstStart;
+        if (relStart < 0 || relEnd < relStart || relEnd > value.length) continue;
+        value = value.slice(0, relStart) + item.replacement + value.slice(relEnd);
+      }
+      const primary = typographyEdits[typographyEdits.length - 1];
+      return {
+        start: firstStart,
+        end: source.length,
+        replaceLen: source.length - firstStart,
+        replacement: value,
+        originalSlice: source.slice(firstStart),
+        displayFrom: source.slice(firstStart),
+        displayTo: value,
+        reason: primary.reason,
+        action: 'apply',
+        category: 'typography',
+        subtype: primary.subtype
+      };
     }
     const edit = result.edits.find((item) => item.end === source.length || item.start === source.length);
     if (edit) {
@@ -575,6 +784,11 @@
         doubleSpaceDot: true,
         autoCapitalize: true,
         smartRussianCommas: true,
+        typographySpaces: true,
+        typographyQuotes: true,
+        typographyEllipsis: true,
+        typographyDash: true,
+        typographyRanges: true,
         ignoreUppercase: true,
         ignoreWordsWithDigits: true,
         ignoreUrlsAndTags: true,
@@ -745,6 +959,11 @@
   let selToolbarTarget = null;
   let selToolbarInfo = null;
   let selToolbarRequestId = 0;
+  let punctPreviewEl = null;
+  let punctPreviewTextEl = null;
+  let punctPreviewTitleEl = null;
+  let punctPreviewListEl = null;
+  let selPunctuationPreview = null;
 
   let activeTarget = null; // { kind: 'input' | 'contenteditable', el: HTMLElement }
   let suggestions = [];
@@ -1281,6 +1500,16 @@
       selToolbarEl.style.setProperty('--t9-sel-accent', accent);
       selToolbarEl.style.setProperty('--t9-sel-hover', hexToRgbaSafe(accent, dark ? 0.24 : 0.12));
       selToolbarEl.style.setProperty('--t9-backdrop', settings.popupBlur ? 'blur(14px) saturate(160%)' : 'none');
+    }
+    if (punctPreviewEl) {
+      punctPreviewEl.setAttribute('data-theme', settings.theme);
+      punctPreviewEl.style.setProperty('--t9-sel-bg', toastBg);
+      punctPreviewEl.style.setProperty('--t9-sel-accent', accent);
+      punctPreviewEl.style.setProperty('--t9-sel-hover', hexToRgbaSafe(accent, dark ? 0.24 : 0.12));
+      punctPreviewEl.style.setProperty('--t9-sel-border', dark ? 'rgba(148, 163, 184, 0.24)' : 'rgba(15, 23, 42, 0.14)');
+      punctPreviewEl.style.setProperty('--t9-sel-text', dark ? '#f1f5f9' : '#0f172a');
+      punctPreviewEl.style.setProperty('--t9-sel-divider', dark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(15, 23, 42, 0.1)');
+      punctPreviewEl.style.setProperty('--t9-backdrop', settings.popupBlur ? 'blur(14px) saturate(160%)' : 'none');
     }
   }
   function getDeepActiveElement() {
@@ -4059,7 +4288,110 @@
       .t9-sel-btn + .t9-sel-btn {
         position: relative;
       }
+      .t9-punct-preview {
+        --t9-sel-bg: rgba(255, 255, 255, 0.94);
+        --t9-sel-text: #0f172a;
+        --t9-sel-border: rgba(15, 23, 42, 0.14);
+        --t9-sel-hover: rgba(37, 99, 235, 0.12);
+        --t9-sel-accent: #2563eb;
+        --t9-sel-divider: rgba(15, 23, 42, 0.1);
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 2147483646;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: min(340px, calc(100vw - 16px));
+        max-height: min(260px, calc(100vh - 16px));
+        padding: 9px 10px;
+        border-radius: 11px;
+        background: var(--t9-sel-bg);
+        color: var(--t9-sel-text);
+        border: 1px solid var(--t9-sel-border);
+        box-shadow: 0 14px 34px rgba(15, 23, 42, 0.22), 0 2px 7px rgba(15, 23, 42, 0.1);
+        backdrop-filter: var(--t9-backdrop, blur(14px) saturate(160%));
+        -webkit-backdrop-filter: var(--t9-backdrop, blur(14px) saturate(160%));
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        font-size: 11.5px;
+        line-height: 1.35;
+        pointer-events: none;
+        user-select: none;
+        visibility: hidden;
+        opacity: 0;
+        transform: translateY(4px) scale(0.98);
+        transition: opacity 110ms ease, transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 110ms;
+      }
+      .t9-punct-preview.is-open {
+        visibility: visible;
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        pointer-events: auto;
+        transition: opacity 110ms ease, transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0s;
+      }
+      .t9-punct-title {
+        font-weight: 600;
+        font-size: 12px;
+      }
+      .t9-punct-text {
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow: auto;
+        max-height: 96px;
+        padding: 6px 7px;
+        border-radius: 7px;
+        border: 1px solid var(--t9-sel-divider);
+        background: rgba(148, 163, 184, 0.1);
+        user-select: text;
+      }
+      .t9-punct-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        overflow: auto;
+        max-height: 72px;
+        font-size: 11px;
+        opacity: 0.85;
+      }
+      .t9-punct-item {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .t9-punct-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+      .t9-punct-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--t9-sel-text);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 5px 10px;
+        border-radius: 7px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 90ms ease, color 90ms ease;
+      }
+      .t9-punct-btn:hover {
+        background: var(--t9-sel-hover);
+        color: var(--t9-sel-accent);
+      }
+      .t9-punct-btn[data-preview-action="accept"] {
+        color: var(--t9-sel-accent);
+        background: rgba(37, 99, 235, 0.1);
+      }
       .t9-sel-toolbar[data-theme="dark"] {
+        --t9-sel-bg: rgba(24, 33, 49, 0.94);
+        --t9-sel-text: #f1f5f9;
+        --t9-sel-border: rgba(148, 163, 184, 0.24);
+        --t9-sel-divider: rgba(148, 163, 184, 0.18);
+      }
+      .t9-punct-preview[data-theme="dark"] {
         --t9-sel-bg: rgba(24, 33, 49, 0.94);
         --t9-sel-text: #f1f5f9;
         --t9-sel-border: rgba(148, 163, 184, 0.24);
@@ -4097,6 +4429,12 @@
           --toast-dot: #34d399;
         }
         .t9-sel-toolbar[data-theme="auto"] {
+          --t9-sel-bg: rgba(24, 33, 49, 0.94);
+          --t9-sel-text: #f1f5f9;
+          --t9-sel-border: rgba(148, 163, 184, 0.24);
+          --t9-sel-divider: rgba(148, 163, 184, 0.18);
+        }
+        .t9-punct-preview[data-theme="auto"] {
           --t9-sel-bg: rgba(24, 33, 49, 0.94);
           --t9-sel-text: #f1f5f9;
           --t9-sel-border: rgba(148, 163, 184, 0.24);
@@ -4199,6 +4537,7 @@
 
     const selActions = [
       { action: 'fix', label: 'Исправить', title: 'Исправить опечатки и раскладку в выделении' },
+      { action: 'punctuation', label: 'Пунктуация', title: 'Предложить знаки препинания и типографику для выделенного текста' },
       { action: 'layout', label: 'Раскладка', title: 'Перевести раскладку EN ↔ RU' },
       { action: 'translit', label: 'Транслит', title: 'Перевести транслит в кириллицу (privet → привет)' },
       { action: 'case', label: 'Регистр', title: 'Переключить регистр (Строчный / ЗАГЛАВНЫЙ / С заглавной)' }
@@ -4213,11 +4552,49 @@
       selToolbarEl.appendChild(btn);
     }
 
+    punctPreviewEl = document.createElement('div');
+    punctPreviewEl.className = 't9-punct-preview';
+    punctPreviewEl.setAttribute('role', 'dialog');
+    punctPreviewEl.setAttribute('aria-label', 'Предложенная пунктуация');
+    punctPreviewEl.setAttribute('aria-hidden', 'true');
+    punctPreviewEl.setAttribute('data-theme', settings.theme);
+
+    punctPreviewTitleEl = document.createElement('div');
+    punctPreviewTitleEl.className = 't9-punct-title';
+    punctPreviewTitleEl.textContent = 'Пунктуация';
+
+    punctPreviewTextEl = document.createElement('div');
+    punctPreviewTextEl.className = 't9-punct-text';
+
+    punctPreviewListEl = document.createElement('div');
+    punctPreviewListEl.className = 't9-punct-list';
+
+    const punctActionsEl = document.createElement('div');
+    punctActionsEl.className = 't9-punct-actions';
+    const punctAcceptBtn = document.createElement('button');
+    punctAcceptBtn.type = 'button';
+    punctAcceptBtn.className = 't9-punct-btn';
+    punctAcceptBtn.dataset.previewAction = 'accept';
+    punctAcceptBtn.textContent = 'Применить';
+    const punctDeclineBtn = document.createElement('button');
+    punctDeclineBtn.type = 'button';
+    punctDeclineBtn.className = 't9-punct-btn';
+    punctDeclineBtn.dataset.previewAction = 'decline';
+    punctDeclineBtn.textContent = 'Отклонить';
+    punctActionsEl.appendChild(punctAcceptBtn);
+    punctActionsEl.appendChild(punctDeclineBtn);
+
+    punctPreviewEl.appendChild(punctPreviewTitleEl);
+    punctPreviewEl.appendChild(punctPreviewTextEl);
+    punctPreviewEl.appendChild(punctPreviewListEl);
+    punctPreviewEl.appendChild(punctActionsEl);
+
     shadowRoot.appendChild(style);
     shadowRoot.appendChild(mirrorEl);
     shadowRoot.appendChild(popupEl);
     shadowRoot.appendChild(toastEl);
     shadowRoot.appendChild(selToolbarEl);
+    shadowRoot.appendChild(punctPreviewEl);
 
     selToolbarEl.addEventListener('mousedown', (event) => {
       event.preventDefault();
@@ -4230,6 +4607,19 @@
       event.preventDefault();
       event.stopPropagation();
       runSelectionToolbarAction(btn.dataset.action);
+    });
+
+    punctPreviewEl.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+    });
+
+    punctPreviewEl.addEventListener('click', (event) => {
+      const target = event.target;
+      const btn = target && typeof target.closest === 'function' ? target.closest('.t9-punct-btn') : null;
+      if (!btn || !btn.dataset || !btn.dataset.previewAction) return;
+      event.preventDefault();
+      event.stopPropagation();
+      runPunctuationPreviewAction(btn.dataset.previewAction);
     });
 
     toastEl.addEventListener('mousedown', (event) => {
@@ -5170,11 +5560,19 @@
       }
     }
   }
+  function hidePunctuationPreview() {
+    selPunctuationPreview = null;
+    if (!punctPreviewEl) return;
+    punctPreviewEl.classList.remove('is-open');
+    punctPreviewEl.setAttribute('aria-hidden', 'true');
+  }
+
   function hideSelectionToolbar(immediate) {
     selToolbarOpen = false;
     selToolbarTarget = null;
     selToolbarInfo = null;
     selToolbarRequestId += 1;
+    hidePunctuationPreview();
     if (!selToolbarEl) return;
     selToolbarEl.setAttribute('aria-hidden', 'true');
     if (immediate) {
@@ -5184,6 +5582,450 @@
       selToolbarEl.style.transition = '';
     } else {
       selToolbarEl.classList.remove('is-open');
+    }
+  }
+
+  function collectContentEditableTextSegments(root) {
+    const segments = [];
+    let position = 0;
+    const walk = (node) => {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        const text = String(node.data || '');
+        segments.push({ node, start: position, end: position + text.length });
+        position += text.length;
+        return;
+      }
+      if (node.nodeType === 1) {
+        const children = node.childNodes || [];
+        for (let i = 0; i < children.length; i += 1) walk(children[i]);
+      }
+    };
+    walk(root);
+    return { segments, length: position };
+  }
+
+  function textLengthOfNode(node) {
+    if (!node) return 0;
+    if (node.nodeType === 3) return String(node.data || '').length;
+    let total = 0;
+    const children = node.childNodes || [];
+    for (let i = 0; i < children.length; i += 1) total += textLengthOfNode(children[i]);
+    return total;
+  }
+
+  function contentEditableBoundaryOffset(root, targetNode, targetOffset) {
+    if (!root || !targetNode) return -1;
+    let position = 0;
+    let found = -1;
+    const walk = (node) => {
+      if (found >= 0 || !node) return;
+      if (node.nodeType === 3) {
+        const length = String(node.data || '').length;
+        if (node === targetNode) {
+          found = position + Math.max(0, Math.min(Number(targetOffset) || 0, length));
+          return;
+        }
+        position += length;
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (node === targetNode) {
+        const children = node.childNodes || [];
+        const limit = Math.max(0, Math.min(Number(targetOffset) || 0, children.length));
+        let extra = 0;
+        for (let i = 0; i < limit; i += 1) extra += textLengthOfNode(children[i]);
+        found = position + extra;
+        return;
+      }
+      const children = node.childNodes || [];
+      for (let i = 0; i < children.length; i += 1) {
+        walk(children[i]);
+        if (found >= 0) return;
+      }
+    };
+    walk(root);
+    return found;
+  }
+
+  function resolveTextSegmentPoint(segments, offset, preferPrevious) {
+    if (!Array.isArray(segments) || segments.length === 0) return null;
+    if (preferPrevious) {
+      for (let i = 0; i < segments.length; i += 1) {
+        const seg = segments[i];
+        if (offset >= seg.start && offset <= seg.end) {
+          return { node: seg.node, offset: offset - seg.start };
+        }
+      }
+    } else {
+      for (let i = 0; i < segments.length; i += 1) {
+        const seg = segments[i];
+        if (offset >= seg.start && offset < seg.end) {
+          return { node: seg.node, offset: offset - seg.start };
+        }
+      }
+      const last = segments[segments.length - 1];
+      if (offset === last.end) return { node: last.node, offset: last.end - last.start };
+    }
+    return null;
+  }
+
+  function isRichTextEditorRoot(root) {
+    if (!root) return false;
+    try {
+      const selector = '.ProseMirror, .ql-editor, .DraftEditor-root, [data-slate-editor="true"], [data-lexical-editor="true"], rich-textarea';
+      if (typeof root.matches === 'function' && root.matches(selector)) return true;
+      return typeof root.closest === 'function' && Boolean(root.closest(selector));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function findContentEditableBlock(node, root) {
+    let current = node && node.nodeType === 3 ? node.parentNode : node;
+    while (current && current !== root) {
+      if (
+        current.nodeType === 1 &&
+        typeof BLOCK_TAGS !== 'undefined' &&
+        BLOCK_TAGS.has(String(current.tagName || '').toUpperCase())
+      ) {
+        return current;
+      }
+      current = current.parentNode;
+    }
+    return root;
+  }
+
+  function buildContentEditableSelectionModel(root, range) {
+    if (!root || !range) return null;
+    const absStart = contentEditableBoundaryOffset(root, range.startContainer, range.startOffset);
+    const absEnd = contentEditableBoundaryOffset(root, range.endContainer, range.endOffset);
+    if (absStart < 0 || absEnd < absStart) return null;
+    const items = [];
+    let text = '';
+    let position = 0;
+    let included = false;
+    let lastBlock = null;
+    const appendSeparator = () => {
+      const last = items[items.length - 1];
+      if (!last || last.type === 'sep') return;
+      items.push({
+        type: 'sep',
+        analysisStart: text.length,
+        analysisEnd: text.length + 1
+      });
+      text += '\n';
+    };
+    const walk = (node, block) => {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        const data = String(node.data || '');
+        const nodeStart = position;
+        const nodeEnd = position + data.length;
+        position = nodeEnd;
+        const from = Math.max(0, absStart - nodeStart);
+        const to = Math.min(data.length, absEnd - nodeStart);
+        if (to <= from) return;
+        if (included && block !== lastBlock) appendSeparator();
+        const analysisStart = text.length;
+        const slice = data.slice(from, to);
+        items.push({
+          type: 'text',
+          node,
+          localStart: from,
+          localEnd: to,
+          analysisStart,
+          analysisEnd: analysisStart + slice.length
+        });
+        text += slice;
+        included = true;
+        lastBlock = block;
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (node.tagName === 'BR') {
+        if (included && position >= absStart && position <= absEnd) appendSeparator();
+        return;
+      }
+      let nextBlock = block;
+      if (
+        node !== root &&
+        typeof BLOCK_TAGS !== 'undefined' &&
+        BLOCK_TAGS.has(String(node.tagName || '').toUpperCase())
+      ) {
+        nextBlock = node;
+      }
+      const children = node.childNodes || [];
+      for (let i = 0; i < children.length; i += 1) walk(children[i], nextBlock);
+    };
+    walk(root, root);
+    return { text, items, absStart, absEnd };
+  }
+
+  function mapContentEditableModelEdit(model, start, end) {
+    if (!model || !Array.isArray(model.items) || end < start) return null;
+    const items = model.items;
+    if (start === end) {
+      for (let i = items.length - 1; i >= 0; i -= 1) {
+        const item = items[i];
+        if (item.type !== 'text') continue;
+        if (start >= item.analysisStart && start <= item.analysisEnd) {
+          const local = item.localStart + (start - item.analysisStart);
+          return { node: item.node, localStart: local, localEnd: local };
+        }
+      }
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        if (item.type !== 'text') continue;
+        if (start >= item.analysisStart && start < item.analysisEnd) {
+          const local = item.localStart + (start - item.analysisStart);
+          return { node: item.node, localStart: local, localEnd: local };
+        }
+      }
+      return null;
+    }
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (item.type !== 'text') continue;
+      if (start >= item.analysisStart && end <= item.analysisEnd) {
+        return {
+          node: item.node,
+          localStart: item.localStart + (start - item.analysisStart),
+          localEnd: item.localStart + (end - item.analysisStart)
+        };
+      }
+    }
+    return null;
+  }
+
+  function setContentEditableSelectionByRootOffsets(root, absStart, absEnd) {
+    const data = collectContentEditableTextSegments(root);
+    if (!data.segments.length) return;
+    const start = Math.max(0, Math.min(absStart, data.length));
+    const end = Math.max(start, Math.min(absEnd, data.length));
+    const startPoint = resolveTextSegmentPoint(data.segments, start, false) ||
+      resolveTextSegmentPoint(data.segments, start, true);
+    const endPoint = resolveTextSegmentPoint(data.segments, end, true) ||
+      resolveTextSegmentPoint(data.segments, end, false);
+    if (!startPoint || !endPoint || typeof document.createRange !== 'function') return;
+    try {
+      const finalRange = document.createRange();
+      finalRange.setStart(startPoint.node, startPoint.offset);
+      finalRange.setEnd(endPoint.node, endPoint.offset);
+      const sel = getSelectionForNode(root);
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(finalRange);
+      }
+    } catch (_) {}
+  }
+
+  function applyContentEditablePunctuation(target, info, state) {
+    const root = target.el;
+    const range = info.range;
+    if (!root || !range) return false;
+    const model = buildContentEditableSelectionModel(root, range);
+    if (!model || model.text !== state.expectedText) return false;
+    const edits = Array.isArray(state.edits) ? state.edits : [];
+    if (edits.length === 0) return false;
+
+    const byNode = new Map();
+    const order = [];
+    let totalDelta = 0;
+    for (const edit of edits) {
+      const start = Number(edit.start);
+      const end = Number(edit.end);
+      const replacement = String(edit.replacement === undefined ? '' : edit.replacement);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start || end > model.text.length) {
+        return false;
+      }
+      const mapped = mapContentEditableModelEdit(model, start, end);
+      if (!mapped) return false;
+      let list = byNode.get(mapped.node);
+      if (!list) {
+        list = [];
+        byNode.set(mapped.node, list);
+        order.push(mapped.node);
+      }
+      list.push({
+        localStart: mapped.localStart,
+        localEnd: mapped.localEnd,
+        replacement
+      });
+      totalDelta += replacement.length - (end - start);
+    }
+    if (byNode.size === 0) return false;
+
+    const rich = isRichTextEditorRoot(root);
+    const richPlans = [];
+    for (const node of order) {
+      const list = byNode.get(node);
+      const original = String(node.data || '');
+      let newData = original;
+      let minStart = Infinity;
+      let maxEnd = -Infinity;
+      list.sort((a, b) => b.localStart - a.localStart || b.localEnd - a.localEnd);
+      for (const item of list) {
+        if (item.localStart < 0 || item.localEnd < item.localStart || item.localEnd > original.length) return false;
+        newData = newData.slice(0, item.localStart) + item.replacement + newData.slice(item.localEnd);
+        minStart = Math.min(minStart, item.localStart);
+        maxEnd = Math.max(maxEnd, item.localEnd);
+      }
+      if (rich) {
+        const delta = newData.length - original.length;
+        richPlans.push({
+          node,
+          minStart,
+          maxEnd,
+          newSlice: newData.slice(minStart, maxEnd + delta)
+        });
+      } else {
+        node.data = newData;
+      }
+    }
+
+    isProgrammaticEdit = true;
+    try {
+      if (rich) {
+        for (let i = richPlans.length - 1; i >= 0; i -= 1) {
+          const plan = richPlans[i];
+          if (!plan.node || !root.contains(plan.node)) return false;
+          const domRange = document.createRange();
+          domRange.setStart(plan.node, plan.minStart);
+          domRange.setEnd(plan.node, plan.maxEnd);
+          if (!replaceContentEditableText(root, domRange, plan.newSlice)) return false;
+        }
+      } else {
+        for (const node of order) {
+          const newData = String(node.data || '');
+          dispatchInputEvent(root, newData, 'insertReplacementText');
+        }
+      }
+    } finally {
+      isProgrammaticEdit = false;
+    }
+
+    const selectionEnd = model.absEnd + totalDelta;
+    setContentEditableSelectionByRootOffsets(root, model.absStart, selectionEnd);
+    return true;
+  }
+
+  function applyPunctuationPreviewState(state, info) {
+    const target = state && state.target;
+    if (!target || !target.el) return false;
+    if (target.kind === 'input') {
+      return replaceSelectionAndKeepSelected(target, info, state.fixedText);
+    }
+    if (target.kind === 'contenteditable') {
+      return applyContentEditablePunctuation(target, info, state);
+    }
+    return false;
+  }
+
+  function positionPunctuationPreview(anchor) {
+    if (!punctPreviewEl) return;
+    const vv = window.visualViewport;
+    const viewportW = vv && vv.width > 0 ? Math.min(window.innerWidth, vv.width) : window.innerWidth;
+    const viewportH = vv && vv.height > 0 ? Math.min(window.innerHeight, vv.height) : window.innerHeight;
+    const margin = 8;
+    const gap = 8;
+    const rect = typeof punctPreviewEl.getBoundingClientRect === 'function'
+      ? punctPreviewEl.getBoundingClientRect()
+      : null;
+    const panelW = (rect && rect.width) || 340;
+    const panelH = (rect && rect.height) || 180;
+    let top = anchor.bottom + gap;
+    if (top + panelH > viewportH - margin) {
+      top = Math.max(margin, anchor.top - gap - panelH);
+    }
+    if (top < margin) top = margin;
+    const maxLeft = Math.max(margin, viewportW - panelW - margin);
+    const desiredLeft = anchor.left + ((anchor.width || 0) - panelW) / 2;
+    const left = Math.min(Math.max(desiredLeft, margin), maxLeft);
+    punctPreviewEl.style.top = `${Math.round(top)}px`;
+    punctPreviewEl.style.left = `${Math.round(left)}px`;
+  }
+
+  function showPunctuationPreview(target, info, data, expectedText) {
+    if (!punctPreviewEl) return;
+    applyThemeAttributes();
+    const fixedText = String(data.fixedText || '');
+    const edits = Array.isArray(data.edits) ? data.edits : [];
+    selPunctuationPreview = {
+      target,
+      expectedText: expectedText !== undefined ? expectedText : info.text,
+      fixedText,
+      edits,
+      selectionCheck: captureEditContext(target)
+    };
+    if (punctPreviewTitleEl) {
+      punctPreviewTitleEl.textContent = `Пунктуация · изменений: ${edits.length || Number(data.changedCount) || 1}`;
+    }
+    if (punctPreviewTextEl) punctPreviewTextEl.textContent = fixedText;
+    if (punctPreviewListEl) {
+      punctPreviewListEl.textContent = '';
+      for (const edit of edits.slice(0, 8)) {
+        const item = document.createElement('div');
+        item.className = 't9-punct-item';
+        const from = edit.original === '' ? '∅' : String(edit.original);
+        const to = edit.replacement === '' ? '∅' : String(edit.replacement);
+        item.textContent = `${from} → ${to}${edit.reason ? ` · ${edit.reason}` : ''}`;
+        if (edit.reason) item.title = edit.reason;
+        punctPreviewListEl.appendChild(item);
+      }
+    }
+    punctPreviewEl.setAttribute('aria-hidden', 'false');
+    const anchor = info.rect || target.el.getBoundingClientRect();
+    positionPunctuationPreview(anchor);
+    punctPreviewEl.classList.add('is-open');
+  }
+
+  function runPunctuationPreviewAction(action) {
+    const state = selPunctuationPreview;
+    if (!state) return;
+    const target = state.target;
+    if (action !== 'accept') {
+      hidePunctuationPreview();
+      if (target && target.el) {
+        const info = getEditableSelectionInfo(target);
+        if (info) showSelectionToolbar(target, info);
+        else hideSelectionToolbar();
+      } else {
+        hideSelectionToolbar();
+      }
+      return;
+    }
+    if (!target || !target.el || !state.selectionCheck || !state.selectionCheck()) {
+      hidePunctuationPreview();
+      hideSelectionToolbar();
+      return;
+    }
+    const liveInfo = getEditableSelectionInfo(target);
+    if (!liveInfo) {
+      hidePunctuationPreview();
+      hideSelectionToolbar();
+      return;
+    }
+    let analysisText = liveInfo.text;
+    if (target.kind === 'contenteditable' && liveInfo.range) {
+      const model = buildContentEditableSelectionModel(target.el, liveInfo.range);
+      if (model) analysisText = model.text;
+    }
+    if (analysisText !== state.expectedText) {
+      hidePunctuationPreview();
+      hideSelectionToolbar();
+      return;
+    }
+    const applied = applyPunctuationPreviewState(state, liveInfo);
+    hidePunctuationPreview();
+    if (applied) {
+      if (settings.showAutocorrectToast) showStatusToast('Пунктуация применена', 1200);
+      const nextInfo = getEditableSelectionInfo(target);
+      if (nextInfo) showSelectionToolbar(target, nextInfo);
+      else hideSelectionToolbar();
+    } else {
+      if (settings.showAutocorrectToast) showStatusToast('Не удалось применить пунктуацию к выделению', 1600);
+      hideSelectionToolbar();
     }
   }
 
@@ -5301,6 +6143,7 @@
 
   function showSelectionToolbar(target, info) {
     if (!info || !ensurePopup() || !selToolbarEl) return;
+    hidePunctuationPreview();
     applyThemeAttributes();
     hidePopup(true);
 
@@ -5354,7 +6197,70 @@
     }
     const target = selToolbarTarget;
     const liveInfo = getEditableSelectionInfo(target);
-    if (!liveInfo || !liveInfo.text || (liveInfo.range && !canReplaceRange(target.el, liveInfo.range))) {
+    if (!liveInfo || !liveInfo.text) {
+      hideSelectionToolbar(true);
+      return;
+    }
+    const structuralUnsupported = Boolean(liveInfo.range && !canReplaceRange(target.el, liveInfo.range));
+    if (action !== 'punctuation') hidePunctuationPreview();
+
+    if (action === 'punctuation') {
+      hidePunctuationPreview();
+      const reqId = ++selToolbarRequestId;
+      let expectedText = liveInfo.text;
+      if (target.kind === 'contenteditable' && liveInfo.range) {
+        const model = buildContentEditableSelectionModel(target.el, liveInfo.range);
+        if (model && model.text) expectedText = model.text;
+      }
+      const selection = captureEditContext(target);
+      sendBackgroundMessage(
+        {
+          type: 'T9_FIX_SELECTION',
+          punctuationOnly: true,
+          text: expectedText,
+          smartRussianCommas: settings.smartRussianCommas,
+          typographySpaces: settings.typographySpaces !== false,
+          typographyQuotes: settings.typographyQuotes !== false,
+          typographyEllipsis: settings.typographyEllipsis !== false,
+          typographyDash: settings.typographyDash !== false,
+          typographyRanges: settings.typographyRanges !== false,
+          enabledLanguages: settings.enabledLanguages
+        },
+        (res) => {
+          if (reqId !== selToolbarRequestId) return;
+          if (!isTargetFocused(target) || !isExtensionActiveOnSite(target.el)) {
+            hidePunctuationPreview();
+            hideSelectionToolbar();
+            return;
+          }
+          const currentInfo = getEditableSelectionInfo(target);
+          let currentAnalysisText = currentInfo ? currentInfo.text : '';
+          if (currentInfo && target.kind === 'contenteditable' && currentInfo.range) {
+            const currentModel = buildContentEditableSelectionModel(target.el, currentInfo.range);
+            if (currentModel) currentAnalysisText = currentModel.text;
+          }
+          if (!currentInfo || currentAnalysisText !== expectedText || !selection()) {
+            hidePunctuationPreview();
+            hideSelectionToolbar();
+            return;
+          }
+          if (!res || !res.ok) {
+            hidePunctuationPreview();
+            if (settings.showAutocorrectToast) showStatusToast('Не удалось проверить пунктуацию', 1400);
+            return;
+          }
+          if (res.changedCount > 0 && res.fixedText && res.fixedText !== currentAnalysisText) {
+            showPunctuationPreview(target, currentInfo, res, expectedText);
+          } else {
+            hidePunctuationPreview();
+            if (settings.showAutocorrectToast) showStatusToast('Пунктуация уже верна', 1200);
+          }
+        }
+      );
+      return;
+    }
+
+    if (structuralUnsupported) {
       hideSelectionToolbar(true);
       return;
     }
@@ -5409,6 +6315,11 @@
           priorityLanguage: settings.priorityLanguage,
           layoutDirection: settings.layoutDirection,
           smartRussianCommas: settings.smartRussianCommas,
+          typographySpaces: settings.typographySpaces !== false,
+          typographyQuotes: settings.typographyQuotes !== false,
+          typographyEllipsis: settings.typographyEllipsis !== false,
+          typographyDash: settings.typographyDash !== false,
+          typographyRanges: settings.typographyRanges !== false,
           enabledLanguages: settings.enabledLanguages,
           sessionWords: getRelevantSessionWords(target, '', 'next')
         },
@@ -6716,7 +7627,13 @@
 
   function computeSmartRussianCommaEdit(rawBeforeCaret) {
     if (!rawBeforeCaret || !globalThis.T9_PUNCTUATION_RULES) return null;
-    return globalThis.T9_PUNCTUATION_RULES.findAtBoundary(rawBeforeCaret.replace(/\u00A0/g, ' '));
+    return globalThis.T9_PUNCTUATION_RULES.findAtBoundary(rawBeforeCaret.replace(/\u00A0/g, ' '), {
+      typographySpaces: settings.typographySpaces !== false,
+      typographyQuotes: settings.typographyQuotes !== false,
+      typographyEllipsis: settings.typographyEllipsis !== false,
+      typographyDash: settings.typographyDash !== false,
+      typographyRanges: settings.typographyRanges !== false
+    });
   }
 
   function tryApplySmartRussianComma(target) {

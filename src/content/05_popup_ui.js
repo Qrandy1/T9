@@ -652,7 +652,110 @@
       .t9-sel-btn + .t9-sel-btn {
         position: relative;
       }
+      .t9-punct-preview {
+        --t9-sel-bg: rgba(255, 255, 255, 0.94);
+        --t9-sel-text: #0f172a;
+        --t9-sel-border: rgba(15, 23, 42, 0.14);
+        --t9-sel-hover: rgba(37, 99, 235, 0.12);
+        --t9-sel-accent: #2563eb;
+        --t9-sel-divider: rgba(15, 23, 42, 0.1);
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: 2147483646;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: min(340px, calc(100vw - 16px));
+        max-height: min(260px, calc(100vh - 16px));
+        padding: 9px 10px;
+        border-radius: 11px;
+        background: var(--t9-sel-bg);
+        color: var(--t9-sel-text);
+        border: 1px solid var(--t9-sel-border);
+        box-shadow: 0 14px 34px rgba(15, 23, 42, 0.22), 0 2px 7px rgba(15, 23, 42, 0.1);
+        backdrop-filter: var(--t9-backdrop, blur(14px) saturate(160%));
+        -webkit-backdrop-filter: var(--t9-backdrop, blur(14px) saturate(160%));
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        font-size: 11.5px;
+        line-height: 1.35;
+        pointer-events: none;
+        user-select: none;
+        visibility: hidden;
+        opacity: 0;
+        transform: translateY(4px) scale(0.98);
+        transition: opacity 110ms ease, transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 110ms;
+      }
+      .t9-punct-preview.is-open {
+        visibility: visible;
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        pointer-events: auto;
+        transition: opacity 110ms ease, transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0s;
+      }
+      .t9-punct-title {
+        font-weight: 600;
+        font-size: 12px;
+      }
+      .t9-punct-text {
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow: auto;
+        max-height: 96px;
+        padding: 6px 7px;
+        border-radius: 7px;
+        border: 1px solid var(--t9-sel-divider);
+        background: rgba(148, 163, 184, 0.1);
+        user-select: text;
+      }
+      .t9-punct-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        overflow: auto;
+        max-height: 72px;
+        font-size: 11px;
+        opacity: 0.85;
+      }
+      .t9-punct-item {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .t9-punct-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+      .t9-punct-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--t9-sel-text);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 5px 10px;
+        border-radius: 7px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 90ms ease, color 90ms ease;
+      }
+      .t9-punct-btn:hover {
+        background: var(--t9-sel-hover);
+        color: var(--t9-sel-accent);
+      }
+      .t9-punct-btn[data-preview-action="accept"] {
+        color: var(--t9-sel-accent);
+        background: rgba(37, 99, 235, 0.1);
+      }
       .t9-sel-toolbar[data-theme="dark"] {
+        --t9-sel-bg: rgba(24, 33, 49, 0.94);
+        --t9-sel-text: #f1f5f9;
+        --t9-sel-border: rgba(148, 163, 184, 0.24);
+        --t9-sel-divider: rgba(148, 163, 184, 0.18);
+      }
+      .t9-punct-preview[data-theme="dark"] {
         --t9-sel-bg: rgba(24, 33, 49, 0.94);
         --t9-sel-text: #f1f5f9;
         --t9-sel-border: rgba(148, 163, 184, 0.24);
@@ -690,6 +793,12 @@
           --toast-dot: #34d399;
         }
         .t9-sel-toolbar[data-theme="auto"] {
+          --t9-sel-bg: rgba(24, 33, 49, 0.94);
+          --t9-sel-text: #f1f5f9;
+          --t9-sel-border: rgba(148, 163, 184, 0.24);
+          --t9-sel-divider: rgba(148, 163, 184, 0.18);
+        }
+        .t9-punct-preview[data-theme="auto"] {
           --t9-sel-bg: rgba(24, 33, 49, 0.94);
           --t9-sel-text: #f1f5f9;
           --t9-sel-border: rgba(148, 163, 184, 0.24);
@@ -792,6 +901,7 @@
 
     const selActions = [
       { action: 'fix', label: 'Исправить', title: 'Исправить опечатки и раскладку в выделении' },
+      { action: 'punctuation', label: 'Пунктуация', title: 'Предложить знаки препинания и типографику для выделенного текста' },
       { action: 'layout', label: 'Раскладка', title: 'Перевести раскладку EN ↔ RU' },
       { action: 'translit', label: 'Транслит', title: 'Перевести транслит в кириллицу (privet → привет)' },
       { action: 'case', label: 'Регистр', title: 'Переключить регистр (Строчный / ЗАГЛАВНЫЙ / С заглавной)' }
@@ -806,11 +916,49 @@
       selToolbarEl.appendChild(btn);
     }
 
+    punctPreviewEl = document.createElement('div');
+    punctPreviewEl.className = 't9-punct-preview';
+    punctPreviewEl.setAttribute('role', 'dialog');
+    punctPreviewEl.setAttribute('aria-label', 'Предложенная пунктуация');
+    punctPreviewEl.setAttribute('aria-hidden', 'true');
+    punctPreviewEl.setAttribute('data-theme', settings.theme);
+
+    punctPreviewTitleEl = document.createElement('div');
+    punctPreviewTitleEl.className = 't9-punct-title';
+    punctPreviewTitleEl.textContent = 'Пунктуация';
+
+    punctPreviewTextEl = document.createElement('div');
+    punctPreviewTextEl.className = 't9-punct-text';
+
+    punctPreviewListEl = document.createElement('div');
+    punctPreviewListEl.className = 't9-punct-list';
+
+    const punctActionsEl = document.createElement('div');
+    punctActionsEl.className = 't9-punct-actions';
+    const punctAcceptBtn = document.createElement('button');
+    punctAcceptBtn.type = 'button';
+    punctAcceptBtn.className = 't9-punct-btn';
+    punctAcceptBtn.dataset.previewAction = 'accept';
+    punctAcceptBtn.textContent = 'Применить';
+    const punctDeclineBtn = document.createElement('button');
+    punctDeclineBtn.type = 'button';
+    punctDeclineBtn.className = 't9-punct-btn';
+    punctDeclineBtn.dataset.previewAction = 'decline';
+    punctDeclineBtn.textContent = 'Отклонить';
+    punctActionsEl.appendChild(punctAcceptBtn);
+    punctActionsEl.appendChild(punctDeclineBtn);
+
+    punctPreviewEl.appendChild(punctPreviewTitleEl);
+    punctPreviewEl.appendChild(punctPreviewTextEl);
+    punctPreviewEl.appendChild(punctPreviewListEl);
+    punctPreviewEl.appendChild(punctActionsEl);
+
     shadowRoot.appendChild(style);
     shadowRoot.appendChild(mirrorEl);
     shadowRoot.appendChild(popupEl);
     shadowRoot.appendChild(toastEl);
     shadowRoot.appendChild(selToolbarEl);
+    shadowRoot.appendChild(punctPreviewEl);
 
     selToolbarEl.addEventListener('mousedown', (event) => {
       event.preventDefault();
@@ -823,6 +971,19 @@
       event.preventDefault();
       event.stopPropagation();
       runSelectionToolbarAction(btn.dataset.action);
+    });
+
+    punctPreviewEl.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+    });
+
+    punctPreviewEl.addEventListener('click', (event) => {
+      const target = event.target;
+      const btn = target && typeof target.closest === 'function' ? target.closest('.t9-punct-btn') : null;
+      if (!btn || !btn.dataset || !btn.dataset.previewAction) return;
+      event.preventDefault();
+      event.stopPropagation();
+      runPunctuationPreviewAction(btn.dataset.previewAction);
     });
 
     toastEl.addEventListener('mousedown', (event) => {

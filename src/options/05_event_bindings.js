@@ -94,6 +94,21 @@
   optSmartRuCommasEl.addEventListener('change', () =>
     savePatch({ smartRussianCommas: optSmartRuCommasEl.checked })
   );
+  optTypographySpacesEl.addEventListener('change', () =>
+    savePatch({ typographySpaces: optTypographySpacesEl.checked })
+  );
+  optTypographyQuotesEl.addEventListener('change', () =>
+    savePatch({ typographyQuotes: optTypographyQuotesEl.checked })
+  );
+  optTypographyEllipsisEl.addEventListener('change', () =>
+    savePatch({ typographyEllipsis: optTypographyEllipsisEl.checked })
+  );
+  optTypographyDashEl.addEventListener('change', () =>
+    savePatch({ typographyDash: optTypographyDashEl.checked })
+  );
+  optTypographyRangesEl.addEventListener('change', () =>
+    savePatch({ typographyRanges: optTypographyRangesEl.checked })
+  );
   optIgnoreUppercaseEl.addEventListener('change', () =>
     savePatch({ ignoreUppercase: optIgnoreUppercaseEl.checked })
   );

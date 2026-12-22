@@ -270,6 +270,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             priorityLanguage: message.priorityLanguage,
             layoutDirection: message.layoutDirection,
             smartRussianCommas: message.smartRussianCommas,
+            typographySpaces: message.typographySpaces,
+            typographyQuotes: message.typographyQuotes,
+            typographyEllipsis: message.typographyEllipsis,
+            typographyDash: message.typographyDash,
+            typographyRanges: message.typographyRanges,
+            punctuationOnly: Boolean(message.punctuationOnly),
             enabledLanguages: message.enabledLanguages,
             sessionWords: message.sessionWords
           })
@@ -278,6 +284,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           ok: true,
           fixedText: result.fixedText,
           changedCount: result.changedCount,
+          edits: Array.isArray(result.edits) ? result.edits : [],
           tookMs: performance.now() - startedAt
         });
       })

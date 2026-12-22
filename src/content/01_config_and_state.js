@@ -93,6 +93,11 @@
         doubleSpaceDot: true,
         autoCapitalize: true,
         smartRussianCommas: true,
+        typographySpaces: true,
+        typographyQuotes: true,
+        typographyEllipsis: true,
+        typographyDash: true,
+        typographyRanges: true,
         ignoreUppercase: true,
         ignoreWordsWithDigits: true,
         ignoreUrlsAndTags: true,
@@ -263,6 +268,11 @@
   let selToolbarTarget = null;
   let selToolbarInfo = null;
   let selToolbarRequestId = 0;
+  let punctPreviewEl = null;
+  let punctPreviewTextEl = null;
+  let punctPreviewTitleEl = null;
+  let punctPreviewListEl = null;
+  let selPunctuationPreview = null;
 
   let activeTarget = null; // { kind: 'input' | 'contenteditable', el: HTMLElement }
   let suggestions = [];
@@ -799,6 +809,16 @@
       selToolbarEl.style.setProperty('--t9-sel-accent', accent);
       selToolbarEl.style.setProperty('--t9-sel-hover', hexToRgbaSafe(accent, dark ? 0.24 : 0.12));
       selToolbarEl.style.setProperty('--t9-backdrop', settings.popupBlur ? 'blur(14px) saturate(160%)' : 'none');
+    }
+    if (punctPreviewEl) {
+      punctPreviewEl.setAttribute('data-theme', settings.theme);
+      punctPreviewEl.style.setProperty('--t9-sel-bg', toastBg);
+      punctPreviewEl.style.setProperty('--t9-sel-accent', accent);
+      punctPreviewEl.style.setProperty('--t9-sel-hover', hexToRgbaSafe(accent, dark ? 0.24 : 0.12));
+      punctPreviewEl.style.setProperty('--t9-sel-border', dark ? 'rgba(148, 163, 184, 0.24)' : 'rgba(15, 23, 42, 0.14)');
+      punctPreviewEl.style.setProperty('--t9-sel-text', dark ? '#f1f5f9' : '#0f172a');
+      punctPreviewEl.style.setProperty('--t9-sel-divider', dark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(15, 23, 42, 0.1)');
+      punctPreviewEl.style.setProperty('--t9-backdrop', settings.popupBlur ? 'blur(14px) saturate(160%)' : 'none');
     }
   }
 

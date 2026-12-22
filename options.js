@@ -76,6 +76,11 @@
   const optDoubleSpaceEl = document.getElementById('opt-double-space');
   const optAutoCapEl = document.getElementById('opt-auto-cap');
   const optSmartRuCommasEl = document.getElementById('opt-smart-ru-commas');
+  const optTypographySpacesEl = document.getElementById('opt-typography-spaces');
+  const optTypographyQuotesEl = document.getElementById('opt-typography-quotes');
+  const optTypographyEllipsisEl = document.getElementById('opt-typography-ellipsis');
+  const optTypographyDashEl = document.getElementById('opt-typography-dash');
+  const optTypographyRangesEl = document.getElementById('opt-typography-ranges');
   const optIgnoreUppercaseEl = document.getElementById('opt-ignore-uppercase');
   const optIgnoreDigitsEl = document.getElementById('opt-ignore-digits');
   const optIgnoreUrlsEl = document.getElementById('opt-ignore-urls');
@@ -1017,6 +1022,11 @@
     optDoubleSpaceEl.checked = currentSettings.doubleSpaceDot;
     optAutoCapEl.checked = currentSettings.autoCapitalize;
     optSmartRuCommasEl.checked = currentSettings.smartRussianCommas;
+    optTypographySpacesEl.checked = currentSettings.typographySpaces !== false;
+    optTypographyQuotesEl.checked = currentSettings.typographyQuotes !== false;
+    optTypographyEllipsisEl.checked = currentSettings.typographyEllipsis !== false;
+    optTypographyDashEl.checked = currentSettings.typographyDash !== false;
+    optTypographyRangesEl.checked = currentSettings.typographyRanges !== false;
     optIgnoreUppercaseEl.checked = currentSettings.ignoreUppercase;
     optIgnoreDigitsEl.checked = currentSettings.ignoreWordsWithDigits;
     optIgnoreUrlsEl.checked = currentSettings.ignoreUrlsAndTags;
@@ -2602,6 +2612,21 @@
   );
   optSmartRuCommasEl.addEventListener('change', () =>
     savePatch({ smartRussianCommas: optSmartRuCommasEl.checked })
+  );
+  optTypographySpacesEl.addEventListener('change', () =>
+    savePatch({ typographySpaces: optTypographySpacesEl.checked })
+  );
+  optTypographyQuotesEl.addEventListener('change', () =>
+    savePatch({ typographyQuotes: optTypographyQuotesEl.checked })
+  );
+  optTypographyEllipsisEl.addEventListener('change', () =>
+    savePatch({ typographyEllipsis: optTypographyEllipsisEl.checked })
+  );
+  optTypographyDashEl.addEventListener('change', () =>
+    savePatch({ typographyDash: optTypographyDashEl.checked })
+  );
+  optTypographyRangesEl.addEventListener('change', () =>
+    savePatch({ typographyRanges: optTypographyRangesEl.checked })
   );
   optIgnoreUppercaseEl.addEventListener('change', () =>
     savePatch({ ignoreUppercase: optIgnoreUppercaseEl.checked })

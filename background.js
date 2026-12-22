@@ -63,6 +63,165 @@
     return !/(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|`[^`]*`|(?:^|\s)\/[\w/-]+)/iu.test(text);
   }
 
+  // Технические и программные фрагменты не участвуют в типографике:
+  // фигурные скобки, стрелки, сравнения, теги и типовые CLI-команды.
+  function isCodeLikeText(text) {
+    return /[{}`]|=>|===?|!==?|<\/?[a-z][^>]*>|\b(?:echo|printf|grep|sed|awk|curl|wget|npm|npx|node|python|git|docker|kubectl|chmod|sudo)\b/i.test(text);
+  }
+
+  function typographyFlags(options) {
+    const opts = options || {};
+    if (opts.typography === false) {
+      return { spaces: false, quotes: false, ellipsis: false, dash: false, ranges: false };
+    }
+    const nested = opts.typography && typeof opts.typography === 'object' ? opts.typography : null;
+    const read = (fullKey, shortKey) => {
+      if (opts[fullKey] !== undefined) return opts[fullKey] !== false;
+      if (nested && nested[shortKey] !== undefined) return nested[shortKey] !== false;
+      return true;
+    };
+    return {
+      spaces: read('typographySpaces', 'spaces'),
+      quotes: read('typographyQuotes', 'quotes'),
+      ellipsis: read('typographyEllipsis', 'ellipsis'),
+      dash: read('typographyDash', 'dash'),
+      ranges: read('typographyRanges', 'ranges')
+    };
+  }
+
+  function rangesOverlap(aStart, aEnd, bStart, bEnd) {
+    if (aStart === aEnd) return bStart <= aStart && aStart <= bEnd;
+    if (bStart === bEnd) return aStart <= bStart && bStart <= aEnd;
+    return aStart < bEnd && aEnd > bStart;
+  }
+
+  function pushTypographyEdit(edits, text, start, end, replacement, reason, subtype) {
+    if (start < 0 || end < start || end > text.length) return false;
+    const original = text.slice(start, end);
+    if (original === replacement) return false;
+    for (const existing of edits) {
+      if (rangesOverlap(start, end, existing.start, existing.end)) return false;
+    }
+    edits.push({
+      start,
+      end,
+      original,
+      replacement,
+      reason,
+      action: 'apply',
+      category: 'typography',
+      subtype
+    });
+    return true;
+  }
+
+  function hasCalculatorContext(text) {
+    return /\d[ \t]*[+*/=][ \t]*\d|[+*/=][ \t]*\d/.test(text);
+  }
+
+  function appendTypographyEdits(source, edits, options, flags) {
+    if (!flags) return;
+    const atBoundary = Boolean(options && options.atBoundary);
+
+    // 1. Многоточие одним знаком (до правила пробелов, чтобы не спорить за точки).
+    if (flags.ellipsis) {
+      const re = /[ \t]*\.{3,}/g;
+      let m;
+      while ((m = re.exec(source)) !== null) {
+        const start = m.index;
+        const end = start + m[0].length;
+        const next = source[end] || '';
+        if (/\d/.test(next)) continue;
+        const replacement = /[A-Za-zА-Яа-яЁё]/.test(next) ? '… ' : '…';
+        pushTypographyEdit(edits, source, start, end, replacement, 'Многоточие одним знаком', 'ellipsis');
+      }
+    }
+
+    // 2. Пробелы у знаков препинания: убираем пробел перед знаком и
+    // нормализуем один пробел после него, если дальше идёт слово.
+    if (flags.spaces) {
+      const closeRe = /[ \t]+([,.;:!?…»)\]])([ \t]*)/g;
+      let m;
+      while ((m = closeRe.exec(source)) !== null) {
+        const mark = m[1];
+        const markIndex = m.index + m[0].indexOf(mark);
+        if (mark === '.' && (source[markIndex - 1] === '.' || source[markIndex + 1] === '.')) continue;
+        if (mark === '…' && source[markIndex + 1] === '.') continue;
+        const start = m.index;
+        const end = start + m[0].length;
+        const after = source[end] || '';
+        const replacement = mark + (/[\p{L}\p{N}]/u.test(after) || /[«("'\[“„]/u.test(after) ? ' ' : '');
+        pushTypographyEdit(
+          edits,
+          source,
+          start,
+          end,
+          replacement,
+          mark === '…' ? 'Пробел перед многоточием' : 'Пробел перед знаком препинания',
+          'spaces'
+        );
+      }
+      const openRe = /([«(\[])[ \t]+/g;
+      while ((m = openRe.exec(source)) !== null) {
+        pushTypographyEdit(edits, source, m.index, m.index + m[0].length, m[1], 'Пробел после открывающей скобки или кавычки', 'spaces');
+      }
+    }
+
+    // 3. Прямые кавычки вокруг словесного текста → «ёлочки».
+    if (flags.quotes) {
+      const re = /"([^"\n]{1,200})"/g;
+      let m;
+      while ((m = re.exec(source)) !== null) {
+        const inner = m[1];
+        if (!/[А-Яа-яЁё]/.test(inner)) continue;
+        if (/[{}<>=/\\|;]/.test(inner)) continue;
+        if (/^\s|\s$/.test(inner)) continue;
+        const start = m.index;
+        const end = start + m[0].length;
+        const prev = start > 0 ? source[start - 1] : '';
+        const next = source[end] || '';
+        if (/[\p{L}\p{N}_]/u.test(prev) || /[\p{L}\p{N}_]/u.test(next)) continue;
+        pushTypographyEdit(edits, source, start, end, `«${inner}»`, 'Кавычки-ёлочки', 'quotes');
+      }
+    }
+
+    // 4. Диапазоны чисел: только с пробелами вокруг дефиса и вне арифметики.
+    if (flags.ranges && !hasCalculatorContext(source)) {
+      const re = /(?<![\p{L}\p{N}.,])(\d+)[ \t]+[-–—][ \t]+(\d+)(?![\p{N}])/gu;
+      let m;
+      while ((m = re.exec(source)) !== null) {
+        const start = m.index;
+        const end = start + m[0].length;
+        const rest = source.slice(end);
+        if (!atBoundary) {
+          if (!/^[ \t]+\p{L}/u.test(rest)) continue;
+        } else if (!(rest === '' || /^[ \t]*$/.test(rest) || /^[ \t]+\p{L}/u.test(rest))) {
+          continue;
+        }
+        pushTypographyEdit(edits, source, start, end, `${m[1]}–${m[2]}`, 'Короткое тире в диапазоне', 'ranges');
+      }
+    }
+
+    // 5. Тире: в начале реплики, между словами и одиночный дефис при вводе.
+    if (flags.dash) {
+      const startRe = /(^|\n)([ \t]*)-[ \t]+/g;
+      let m;
+      while ((m = startRe.exec(source)) !== null) {
+        const start = m.index + m[1].length;
+        const end = m.index + m[0].length;
+        pushTypographyEdit(edits, source, start, end, '— ', 'Тире в начале реплики', 'dash');
+      }
+      if (atBoundary && /^[ \t]*-[ \t]*$/.test(source)) {
+        const idx = source.indexOf('-');
+        pushTypographyEdit(edits, source, idx, source.length, '—', 'Тире в начале реплики', 'dash');
+      }
+      const dashRe = /(?<=\p{L})[ \t]+[-–][ \t]+(?=\p{L})/gu;
+      while ((m = dashRe.exec(source)) !== null) {
+        pushTypographyEdit(edits, source, m.index, m.index + m[0].length, ' — ', 'Тире между словами', 'dash');
+      }
+    }
+  }
+
   function isVerb(word, opts) {
     if (!word) return false;
     if (opts && typeof opts.isFiniteVerb === 'function') {
@@ -219,6 +378,20 @@
         ['вместо', 'для'].includes(current.lower) && next.lower === 'того' && next2 && next2.lower === 'чтобы';
       if (!compound) continue;
       if (current.lower === 'так' && list[i - 1] && ['все', 'всё'].includes(list[i - 1].lower)) continue;
+      let compoundEndIndex = i + 1;
+      if (current.lower === 'несмотря') {
+        if (list[i + 2] && list[i + 2].lower === 'то') {
+          compoundEndIndex = i + 2;
+          if (list[i + 3] && ['что', 'чтобы'].includes(list[i + 3].lower)) compoundEndIndex = i + 3;
+        }
+      } else if (['вместо', 'для'].includes(current.lower)) {
+        compoundEndIndex = i + 2;
+      }
+      const afterCompound = list[compoundEndIndex + 1];
+      const compoundSpanEnd = afterCompound ? afterCompound.start : source.length;
+      // Запятая уже стоит внутри составного союза («несмотря на то, что»,
+      // «вместо того, чтобы»): повторный проход не должен добавлять вторую.
+      if (/,/.test(source.slice(current.start, compoundSpanEnd))) continue;
       const afterIndex = ['вместо', 'для'].includes(current.lower) ? i + 3 : i + 2;
       const hasRightPredicate = hasClausePredicate(list, afterIndex, Math.min(list.length, afterIndex + 7), opts);
       if (hasRightPredicate || opts.atBoundary && afterIndex === list.length ||
@@ -390,6 +563,10 @@
       addHint(source.length, source.trim(), 'Вопросительная интонация не определяется надёжно по тексту', 'question');
     }
 
+    if (!isCodeLikeText(source)) {
+      appendTypographyEdits(source, edits, opts, typographyFlags(opts));
+    }
+
     edits.sort((a, b) => a.start - b.start || a.end - b.end);
     const unique = [];
     let last = -1;
@@ -439,6 +616,38 @@
           category: 'intro'
         };
       }
+    }
+    // Типографика применяется ко всему уже набранному префиксу: при нажатии
+    // пробела можно исправить и знак перед последним словом, и несколько знаков сразу.
+    const typographyEdits = result.edits.filter((item) => item.category === 'typography');
+    if (typographyEdits.length > 0) {
+      const relevant = result.edits
+        .slice()
+        .sort((a, b) => a.start - b.start || a.end - b.end);
+      let firstStart = source.length;
+      for (const item of relevant) firstStart = Math.min(firstStart, item.start);
+      let value = source.slice(firstStart);
+      for (let i = relevant.length - 1; i >= 0; i -= 1) {
+        const item = relevant[i];
+        const relStart = item.start - firstStart;
+        const relEnd = item.end - firstStart;
+        if (relStart < 0 || relEnd < relStart || relEnd > value.length) continue;
+        value = value.slice(0, relStart) + item.replacement + value.slice(relEnd);
+      }
+      const primary = typographyEdits[typographyEdits.length - 1];
+      return {
+        start: firstStart,
+        end: source.length,
+        replaceLen: source.length - firstStart,
+        replacement: value,
+        originalSlice: source.slice(firstStart),
+        displayFrom: source.slice(firstStart),
+        displayTo: value,
+        reason: primary.reason,
+        action: 'apply',
+        category: 'typography',
+        subtype: primary.subtype
+      };
     }
     const edit = result.edits.find((item) => item.end === source.length || item.start === source.length);
     if (edit) {
@@ -4007,9 +4216,70 @@ function applyCaseForSelection(replacement, source) {
   return replacement;
 }
 
+function buildPunctuationRuleOptions(opts) {
+  const o = opts || {};
+  return {
+    typographySpaces: o.typographySpaces !== undefined ? Boolean(o.typographySpaces) : bgSettings.typographySpaces !== false,
+    typographyQuotes: o.typographyQuotes !== undefined ? Boolean(o.typographyQuotes) : bgSettings.typographyQuotes !== false,
+    typographyEllipsis: o.typographyEllipsis !== undefined ? Boolean(o.typographyEllipsis) : bgSettings.typographyEllipsis !== false,
+    typographyDash: o.typographyDash !== undefined ? Boolean(o.typographyDash) : bgSettings.typographyDash !== false,
+    typographyRanges: o.typographyRanges !== undefined ? Boolean(o.typographyRanges) : bgSettings.typographyRanges !== false,
+    isFiniteVerb: (word) => Boolean(ruMorph && ENGINE.lookupRuVerb(word, ruMorph)),
+    nominalReadings: (word) => ruMorph ? ENGINE.analyzeRuNominalWord(word, word.toLocaleLowerCase('ru').replace(/ё/g, 'е'), ruMorph) : null,
+    nominalListCompatible: (items) => {
+      if (!ruMorph || !Array.isArray(items) || items.length < 3) return false;
+      const lists = items.map((word) => ENGINE.analyzeRuNominalWord(
+        word,
+        word.toLocaleLowerCase('ru').replace(/ё/g, 'е'),
+        ruMorph
+      ));
+      if (lists.some((list) => !Array.isArray(list))) return false;
+      let common = 0x7fffffff;
+      for (const list of lists) {
+        let wordCases = 0;
+        for (const reading of list) {
+          if (reading.pos === 'noun') wordCases |= reading.caseMask;
+        }
+        common &= wordCases;
+      }
+      return Boolean(common & ~ENGINE.RU_CASE_NOM);
+    }
+  };
+}
+
 function fixSelectedText(index, rawText, opts = {}) {
   if (typeof rawText !== 'string' || !rawText || rawText.length > 4000) {
-    return { fixedText: typeof rawText === 'string' ? rawText : '', changedCount: 0 };
+    return { fixedText: typeof rawText === 'string' ? rawText : '', changedCount: 0, edits: [] };
+  }
+
+  const enableSmartCommas =
+    opts.smartRussianCommas !== undefined
+      ? Boolean(opts.smartRussianCommas)
+      : bgSettings.smartRussianCommas !== false;
+  const enabledLanguages = Array.isArray(opts.enabledLanguages) ? opts.enabledLanguages : bgSettings.enabledLanguages;
+  const canUsePunctuationRules =
+    enableSmartCommas &&
+    (!Array.isArray(enabledLanguages) || enabledLanguages.includes('ru')) &&
+    typeof T9_PUNCTUATION_RULES !== 'undefined';
+
+  // Явное действие «Пунктуация» в мини-панели: только знаки и типографика,
+  // слова, разметка и абзацы не меняются. Превью возвращает список правок.
+  if (opts.punctuationOnly) {
+    if (!canUsePunctuationRules) return { fixedText: rawText, changedCount: 0, edits: [] };
+    const punctuation = T9_PUNCTUATION_RULES.apply(rawText, buildPunctuationRuleOptions(opts));
+    return {
+      fixedText: punctuation.text,
+      changedCount: punctuation.edits.length,
+      edits: punctuation.edits.map((edit) => ({
+        start: edit.start,
+        end: edit.end,
+        original: edit.original,
+        replacement: edit.replacement,
+        reason: edit.reason,
+        category: edit.category,
+        subtype: edit.subtype || ''
+      }))
+    };
   }
 
   const parts = rawText.split(/(\s+)/);
@@ -4226,39 +4496,8 @@ function fixSelectedText(index, rawText, opts = {}) {
     }
   }
 
-  const enableSmartCommas =
-    opts.smartRussianCommas !== undefined
-      ? Boolean(opts.smartRussianCommas)
-      : bgSettings.smartRussianCommas !== false;
-  const enabledLanguages = Array.isArray(opts.enabledLanguages) ? opts.enabledLanguages : bgSettings.enabledLanguages;
-  if (
-    enableSmartCommas &&
-    (!Array.isArray(enabledLanguages) || enabledLanguages.includes('ru')) &&
-    (!opts.aggressiveness || opts.aggressiveness !== 'soft') &&
-    typeof T9_PUNCTUATION_RULES !== 'undefined'
-  ) {
-    const punctuation = T9_PUNCTUATION_RULES.apply(parts.join(''), {
-      isFiniteVerb: (word) => Boolean(ruMorph && ENGINE.lookupRuVerb(word, ruMorph)),
-      nominalReadings: (word) => ruMorph ? ENGINE.analyzeRuNominalWord(word, word.toLocaleLowerCase('ru').replace(/ё/g, 'е'), ruMorph) : null,
-      nominalListCompatible: (items) => {
-        if (!ruMorph || !Array.isArray(items) || items.length < 3) return false;
-        const lists = items.map((word) => ENGINE.analyzeRuNominalWord(
-          word,
-          word.toLocaleLowerCase('ru').replace(/ё/g, 'е'),
-          ruMorph
-        ));
-        if (lists.some((list) => !Array.isArray(list))) return false;
-        let common = 0x7fffffff;
-        for (const list of lists) {
-          let wordCases = 0;
-          for (const reading of list) {
-            if (reading.pos === 'noun') wordCases |= reading.caseMask;
-          }
-          common &= wordCases;
-        }
-        return Boolean(common & ~ENGINE.RU_CASE_NOM);
-      }
-    });
+  if (canUsePunctuationRules && (!opts.aggressiveness || opts.aggressiveness !== 'soft')) {
+    const punctuation = T9_PUNCTUATION_RULES.apply(parts.join(''), buildPunctuationRuleOptions(opts));
     if (punctuation.edits.length) {
       changedCount += punctuation.edits.length;
       return { fixedText: punctuation.text, changedCount };
@@ -6849,6 +7088,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             priorityLanguage: message.priorityLanguage,
             layoutDirection: message.layoutDirection,
             smartRussianCommas: message.smartRussianCommas,
+            typographySpaces: message.typographySpaces,
+            typographyQuotes: message.typographyQuotes,
+            typographyEllipsis: message.typographyEllipsis,
+            typographyDash: message.typographyDash,
+            typographyRanges: message.typographyRanges,
+            punctuationOnly: Boolean(message.punctuationOnly),
             enabledLanguages: message.enabledLanguages,
             sessionWords: message.sessionWords
           })
@@ -6857,6 +7102,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           ok: true,
           fixedText: result.fixedText,
           changedCount: result.changedCount,
+          edits: Array.isArray(result.edits) ? result.edits : [],
           tookMs: performance.now() - startedAt
         });
       })

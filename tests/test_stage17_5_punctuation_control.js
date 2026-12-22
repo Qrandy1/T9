@@ -288,6 +288,239 @@ async function runTests() {
   const englishOnlyEnv = await bench.createEnv({ enabledLanguages: ['en'] });
   assert.strictEqual((await bench.runSelection(englishOnlyEnv, 'Он сказал что придёт')).output, 'Он сказал что придёт');
 
+  // 3b. Типографика (этап 17.5-B): отдельные правила и их переключатели.
+  const typographyExpectations = [
+    ['Привет ,как дела ?', 'Привет, как дела?'],
+    ['Москва - столица России', 'Москва — столица России'],
+    ['10 - 15 минут', '10–15 минут'],
+    ['Он сказал "привет"', 'Он сказал «привет»'],
+    ['Подожди ...', 'Подожди…'],
+    ['- Привет', '— Привет'],
+    ['Я думаю , что ты прав', 'Я думаю, что ты прав'],
+    ['У меня есть новость : мы переезжаем', 'У меня есть новость: мы переезжаем'],
+    ['Купи хлеб , молоко и сыр', 'Купи хлеб, молоко и сыр']
+  ];
+  for (const [input, expected] of typographyExpectations) {
+    assert.strictEqual(applyRule(input), expected, `Типографика: ${input}`);
+    assert.strictEqual((await bench.runSelection(liveEnv, input)).output, expected, `Выделение: ${input}`);
+  }
+  const protectedTechnical = [
+    'Скинь ссылку https://example.com/a?b=1&c=2 пожалуйста',
+    'Пиши на a.b-c@example.com или на test@mail.ru',
+    'Запусти npm install --save-dev typescript@5.3.2',
+    'Версия v1.2.3-beta.4 уже доступна',
+    'Цена 3,14 рубля',
+    'Значение 3.14 не менялось',
+    'Сложи 2 + 2 и 10 - 5',
+    'Код if (a == b) { return true; }',
+    'Файл report_final-v2.txt лежит в папке',
+    'ID 12345-67890 готов',
+    'Встреча в 10:30',
+    'Смешай 1:2 и 3:4',
+    'Температура -5 градусов',
+    'Купи смартфон с wi-fi модулем',
+    'Скинь PR в GitHub пожалуйста',
+    'Отметь #release и @team'
+  ];
+  for (const text of protectedTechnical) {
+    assert.strictEqual(applyRule(text), text, `Техническая строка не должна меняться: ${text}`);
+    assert.strictEqual((await bench.runSelection(liveEnv, text)).output, text, `Выделение сохраняет: ${text}`);
+  }
+  const typographyToggles = [
+    ['typographySpaces', 'Я думаю , что ты прав'],
+    ['typographyQuotes', 'Он сказал "привет"'],
+    ['typographyEllipsis', 'Подожди ...'],
+    ['typographyDash', 'Москва - столица России'],
+    ['typographyRanges', '10 - 15 минут']
+  ];
+  for (const [flag, text] of typographyToggles) {
+    assert.strictEqual(punctuationRules.apply(text, { [flag]: false }).text, text, `Переключатель ${flag} отключает своё правило`);
+    assert.strictEqual(punctuationRules.apply(text, { typography: false }).text, text, 'Общий выключатель типографики');
+  }
+  assert.strictEqual(
+    (await typingRunner.typeThrough('Москва - столица России')).output,
+    'Москва — столица России',
+    'Тире при вводе'
+  );
+  assert.strictEqual((await typingRunner.typeThrough('10 - 15 минут')).output, '10–15 минут', 'Диапазон при вводе');
+  assert.strictEqual((await typingRunner.typeThrough('- Привет')).output, '— Привет', 'Реплика при вводе');
+  assert.strictEqual((await typingRunner.typeThrough('Сложи 2 + 2 и 10 - 5')).output, 'Сложи 2 + 2 и 10 - 5', 'Калькулятор при вводе');
+  assert.strictEqual((await typingRunner.typeThrough('ID 12345-67890 готов')).output, 'ID 12345-67890 готов', 'Идентификатор при вводе');
+  assert.strictEqual(
+    (await typingRunner.typeThrough('Привет ,как дела ?')).output,
+    'Привет, как дела ?',
+    'Пробел перед запятой при вводе; конечный знак без события ввода не оценивается'
+  );
+
+  const typoOffEnv = await bench.createEnv({
+    typographySpaces: true,
+    typographyQuotes: false,
+    typographyEllipsis: false,
+    typographyDash: false,
+    typographyRanges: false
+  });
+  assert.strictEqual((await bench.runSelection(typoOffEnv, 'Он сказал "привет"')).output, 'Он сказал "привет"');
+  assert.strictEqual((await bench.runSelection(typoOffEnv, 'Подожди ...')).output, 'Подожди ...');
+  assert.strictEqual((await bench.runSelection(typoOffEnv, 'Москва - столица России')).output, 'Москва - столица России');
+  assert.strictEqual((await bench.runSelection(typoOffEnv, '10 - 15 минут')).output, '10 - 15 минут');
+  assert.strictEqual((await bench.runSelection(typoOffEnv, 'Я думаю , что ты прав')).output, 'Я думаю, что ты прав');
+  const typoOffTyping = bench.createTypingRunner(typoOffEnv);
+  assert.strictEqual((await typoOffTyping.typeThrough('Москва - столица России')).output, 'Москва - столица России');
+  assert.strictEqual((await typoOffTyping.typeThrough('10 - 15 минут')).output, '10 - 15 минут');
+  assert.strictEqual((await typoOffTyping.typeThrough('Я думаю , что ты прав')).output, 'Я думаю, что ты прав');
+
+  assert.strictEqual(
+    (await bench.runSelection(englishOnlyEnv, 'Москва - столица России')).output,
+    'Москва - столица России',
+    'При отключённом русском типографика не применяется'
+  );
+
+  // 3c. Этап 17.5-D: пунктуация из мини-панели только предлагается, затем принимается/отклоняется.
+  for (const variant of [
+    'Он пришёл несмотря на то, что был устал',
+    'Он ушёл вместо того, чтобы попрощаться',
+    'Он пришёл, несмотря на то что был устал'
+  ]) {
+    assert.strictEqual(applyRule(variant), variant, `Повторная проверка не меняет: ${variant}`);
+  }
+  const punctOnlyMsg = (text, extra) => Object.assign({
+    type: 'T9_FIX_SELECTION',
+    punctuationOnly: true,
+    text,
+    smartRussianCommas: true,
+    typographySpaces: true,
+    typographyQuotes: true,
+    typographyEllipsis: true,
+    typographyDash: true,
+    typographyRanges: true,
+    enabledLanguages: ['ru', 'en']
+  }, extra || {});
+  const punctPreviewRes = await liveEnv.sendBgMessage(punctOnlyMsg('Привет ,как дела ?'));
+  assert(punctPreviewRes && punctPreviewRes.ok === true, 'punctuationOnly должен вернуть ok');
+  assert.strictEqual(punctPreviewRes.fixedText, 'Привет, как дела?');
+  assert(punctPreviewRes.edits.length >= 2 && punctPreviewRes.changedCount === punctPreviewRes.edits.length,
+    'Превью должно вернуть список правок');
+  assert(punctPreviewRes.edits.every((e) => typeof e.start === 'number' && typeof e.replacement === 'string' && e.reason));
+  const punctAgain = await liveEnv.sendBgMessage(punctOnlyMsg(punctPreviewRes.fixedText));
+  assert.strictEqual(punctAgain.fixedText, punctPreviewRes.fixedText, 'Повторная проверка не дублирует знаки');
+  assert.strictEqual(punctAgain.changedCount, 0, 'Повторная проверка не находит правок');
+  const punctWords = await liveEnv.sendBgMessage(punctOnlyMsg('првиет , как дела ?'));
+  assert.strictEqual(punctWords.fixedText, 'првиет, как дела?', 'Пунктуация не меняет слова');
+  const punctOff = await liveEnv.sendBgMessage(punctOnlyMsg('Привет ,как дела ?', { smartRussianCommas: false }));
+  assert.strictEqual(punctOff.fixedText, 'Привет ,как дела ?');
+  assert.strictEqual(punctOff.changedCount, 0);
+  const punctEn = await liveEnv.sendBgMessage(punctOnlyMsg('Привет ,как дела ?', { enabledLanguages: ['en'] }));
+  assert.strictEqual(punctEn.fixedText, 'Привет ,как дела ?');
+  assert.strictEqual(punctEn.changedCount, 0);
+
+  const previewEnv = await bench.createEnv({ selectionToolbarEnabled: true });
+  const pDoc = previewEnv.doc;
+  const pInput = pDoc.createElement('input');
+  pInput.type = 'text';
+  pDoc.body.appendChild(pInput);
+  pInput.focus();
+  pInput.value = 'Привет ,как дела ?';
+  pInput.setSelectionRange(0, pInput.value.length);
+  pInput.dispatchEvent(new MockEvent('mouseup', { bubbles: true }));
+  await tick(30);
+  const pHost = pDoc.getElementById('ru-t9-extension-host');
+  const pShadow = pHost && pHost.shadowRoot;
+  const pToolbar = pShadow && pShadow.querySelector('.t9-sel-toolbar');
+  const pPreview = pShadow && pShadow.querySelector('.t9-punct-preview');
+  assert(pToolbar && pToolbar.classList.contains('is-open'), 'Мини-панель должна открыться');
+  const punctBtn = pToolbar.querySelector('[data-action="punctuation"]');
+  assert(punctBtn && punctBtn.textContent === 'Пунктуация', 'В мини-панели нужна кнопка «Пунктуация»');
+  punctBtn.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+  await tick(200);
+  assert(pPreview && pPreview.classList.contains('is-open'), 'Превью пунктуации должно открыться');
+  assert.strictEqual(pPreview.getAttribute('aria-hidden'), 'false');
+  assert.strictEqual(pPreview.querySelector('.t9-punct-text').textContent, 'Привет, как дела?');
+  assert(pPreview.querySelectorAll('.t9-punct-item').length >= 2, 'Превью должно показать предлагаемые изменения');
+  assert.strictEqual(pInput.value, 'Привет ,как дела ?', 'До подтверждения текст не меняется');
+  const declineBtn = pPreview.querySelector('[data-preview-action="decline"]');
+  declineBtn.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+  await tick(20);
+  assert(!pPreview.classList.contains('is-open'), 'Отказ закрывает превью');
+  assert.strictEqual(pInput.value, 'Привет ,как дела ?', 'Отказ не меняет текст');
+  assert(pToolbar.classList.contains('is-open'), 'После отказа мини-панель остаётся доступной');
+
+  punctBtn.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+  await tick(200);
+  assert(pPreview.classList.contains('is-open'), 'Повторный клик снова открывает превью');
+  const acceptBtn = pPreview.querySelector('[data-preview-action="accept"]');
+  acceptBtn.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+  await tick(80);
+  assert.strictEqual(pInput.value, 'Привет, как дела?', 'Принятие применяет предложенную пунктуацию');
+  assert.strictEqual(pInput.selectionStart, 0);
+  assert.strictEqual(pInput.selectionEnd, pInput.value.length, 'Выделение сохраняется после принятия');
+  assert(!pPreview.classList.contains('is-open'), 'После принятия превью закрывается');
+
+  punctBtn.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+  await tick(200);
+  assert(!pPreview.classList.contains('is-open'), 'Повторная проверка уже исправленного не открывает превью');
+  assert.strictEqual(pInput.value, 'Привет, как дела?', 'Повторная проверка не дублирует знаки');
+
+  // Многострочное поле: границы абзацев сохраняются.
+  const pArea = pDoc.createElement('textarea');
+  pDoc.body.appendChild(pArea);
+  pArea.focus();
+  pArea.value = 'Привет ,мир\nКак дела ?';
+  pArea.setSelectionRange(0, pArea.value.length);
+  pArea.dispatchEvent(new MockEvent('mouseup', { bubbles: true }));
+  await tick(30);
+  punctBtn.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+  await tick(200);
+  assert(pPreview.classList.contains('is-open'));
+  assert.strictEqual(pPreview.querySelector('.t9-punct-text').textContent, 'Привет, мир\nКак дела?');
+  pPreview.querySelector('[data-preview-action="accept"]').dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+  await tick(80);
+  assert.strictEqual(pArea.value, 'Привет, мир\nКак дела?', 'Перенос строки сохраняется');
+
+  // contenteditable: разметка (strong) сохраняется, правка идёт внутри текстового узла.
+  const pCe = pDoc.createElement('div');
+  pCe.setAttribute('contenteditable', 'true');
+  pCe.isContentEditable = true;
+  const pPara = pDoc.createElement('p');
+  const pStrong = pDoc.createElement('strong');
+  const pText = pDoc.createTextNode('Москва - столица России');
+  pStrong.appendChild(pText);
+  pPara.appendChild(pStrong);
+  pCe.appendChild(pPara);
+  pDoc.body.appendChild(pCe);
+  pCe.focus();
+  const pRange = pDoc.createRange();
+  pRange.setStart(pText, 0);
+  pRange.setEnd(pText, pText.data.length);
+  pDoc.getSelection().removeAllRanges();
+  pDoc.getSelection().addRange(pRange);
+  pCe.dispatchEvent(new MockEvent('mouseup', { bubbles: true }));
+  await tick(30);
+  punctBtn.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+  await tick(200);
+  assert(pPreview.classList.contains('is-open'), 'Превью для contenteditable');
+  assert.strictEqual(pPreview.querySelector('.t9-punct-text').textContent, 'Москва — столица России');
+  pPreview.querySelector('[data-preview-action="accept"]').dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+  await tick(80);
+  assert.strictEqual(pText.data, 'Москва — столица России');
+  assert.strictEqual(pCe.childNodes.length, 1);
+  assert.strictEqual(pPara.childNodes.length, 1);
+  assert.strictEqual(pPara.childNodes[0], pStrong, 'strong сохраняется');
+  assert.strictEqual(pStrong.childNodes[0], pText, 'текстовый узел сохраняется');
+
+  // Устаревшее превью не применяется после изменения текста.
+  pInput.focus();
+  pInput.value = 'Москва - столица России';
+  pInput.setSelectionRange(0, pInput.value.length);
+  pInput.dispatchEvent(new MockEvent('mouseup', { bubbles: true }));
+  await tick(30);
+  punctBtn.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+  await tick(200);
+  assert(pPreview.classList.contains('is-open'));
+  pInput.value = 'Другой текст';
+  pPreview.querySelector('[data-preview-action="accept"]').dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
+  await tick(40);
+  assert.strictEqual(pInput.value, 'Другой текст', 'Устаревшее превью не меняет новое содержимое');
+
   const baseline = require('../scripts/punctuation_baseline.json');
   assert.deepStrictEqual(bench.compareReports(report, baseline), []);
   for (const prop of ['metricsVersion', 'controlSetVersion', 'cases']) {

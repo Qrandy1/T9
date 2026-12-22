@@ -75,6 +75,11 @@
   const optDoubleSpaceEl = document.getElementById('opt-double-space');
   const optAutoCapEl = document.getElementById('opt-auto-cap');
   const optSmartRuCommasEl = document.getElementById('opt-smart-ru-commas');
+  const optTypographySpacesEl = document.getElementById('opt-typography-spaces');
+  const optTypographyQuotesEl = document.getElementById('opt-typography-quotes');
+  const optTypographyEllipsisEl = document.getElementById('opt-typography-ellipsis');
+  const optTypographyDashEl = document.getElementById('opt-typography-dash');
+  const optTypographyRangesEl = document.getElementById('opt-typography-ranges');
   const optIgnoreUppercaseEl = document.getElementById('opt-ignore-uppercase');
   const optIgnoreDigitsEl = document.getElementById('opt-ignore-digits');
   const optIgnoreUrlsEl = document.getElementById('opt-ignore-urls');
