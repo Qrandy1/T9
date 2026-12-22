@@ -33,6 +33,8 @@ const { createRuntimeHarness, MockEvent, tick } = require(path.join(ROOT, 'tests
 const { CASES, CONTROL_SET_VERSION } = require('./punctuation_control_set');
 const metrics = require('./punctuation_metrics');
 
+const METRICS_VERSION = 2;
+
 const ISOLATION_SETTINGS = {
   enabled: true,
   smartRussianCommas: true,
@@ -227,10 +229,8 @@ function createTypingRunner(env) {
     if (result.intervened) {
       const src = metrics.analyze(text);
       const out = metrics.analyze(value);
-      if (src.words.length === out.words.length && boundary < src.gaps.length) {
-        const s = metrics.markSet(src.gaps[boundary]);
-        const o = metrics.markSet(out.gaps[boundary]);
-        result.reinserted = s.size !== o.size || Array.from(s).some((ch) => !o.has(ch));
+      if (metrics.sameWords(src.words, out.words) && boundary < src.gaps.length) {
+        result.reinserted = src.gaps[boundary] !== out.gaps[boundary];
       } else {
         result.reinserted = true;
       }
@@ -285,9 +285,12 @@ async function runSelection(env, text, overrides) {
       overrides || {}
     )
   );
+  if (!res || res.ok !== true || typeof res.fixedText !== 'string') {
+    throw new Error('T9_FIX_SELECTION: отсутствует корректный ответ');
+  }
   return {
-    ok: Boolean(res && res.ok),
-    output: res && typeof res.fixedText === 'string' ? res.fixedText : text,
+    ok: true,
+    output: res.fixedText,
     ms: res && typeof res.tookMs === 'number' ? res.tookMs : 0,
     changedCount: res && typeof res.changedCount === 'number' ? res.changedCount : 0
   };
@@ -453,6 +456,7 @@ function summarizeUndo(undo) {
   const checked = undo.filter((u) => u.intervened);
   return {
     checked: checked.length,
+    skipped: undo.length - checked.length,
     restored: checked.filter((u) => u.restored).length,
     noRetrigger: checked.filter((u) => !u.retrigger).length,
     noReinsert: checked.filter((u) => !u.reinserted).length,
@@ -460,6 +464,18 @@ function summarizeUndo(undo) {
       .filter((u) => !u.restored || u.retrigger || u.reinserted)
       .map((u) => ({ id: u.id, boundary: u.boundary, restored: u.restored, retrigger: u.retrigger, reinserted: u.reinserted }))
   };
+}
+
+function checkCoverage(undo, interventions, complete) {
+  const additional = [];
+  if (!complete) {
+    additional.push({ type: 'incomplete', mode: 'all', id: 'coverage', detail: 'неполный прогон' });
+  }
+  if (undo.skipped || undo.checked !== interventions || undo.failures.length) {
+    additional.push({ type: 'undo', mode: 'typing', id: 'backspace',
+      detail: 'проверено ' + undo.checked + '/' + interventions + ', ошибок ' + undo.failures.length });
+  }
+  return additional;
 }
 
 function compactResult(r) {
@@ -516,17 +532,20 @@ async function runPunctuationBenchmark(opts) {
   const scenarios = withScenarios ? await runScenarios(cases) : [];
   const scenarioViolations = scenarios
     .filter((s) => s.count > 0)
-    .map((s) => ({ scenario: s.scenario, mode: s.mode, count: s.count }));
+    .map(({ scenario, mode, count, ids }) => ({ scenario, mode, count, ids }));
   const summary = metrics.aggregate(run.results);
   const gate = metrics.evaluateGate(summary, scenarioViolations);
+  const undo = summarizeUndo(run.undo);
+  addViolations(gate, checkCoverage(undo, run.counters.typingInterventions, withScenarios && withUndo && cases.length > 0));
 
   return {
+    metricsVersion: METRICS_VERSION,
     controlSetVersion: CONTROL_SET_VERSION,
     variant,
     variantTitle: def.title,
     cases: cases.length,
     summary,
-    undo: summarizeUndo(run.undo),
+    undo,
     latency: {
       typing: summarizeLatency(run.latency.typing),
       selection: summarizeLatency(run.latency.selection),
@@ -603,10 +622,10 @@ function printReport(report, opts) {
   if (classes.length === 0) {
     console.log('Нет изменений знаков.');
   } else {
-    console.log(`${pad('Знак', 12)}${pad('TP', 5)}${pad('FP', 5)}${pad('FN', 5)}${pad('Точность', 10)}Полнота`);
+    console.log(`${pad('Знак', 12)}${pad('TP', 5)}${pad('FP', 5)}${pad('Подск.', 8)}${pad('FN', 5)}${pad('Точность', 10)}Полнота`);
     for (const cls of classes) {
       const c = s.byClass[cls];
-      console.log(`${pad(cls, 12)}${pad(c.tp, 5)}${pad(c.fp, 5)}${pad(c.fn, 5)}${pad(fmtPct(c.precision), 10)}${fmtPct(c.recall)}`);
+      console.log(`${pad(cls, 12)}${pad(c.tp, 5)}${pad(c.fp, 5)}${pad(c.hintAuto, 8)}${pad(c.fn, 5)}${pad(fmtPct(c.precision), 10)}${fmtPct(c.recall)}`);
     }
   }
   console.log('');
@@ -732,6 +751,47 @@ function loadReport(file) {
   return JSON.parse(fs.readFileSync(path.resolve(process.cwd(), file), 'utf8'));
 }
 
+function addViolations(gate, violations) {
+  gate.violations.push(...violations);
+  gate.ok = gate.violations.length === 0;
+}
+
+function compareReports(report, prev) {
+  const incompatible = reason => { throw new Error('Несовместимая база: ' + reason); };
+  if (prev.metricsVersion !== report.metricsVersion) incompatible('версия методики');
+  if (prev.controlSetVersion !== report.controlSetVersion) incompatible('версия набора');
+  if (prev.cases !== report.cases) incompatible('число примеров');
+  const keys = data => {
+    const ids = new Set();
+    const pairs = new Set();
+    for (const { id, mode } of data.perCase) {
+      if (!id || !Object.hasOwn(MODE_TITLES, mode)) incompatible('идентификатор или режим');
+      ids.add(id);
+      const key = id + '|' + mode;
+      if (pairs.has(key)) incompatible('повтор ' + key);
+      pairs.add(key);
+    }
+    if (ids.size !== data.cases || pairs.size !== data.cases * 3) incompatible('неполный набор режимов');
+    return pairs;
+  };
+  const expected = keys(prev);
+  for (const key of keys(report)) if (!expected.has(key)) incompatible(key);
+  const violations = [];
+  for (const mode of ['typing', 'selection']) {
+    for (const id of ['precision', 'recall']) {
+      const before = prev.summary.byMode[mode][id];
+      const after = report.summary.byMode[mode][id];
+      for (const value of [before, after]) {
+        if (value !== null && (!Number.isFinite(value) || value < 0 || value > 1)) incompatible(mode + ' ' + id);
+      }
+      if (before !== null && (after === null || after < before)) {
+        violations.push({ type: 'regression', mode, id, detail: fmtPct(before) + ' → ' + fmtPct(after) });
+      }
+    }
+  }
+  return violations;
+}
+
 function printComparison(report, prev) {
   console.log(`Сравнение с ${prev.variant} (${prev.controlSetVersion}, ${prev.cases} примеров)`);
   const prevMap = new Map();
@@ -794,6 +854,7 @@ function parseArgs(argv) {
         break;
       case '--compare':
         opts.compare = takeValue();
+        if (!opts.compare || opts.compare.startsWith('--')) throw new Error('--compare требует путь к базе');
         break;
       case '--gate':
         opts.gate = true;
@@ -867,7 +928,9 @@ async function main() {
 
   if (opts.compare) {
     try {
-      printComparison(report, loadReport(opts.compare));
+      const prev = loadReport(opts.compare);
+      addViolations(report.gate, compareReports(report, prev));
+      printComparison(report, prev);
     } catch (err) {
       console.error(`Не удалось сравнить с ${opts.compare}: ${String(err && err.message ? err.message : err)}`);
       process.exitCode = 2;
@@ -907,5 +970,8 @@ module.exports = {
   runScenarios,
   runPunctuationBenchmark,
   statusOf,
-  compactResult
+  compactResult,
+  compareReports,
+  summarizeUndo,
+  checkCoverage
 };

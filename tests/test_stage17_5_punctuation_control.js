@@ -24,6 +24,19 @@ function makeCase(text, expected, kind, extra) {
   return Object.assign({ id: 'synthetic', group: 'subordinate', rule: 'synthetic', text, expected, kind }, extra || {});
 }
 
+// Проверить границы исключения до checkExpectation, иначе новая ошибка станет XFAIL.
+function checkKnownScope(entry, violations) {
+  const seen = new Set();
+  for (const v of violations) {
+    assert(entry.modes.includes(v.mode) && !seen.has(v.mode), 'Неожиданный режим ' + v.mode);
+    seen.add(v.mode);
+    if (entry.caseIds) {
+      assert(v.ids.length > 0 && new Set(v.ids).size === v.ids.length);
+      for (const id of v.ids) assert(entry.caseIds.includes(id), 'Новый пример ' + id);
+    }
+  }
+}
+
 async function runTests() {
   // 1. Целостность контрольного набора.
   assert.strictEqual(typeof CONTROL_SET_VERSION, 'string');
@@ -147,7 +160,7 @@ async function runTests() {
   assert.strictEqual(summary.byClass.comma.fp, 1);
   let gate = metrics.evaluateGate(summary, []);
   assert.strictEqual(gate.ok, false);
-  assert.deepStrictEqual(gate.violations.map((v) => v.type).sort(), ['hint_auto', 'protected']);
+  assert.deepStrictEqual(gate.violations.map((v) => v.type).sort(), ['hint_auto', 'protected', 'recall']);
   gate = metrics.evaluateGate(metrics.aggregate([metrics.evaluateOutput(cProt, 'Я думаю, что ты прав', 'selection', [])]), [
     { scenario: 'setting_off', mode: 'typing', count: 2 }
   ]);
@@ -164,10 +177,73 @@ async function runTests() {
   );
   console.log('✓ Метрики: границы, знаки, подсказки, альтернативы, вставка и гейт');
 
+  const score = (c, output, mode = 'selection') => metrics.evaluateOutput(c, output, mode, []);
+  const passes = results => metrics.evaluateGate(metrics.aggregate(results), []).ok;
+  for (const wrong of ['Я думаю,, что ты прав', 'Я думаю,что ты прав', 'Я думаю ,что ты прав']) {
+    assert.strictEqual(score(cComma, wrong).fp.length, 1, wrong);
+  }
+  const range = makeCase('10 - 15 минут', '10–15 минут', 'required');
+  assert.strictEqual(score(range, range.expected).fp.length, 0);
+  assert.strictEqual(score(range, '10 – 15 минут').fp[0].cls, 'space');
+  const sequence = makeCase('Правда', 'Правда?!', 'required');
+  assert.strictEqual(score(sequence, 'Правда!?').fp[0].cls, 'sequence');
+  assert.strictEqual(score(sequence, sequence.expected).fp.length, 0);
+  assert.strictEqual(score(cEnd, cEnd.expected).tp.filter(x => x.ch === '.').length, 3);
+
+  for (const c of [makeCase('Правда!?', 'Правда?!', 'required'),
+    makeCase('Я думаю,что', 'Я думаю, что', 'required')]) {
+    assert.strictEqual(score(c, c.text).fn.length, 1);
+    assert.strictEqual(score(c, c.expected).tp.length, 1);
+    assert.strictEqual(score(c, c.expected).fp.length, 0);
+  }
+  const hint = makeCase('Значит ты придёшь', 'Значит, ты придёшь', 'hint');
+  assert(!passes([score(hint, 'Значит! ты придёшь')]));
+  assert(!passes([score(cComma, cComma.expected, 'paste')]));
+  assert(!passes([score(cComma, 'Я думаю, что она права'), score(cComma, cComma.expected)]));
+  const precisionStats = metrics.aggregate([score(cComma, cComma.expected), score(hint, hint.expected)]);
+  assert.strictEqual(precisionStats.byClass.comma.precision, 0.5);
+  assert.strictEqual(precisionStats.overall.precision, precisionStats.byMode.selection.precision);
+  assert.strictEqual(precisionStats.overall.precision, precisionStats.byClass.comma.precision);
+  const simulate = correct => CASES.flatMap(c => ['typing', 'selection', 'paste'].map(mode =>
+    score(c, correct && mode !== 'paste' && c.kind === 'required' ? c.expected : c.text, mode)));
+  assert(!passes(simulate(false)));
+  const ideal = simulate(true);
+  assert(passes(ideal));
+  assert.deepStrictEqual(ideal.filter(x => x.fp.length || x.fn.length).map(x => x.id), []);
+  await assert.rejects(bench.runSelection({ sendBgMessage: async () => ({ ok: false }) }, 'тест'), /T9_FIX_SELECTION/);
+  const validUndo = { intervened: true, restored: true, retrigger: false, reinserted: false };
+  const coverage = (items, complete = true) => bench.checkCoverage(bench.summarizeUndo(items), 1, complete);
+  assert.deepStrictEqual(coverage([validUndo]), []);
+  assert.strictEqual(coverage([validUndo], false)[0].type, 'incomplete');
+  assert.strictEqual(coverage([])[0].type, 'undo');
+  for (const change of [{ intervened: false }, { restored: false }, { retrigger: true }, { reinserted: true }]) {
+    assert.strictEqual(coverage([{ ...validUndo, ...change }])[0].type, 'undo');
+  }
+
   // 3. Прогон контрольного набора через текущие правила.
   const report = await bench.runPunctuationBenchmark({ variant: 'current' });
   assert.strictEqual(report.perCase.length, CASES.length * 3, 'Каждый пример должен быть проверен в трёх режимах');
 
+  const baseline = require('../scripts/punctuation_baseline.json');
+  assert.deepStrictEqual(bench.compareReports(report, baseline), []);
+  for (const prop of ['metricsVersion', 'controlSetVersion', 'cases']) {
+    assert.throws(() => bench.compareReports(report, { ...baseline, [prop]: 'old' }), /Несовместимая/);
+  }
+  for (const change of [{ id: 'foreign' }, { mode: 'unknown' }, { mode: 'selection' }]) {
+    const perCase = baseline.perCase.slice();
+    perCase[0] = { ...perCase[0], ...change };
+    assert.throws(() => bench.compareReports(report, { ...baseline, perCase }), /Несовместимая/);
+  }
+  for (const mode of ['typing', 'selection']) {
+    for (const id of ['precision', 'recall']) {
+      const candidate = structuredClone(report);
+      candidate.summary.overall[id] = 1;
+      candidate.summary.byMode[mode][id] = 0;
+      const regressions = bench.compareReports(candidate, report);
+      assert.deepStrictEqual(regressions.map(v => [v.mode, v.id]), [[mode, id]]);
+    }
+  }
+  assert.strictEqual(report.undo.checked, report.counters.typingInterventions);
   const pasteChanged = report.perCase.filter((x) => x.mode === 'paste' && (x.changed || x.fp > 0));
   assert.strictEqual(pasteChanged.length, 0, `Вставка не должна менять текст: ${pasteChanged.map((x) => x.id).join(', ')}`);
 
@@ -200,8 +276,14 @@ async function runTests() {
   assert.strictEqual(b8Results.find((x) => x.mode === 'paste').changed, false, 'При вставке «Он как будто устал» текст не должен меняться');
 
   const registry = loadKnownFailuresRegistry();
+  const scenarioEntry = registry.byId.get('punct_scenario_ru_disabled_selection');
+  if (scenarioEntry) {
+    assert.throws(() => checkKnownScope(scenarioEntry, [{ mode: 'selection',
+      ids: [...scenarioEntry.caseIds.slice(1), 'new_case'] }]), /Новый пример/);
+  }
   const grouped = new Map();
   for (const v of report.gate.violations) {
+    assert(['protected', 'hint_auto', 'scenario'].includes(v.type), JSON.stringify(v));
     const knownId =
       v.type === 'protected'
         ? `punct_gate_${v.id}`
@@ -211,9 +293,13 @@ async function runTests() {
     if (!grouped.has(knownId)) grouped.set(knownId, []);
     grouped.get(knownId).push(v);
   }
+  for (const entry of registry.list) {
+    if (entry.suite === SUITE && !grouped.has(entry.id)) grouped.set(entry.id, []);
+  }
   for (const [knownId, list] of grouped) {
     const check = () => assert.strictEqual(list.length, 0, `Гейт пунктуации (${knownId}): ${JSON.stringify(list)}`);
     if (registry.byId.has(knownId)) {
+      checkKnownScope(registry.byId.get(knownId), list);
       checkExpectation(knownId, check, { suite: SUITE });
     } else {
       check();

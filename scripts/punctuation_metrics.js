@@ -83,12 +83,22 @@ function sameWords(a, b) {
   return true;
 }
 
+// Ключи в порядке появления: ",," даёт "," и ",2". Первый символ — сам знак.
 function markSet(gap) {
+  const counts = new Map();
   const out = new Set();
   for (const ch of gap) {
-    if (MARK_CLASS.has(ch)) out.add(ch);
+    if (!MARK_CLASS.has(ch)) continue;
+    const count = (counts.get(ch) || 0) + 1;
+    counts.set(ch, count);
+    out.add(count === 1 ? ch : ch + count);
   }
   return out;
+}
+
+function markItem(k, key, type) {
+  const ch = key[0];
+  return { k, ch, cls: MARK_CLASS.get(ch), type };
 }
 
 function diffSet(a, b) {
@@ -141,6 +151,10 @@ function countSpacingIssues(gap, isStart, isEnd) {
   return issues;
 }
 
+function stripSpaces(value) {
+  return value.replace(/\s/gu, '');
+}
+
 const goldCache = new WeakMap();
 
 /**
@@ -158,6 +172,7 @@ function buildGold(caseDef) {
   const addSets = [];
   const delSets = [];
   const spaceFixed = [];
+  const targets = [];
 
   for (const variant of variants) {
     const target = analyze(variant);
@@ -166,6 +181,7 @@ function buildGold(caseDef) {
         `Контрольный пример "${caseDef.id}": эталон меняет слова ("${caseDef.text}" -> "${variant}")`
       );
     }
+    targets.push(target.gaps);
     const adds = [];
     const dels = [];
     const fixed = [];
@@ -186,7 +202,10 @@ function buildGold(caseDef) {
 
   const gold = {
     src,
+    // Чистая перестановка знаков или пробелов может не менять число дефектов.
+    exactLayout: [],
     n,
+    targets,
     kind: caseDef.kind,
     addReq: [],
     addOpt: [],
@@ -206,6 +225,12 @@ function buildGold(caseDef) {
     const delCommon = intersectSets(delSets.map((v) => v[k]));
     const fixedMin = Math.min(...spaceFixed.map((v) => v[k]));
     const fixedMax = Math.max(...spaceFixed.map((v) => v[k]));
+
+    const layoutOnly = !addAll.size && !delAll.size && fixedMax === 0 && fixedMin === 0 &&
+      targets.every(t => t[k] !== src.gaps[k]);
+    if (layoutOnly) {
+      gold.exactLayout[k] = targets.every(t => stripSpaces(t[k]) === stripSpaces(src.gaps[k])) ? 'space' : 'sequence';
+    }
 
     if (caseDef.kind === 'hint') {
       gold.addHint.push(addAll);
@@ -239,6 +264,10 @@ function countGoldItems(gold) {
   let optional = 0;
   let hint = 0;
   for (let k = 0; k <= gold.n; k += 1) {
+    if (gold.exactLayout[k]) {
+      if (gold.kind === 'hint') hint++;
+      else required++;
+    }
     required += gold.addReq[k].size + gold.delReq[k].size + gold.spaceReq[k];
     optional += gold.addOpt[k].size + gold.delOpt[k].size + gold.spaceOpt[k];
     hint += gold.addHint[k].size + gold.delHint[k].size + gold.spaceHint[k];
@@ -285,14 +314,15 @@ function evaluateOutput(caseDef, output, mode, hints) {
   const out = analyze(output);
   if (!sameWords(src.words, out.words)) {
     res.aligned = false;
-    if (guardOnly) {
-      res.fp.push({ k: -1, ch: '', cls: 'text', type: 'text' });
-      return res;
-    }
+    res.fp.push({ k: -1, ch: '', cls: 'text', type: 'text' });
+    if (guardOnly) return res;
     for (let k = 0; k <= n; k += 1) {
       const target = isMeasurableBoundary(mode, k, n) ? res.fn : res.skippedGold;
-      for (const ch of gold.addReq[k]) target.push({ k, ch, cls: MARK_CLASS.get(ch), type: 'add' });
-      for (const ch of gold.delReq[k]) target.push({ k, ch, cls: MARK_CLASS.get(ch), type: 'del' });
+      if (gold.exactLayout[k] && gold.kind === 'required') {
+        target.push({ k, ch: '', cls: gold.exactLayout[k], type: gold.exactLayout[k] });
+      }
+      for (const ch of gold.addReq[k]) target.push(markItem(k, ch, 'add'));
+      for (const ch of gold.delReq[k]) target.push(markItem(k, ch, 'del'));
       if (gold.spaceReq[k] > 0) {
         target.push({ k, ch: '', cls: 'space', type: 'space', missing: gold.spaceReq[k] });
       }
@@ -305,11 +335,12 @@ function evaluateOutput(caseDef, output, mode, hints) {
   for (let k = 0; k <= n; k += 1) {
     const s = markSet(src.gaps[k]);
     const o = markSet(out.gaps[k]);
+    const fpStart = res.fp.length;
     const produced = diffSet(o, s);
     const removed = diffSet(s, o);
 
     for (const ch of produced) {
-      const item = { k, ch, cls: MARK_CLASS.get(ch), type: 'add' };
+      const item = markItem(k, ch, 'add');
       if (guardOnly) res.fp.push(item);
       else if (gold.addReq[k].has(ch)) res.tp.push(item);
       else if (gold.addOpt[k].has(ch)) res.optional.push(item);
@@ -317,7 +348,7 @@ function evaluateOutput(caseDef, output, mode, hints) {
       else res.fp.push(item);
     }
     for (const ch of removed) {
-      const item = { k, ch, cls: MARK_CLASS.get(ch), type: 'del' };
+      const item = markItem(k, ch, 'del');
       if (guardOnly) res.fp.push(item);
       else if (gold.delReq[k].has(ch)) res.tp.push(item);
       else if (gold.delOpt[k].has(ch)) res.optional.push(item);
@@ -328,12 +359,12 @@ function evaluateOutput(caseDef, output, mode, hints) {
     if (!guardOnly) {
       for (const ch of gold.addReq[k]) {
         if (produced.has(ch)) continue;
-        const item = { k, ch, cls: MARK_CLASS.get(ch), type: 'add' };
+        const item = markItem(k, ch, 'add');
         (isMeasurableBoundary(mode, k, n) ? res.fn : res.skippedGold).push(item);
       }
       for (const ch of gold.delReq[k]) {
         if (removed.has(ch)) continue;
-        const item = { k, ch, cls: MARK_CLASS.get(ch), type: 'del' };
+        const item = markItem(k, ch, 'del');
         (isMeasurableBoundary(mode, k, n) ? res.fn : res.skippedGold).push(item);
       }
     }
@@ -368,14 +399,36 @@ function evaluateOutput(caseDef, output, mode, hints) {
       }
     }
 
+    // Проверяем всю последовательность, включая пробелы, даже при верном наборе знаков.
+    const gap = out.gaps[k];
+    const matches = gold.targets.some(t => t[k] === gap);
+    if (!guardOnly && gold.exactLayout[k]) {
+      const cls = gold.exactLayout[k];
+      const item = { k, ch: '', cls, type: cls };
+      if (gold.kind === 'hint') {
+        if (matches) res.hintAuto.push(item);
+        if (isMeasurableBoundary(mode, k, n)) {
+          const hit = offered.some(h => h && h.k === k && h.type === cls);
+          (hit ? res.hintOffered : res.hintMiss).push(item);
+        }
+      } else if (matches) res.tp.push(item);
+      else (isMeasurableBoundary(mode, k, n) ? res.fn : res.skippedGold).push(item);
+    }
+    if (gap !== src.gaps[k] && res.fp.length === fpStart && !matches) {
+      const spacing = gold.targets.some(t => stripSpaces(t[k]) === stripSpaces(gap)) ||
+        stripSpaces(gap) === stripSpaces(src.gaps[k]);
+      const cls = spacing ? 'space' : 'sequence';
+      res.fp.push({ k, ch: '', cls, type: cls });
+    }
+
     if (!guardOnly && isMeasurableBoundary(mode, k, n)) {
       for (const ch of gold.addHint[k]) {
-        const hit = offered.some((h) => h && h.k === k && h.type === 'add' && h.ch === ch);
-        (hit ? res.hintOffered : res.hintMiss).push({ k, ch, cls: MARK_CLASS.get(ch), type: 'add' });
+        const hit = offered.some((h) => h && h.k === k && h.type === 'add' && h.ch === ch[0]);
+        (hit ? res.hintOffered : res.hintMiss).push(markItem(k, ch, 'add'));
       }
       for (const ch of gold.delHint[k]) {
-        const hit = offered.some((h) => h && h.k === k && h.type === 'del' && h.ch === ch);
-        (hit ? res.hintOffered : res.hintMiss).push({ k, ch, cls: MARK_CLASS.get(ch), type: 'del' });
+        const hit = offered.some((h) => h && h.k === k && h.type === 'del' && h.ch === ch[0]);
+        (hit ? res.hintOffered : res.hintMiss).push(markItem(k, ch, 'del'));
       }
       if (gold.spaceHint[k] > 0) {
         const hit = offered.some((h) => h && h.k === k && h.type === 'space');
@@ -427,6 +480,7 @@ function aggregate(results) {
   const byMode = {};
   const byClass = {};
   const overall = emptyBucket();
+  const pasteChanges = [];
   const protectedViolations = [];
   const hintAutoCases = [];
   const misaligned = [];
@@ -447,16 +501,19 @@ function aggregate(results) {
       if (r.textChanged) b.changed += 1;
     }
 
-    for (const list of [r.tp, r.fp, r.fn]) {
+    for (const list of [r.tp, r.fp, r.fn, r.hintAuto]) {
       for (const item of list) {
-        const c = byClass[item.cls] || (byClass[item.cls] = { tp: 0, fp: 0, fn: 0 });
+        const c = byClass[item.cls] || (byClass[item.cls] = { tp: 0, fp: 0, fn: 0, hintAuto: 0 });
         if (list === r.tp) c.tp += 1;
         else if (list === r.fp) c.fp += 1;
+        else if (list === r.hintAuto) c.hintAuto += 1;
         else c.fn += 1;
       }
     }
 
-    if (r.kind === 'none' && r.textChanged) {
+    if (r.mode === 'paste' && r.textChanged) {
+      pasteChanges.push({ id: r.id, mode: r.mode });
+    } else if (r.kind === 'none' && r.textChanged) {
       protectedViolations.push({
         id: r.id,
         mode: r.mode,
@@ -464,8 +521,8 @@ function aggregate(results) {
         misaligned: !r.aligned
       });
     }
-    if (r.hintAuto.length > 0) {
-      hintAutoCases.push({ id: r.id, mode: r.mode, count: r.hintAuto.length });
+    if (r.kind === 'hint' && r.textChanged && !r.guardOnly) {
+      hintAutoCases.push({ id: r.id, mode: r.mode, count: r.hintAuto.length + r.fp.length, unexpected: r.fp.length });
     }
     if (!r.aligned) {
       misaligned.push({ id: r.id, mode: r.mode });
@@ -475,11 +532,12 @@ function aggregate(results) {
   for (const b of Object.values(byMode)) finalizeBucket(b);
   finalizeBucket(overall);
   for (const c of Object.values(byClass)) {
-    c.precision = c.tp + c.fp > 0 ? c.tp / (c.tp + c.fp) : null;
+    const applied = c.tp + c.fp + c.hintAuto;
+    c.precision = applied ? c.tp / applied : null;
     c.recall = c.tp + c.fn > 0 ? c.tp / (c.tp + c.fn) : null;
   }
 
-  return { byMode, byClass, overall, protectedViolations, hintAutoCases, misaligned };
+  return { byMode, byClass, overall, pasteChanges, protectedViolations, hintAutoCases, misaligned };
 }
 
 /**
@@ -488,14 +546,19 @@ function aggregate(results) {
  */
 function evaluateGate(summary, scenarioViolations) {
   const violations = [];
+  for (const v of summary.pasteChanges) violations.push({ ...v, type: 'paste', detail: 'изменена вставка' });
+  for (const v of summary.misaligned) violations.push({ ...v, type: 'text', detail: 'изменены слова' });
+  for (const [mode, bucket] of Object.entries(summary.byMode)) {
+    if (bucket.fn && !bucket.tp) violations.push({ type: 'recall', id: 'zero', mode, detail: 'нулевая полнота' });
+  }
   for (const v of summary.protectedViolations) {
     violations.push({ type: 'protected', id: v.id, mode: v.mode, detail: `изменено знаков: ${v.marks}` });
   }
   for (const v of summary.hintAutoCases) {
-    violations.push({ type: 'hint_auto', id: v.id, mode: v.mode, detail: `применено подсказок: ${v.count}` });
+    violations.push({ type: v.unexpected ? 'hint_unexpected' : 'hint_auto', id: v.id, mode: v.mode, detail: `автоправок вместо подсказок: ${v.count}` });
   }
   for (const v of scenarioViolations || []) {
-    violations.push({ type: 'scenario', id: v.scenario, mode: v.mode, detail: `вмешательств: ${v.count}` });
+    violations.push({ type: 'scenario', id: v.scenario, mode: v.mode, ids: v.ids, detail: `вмешательств: ${v.count}` });
   }
   return { ok: violations.length === 0, violations };
 }

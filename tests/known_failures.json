@@ -28,21 +28,50 @@
       "suite": "test_stage17_5_punctuation_control.js",
       "auditRef": "17.5-F baseline",
       "plannedFixStage": "17.5-A",
-      "summary": "Protected control case 'Он как будто устал' must stay without a comma in typing (space right after «будто»), selection and paste; current rules insert a comma in typing and selection."
+      "summary": "Protected control case 'Он как будто устал' must stay without a comma in typing (space right after «будто»), selection and paste; current rules insert a comma in typing and selection.",
+      "modes": [
+        "typing",
+        "selection"
+      ]
     },
     {
       "id": "punct_hint_intro_znachit",
       "suite": "test_stage17_5_punctuation_control.js",
       "auditRef": "17.5-F baseline",
       "plannedFixStage": "17.5-A",
-      "summary": "Disputed 'Значит, ты придёшь' is hint-only in the control set, but current typing rules apply the comma automatically."
+      "summary": "Disputed 'Значит, ты придёшь' is hint-only in the control set, but current typing rules apply the comma automatically.",
+      "modes": [
+        "typing"
+      ]
     },
     {
       "id": "punct_scenario_ru_disabled_selection",
       "suite": "test_stage17_5_punctuation_control.js",
       "auditRef": "17.5-F baseline",
       "plannedFixStage": "17.5-A",
-      "summary": "With Russian disabled (enabledLanguages: ['en']) T9_FIX_SELECTION still inserts commas: the selection comma pass has no language check."
+      "summary": "With Russian disabled (enabledLanguages: ['en']) T9_FIX_SELECTION still inserts commas: the selection comma pass has no language check.",
+      "modes": [
+        "selection"
+      ],
+      "caseIds": [
+        "sub_zapisal_chtoby",
+        "sub_hochu_chtoby",
+        "sub_vstal_chtoby_uyti",
+        "sub_rabotal_hotya",
+        "sub_ostalis_poskolku",
+        "conj_potomu_chto",
+        "conj_tak_kak",
+        "conj_nesmotrya_na",
+        "conj_nesmotrya_na_to_chto",
+        "conj_vmesto_togo_chtoby",
+        "conj_dlya_togo_chtoby",
+        "conj_vse_tak_kak_nado",
+        "conj_on_kak_budto",
+        "con_tiho_no",
+        "con_staralsya_odnako",
+        "con_rano_zato",
+        "con_ustal_zato_dovolen"
+      ]
     }
   ]
 }
