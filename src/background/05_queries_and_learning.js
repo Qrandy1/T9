@@ -54,21 +54,6 @@ function applyCaseForSelection(replacement, source) {
   return replacement;
 }
 
-const RU_FIX_SEL_NO_COMMA_PREV = new Set([
-  'и', 'или', 'но', 'а', 'да', 'ну', 'ни', 'не', 'же', 'бы', 'ли',
-  'что', 'чтобы', 'чтоб', 'если', 'хотя', 'хоть', 'когда', 'пока',
-  'ведь', 'зато', 'однако', 'либо', 'то', 'вот', 'только', 'лишь',
-  'в', 'во', 'на', 'с', 'со', 'к', 'ко', 'о', 'об', 'обо', 'у',
-  'от', 'ото', 'до', 'из', 'изо', 'за', 'по', 'при', 'без', 'для',
-  'над', 'под', 'про', 'через', 'перед', 'между', 'после'
-]);
-const RU_FIX_SEL_COMMA_BEFORE_SINGLE = new Set([
-  'но', 'однако', 'зато', 'чтобы', 'чтоб', 'хотя', 'поскольку', 'причём', 'причем'
-]);
-const RU_FIX_SEL_COMMA_BEFORE_PAIR = new Set([
-  'потому\tчто', 'так\tкак', 'несмотря\tна', 'как\tбудто'
-]);
-
 function fixSelectedText(index, rawText, opts = {}) {
   if (typeof rawText !== 'string' || !rawText || rawText.length > 4000) {
     return { fixedText: typeof rawText === 'string' ? rawText : '', changedCount: 0 };
@@ -288,44 +273,42 @@ function fixSelectedText(index, rawText, opts = {}) {
     }
   }
 
-  // Безопасный проход умных русских запятых для выделенного абзаца (перед союзами «но», «однако», «чтобы», «потому что», «так как» и т.д.)
   const enableSmartCommas =
     opts.smartRussianCommas !== undefined
       ? Boolean(opts.smartRussianCommas)
       : bgSettings.smartRussianCommas !== false;
-  if (enableSmartCommas && (!opts.aggressiveness || opts.aggressiveness !== 'soft')) {
-    const tokIndices = [];
-    for (let i = 0; i < parts.length; i += 2) {
-      if (parts[i]) tokIndices.push(i);
-    }
-    for (let t = 1; t < tokIndices.length; t += 1) {
-      const idxCurr = tokIndices[t];
-      const idxPrev = tokIndices[t - 1];
-      if (idxCurr - idxPrev !== 2 || parts[idxCurr - 1] !== ' ') continue;
-      const prevStr = parts[idxPrev];
-      const currStr = parts[idxCurr];
-      if (!/[а-яёА-ЯЁ]$/.test(prevStr)) continue;
-      const mPrev = prevStr.match(/([а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)*)$/);
-      const mCurr = currStr.match(/^([а-яёА-ЯЁ]+)([.,!?;:»")]*)$/);
-      if (!mPrev || !mCurr) continue;
-      const pLow = mPrev[1].toLowerCase();
-      const cLow = mCurr[1].toLowerCase();
-      if (RU_FIX_SEL_NO_COMMA_PREV.has(pLow)) continue;
-
-      let needComma = RU_FIX_SEL_COMMA_BEFORE_SINGLE.has(cLow);
-      if (!needComma && t + 1 < tokIndices.length) {
-        const idxNext = tokIndices[t + 1];
-        if (idxNext - idxCurr === 2 && parts[idxNext - 1] === ' ' && !mCurr[2]) {
-          const mNext = parts[idxNext].match(/^([а-яёА-ЯЁ]+)/);
-          if (mNext && RU_FIX_SEL_COMMA_BEFORE_PAIR.has(`${cLow}\t${mNext[1].toLowerCase()}`)) {
-            needComma = true;
+  const enabledLanguages = Array.isArray(opts.enabledLanguages) ? opts.enabledLanguages : bgSettings.enabledLanguages;
+  if (
+    enableSmartCommas &&
+    (!Array.isArray(enabledLanguages) || enabledLanguages.includes('ru')) &&
+    (!opts.aggressiveness || opts.aggressiveness !== 'soft') &&
+    typeof T9_PUNCTUATION_RULES !== 'undefined'
+  ) {
+    const punctuation = T9_PUNCTUATION_RULES.apply(parts.join(''), {
+      isFiniteVerb: (word) => Boolean(ruMorph && ENGINE.lookupRuVerb(word, ruMorph)),
+      nominalReadings: (word) => ruMorph ? ENGINE.analyzeRuNominalWord(word, word.toLocaleLowerCase('ru').replace(/ё/g, 'е'), ruMorph) : null,
+      nominalListCompatible: (items) => {
+        if (!ruMorph || !Array.isArray(items) || items.length < 3) return false;
+        const lists = items.map((word) => ENGINE.analyzeRuNominalWord(
+          word,
+          word.toLocaleLowerCase('ru').replace(/ё/g, 'е'),
+          ruMorph
+        ));
+        if (lists.some((list) => !Array.isArray(list))) return false;
+        let common = 0x7fffffff;
+        for (const list of lists) {
+          let wordCases = 0;
+          for (const reading of list) {
+            if (reading.pos === 'noun') wordCases |= reading.caseMask;
           }
+          common &= wordCases;
         }
+        return Boolean(common & ~ENGINE.RU_CASE_NOM);
       }
-      if (needComma) {
-        parts[idxPrev] = `${prevStr},`;
-        changedCount += 1;
-      }
+    });
+    if (punctuation.edits.length) {
+      changedCount += punctuation.edits.length;
+      return { fixedText: punctuation.text, changedCount };
     }
   }
 

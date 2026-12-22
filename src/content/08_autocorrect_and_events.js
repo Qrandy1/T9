@@ -615,6 +615,10 @@
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
+      if (isComma && commaUndoSig) {
+        undonePunctuationSignature = commaUndoSig;
+        undonePunctuationEl = el;
+      }
       undoneSignature =
         isComma && commaUndoSig
           ? commaUndoSig
@@ -709,6 +713,10 @@
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
+      if (isComma && commaUndoSig) {
+        undonePunctuationSignature = commaUndoSig;
+        undonePunctuationEl = target.el;
+      }
       if (!replaceContentEditableText(target.el, undoRange, restored + rawTypedAfter)) return false;
 
       const ceToken = !isComma ? getContentEditableTokenBeforeCursor(target.el) : null;

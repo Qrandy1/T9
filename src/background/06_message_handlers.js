@@ -270,6 +270,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             priorityLanguage: message.priorityLanguage,
             layoutDirection: message.layoutDirection,
             smartRussianCommas: message.smartRussianCommas,
+            enabledLanguages: message.enabledLanguages,
             sessionWords: message.sessionWords
           })
         );

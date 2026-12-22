@@ -62,13 +62,12 @@ const ISOLATION_SETTINGS = {
 
 const VARIANTS = {
   current: {
-    title: 'Текущие правила (smartRussianCommas v1)',
+    title: 'Общие контекстные правила (17.5-A)',
     available: true
   },
   rules_v2: {
-    title: 'Новые правила (этап A)',
-    available: false,
-    stage: 'A'
+    title: 'Общие контекстные правила (17.5-A)',
+    available: true
   },
   model: {
     title: 'Локальная модель (этап E)',
@@ -280,7 +279,8 @@ async function runSelection(env, text, overrides) {
         protectSlang: true,
         priorityLanguage: 'auto',
         layoutDirection: 'both',
-        smartRussianCommas: true
+        smartRussianCommas: true,
+        enabledLanguages: (env.storageData && env.storageData.enabledLanguages) || ['ru', 'en']
       },
       overrides || {}
     )

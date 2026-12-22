@@ -35,6 +35,7 @@ const BUNDLES = {
     'src/engine/07_translit_and_exports.js'
   ],
   'background.js': [
+    'src/shared/01_contextual_punctuation.js',
     'src/background/01_state_and_caches.js',
     'src/background/02_typing_stats.js',
     'src/background/03_adaptive_and_storage.js',
@@ -43,6 +44,7 @@ const BUNDLES = {
     'src/background/06_message_handlers.js'
   ],
   'content.js': [
+    'src/shared/01_contextual_punctuation.js',
     'src/content/01_config_and_state.js',
     'src/content/02_dom_and_tokens.js',
     'src/content/03_inline_calc.js',

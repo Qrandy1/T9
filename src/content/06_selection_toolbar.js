@@ -237,6 +237,7 @@
           priorityLanguage: settings.priorityLanguage,
           layoutDirection: settings.layoutDirection,
           smartRussianCommas: settings.smartRussianCommas,
+          enabledLanguages: settings.enabledLanguages,
           sessionWords: getRelevantSessionWords(target, '', 'next')
         },
         (res) => {

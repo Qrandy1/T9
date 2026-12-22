@@ -17,6 +17,7 @@ const SUITE = 'test_stage17_5_punctuation_control.js';
 const { CASES, RULE_GROUPS, CONTROL_SET_VERSION } = require('../scripts/punctuation_control_set');
 const metrics = require('../scripts/punctuation_metrics');
 const bench = require('../scripts/benchmark_punctuation');
+const punctuationRules = require('../src/shared/01_contextual_punctuation');
 const { checkExpectation, loadKnownFailuresRegistry } = require('./helpers/known_failures');
 const { createRuntimeHarness, MockEvent, tick } = require('./helpers/mock_env');
 
@@ -223,6 +224,69 @@ async function runTests() {
   // 3. Прогон контрольного набора через текущие правила.
   const report = await bench.runPunctuationBenchmark({ variant: 'current' });
   assert.strictEqual(report.perCase.length, CASES.length * 3, 'Каждый пример должен быть проверен в трёх режимах');
+  assert.strictEqual(report.gate.ok, true, 'Общие правила должны проходить пунктуационный гейт');
+  assert.strictEqual(report.summary.protectedViolations.length, 0, 'Защищённые примеры не меняются');
+  assert.strictEqual(report.summary.hintAutoCases.length, 0, 'Спорные правила не применяются автоматически');
+  assert(report.summary.byMode.typing.precision >= 44 / 47, 'Точность ввода не ниже базы');
+  assert(report.summary.byMode.typing.recall >= 44 / 132, 'Полнота ввода не ниже базы');
+  assert(report.summary.byMode.selection.precision >= 12 / 14, 'Точность выделения не ниже базы');
+  assert(report.summary.byMode.selection.recall >= 12 / 142, 'Полнота выделения не ниже базы');
+
+  // 3a. The same context rule set serves selection and the live typing boundary.
+  const applyRule = (text, opts) => punctuationRules.apply(text, opts).text;
+  assert.strictEqual(applyRule('Я думаю что ты прав'), 'Я думаю, что ты прав');
+  assert.strictEqual(applyRule('Не знаю как это сделать'), 'Не знаю, как это сделать');
+  assert.strictEqual(applyRule('Если хочешь я помогу'), 'Если хочешь, я помогу');
+  assert.strictEqual(applyRule('Он ушёл потому что устал'), 'Он ушёл, потому что устал');
+  assert.strictEqual(applyRule('Он не пришёл а позвонил'), 'Он не пришёл, а позвонил');
+  assert.strictEqual(applyRule('К сожалению я не смогу прийти'), 'К сожалению, я не смогу прийти');
+  assert.strictEqual(
+    applyRule('Я купил хлеб молоко сыр', {
+      isFiniteVerb: word => word === 'купил',
+      nominalReadings: () => [{ pos: 'noun', caseMask: 2 }],
+      nominalListCompatible: () => true
+    }),
+    'Я купил хлеб, молоко, сыр',
+    'Для перечисления требуются положительные морфологические признаки'
+  );
+  assert.strictEqual(applyRule('Человек читающий книгу сидел у окна'), 'Человек, читающий книгу, сидел у окна');
+  assert.strictEqual(applyRule('Гуляя по парку я встретил друга'), 'Гуляя по парку, я встретил друга');
+  assert.strictEqual(applyRule('Он улыбаясь говорил'), 'Он, улыбаясь, говорил');
+
+  for (const text of [
+    'Он как будто устал',
+    'Я работаю как программист',
+    'Мне есть что сказать',
+    'Ему было что терять',
+    'Мы ждём ответа уже который день',
+    'Он пришёл только чтобы посмотреть'
+  ]) {
+    assert.strictEqual(applyRule(text), text, `Контекстная защита: ${text}`);
+  }
+  for (const text of ['Значит ты придёшь', 'Привет Андрей как дела', 'Андрей ты здесь',
+    'Завтра в десять утра мы встречаемся', 'Ты сегодня придёшь', 'Он сделал по-моему']) {
+    const result = punctuationRules.analyze(text);
+    assert.strictEqual(result.edits.length, 0, `Спорный знак не применять автоматически: ${text}`);
+    assert(result.suggestions.length > 0, `Для спорного контекста нужна подсказка: ${text}`);
+    assert(result.suggestions.every(s => s.action === 'suggest' && s.reason && Number.isInteger(s.start)),
+      'Подсказка должна содержать действие, диапазон и основание');
+  }
+  const boundaryEdit = punctuationRules.findAtBoundary('Я думаю что');
+  assert(boundaryEdit && boundaryEdit.action === 'apply');
+  assert.strictEqual(boundaryEdit.replacement, ', что');
+  assert.strictEqual(boundaryEdit.originalSlice, ' что');
+  assert(Number.isInteger(boundaryEdit.start) && Number.isInteger(boundaryEdit.end));
+  assert(boundaryEdit.reason && boundaryEdit.category === 'subordinate');
+
+  const liveEnv = await bench.createEnv();
+  const typingRunner = bench.createTypingRunner(liveEnv);
+  assert.strictEqual((await typingRunner.typeThrough('Я думаю что ты прав')).output, 'Я думаю, что ты прав');
+  assert.strictEqual((await typingRunner.typeThrough('Он как будто устал')).output, 'Он как будто устал');
+  assert.strictEqual((await typingRunner.typeThrough('Значит ты придёшь')).output, 'Значит ты придёшь');
+  assert.strictEqual((await bench.runSelection(liveEnv, 'Он сказал что придёт')).output, 'Он сказал, что придёт');
+  assert.strictEqual((await bench.runSelection(liveEnv, 'Привет Андрей как дела')).output, 'Привет Андрей как дела');
+  const englishOnlyEnv = await bench.createEnv({ enabledLanguages: ['en'] });
+  assert.strictEqual((await bench.runSelection(englishOnlyEnv, 'Он сказал что придёт')).output, 'Он сказал что придёт');
 
   const baseline = require('../scripts/punctuation_baseline.json');
   assert.deepStrictEqual(bench.compareReports(report, baseline), []);

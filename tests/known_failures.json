@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Explicit register of strict quality expectations that currently fail on purpose. Three entries are limited by the frozen Stage 16.5 neural model (4-layer ffn=512); two of the original five Stage 16.7 entries (benchmark_strict_aynar and morph_oplatit_bankovskoy_top3_agreement) were resolved systemically in Stage 17. The Stage 17.5 entries track punctuation gate violations of the current rules measured on the Stage F control set; they await the Stage A rules. Run with --strict-known or T9_STRICT_KNOWN=1 to fail on these entries.",
+  "note": "Explicit register of strict quality expectations that currently fail on purpose. Three entries are limited by the frozen Stage 16.5 neural model (4-layer ffn=512); Stage 17 resolved two of the original Stage 16.7 entries systemically, and Stage 17.5-A resolved the four punctuation gate violations. Run with --strict-known or T9_STRICT_KNOWN=1 to fail on any remaining registered entry.",
   "knownFailures": [
     {
       "id": "morph_prinesi_dve_cha",
@@ -22,56 +22,6 @@
       "auditRef": "D1 (b8d174a composePhrase regression)",
       "plannedFixStage": "next_model_retrain",
       "summary": "T9_NEXT_WORD 'please send' with ghostCompose=true expects a 2-word composePhrase; frozen model step-2 margin is 0.265 ('me a' 13.08 vs 'me the' 12.82), intentionally below precision guard."
-    },
-    {
-      "id": "punct_gate_conj_on_kak_budto",
-      "suite": "test_stage17_5_punctuation_control.js",
-      "auditRef": "17.5-F baseline",
-      "plannedFixStage": "17.5-A",
-      "summary": "Protected control case 'Он как будто устал' must stay without a comma in typing (space right after «будто»), selection and paste; current rules insert a comma in typing and selection.",
-      "modes": [
-        "typing",
-        "selection"
-      ]
-    },
-    {
-      "id": "punct_hint_intro_znachit",
-      "suite": "test_stage17_5_punctuation_control.js",
-      "auditRef": "17.5-F baseline",
-      "plannedFixStage": "17.5-A",
-      "summary": "Disputed 'Значит, ты придёшь' is hint-only in the control set, but current typing rules apply the comma automatically.",
-      "modes": [
-        "typing"
-      ]
-    },
-    {
-      "id": "punct_scenario_ru_disabled_selection",
-      "suite": "test_stage17_5_punctuation_control.js",
-      "auditRef": "17.5-F baseline",
-      "plannedFixStage": "17.5-A",
-      "summary": "With Russian disabled (enabledLanguages: ['en']) T9_FIX_SELECTION still inserts commas: the selection comma pass has no language check.",
-      "modes": [
-        "selection"
-      ],
-      "caseIds": [
-        "sub_zapisal_chtoby",
-        "sub_hochu_chtoby",
-        "sub_vstal_chtoby_uyti",
-        "sub_rabotal_hotya",
-        "sub_ostalis_poskolku",
-        "conj_potomu_chto",
-        "conj_tak_kak",
-        "conj_nesmotrya_na",
-        "conj_nesmotrya_na_to_chto",
-        "conj_vmesto_togo_chtoby",
-        "conj_dlya_togo_chtoby",
-        "conj_vse_tak_kak_nado",
-        "conj_on_kak_budto",
-        "con_tiho_no",
-        "con_staralsya_odnako",
-        "con_rano_zato",
-        "con_ustal_zato_dovolen"
-      ]
     }
   ]
 }

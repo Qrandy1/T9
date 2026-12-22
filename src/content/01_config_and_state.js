@@ -279,6 +279,8 @@
   let currentIsMidWord = false;
   let dismissedSignature = null;
   let undoneSignature = null;
+  let undonePunctuationSignature = null;
+  let undonePunctuationEl = null;
   let lastAutocorrect = null;
   let lastAcceptedSuggestion = null;
   let lastAutoInsertedSpace = null; // { kind, el, caretAfterSpace }
