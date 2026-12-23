@@ -1,0 +1,2475 @@
+{
+  "schemaVersion": 1,
+  "name": "autocorrect-quality-holdout-closed",
+  "description": "Closed holdout not used for tuning, parameter selection or recommendations. Run only for final validation.",
+  "generatedBy": "research/autocorrect-quality/tools/build_datasets.js",
+  "strictPlan": [
+    {
+      "category": "common_typos",
+      "positives": 15,
+      "negatives": 10
+    },
+    {
+      "category": "missing_transposed_letters",
+      "positives": 17,
+      "negatives": 8
+    },
+    {
+      "category": "adjacent_key_errors",
+      "positives": 17,
+      "negatives": 8
+    },
+    {
+      "category": "doubled_letters",
+      "positives": 15,
+      "negatives": 10
+    },
+    {
+      "category": "colloquial_slang",
+      "positives": 5,
+      "negatives": 20
+    },
+    {
+      "category": "technical_vocabulary",
+      "positives": 10,
+      "negatives": 15
+    },
+    {
+      "category": "anglicisms_brands",
+      "positives": 7,
+      "negatives": 18
+    },
+    {
+      "category": "russian_morphology",
+      "positives": 12,
+      "negatives": 13
+    },
+    {
+      "category": "joined_split_words",
+      "positives": 12,
+      "negatives": 13
+    },
+    {
+      "category": "mixed_layout",
+      "positives": 12,
+      "negatives": 13
+    },
+    {
+      "category": "context_ambiguous_words",
+      "positives": 7,
+      "negatives": 18
+    },
+    {
+      "category": "correct_no_change",
+      "positives": 0,
+      "negatives": 25
+    }
+  ],
+  "cases": [
+    {
+      "id": "ho-0001",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "довиряет",
+      "expectedType": "correct",
+      "expected": "доверяет",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0002",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "допры",
+      "expectedType": "correct",
+      "expected": "добры",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0003",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "золожники",
+      "expectedType": "correct",
+      "expected": "заложники",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0004",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "имеютсе",
+      "expectedType": "correct",
+      "expected": "имеются",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0005",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "пренято",
+      "expectedType": "correct",
+      "expected": "принято",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0006",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "спецыально",
+      "expectedType": "correct",
+      "expected": "специально",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0007",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "bannid",
+      "expectedType": "correct",
+      "expected": "banned",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0008",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "brakelet",
+      "expectedType": "correct",
+      "expected": "bracelet",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0009",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "cheyenni",
+      "expectedType": "correct",
+      "expected": "cheyenne",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0010",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "coontess",
+      "expectedType": "correct",
+      "expected": "countess",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0011",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "enclined",
+      "expectedType": "correct",
+      "expected": "inclined",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0012",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "naumi",
+      "expectedType": "correct",
+      "expected": "naomi",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0013",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "rangir",
+      "expectedType": "correct",
+      "expected": "ranger",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0014",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "refrigeretor",
+      "expectedType": "correct",
+      "expected": "refrigerator",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0015",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "sleevi",
+      "expectedType": "correct",
+      "expected": "sleeve",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0016",
+      "category": "common_typos",
+      "subcategory": "valid_tricky_word",
+      "word": "вразбивку",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0017",
+      "category": "common_typos",
+      "subcategory": "valid_tricky_word",
+      "word": "исподтишка",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0018",
+      "category": "common_typos",
+      "subcategory": "valid_tricky_word",
+      "word": "исстари",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0019",
+      "category": "common_typos",
+      "subcategory": "valid_tricky_word",
+      "word": "набекрень",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0020",
+      "category": "common_typos",
+      "subcategory": "valid_tricky_word",
+      "word": "навзничь",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0021",
+      "category": "common_typos",
+      "subcategory": "valid_tricky_word",
+      "word": "нараспашку",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0022",
+      "category": "common_typos",
+      "subcategory": "valid_tricky_word",
+      "word": "наугад",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0023",
+      "category": "common_typos",
+      "subcategory": "valid_tricky_word",
+      "word": "непреходящий",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0024",
+      "category": "common_typos",
+      "subcategory": "valid_tricky_word",
+      "word": "нехотя",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0025",
+      "category": "common_typos",
+      "subcategory": "valid_tricky_word",
+      "word": "ничуть",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0026",
+      "category": "missing_transposed_letters",
+      "subcategory": "adjacent_transposition",
+      "word": "кокетйля",
+      "expectedType": "correct",
+      "expected": "коктейля",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0027",
+      "category": "missing_transposed_letters",
+      "subcategory": "adjacent_transposition",
+      "word": "vitcory",
+      "expectedType": "correct",
+      "expected": "victory",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0028",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "безуием",
+      "expectedType": "correct",
+      "expected": "безумием",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0029",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "вмпиром",
+      "expectedType": "correct",
+      "expected": "вампиром",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0030",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "пазднике",
+      "expectedType": "correct",
+      "expected": "празднике",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0031",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "премещение",
+      "expectedType": "correct",
+      "expected": "перемещение",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0032",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "раобрался",
+      "expectedType": "correct",
+      "expected": "разобрался",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0033",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "срочый",
+      "expectedType": "correct",
+      "expected": "срочный",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0034",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "cnfessions",
+      "expectedType": "correct",
+      "expected": "confessions",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0035",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "competitins",
+      "expectedType": "correct",
+      "expected": "competitions",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0036",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "fortne",
+      "expectedType": "correct",
+      "expected": "fortune",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0037",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "geerates",
+      "expectedType": "correct",
+      "expected": "generates",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0038",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "hghways",
+      "expectedType": "correct",
+      "expected": "highways",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0039",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "impefect",
+      "expectedType": "correct",
+      "expected": "imperfect",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0040",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "pakinson",
+      "expectedType": "correct",
+      "expected": "parkinson",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0041",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "supestar",
+      "expectedType": "correct",
+      "expected": "superstar",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0042",
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "word": "wenesdays",
+      "expectedType": "correct",
+      "expected": "wednesdays",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0043",
+      "category": "missing_transposed_letters",
+      "subcategory": "valid_tricky_word",
+      "word": "балласт",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0044",
+      "category": "missing_transposed_letters",
+      "subcategory": "valid_tricky_word",
+      "word": "дезертир",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0045",
+      "category": "missing_transposed_letters",
+      "subcategory": "valid_tricky_word",
+      "word": "дезинфекция",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0046",
+      "category": "missing_transposed_letters",
+      "subcategory": "valid_tricky_word",
+      "word": "дисциплина",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0047",
+      "category": "missing_transposed_letters",
+      "subcategory": "valid_tricky_word",
+      "word": "интеллигент",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0048",
+      "category": "missing_transposed_letters",
+      "subcategory": "valid_tricky_word",
+      "word": "телеграмма",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0049",
+      "category": "missing_transposed_letters",
+      "subcategory": "valid_tricky_word",
+      "word": "федерация",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0050",
+      "category": "missing_transposed_letters",
+      "subcategory": "valid_tricky_word",
+      "word": "чувствовать",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0051",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "еомпьютеры",
+      "expectedType": "correct",
+      "expected": "компьютеры",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0052",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "защионые",
+      "expectedType": "correct",
+      "expected": "защитные",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0053",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "коекретное",
+      "expectedType": "correct",
+      "expected": "конкретное",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0054",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "скооби",
+      "expectedType": "correct",
+      "expected": "скорби",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0055",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "calaia",
+      "expectedType": "correct",
+      "expected": "calais",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0056",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "clibg",
+      "expectedType": "correct",
+      "expected": "cling",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0057",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "disciplindd",
+      "expectedType": "correct",
+      "expected": "disciplined",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0058",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "electiral",
+      "expectedType": "correct",
+      "expected": "electoral",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0059",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "hjrrah",
+      "expectedType": "correct",
+      "expected": "hurrah",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0060",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "lancmark",
+      "expectedType": "correct",
+      "expected": "landmark",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0061",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "natoonalist",
+      "expectedType": "correct",
+      "expected": "nationalist",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0062",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "peominent",
+      "expectedType": "correct",
+      "expected": "prominent",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0063",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "rebounf",
+      "expectedType": "correct",
+      "expected": "rebound",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0064",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "tewsa",
+      "expectedType": "correct",
+      "expected": "tessa",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0065",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "xismount",
+      "expectedType": "correct",
+      "expected": "dismount",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0066",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "xkiing",
+      "expectedType": "correct",
+      "expected": "skiing",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0067",
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "word": "yvlnne",
+      "expectedType": "correct",
+      "expected": "yvonne",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0068",
+      "category": "adjacent_key_errors",
+      "subcategory": "valid_word_confusable_with_key_neighbor",
+      "word": "букв",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0069",
+      "category": "adjacent_key_errors",
+      "subcategory": "valid_word_confusable_with_key_neighbor",
+      "word": "входил",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0070",
+      "category": "adjacent_key_errors",
+      "subcategory": "valid_word_confusable_with_key_neighbor",
+      "word": "выбрана",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0071",
+      "category": "adjacent_key_errors",
+      "subcategory": "valid_word_confusable_with_key_neighbor",
+      "word": "езды",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0072",
+      "category": "adjacent_key_errors",
+      "subcategory": "valid_word_confusable_with_key_neighbor",
+      "word": "жать",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0073",
+      "category": "adjacent_key_errors",
+      "subcategory": "valid_word_confusable_with_key_neighbor",
+      "word": "изменяет",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0074",
+      "category": "adjacent_key_errors",
+      "subcategory": "valid_word_confusable_with_key_neighbor",
+      "word": "крем",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0075",
+      "category": "adjacent_key_errors",
+      "subcategory": "valid_word_confusable_with_key_neighbor",
+      "word": "сотню",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0076",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "друугие",
+      "expectedType": "correct",
+      "expected": "другие",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0077",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "инстинктты",
+      "expectedType": "correct",
+      "expected": "инстинкты",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0078",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "нналей",
+      "expectedType": "correct",
+      "expected": "налей",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0079",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "подтолкнутьь",
+      "expectedType": "correct",
+      "expected": "подтолкнуть",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0080",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "соосед",
+      "expectedType": "correct",
+      "expected": "сосед",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0081",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "таблеткуу",
+      "expectedType": "correct",
+      "expected": "таблетку",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0082",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "удариит",
+      "expectedType": "correct",
+      "expected": "ударит",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0083",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "arrgued",
+      "expectedType": "correct",
+      "expected": "argued",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0084",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "bloweer",
+      "expectedType": "correct",
+      "expected": "blower",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0085",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "confiiscate",
+      "expectedType": "correct",
+      "expected": "confiscate",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0086",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "connnects",
+      "expectedType": "correct",
+      "expected": "connects",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0087",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "lumiinous",
+      "expectedType": "correct",
+      "expected": "luminous",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0088",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "righttly",
+      "expectedType": "correct",
+      "expected": "rightly",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0089",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "ssilky",
+      "expectedType": "correct",
+      "expected": "silky",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0090",
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "word": "waatson",
+      "expectedType": "correct",
+      "expected": "watson",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0091",
+      "category": "doubled_letters",
+      "subcategory": "legitimate_double_or_cluster",
+      "word": "воображением",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0092",
+      "category": "doubled_letters",
+      "subcategory": "legitimate_double_or_cluster",
+      "word": "единственном",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0093",
+      "category": "doubled_letters",
+      "subcategory": "legitimate_double_or_cluster",
+      "word": "закоммитить",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0094",
+      "category": "doubled_letters",
+      "subcategory": "legitimate_double_or_cluster",
+      "word": "конфетти",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0095",
+      "category": "doubled_letters",
+      "subcategory": "legitimate_double_or_cluster",
+      "word": "миллер",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0096",
+      "category": "doubled_letters",
+      "subcategory": "legitimate_double_or_cluster",
+      "word": "пассажир",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0097",
+      "category": "doubled_letters",
+      "subcategory": "legitimate_double_or_cluster",
+      "word": "поддаться",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0098",
+      "category": "doubled_letters",
+      "subcategory": "legitimate_double_or_cluster",
+      "word": "саммит",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0099",
+      "category": "doubled_letters",
+      "subcategory": "legitimate_double_or_cluster",
+      "word": "тирании",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0100",
+      "category": "doubled_letters",
+      "subcategory": "legitimate_double_or_cluster",
+      "word": "шоссе",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0101",
+      "category": "colloquial_slang",
+      "subcategory": "conversational_typo",
+      "word": "моодец",
+      "expectedType": "correct",
+      "expected": "молодец",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0102",
+      "category": "colloquial_slang",
+      "subcategory": "conversational_typo",
+      "word": "посушай",
+      "expectedType": "correct",
+      "expected": "послушай",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0103",
+      "category": "colloquial_slang",
+      "subcategory": "conversational_typo",
+      "word": "разберус",
+      "expectedType": "correct",
+      "expected": "разберусь",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0104",
+      "category": "colloquial_slang",
+      "subcategory": "conversational_typo",
+      "word": "amazig",
+      "expectedType": "correct",
+      "expected": "amazing",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0105",
+      "category": "colloquial_slang",
+      "subcategory": "conversational_typo",
+      "word": "perfetly",
+      "expectedType": "correct",
+      "expected": "perfectly",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0106",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "абуз",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0107",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "агонь",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0108",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "бафнуть",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0109",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "кекнуть",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0110",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "крашиха",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0111",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "лагать",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0112",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "лаги",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0113",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "скрин",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0114",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "сорри",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0115",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "сторис",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0116",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "твит",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0117",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "топчик",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0118",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "туса",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0119",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "хайповый",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0120",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "чекать",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0121",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "чекин",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0122",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "шортс",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0123",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "cringey",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0124",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "ghosting",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0125",
+      "category": "colloquial_slang",
+      "subcategory": "slang_protected",
+      "word": "highkey",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0126",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "word": "агрегция",
+      "expectedType": "correct",
+      "expected": "агрегация",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0127",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "word": "балансирвка",
+      "expectedType": "correct",
+      "expected": "балансировка",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0128",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "word": "десериаизация",
+      "expectedType": "correct",
+      "expected": "десериализация",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0129",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "word": "конфигурировани",
+      "expectedType": "correct",
+      "expected": "конфигурирование",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0130",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "word": "оркестраця",
+      "expectedType": "correct",
+      "expected": "оркестрация",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0131",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "word": "deserializaion",
+      "expectedType": "correct",
+      "expected": "deserialization",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0132",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "word": "deserialize",
+      "expectedType": "correct",
+      "expected": "deserializer",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0133",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "word": "esrializer",
+      "expectedType": "correct",
+      "expected": "serializer",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0134",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "word": "middleare",
+      "expectedType": "correct",
+      "expected": "middleware",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0135",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "word": "srialization",
+      "expectedType": "correct",
+      "expected": "serialization",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0136",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "apache",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0137",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "deserializer",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0138",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "drupal",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0139",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "encryption",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0140",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "helm",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0141",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "kibana",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0142",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "llamaindex",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0143",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "mysql",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0144",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "nomad",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0145",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "protobuf",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0146",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "sentry",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0147",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "tensorrt",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0148",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "throughput",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0149",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "transpiler",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0150",
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_valid_en",
+      "word": "vault",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0151",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_typo",
+      "word": "аднроид",
+      "expectedType": "correct",
+      "expected": "андроид",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0152",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_typo",
+      "word": "аутлт",
+      "expectedType": "correct",
+      "expected": "аутлет",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0153",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_typo",
+      "word": "вафай",
+      "expectedType": "correct",
+      "expected": "вайфай",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0154",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_typo",
+      "word": "гглить",
+      "expectedType": "correct",
+      "expected": "гуглить",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0155",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_typo",
+      "word": "мкабук",
+      "expectedType": "correct",
+      "expected": "макбук",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0156",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_typo",
+      "word": "статрап",
+      "expectedType": "correct",
+      "expected": "стартап",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0157",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_typo",
+      "word": "хкатон",
+      "expectedType": "correct",
+      "expected": "хакатон",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0158",
+      "category": "anglicisms_brands",
+      "subcategory": "brand_or_anglicism_valid",
+      "word": "Chanel",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0159",
+      "category": "anglicisms_brands",
+      "subcategory": "brand_or_anglicism_valid",
+      "word": "Copilot",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0160",
+      "category": "anglicisms_brands",
+      "subcategory": "brand_or_anglicism_valid",
+      "word": "Ferrari",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0161",
+      "category": "anglicisms_brands",
+      "subcategory": "brand_or_anglicism_valid",
+      "word": "Honda",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0162",
+      "category": "anglicisms_brands",
+      "subcategory": "brand_or_anglicism_valid",
+      "word": "OpenAI",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0163",
+      "category": "anglicisms_brands",
+      "subcategory": "brand_or_anglicism_valid",
+      "word": "Rolex",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0164",
+      "category": "anglicisms_brands",
+      "subcategory": "brand_or_anglicism_valid",
+      "word": "Skoda",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0165",
+      "category": "anglicisms_brands",
+      "subcategory": "brand_or_anglicism_valid",
+      "word": "Sprite",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0166",
+      "category": "anglicisms_brands",
+      "subcategory": "brand_or_anglicism_valid",
+      "word": "Tinkoff",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0167",
+      "category": "anglicisms_brands",
+      "subcategory": "brand_or_anglicism_valid",
+      "word": "Volkswagen",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0168",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_valid_ru",
+      "word": "аутстафф",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0169",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_valid_ru",
+      "word": "коучинг",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0170",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_valid_ru",
+      "word": "ланч",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0171",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_valid_ru",
+      "word": "маркетплейс",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0172",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_valid_ru",
+      "word": "рекрутер",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0173",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_valid_ru",
+      "word": "фаундер",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0174",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_valid_ru",
+      "word": "хакатон",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0175",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_valid_ru",
+      "word": "чекап",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0176",
+      "category": "russian_morphology",
+      "subcategory": "esh_soft_sign",
+      "word": "запугаеш",
+      "expectedType": "correct",
+      "expected": "запугаешь",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0177",
+      "category": "russian_morphology",
+      "subcategory": "esh_soft_sign",
+      "word": "родиш",
+      "expectedType": "correct",
+      "expected": "родишь",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0178",
+      "category": "russian_morphology",
+      "subcategory": "esh_soft_sign",
+      "word": "строиш",
+      "expectedType": "correct",
+      "expected": "строишь",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0179",
+      "category": "russian_morphology",
+      "subcategory": "esh_soft_sign",
+      "word": "управляеш",
+      "expectedType": "correct",
+      "expected": "управляешь",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0180",
+      "category": "russian_morphology",
+      "subcategory": "esh_soft_sign",
+      "word": "устроиш",
+      "expectedType": "correct",
+      "expected": "устроишь",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0181",
+      "category": "russian_morphology",
+      "subcategory": "esh_soft_sign",
+      "word": "утонеш",
+      "expectedType": "correct",
+      "expected": "утонешь",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0182",
+      "category": "russian_morphology",
+      "subcategory": "prepositional_case",
+      "word": "поддержка",
+      "prevWord": "о",
+      "expectedType": "correct",
+      "expected": "поддержке",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0183",
+      "category": "russian_morphology",
+      "subcategory": "tsya_infinitive",
+      "word": "взрыватся",
+      "prevWord": "хотят",
+      "expectedType": "correct",
+      "expected": "взрываться",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0184",
+      "category": "russian_morphology",
+      "subcategory": "tsya_infinitive",
+      "word": "докопатся",
+      "prevWord": "буду",
+      "expectedType": "correct",
+      "expected": "докопаться",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0185",
+      "category": "russian_morphology",
+      "subcategory": "tsya_infinitive",
+      "word": "перестраховатся",
+      "prevWord": "готова",
+      "expectedType": "correct",
+      "expected": "перестраховаться",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0186",
+      "category": "russian_morphology",
+      "subcategory": "tsya_infinitive",
+      "word": "порадоватся",
+      "prevWord": "хочу",
+      "expectedType": "correct",
+      "expected": "порадоваться",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0187",
+      "category": "russian_morphology",
+      "subcategory": "tsya_infinitive",
+      "word": "разваливатся",
+      "prevWord": "начал",
+      "expectedType": "correct",
+      "expected": "разваливаться",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0188",
+      "category": "russian_morphology",
+      "subcategory": "case_form_valid",
+      "word": "архивом",
+      "prevWord": "с",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0189",
+      "category": "russian_morphology",
+      "subcategory": "case_form_valid",
+      "word": "поддержке",
+      "prevWord": "подобно",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0190",
+      "category": "russian_morphology",
+      "subcategory": "esh_valid",
+      "word": "выносишь",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0191",
+      "category": "russian_morphology",
+      "subcategory": "esh_valid",
+      "word": "зайдешь",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0192",
+      "category": "russian_morphology",
+      "subcategory": "esh_valid",
+      "word": "замышляешь",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0193",
+      "category": "russian_morphology",
+      "subcategory": "esh_valid",
+      "word": "приносишь",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0194",
+      "category": "russian_morphology",
+      "subcategory": "tricky_valid_form",
+      "word": "директора",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0195",
+      "category": "russian_morphology",
+      "subcategory": "tricky_valid_form",
+      "word": "одеяла",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0196",
+      "category": "russian_morphology",
+      "subcategory": "tricky_valid_form",
+      "word": "паспорта",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0197",
+      "category": "russian_morphology",
+      "subcategory": "tricky_valid_form",
+      "word": "семена",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0198",
+      "category": "russian_morphology",
+      "subcategory": "tsya_finite_or_infinitive_valid",
+      "word": "повернутся",
+      "prevWord": "это",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0199",
+      "category": "russian_morphology",
+      "subcategory": "tsya_finite_or_infinitive_valid",
+      "word": "повернуться",
+      "prevWord": "хочу",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0200",
+      "category": "russian_morphology",
+      "subcategory": "tsya_finite_or_infinitive_valid",
+      "word": "проявляться",
+      "prevWord": "хотите",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0201",
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "word": "вечал",
+      "prevWord": "от",
+      "expectedType": "correct",
+      "expected": "отвечал",
+      "expectedScope": "span"
+    },
+    {
+      "id": "ho-0202",
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "word": "зумеваете",
+      "prevWord": "подра",
+      "expectedType": "correct",
+      "expected": "подразумеваете",
+      "expectedScope": "span"
+    },
+    {
+      "id": "ho-0203",
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "word": "ику",
+      "prevWord": "практ",
+      "expectedType": "correct",
+      "expected": "практику",
+      "expectedScope": "span"
+    },
+    {
+      "id": "ho-0204",
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "word": "мался",
+      "prevWord": "подни",
+      "expectedType": "correct",
+      "expected": "поднимался",
+      "expectedScope": "span"
+    },
+    {
+      "id": "ho-0205",
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "word": "ожала",
+      "prevWord": "угр",
+      "expectedType": "correct",
+      "expected": "угрожала",
+      "expectedScope": "span"
+    },
+    {
+      "id": "ho-0206",
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "word": "твия",
+      "prevWord": "последс",
+      "expectedType": "correct",
+      "expected": "последствия",
+      "expectedScope": "span"
+    },
+    {
+      "id": "ho-0207",
+      "category": "joined_split_words",
+      "subcategory": "glued_phrase",
+      "word": "втеатре",
+      "expectedType": "correct",
+      "expected": "в театре",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0208",
+      "category": "joined_split_words",
+      "subcategory": "glued_phrase",
+      "word": "надиване",
+      "expectedType": "correct",
+      "expected": "на диване",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0209",
+      "category": "joined_split_words",
+      "subcategory": "glued_phrase",
+      "word": "наобеде",
+      "expectedType": "correct",
+      "expected": "на обеде",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0210",
+      "category": "joined_split_words",
+      "subcategory": "glued_phrase",
+      "word": "наработе",
+      "expectedType": "correct",
+      "expected": "на работе",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0211",
+      "category": "joined_split_words",
+      "subcategory": "glued_phrase",
+      "word": "наресепшене",
+      "expectedType": "correct",
+      "expected": "на ресепшене",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0212",
+      "category": "joined_split_words",
+      "subcategory": "glued_phrase",
+      "word": "привходе",
+      "expectedType": "correct",
+      "expected": "при входе",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0213",
+      "category": "joined_split_words",
+      "subcategory": "valid_separate_pair",
+      "word": "впечатлению",
+      "prevWord": "благодаря",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0214",
+      "category": "joined_split_words",
+      "subcategory": "valid_separate_pair",
+      "word": "загрузке",
+      "prevWord": "при",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0215",
+      "category": "joined_split_words",
+      "subcategory": "valid_separate_pair",
+      "word": "планшете",
+      "prevWord": "при",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0216",
+      "category": "joined_split_words",
+      "subcategory": "valid_separate_pair",
+      "word": "приложению",
+      "prevWord": "благодаря",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0217",
+      "category": "joined_split_words",
+      "subcategory": "valid_separate_pair",
+      "word": "этажами",
+      "prevWord": "между",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0218",
+      "category": "joined_split_words",
+      "subcategory": "valid_single_word_not_split",
+      "word": "видоизменение",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0219",
+      "category": "joined_split_words",
+      "subcategory": "valid_single_word_not_split",
+      "word": "издалека",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0220",
+      "category": "joined_split_words",
+      "subcategory": "valid_single_word_not_split",
+      "word": "откуда",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0221",
+      "category": "joined_split_words",
+      "subcategory": "valid_single_word_not_split",
+      "word": "позавчера",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0222",
+      "category": "joined_split_words",
+      "subcategory": "valid_single_word_not_split",
+      "word": "постольку",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0223",
+      "category": "joined_split_words",
+      "subcategory": "valid_single_word_not_split",
+      "word": "проиллюстрировать",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0224",
+      "category": "joined_split_words",
+      "subcategory": "valid_single_word_not_split",
+      "word": "сперва",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0225",
+      "category": "joined_split_words",
+      "subcategory": "valid_single_word_not_split",
+      "word": "усовершенствование",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0226",
+      "category": "mixed_layout",
+      "subcategory": "en_typed_on_ru_layout",
+      "word": "вкуфь",
+      "expectedType": "correct",
+      "expected": "dream",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0227",
+      "category": "mixed_layout",
+      "subcategory": "en_typed_on_ru_layout",
+      "word": "иуфгешагд",
+      "expectedType": "correct",
+      "expected": "beautiful",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0228",
+      "category": "mixed_layout",
+      "subcategory": "en_typed_on_ru_layout",
+      "word": "рфззн",
+      "expectedType": "correct",
+      "expected": "happy",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0229",
+      "category": "mixed_layout",
+      "subcategory": "en_typed_on_ru_layout",
+      "word": "сгдегку",
+      "expectedType": "correct",
+      "expected": "culture",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0230",
+      "category": "mixed_layout",
+      "subcategory": "en_typed_on_ru_layout",
+      "word": "сщгтекн",
+      "expectedType": "correct",
+      "expected": "country",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0231",
+      "category": "mixed_layout",
+      "subcategory": "en_typed_on_ru_layout",
+      "word": "ызшсн",
+      "expectedType": "correct",
+      "expected": "spicy",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0232",
+      "category": "mixed_layout",
+      "subcategory": "ru_typed_on_en_layout",
+      "word": "cvsckf",
+      "expectedType": "correct",
+      "expected": "смысла",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0233",
+      "category": "mixed_layout",
+      "subcategory": "ru_typed_on_en_layout",
+      "word": "dcgjvybk",
+      "expectedType": "correct",
+      "expected": "вспомнил",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0234",
+      "category": "mixed_layout",
+      "subcategory": "ru_typed_on_en_layout",
+      "word": "edbltd",
+      "expectedType": "correct",
+      "expected": "увидев",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0235",
+      "category": "mixed_layout",
+      "subcategory": "ru_typed_on_en_layout",
+      "word": "kjlrt",
+      "expectedType": "correct",
+      "expected": "лодке",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0236",
+      "category": "mixed_layout",
+      "subcategory": "ru_typed_on_en_layout",
+      "word": "nhfdvf",
+      "expectedType": "correct",
+      "expected": "травма",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0237",
+      "category": "mixed_layout",
+      "subcategory": "ru_typed_on_en_layout",
+      "word": "pfrjyxbkjcm",
+      "expectedType": "correct",
+      "expected": "закончилось",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0238",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": ".NET",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0239",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "4K",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0240",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "Discord",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0241",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "e-mail",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0242",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "ES2022",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0243",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "GitLab",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0244",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "iPhone15",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0245",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "Java-разработчик",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0246",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "kebab-case",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0247",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "Postman",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0248",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "Python3",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0249",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "S3-бакет",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0250",
+      "category": "mixed_layout",
+      "subcategory": "mixed_script_identifier",
+      "word": "WebStorm",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0251",
+      "category": "context_ambiguous_words",
+      "subcategory": "valid_word_wrong_case_in_context",
+      "word": "алгоритма",
+      "prevWord": "над",
+      "expectedType": "correct",
+      "expected": "алгоритмом",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0252",
+      "category": "context_ambiguous_words",
+      "subcategory": "valid_word_wrong_case_in_context",
+      "word": "документу",
+      "prevWord": "для",
+      "expectedType": "correct",
+      "expected": "документа",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0253",
+      "category": "context_ambiguous_words",
+      "subcategory": "valid_word_wrong_case_in_context",
+      "word": "дополнению",
+      "prevWord": "около",
+      "expectedType": "correct",
+      "expected": "дополнения",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0254",
+      "category": "context_ambiguous_words",
+      "subcategory": "valid_word_wrong_case_in_context",
+      "word": "интерфейса",
+      "prevWord": "навстречу",
+      "expectedType": "correct",
+      "expected": "интерфейсу",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0255",
+      "category": "context_ambiguous_words",
+      "subcategory": "valid_word_wrong_case_in_context",
+      "word": "компонента",
+      "prevWord": "о",
+      "expectedType": "correct",
+      "expected": "компоненте",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0256",
+      "category": "context_ambiguous_words",
+      "subcategory": "valid_word_wrong_case_in_context",
+      "word": "обсуждения",
+      "prevWord": "подобно",
+      "expectedType": "correct",
+      "expected": "обсуждению",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0257",
+      "category": "context_ambiguous_words",
+      "subcategory": "valid_word_wrong_case_in_context",
+      "word": "ошибке",
+      "prevWord": "без",
+      "expectedType": "correct",
+      "expected": "ошибки",
+      "expectedScope": "word"
+    },
+    {
+      "id": "ho-0258",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_case_context",
+      "word": "алгоритме",
+      "prevWord": "об",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0259",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_case_context",
+      "word": "бюджета",
+      "prevWord": "около",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0260",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_case_context",
+      "word": "машины",
+      "prevWord": "мимо",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0261",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_case_context",
+      "word": "сохранении",
+      "prevWord": "о",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0262",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_case_context",
+      "word": "утверждении",
+      "prevWord": "об",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0263",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "заняться",
+      "prevWord": "хочет",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0264",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "кувыркаться",
+      "prevWord": "решила",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0265",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "откупится",
+      "prevWord": "они",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0266",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "отличиться",
+      "prevWord": "нельзя",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0267",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "переместится",
+      "prevWord": "студентка",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0268",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "подвергнуться",
+      "prevWord": "готовы",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0269",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "поместиться",
+      "prevWord": "хотите",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0270",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "поплакаться",
+      "prevWord": "нельзя",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0271",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "рваться",
+      "prevWord": "начал",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0272",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "ссылаться",
+      "prevWord": "будете",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0273",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "укладываться",
+      "prevWord": "стоит",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0274",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "уложиться",
+      "prevWord": "нужно",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0275",
+      "category": "context_ambiguous_words",
+      "subcategory": "correct_tsya_context",
+      "word": "шептаться",
+      "prevWord": "будете",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0276",
+      "category": "correct_no_change",
+      "subcategory": "abbreviation",
+      "word": "БИК",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0277",
+      "category": "correct_no_change",
+      "subcategory": "abbreviation",
+      "word": "ETL",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0278",
+      "category": "correct_no_change",
+      "subcategory": "hyphenated_word",
+      "word": "всего-навсего",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0279",
+      "category": "correct_no_change",
+      "subcategory": "proper_name_or_place",
+      "word": "Амур",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0280",
+      "category": "correct_no_change",
+      "subcategory": "proper_name_or_place",
+      "word": "Анастасия",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0281",
+      "category": "correct_no_change",
+      "subcategory": "proper_name_or_place",
+      "word": "Геннадий",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0282",
+      "category": "correct_no_change",
+      "subcategory": "proper_name_or_place",
+      "word": "Григорий",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0283",
+      "category": "correct_no_change",
+      "subcategory": "proper_name_or_place",
+      "word": "Денис",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0284",
+      "category": "correct_no_change",
+      "subcategory": "proper_name_or_place",
+      "word": "Елена",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0285",
+      "category": "correct_no_change",
+      "subcategory": "proper_name_or_place",
+      "word": "Ирина",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0286",
+      "category": "correct_no_change",
+      "subcategory": "proper_name_or_place",
+      "word": "Пенза",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0287",
+      "category": "correct_no_change",
+      "subcategory": "proper_name_or_place",
+      "word": "Пермь",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0288",
+      "category": "correct_no_change",
+      "subcategory": "proper_name_or_place",
+      "word": "Томск",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0289",
+      "category": "correct_no_change",
+      "subcategory": "rare_valid_ru",
+      "word": "гипервентиляция",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0290",
+      "category": "correct_no_change",
+      "subcategory": "rare_valid_ru",
+      "word": "загадочным",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0291",
+      "category": "correct_no_change",
+      "subcategory": "rare_valid_ru",
+      "word": "испытуемых",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0292",
+      "category": "correct_no_change",
+      "subcategory": "rare_valid_ru",
+      "word": "норвежскими",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0293",
+      "category": "correct_no_change",
+      "subcategory": "rare_valid_ru",
+      "word": "пополнение",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0294",
+      "category": "correct_no_change",
+      "subcategory": "rare_valid_ru",
+      "word": "последующий",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0295",
+      "category": "correct_no_change",
+      "subcategory": "rare_valid_ru",
+      "word": "поставляем",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0296",
+      "category": "correct_no_change",
+      "subcategory": "rare_valid_ru",
+      "word": "раздвижные",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0297",
+      "category": "correct_no_change",
+      "subcategory": "rare_valid_ru",
+      "word": "эволюционируем",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0298",
+      "category": "correct_no_change",
+      "subcategory": "valid_en_word",
+      "word": "amalgamated",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0299",
+      "category": "correct_no_change",
+      "subcategory": "valid_en_word",
+      "word": "educational",
+      "expectedType": "no_change"
+    },
+    {
+      "id": "ho-0300",
+      "category": "correct_no_change",
+      "subcategory": "valid_en_word",
+      "word": "presenters",
+      "expectedType": "no_change"
+    }
+  ]
+}

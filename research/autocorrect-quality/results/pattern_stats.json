@@ -1,0 +1,1176 @@
+{
+  "generatedFrom": "research/autocorrect-quality/data/research_cases.json",
+  "strictCounts": {
+    "positives": 705,
+    "negatives": 875
+  },
+  "positiveFailuresByCategory": {
+    "common_typos": {
+      "failures": 14,
+      "misses": 11,
+      "wrongTarget": 3,
+      "targetMissingFromProdLexicon": 1,
+      "targetFreqLt50": 8,
+      "targetFreq50to199": 0,
+      "targetFreq200plus": 6,
+      "overSplit": 0,
+      "examplesTargetMissing": [
+        "дермантин -> дерматин"
+      ],
+      "examplesOverSplit": []
+    },
+    "missing_transposed_letters": {
+      "failures": 6,
+      "misses": 1,
+      "wrongTarget": 5,
+      "targetMissingFromProdLexicon": 0,
+      "targetFreqLt50": 0,
+      "targetFreq50to199": 0,
+      "targetFreq200plus": 6,
+      "overSplit": 2,
+      "examplesTargetMissing": [],
+      "examplesOverSplit": [
+        "badwin -> want baldwin, got \"bad win\"",
+        "milestoe -> want milestone, got \"miles toe\""
+      ]
+    },
+    "adjacent_key_errors": {
+      "failures": 4,
+      "misses": 0,
+      "wrongTarget": 4,
+      "targetMissingFromProdLexicon": 0,
+      "targetFreqLt50": 0,
+      "targetFreq50to199": 0,
+      "targetFreq200plus": 4,
+      "overSplit": 0,
+      "examplesTargetMissing": [],
+      "examplesOverSplit": []
+    },
+    "doubled_letters": {
+      "failures": 3,
+      "misses": 0,
+      "wrongTarget": 3,
+      "targetMissingFromProdLexicon": 0,
+      "targetFreqLt50": 0,
+      "targetFreq50to199": 0,
+      "targetFreq200plus": 3,
+      "overSplit": 1,
+      "examplesTargetMissing": [],
+      "examplesOverSplit": [
+        "ramppage -> want rampage, got \"ramp page\""
+      ]
+    },
+    "colloquial_slang": {
+      "failures": 2,
+      "misses": 1,
+      "wrongTarget": 1,
+      "targetMissingFromProdLexicon": 0,
+      "targetFreqLt50": 0,
+      "targetFreq50to199": 0,
+      "targetFreq200plus": 2,
+      "overSplit": 1,
+      "examplesTargetMissing": [],
+      "examplesOverSplit": [
+        "someow -> want somehow, got \"some ow\""
+      ]
+    },
+    "technical_vocabulary": {
+      "failures": 38,
+      "misses": 29,
+      "wrongTarget": 9,
+      "targetMissingFromProdLexicon": 15,
+      "targetFreqLt50": 33,
+      "targetFreq50to199": 5,
+      "targetFreq200plus": 0,
+      "overSplit": 0,
+      "examplesTargetMissing": [
+        "баланировщик -> балансировщик",
+        "бнадлер -> бандлер",
+        "валидировние -> валидирование",
+        "виртуаизация -> виртуализация",
+        "кешировани -> кеширование",
+        "лагентност -> лагентность",
+        "логиование -> логирование",
+        "отказоусойчивость -> отказоустойчивость"
+      ],
+      "examplesOverSplit": []
+    },
+    "anglicisms_brands": {
+      "failures": 4,
+      "misses": 3,
+      "wrongTarget": 1,
+      "targetMissingFromProdLexicon": 0,
+      "targetFreqLt50": 2,
+      "targetFreq50to199": 0,
+      "targetFreq200plus": 2,
+      "overSplit": 0,
+      "examplesTargetMissing": [],
+      "examplesOverSplit": []
+    },
+    "russian_morphology": {
+      "failures": 29,
+      "misses": 25,
+      "wrongTarget": 4,
+      "targetMissingFromProdLexicon": 0,
+      "targetFreqLt50": 0,
+      "targetFreq50to199": 14,
+      "targetFreq200plus": 15,
+      "overSplit": 0,
+      "examplesTargetMissing": [],
+      "examplesOverSplit": []
+    },
+    "joined_split_words": {
+      "failures": 30,
+      "misses": 8,
+      "wrongTarget": 22,
+      "targetMissingFromProdLexicon": 0,
+      "targetFreqLt50": 0,
+      "targetFreq50to199": 0,
+      "targetFreq200plus": 30,
+      "overSplit": 22,
+      "examplesTargetMissing": [],
+      "examplesOverSplit": [
+        "созд адим -> want создадим, got \"созд адам\"",
+        "контраб андой -> want контрабандой, got \"контраб надо\"",
+        "назы ваться -> want называться, got \"назы взяться\"",
+        "пос вятить -> want посвятить, got \"пос видит\"",
+        "на глости -> want наглости, got \"на гости\"",
+        "уб ежали -> want убежали, got \"уб если\"",
+        "св етлые -> want светлые, got \"св теле\"",
+        "невозмо жного -> want невозможного, got \"невозмо этого\""
+      ]
+    },
+    "mixed_layout": {
+      "failures": 3,
+      "misses": 0,
+      "wrongTarget": 3,
+      "targetMissingFromProdLexicon": 0,
+      "targetFreqLt50": 0,
+      "targetFreq50to199": 0,
+      "targetFreq200plus": 3,
+      "overSplit": 0,
+      "examplesTargetMissing": [],
+      "examplesOverSplit": []
+    },
+    "context_ambiguous_words": {
+      "failures": 35,
+      "misses": 35,
+      "wrongTarget": 0,
+      "targetMissingFromProdLexicon": 0,
+      "targetFreqLt50": 4,
+      "targetFreq50to199": 8,
+      "targetFreq200plus": 23,
+      "overSplit": 0,
+      "examplesTargetMissing": [],
+      "examplesOverSplit": []
+    }
+  },
+  "falsePositiveLexiconBreakdown": {
+    "total": 54,
+    "inputMissingFromProdLexicon": 48,
+    "inputInDictButChanged": 6,
+    "inputInModernOrSlang": 0,
+    "byCategory": {
+      "colloquial_slang/slang_protected": {
+        "total": 9,
+        "oovInput": 9,
+        "inDict": 0,
+        "inModernOrSlang": 0
+      },
+      "technical_vocabulary/technical_term_valid_en": {
+        "total": 15,
+        "oovInput": 15,
+        "inDict": 0,
+        "inModernOrSlang": 0
+      },
+      "technical_vocabulary/technical_term_valid_ru": {
+        "total": 1,
+        "oovInput": 1,
+        "inDict": 0,
+        "inModernOrSlang": 0
+      },
+      "anglicisms_brands/brand_or_anglicism_valid": {
+        "total": 16,
+        "oovInput": 16,
+        "inDict": 0,
+        "inModernOrSlang": 0
+      },
+      "anglicisms_brands/loanword_valid_ru": {
+        "total": 2,
+        "oovInput": 2,
+        "inDict": 0,
+        "inModernOrSlang": 0
+      },
+      "russian_morphology/case_form_valid": {
+        "total": 2,
+        "oovInput": 2,
+        "inDict": 0,
+        "inModernOrSlang": 0
+      },
+      "russian_morphology/tricky_valid_form": {
+        "total": 1,
+        "oovInput": 0,
+        "inDict": 1,
+        "inModernOrSlang": 0
+      },
+      "joined_split_words/valid_separate_pair": {
+        "total": 1,
+        "oovInput": 1,
+        "inDict": 0,
+        "inModernOrSlang": 0
+      },
+      "mixed_layout/mixed_script_identifier": {
+        "total": 1,
+        "oovInput": 1,
+        "inDict": 0,
+        "inModernOrSlang": 0
+      },
+      "mixed_layout/valid_latin_word": {
+        "total": 2,
+        "oovInput": 1,
+        "inDict": 1,
+        "inModernOrSlang": 0
+      },
+      "correct_no_change/proper_name_or_place": {
+        "total": 3,
+        "oovInput": 0,
+        "inDict": 3,
+        "inModernOrSlang": 0
+      },
+      "correct_no_change/short_valid_word": {
+        "total": 1,
+        "oovInput": 0,
+        "inDict": 1,
+        "inModernOrSlang": 0
+      }
+    },
+    "examplesKnownWordFp": [
+      "веера -> вечера",
+      "resolver -> resolved",
+      "Нева -> неа",
+      "Обь -> обо",
+      "Тверь -> тварь",
+      "име -> имя"
+    ],
+    "overSplitFp": [
+      "bitbucket -> bit bucket",
+      "databricks -> data bricks",
+      "localstack -> local stack",
+      "redshift -> red shift",
+      "wordpress -> word press",
+      "Lipton -> lip ton",
+      "Photoshop -> photo shop",
+      "Samsung -> sam sung",
+      "Wildberries -> wild berries",
+      "браузеру -> согласно браузеры"
+    ]
+  },
+  "brokenSpaceJoinThreshold": {
+    "failed": 27,
+    "targetFreqBelow1500": 27,
+    "targetFreqBelow1000": 26,
+    "minTargetFreq": 324,
+    "maxTargetFreq": 1379,
+    "examples": [
+      {
+        "input": "созд адим",
+        "expected": "создадим",
+        "actual": "созд адам",
+        "outcome": "FN_wrong",
+        "targetFreq": 521
+      },
+      {
+        "input": "контраб андой",
+        "expected": "контрабандой",
+        "actual": "контраб надо",
+        "outcome": "FN_wrong",
+        "targetFreq": 413
+      },
+      {
+        "input": "назы ваться",
+        "expected": "называться",
+        "actual": "назы взяться",
+        "outcome": "FN_wrong",
+        "targetFreq": 520
+      },
+      {
+        "input": "пос вятить",
+        "expected": "посвятить",
+        "actual": "пос видит",
+        "outcome": "FN_wrong",
+        "targetFreq": 809
+      },
+      {
+        "input": "на глости",
+        "expected": "наглости",
+        "actual": "на гости",
+        "outcome": "FN_wrong",
+        "targetFreq": 457
+      },
+      {
+        "input": "уб ежали",
+        "expected": "убежали",
+        "actual": "уб если",
+        "outcome": "FN_wrong",
+        "targetFreq": 567
+      },
+      {
+        "input": "св етлые",
+        "expected": "светлые",
+        "actual": "св теле",
+        "outcome": "FN_wrong",
+        "targetFreq": 603
+      },
+      {
+        "input": "невозмо жного",
+        "expected": "невозможного",
+        "actual": "невозмо этого",
+        "outcome": "FN_wrong",
+        "targetFreq": 465
+      },
+      {
+        "input": "подра зумеваю",
+        "expected": "подразумеваю",
+        "actual": "подра замечаю",
+        "outcome": "FN_wrong",
+        "targetFreq": 505
+      },
+      {
+        "input": "наста иваешь",
+        "expected": "настаиваешь",
+        "actual": "наста имеешь",
+        "outcome": "FN_wrong",
+        "targetFreq": 432
+      },
+      {
+        "input": "багажн ике",
+        "expected": "багажнике",
+        "actual": "багажн иске",
+        "outcome": "FN_wrong",
+        "targetFreq": 1379
+      },
+      {
+        "input": "пр имерь",
+        "expected": "примерь",
+        "actual": "пр иметь",
+        "outcome": "FN_wrong",
+        "targetFreq": 411
+      },
+      {
+        "input": "приг лашены",
+        "expected": "приглашены",
+        "actual": "приг лишены",
+        "outcome": "FN_wrong",
+        "targetFreq": 619
+      },
+      {
+        "input": "зе леным",
+        "expected": "зеленым",
+        "actual": "зе личным",
+        "outcome": "FN_wrong",
+        "targetFreq": 324
+      },
+      {
+        "input": "охоти лись",
+        "expected": "охотились",
+        "actual": "охоти лист",
+        "outcome": "FN_wrong",
+        "targetFreq": 492
+      },
+      {
+        "input": "по льщен",
+        "expected": "польщен",
+        "actual": "по лорен",
+        "outcome": "FN_wrong",
+        "targetFreq": 590
+      },
+      {
+        "input": "маши нку",
+        "expected": "машинку",
+        "actual": "маши нику",
+        "outcome": "FN_wrong",
+        "targetFreq": 474
+      },
+      {
+        "input": "упомя нула",
+        "expected": "упомянула",
+        "actual": "упомя нуля",
+        "outcome": "FN_wrong",
+        "targetFreq": 807
+      },
+      {
+        "input": "прико нчу",
+        "expected": "прикончу",
+        "actual": "прико нчу",
+        "outcome": "FN",
+        "targetFreq": 695
+      },
+      {
+        "input": "дор ожка",
+        "expected": "дорожка",
+        "actual": "дор ожка",
+        "outcome": "FN",
+        "targetFreq": 486
+      }
+    ]
+  },
+  "morphologyThresholds": {
+    "eshFailed": 11,
+    "eshTargetFreqBelow300": 11,
+    "eshExamples": [
+      {
+        "input": "возбуждаеш",
+        "expected": "возбуждаешь",
+        "actual": "возбуждаеш",
+        "targetFreq": 79
+      },
+      {
+        "input": "воюеш",
+        "expected": "воюешь",
+        "actual": "воюеш",
+        "targetFreq": 81
+      },
+      {
+        "input": "дариш",
+        "expected": "даришь",
+        "actual": "дариш",
+        "targetFreq": 200
+      },
+      {
+        "input": "злиш",
+        "expected": "злишь",
+        "actual": "злиш",
+        "targetFreq": 50
+      },
+      {
+        "input": "ловиш",
+        "expected": "ловишь",
+        "actual": "ловиш",
+        "targetFreq": 219
+      },
+      {
+        "input": "мыслиш",
+        "expected": "мыслишь",
+        "actual": "мысли",
+        "targetFreq": 239
+      },
+      {
+        "input": "плывеш",
+        "expected": "плывешь",
+        "actual": "плывеш",
+        "targetFreq": 75
+      },
+      {
+        "input": "служиш",
+        "expected": "служишь",
+        "actual": "служил",
+        "targetFreq": 242
+      },
+      {
+        "input": "создаеш",
+        "expected": "создаешь",
+        "actual": "создал",
+        "targetFreq": 223
+      },
+      {
+        "input": "установиш",
+        "expected": "установишь",
+        "actual": "установил",
+        "targetFreq": 55
+      },
+      {
+        "input": "уступиш",
+        "expected": "уступишь",
+        "actual": "уступиш",
+        "targetFreq": 57
+      }
+    ],
+    "tsaFailed": 10,
+    "tsaTargetFreqBelow200": 7,
+    "tsaTriggersNotInStrictSet": [
+      "люблю",
+      "готов",
+      "пора",
+      "умею",
+      "готова"
+    ],
+    "tsaExamples": [
+      {
+        "input": "люблю мучится",
+        "prevWord": "люблю",
+        "expected": "мучиться",
+        "actual": "люблю мучится",
+        "targetFreq": 263
+      },
+      {
+        "input": "готов оглянутся",
+        "prevWord": "готов",
+        "expected": "оглянуться",
+        "actual": "готов оглянутся",
+        "targetFreq": 446
+      },
+      {
+        "input": "надо позабавится",
+        "prevWord": "надо",
+        "expected": "позабавиться",
+        "actual": "надо позабавится",
+        "targetFreq": 101
+      },
+      {
+        "input": "пора положится",
+        "prevWord": "пора",
+        "expected": "положиться",
+        "actual": "пора положится",
+        "targetFreq": 1443
+      },
+      {
+        "input": "хотим пригнутся",
+        "prevWord": "хотим",
+        "expected": "пригнуться",
+        "actual": "хотим пригнутся",
+        "targetFreq": 130
+      },
+      {
+        "input": "умею развалится",
+        "prevWord": "умею",
+        "expected": "развалиться",
+        "actual": "умею развалится",
+        "targetFreq": 146
+      },
+      {
+        "input": "готова сдвинутся",
+        "prevWord": "готова",
+        "expected": "сдвинуться",
+        "actual": "готова сдвинутся",
+        "targetFreq": 113
+      },
+      {
+        "input": "начали строится",
+        "prevWord": "начали",
+        "expected": "строиться",
+        "actual": "начали строится",
+        "targetFreq": 105
+      },
+      {
+        "input": "решил удивится",
+        "prevWord": "решил",
+        "expected": "удивиться",
+        "actual": "решил удивится",
+        "targetFreq": 99
+      },
+      {
+        "input": "хочу хранится",
+        "prevWord": "хочу",
+        "expected": "храниться",
+        "actual": "хочу хранится",
+        "targetFreq": 147
+      }
+    ]
+  },
+  "positiveTargetCoverage": {
+    "positives": 705,
+    "targetMissingFromProdLexicon": 16,
+    "missingByCategory": {
+      "common_typos": 1,
+      "technical_vocabulary": 15
+    },
+    "targetFreqLt50": 62,
+    "lowFreqByCategory": {
+      "common_typos": 8,
+      "technical_vocabulary": 34,
+      "anglicisms_brands": 16,
+      "context_ambiguous_words": 4
+    },
+    "examplesMissing": [
+      {
+        "category": "common_typos",
+        "input": "дермантин",
+        "expected": "дерматин"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "баланировщик",
+        "expected": "балансировщик"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "бнадлер",
+        "expected": "бандлер"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "валидировние",
+        "expected": "валидирование"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "виртуаизация",
+        "expected": "виртуализация"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "кешировани",
+        "expected": "кеширование"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "лагентност",
+        "expected": "лагентность"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "логиование",
+        "expected": "логирование"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "отказоусойчивость",
+        "expected": "отказоустойчивость"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "профайер",
+        "expected": "профайлер"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "серализация",
+        "expected": "сериализация"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "трнспилятор",
+        "expected": "транспилятор"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "obsrvability",
+        "expected": "observability"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "shardin",
+        "expected": "sharding"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "traspiler",
+        "expected": "transpiler"
+      },
+      {
+        "category": "technical_vocabulary",
+        "input": "virtualizatin",
+        "expected": "virtualization"
+      }
+    ]
+  },
+  "wrongTargetByCategory": {
+    "common_typos": 3,
+    "missing_transposed_letters": 5,
+    "adjacent_key_errors": 4,
+    "doubled_letters": 3,
+    "colloquial_slang": 1,
+    "technical_vocabulary": 9,
+    "anglicisms_brands": 1,
+    "russian_morphology": 4,
+    "joined_split_words": 22,
+    "mixed_layout": 3
+  },
+  "wrongTargets": [
+    {
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "input": "биспокоят",
+      "expected": "беспокоят",
+      "actual": "беспокоит",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "input": "песпокоить",
+      "expected": "беспокоить",
+      "actual": "беспокоит",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "input": "markengs",
+      "expected": "markings",
+      "actual": "markets",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "missing_transposed_letters",
+      "subcategory": "adjacent_transposition",
+      "input": "tsaty",
+      "expected": "tasty",
+      "actual": "stay",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "input": "мгистр",
+      "expected": "магистр",
+      "actual": "мистер",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "input": "сбеал",
+      "expected": "сбежал",
+      "actual": "сделал",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "input": "badwin",
+      "expected": "baldwin",
+      "actual": "bad win",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "missing_transposed_letters",
+      "subcategory": "missing_letter",
+      "input": "milestoe",
+      "expected": "milestone",
+      "actual": "miles toe",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "input": "выяанять",
+      "expected": "выяснять",
+      "actual": "выяснить",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "input": "знаяил",
+      "expected": "значил",
+      "actual": "значит",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "input": "прежставит",
+      "expected": "представит",
+      "actual": "представить",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "adjacent_key_errors",
+      "subcategory": "neighbor_key_substitution",
+      "input": "syture",
+      "expected": "suture",
+      "actual": "sure",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "input": "наастоящей",
+      "expected": "настоящей",
+      "actual": "настоящий",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "doubled_letters",
+      "subcategory": "extra_doubled_letter",
+      "input": "ramppage",
+      "expected": "rampage",
+      "actual": "ramp page",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "doubled_letters",
+      "subcategory": "stuck_key_triple",
+      "input": "талииии",
+      "expected": "талии",
+      "actual": "тали",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "colloquial_slang",
+      "subcategory": "conversational_typo",
+      "input": "someow",
+      "expected": "somehow",
+      "actual": "some ow",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "input": "кешировани",
+      "expected": "кеширование",
+      "actual": "кешировать",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "input": "отлачик",
+      "expected": "отладчик",
+      "actual": "отличие",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "input": "сбощик",
+      "expected": "сборщик",
+      "actual": "столик",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "input": "aggreation",
+      "expected": "aggregation",
+      "actual": "aggression",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "input": "benchmarkig",
+      "expected": "benchmarking",
+      "actual": "benchmark",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "input": "debuger",
+      "expected": "debugger",
+      "actual": "debug",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "input": "shardin",
+      "expected": "sharding",
+      "actual": "sharon",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "input": "thrughput",
+      "expected": "throughput",
+      "actual": "throughout",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "technical_vocabulary",
+      "subcategory": "technical_term_typo",
+      "input": "traspiler",
+      "expected": "transpiler",
+      "actual": "trailer",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_typo",
+      "input": "куебре",
+      "expected": "кубере",
+      "actual": "кубер",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "russian_morphology",
+      "subcategory": "esh_soft_sign",
+      "input": "мыслиш",
+      "expected": "мыслишь",
+      "actual": "мысли",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "russian_morphology",
+      "subcategory": "esh_soft_sign",
+      "input": "служиш",
+      "expected": "служишь",
+      "actual": "служил",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "russian_morphology",
+      "subcategory": "esh_soft_sign",
+      "input": "создаеш",
+      "expected": "создаешь",
+      "actual": "создал",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "russian_morphology",
+      "subcategory": "esh_soft_sign",
+      "input": "установиш",
+      "expected": "установишь",
+      "actual": "установил",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "созд адим",
+      "expected": "создадим",
+      "actual": "созд адам",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "контраб андой",
+      "expected": "контрабандой",
+      "actual": "контраб надо",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "назы ваться",
+      "expected": "называться",
+      "actual": "назы взяться",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "пос вятить",
+      "expected": "посвятить",
+      "actual": "пос видит",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "на глости",
+      "expected": "наглости",
+      "actual": "на гости",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "уб ежали",
+      "expected": "убежали",
+      "actual": "уб если",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "св етлые",
+      "expected": "светлые",
+      "actual": "св теле",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "невозмо жного",
+      "expected": "невозможного",
+      "actual": "невозмо этого",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "подра зумеваю",
+      "expected": "подразумеваю",
+      "actual": "подра замечаю",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "наста иваешь",
+      "expected": "настаиваешь",
+      "actual": "наста имеешь",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "багажн ике",
+      "expected": "багажнике",
+      "actual": "багажн иске",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "пр имерь",
+      "expected": "примерь",
+      "actual": "пр иметь",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "приг лашены",
+      "expected": "приглашены",
+      "actual": "приг лишены",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "зе леным",
+      "expected": "зеленым",
+      "actual": "зе личным",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "охоти лись",
+      "expected": "охотились",
+      "actual": "охоти лист",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "по льщен",
+      "expected": "польщен",
+      "actual": "по лорен",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "маши нку",
+      "expected": "машинку",
+      "actual": "маши нику",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "упомя нула",
+      "expected": "упомянула",
+      "actual": "упомя нуля",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "по пулярен",
+      "expected": "популярен",
+      "actual": "по популярен",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "заклю чению",
+      "expected": "заключению",
+      "actual": "заклю серию",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "дамо чки",
+      "expected": "дамочки",
+      "actual": "дамо чеки",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "input": "вт янули",
+      "expected": "втянули",
+      "actual": "вт янки",
+      "actualHasSpace": true,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "mixed_layout",
+      "subcategory": "ru_typed_on_en_layout",
+      "input": "lbdfy",
+      "expected": "диван",
+      "actual": "lady",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "mixed_layout",
+      "subcategory": "ru_typed_on_en_layout",
+      "input": "levfz",
+      "expected": "думая",
+      "actual": "level",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    },
+    {
+      "category": "mixed_layout",
+      "subcategory": "ru_typed_on_en_layout",
+      "input": "rheue",
+      "expected": "кругу",
+      "actual": "there",
+      "actualHasSpace": false,
+      "expectedHasSpace": false
+    }
+  ]
+}

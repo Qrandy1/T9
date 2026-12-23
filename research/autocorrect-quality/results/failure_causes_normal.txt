@@ -1,0 +1,330 @@
+=== POSITIVE FAILURES: TARGET LEXICON / FREQUENCY ===
+
+common_typos: failures=14 targetMissingFromProdLexicon=1 targetFreq<100=7 wrongTargetKnown=3
+  асиметрия -> want асимметрия (freq=10, prod=true, modern=false, slang=false) | got асиметрия [FN]
+  дермантин -> want дерматин (freq=0, prod=false, modern=false, slang=false) | got дермантин [FN]
+  интелегент -> want интеллигент (freq=35, prod=true, modern=false, slang=false) | got интелегент [FN]
+  калиграфия -> want каллиграфия (freq=26, prod=true, modern=false, slang=false) | got калиграфия [FN]
+  компроментировать -> want компрометировать (freq=37, prod=true, modern=false, slang=false) | got компроментировать [FN]
+  комформизм -> want конформизм (freq=9, prod=true, modern=false, slang=false) | got комформизм [FN]
+  константировать -> want констатировать (freq=47, prod=true, modern=false, slang=false) | got константировать [FN]
+  прицендент -> want прецедент (freq=278, prod=true, modern=false, slang=false) | got прицендент [FN]
+  туббуретка -> want табуретка (freq=19, prod=true, modern=false, slang=false) | got туббуретка [FN]
+  invadi -> want invade (freq=2638, prod=true, modern=false, slang=false) | got invadi [FN]
+  pabysit -> want babysit (freq=1942, prod=true, modern=false, slang=false) | got pabysit [FN]
+  биспокоят -> want беспокоят (freq=578, prod=true, modern=false, slang=false) | got беспокоит [FN_wrong]
+  песпокоить -> want беспокоить (freq=2517, prod=true, modern=false, slang=false) | got беспокоит [FN_wrong]
+  markengs -> want markings (freq=1445, prod=true, modern=false, slang=false) | got markets [FN_wrong]
+
+missing_transposed_letters: failures=6 targetMissingFromProdLexicon=0 targetFreq<100=0 wrongTargetKnown=3
+  chimpanze -> want chimpanzee (freq=787, prod=true, modern=false, slang=false) | got chimpanze [FN]
+  tsaty -> want tasty (freq=6008, prod=true, modern=false, slang=false) | got stay [FN_wrong]
+  мгистр -> want магистр (freq=393, prod=true, modern=false, slang=false) | got мистер [FN_wrong]
+  сбеал -> want сбежал (freq=6555, prod=true, modern=false, slang=false) | got сделал [FN_wrong]
+  badwin -> want baldwin (freq=1752, prod=true, modern=false, slang=false) | got bad win [FN_wrong]
+  milestoe -> want milestone (freq=654, prod=true, modern=true, slang=false) | got miles toe [FN_wrong]
+
+adjacent_key_errors: failures=4 targetMissingFromProdLexicon=0 targetFreq<100=0 wrongTargetKnown=4
+  выяанять -> want выяснять (freq=450, prod=true, modern=false, slang=false) | got выяснить [FN_wrong]
+  знаяил -> want значил (freq=399, prod=true, modern=false, slang=false) | got значит [FN_wrong]
+  прежставит -> want представит (freq=302, prod=true, modern=false, slang=false) | got представить [FN_wrong]
+  syture -> want suture (freq=948, prod=true, modern=false, slang=false) | got sure [FN_wrong]
+
+doubled_letters: failures=3 targetMissingFromProdLexicon=0 targetFreq<100=0 wrongTargetKnown=2
+  наастоящей -> want настоящей (freq=3206, prod=true, modern=false, slang=false) | got настоящий [FN_wrong]
+  ramppage -> want rampage (freq=944, prod=true, modern=false, slang=false) | got ramp page [FN_wrong]
+  талииии -> want талии (freq=431, prod=true, modern=false, slang=false) | got тали [FN_wrong]
+
+colloquial_slang: failures=2 targetMissingFromProdLexicon=0 targetFreq<100=0 wrongTargetKnown=0
+  whateve -> want whatever (freq=180082, prod=true, modern=false, slang=false) | got whateve [FN]
+  someow -> want somehow (freq=34291, prod=true, modern=false, slang=false) | got some ow [FN_wrong]
+
+technical_vocabulary: failures=38 targetMissingFromProdLexicon=15 targetFreq<100=19 wrongTargetKnown=9
+  авторизаця -> want авторизация (freq=33, prod=true, modern=false, slang=false) | got авторизаця [FN]
+  асинхроннсть -> want асинхронность (freq=1, prod=true, modern=false, slang=false) | got асинхроннсть [FN]
+  баланировщик -> want балансировщик (freq=0, prod=false, modern=false, slang=false) | got баланировщик [FN]
+  бнадлер -> want бандлер (freq=0, prod=false, modern=false, slang=false) | got бнадлер [FN]
+  валидировние -> want валидирование (freq=0, prod=false, modern=false, slang=false) | got валидировние [FN]
+  виртуаизация -> want виртуализация (freq=0, prod=false, modern=false, slang=false) | got виртуаизация [FN]
+  кмпилятор -> want компилятор (freq=19, prod=true, modern=false, slang=false) | got кмпилятор [FN]
+  лагентност -> want лагентность (freq=0, prod=false, modern=false, slang=false) | got лагентност [FN]
+  логиование -> want логирование (freq=0, prod=false, modern=false, slang=false) | got логиование [FN]
+  маршрутзатор -> want маршрутизатор (freq=29, prod=true, modern=false, slang=false) | got маршрутзатор [FN]
+  микропроцессо -> want микропроцессор (freq=16, prod=true, modern=false, slang=false) | got микропроцессо [FN]
+  монторинг -> want мониторинг (freq=66, prod=true, modern=false, slang=false) | got монторинг [FN]
+  отказоусойчивость -> want отказоустойчивость (freq=0, prod=false, modern=false, slang=false) | got отказоусойчивость [FN]
+  планровщик -> want планировщик (freq=42, prod=true, modern=false, slang=false) | got планровщик [FN]
+  профайер -> want профайлер (freq=0, prod=false, modern=false, slang=false) | got профайер [FN]
+  прфилирование -> want профилирование (freq=27, prod=true, modern=false, slang=false) | got прфилирование [FN]
+  серализация -> want сериализация (freq=0, prod=false, modern=false, slang=false) | got серализация [FN]
+  тразакция -> want транзакция (freq=22, prod=true, modern=false, slang=false) | got тразакция [FN]
+  трассирока -> want трассировка (freq=3, prod=true, modern=false, slang=false) | got трассирока [FN]
+  трнспилятор -> want транспилятор (freq=0, prod=false, modern=false, slang=false) | got трнспилятор [FN]
+  фльтрация -> want фильтрация (freq=12, prod=true, modern=false, slang=false) | got фльтрация [FN]
+  ширование -> want шифрование (freq=83, prod=true, modern=false, slang=false) | got ширование [FN]
+  microservce -> want microservice (freq=0, prod=true, modern=false, slang=true) | got microservce [FN]
+  obsrvability -> want observability (freq=0, prod=false, modern=false, slang=false) | got obsrvability [FN]
+  ochestration -> want orchestration (freq=178, prod=true, modern=false, slang=false) | got ochestration [FN]
+  pagintion -> want pagination (freq=5, prod=true, modern=false, slang=false) | got pagintion [FN]
+  partitining -> want partitioning (freq=15, prod=true, modern=false, slang=false) | got partitining [FN]
+  polrepo -> want polyrepo (freq=0, prod=true, modern=false, slang=true) | got polrepo [FN]
+  virtualizatin -> want virtualization (freq=0, prod=false, modern=false, slang=false) | got virtualizatin [FN]
+  кешировани -> want кеширование (freq=0, prod=false, modern=false, slang=false) | got кешировать [FN_wrong]
+  отлачик -> want отладчик (freq=3, prod=true, modern=false, slang=false) | got отличие [FN_wrong]
+  сбощик -> want сборщик (freq=103, prod=true, modern=false, slang=false) | got столик [FN_wrong]
+  aggreation -> want aggregation (freq=50, prod=true, modern=false, slang=false) | got aggression [FN_wrong]
+  benchmarkig -> want benchmarking (freq=7, prod=true, modern=false, slang=false) | got benchmark [FN_wrong]
+  debuger -> want debugger (freq=12, prod=true, modern=false, slang=false) | got debug [FN_wrong]
+  shardin -> want sharding (freq=0, prod=false, modern=false, slang=false) | got sharon [FN_wrong]
+  thrughput -> want throughput (freq=24, prod=true, modern=false, slang=false) | got throughout [FN_wrong]
+  traspiler -> want transpiler (freq=0, prod=false, modern=false, slang=false) | got trailer [FN_wrong]
+
+anglicisms_brands: failures=4 targetMissingFromProdLexicon=0 targetFreq<100=0 wrongTargetKnown=1
+  комьнити -> want комьюнити (freq=0, prod=true, modern=false, slang=true) | got комьнити [FN]
+  митп -> want митап (freq=4500, prod=true, modern=true, slang=false) | got митп [FN]
+  фрилан -> want фриланс (freq=4500, prod=true, modern=true, slang=true) | got фрилан [FN]
+  куебре -> want кубере (freq=0, prod=true, modern=false, slang=true) | got кубер [FN_wrong]
+
+russian_morphology: failures=29 targetMissingFromProdLexicon=0 targetFreq<100=7 wrongTargetKnown=4
+  возбуждаеш -> want возбуждаешь (freq=79, prod=true, modern=false, slang=false) | got возбуждаеш [FN]
+  воюеш -> want воюешь (freq=81, prod=true, modern=false, slang=false) | got воюеш [FN]
+  дариш -> want даришь (freq=200, prod=true, modern=false, slang=false) | got дариш [FN]
+  злиш -> want злишь (freq=50, prod=true, modern=false, slang=false) | got злиш [FN]
+  ловиш -> want ловишь (freq=219, prod=true, modern=false, slang=false) | got ловиш [FN]
+  плывеш -> want плывешь (freq=75, prod=true, modern=false, slang=false) | got плывеш [FN]
+  уступиш -> want уступишь (freq=57, prod=true, modern=false, slang=false) | got уступиш [FN]
+  подобно аудитория -> want аудитории (freq=627, prod=true, modern=false, slang=false) | got подобно аудитория [FN]
+  о жизнь -> want жизни (freq=76144, prod=true, modern=false, slang=false) | got о жизнь [FN]
+  о запись -> want записи (freq=10143, prod=true, modern=false, slang=false) | got о запись [FN]
+  возле коллекция -> want коллекции (freq=1029, prod=true, modern=false, slang=false) | got возле коллекция [FN]
+  с покупка -> want покупкой (freq=177, prod=true, modern=false, slang=false) | got с покупка [FN]
+  подобно презентация -> want презентации (freq=551, prod=true, modern=true, slang=false) | got подобно презентация [FN]
+  подобно редакция -> want редакции (freq=297, prod=true, modern=false, slang=false) | got подобно редакция [FN]
+  с сад -> want садом (freq=329, prod=true, modern=false, slang=false) | got с сад [FN]
+  люблю мучится -> want мучиться (freq=263, prod=true, modern=false, slang=false) | got люблю мучится [FN]
+  готов оглянутся -> want оглянуться (freq=446, prod=true, modern=false, slang=false) | got готов оглянутся [FN]
+  надо позабавится -> want позабавиться (freq=101, prod=true, modern=false, slang=false) | got надо позабавится [FN]
+  пора положится -> want положиться (freq=1443, prod=true, modern=false, slang=false) | got пора положится [FN]
+  хотим пригнутся -> want пригнуться (freq=130, prod=true, modern=false, slang=false) | got хотим пригнутся [FN]
+  умею развалится -> want развалиться (freq=146, prod=true, modern=false, slang=false) | got умею развалится [FN]
+  готова сдвинутся -> want сдвинуться (freq=113, prod=true, modern=false, slang=false) | got готова сдвинутся [FN]
+  начали строится -> want строиться (freq=105, prod=true, modern=false, slang=false) | got начали строится [FN]
+  решил удивится -> want удивиться (freq=99, prod=true, modern=false, slang=false) | got решил удивится [FN]
+  хочу хранится -> want храниться (freq=147, prod=true, modern=false, slang=false) | got хочу хранится [FN]
+  мыслиш -> want мыслишь (freq=239, prod=true, modern=false, slang=false) | got мысли [FN_wrong]
+  служиш -> want служишь (freq=242, prod=true, modern=false, slang=false) | got служил [FN_wrong]
+  создаеш -> want создаешь (freq=223, prod=true, modern=false, slang=false) | got создал [FN_wrong]
+  установиш -> want установишь (freq=55, prod=true, modern=false, slang=false) | got установил [FN_wrong]
+
+joined_split_words: failures=30 targetMissingFromProdLexicon=3 targetFreq<100=0 wrongTargetKnown=22
+  прико нчу -> want прикончу (freq=695, prod=true, modern=false, slang=false) | got прико нчу [FN]
+  дор ожка -> want дорожка (freq=486, prod=true, modern=false, slang=false) | got дор ожка [FN]
+  сп окойствия -> want спокойствия (freq=603, prod=true, modern=false, slang=false) | got сп окойствия [FN]
+  ли шилась -> want лишилась (freq=503, prod=true, modern=false, slang=false) | got ли шилась [FN]
+  выспат ься -> want выспаться (freq=606, prod=true, modern=false, slang=false) | got выспат ься [FN]
+  вконцеконцов -> want в конце концов (freq=0, prod=false, modern=false, slang=false) | got вконцеконцов [FN]
+  надаче -> want на даче (freq=0, prod=false, modern=false, slang=false) | got надаче [FN]
+  онинепоняли -> want они не поняли (freq=0, prod=false, modern=false, slang=false) | got онинепоняли [FN]
+  созд адим -> want создадим (freq=521, prod=true, modern=false, slang=false) | got созд адам [FN_wrong]
+  контраб андой -> want контрабандой (freq=413, prod=true, modern=false, slang=false) | got контраб надо [FN_wrong]
+  назы ваться -> want называться (freq=520, prod=true, modern=false, slang=false) | got назы взяться [FN_wrong]
+  пос вятить -> want посвятить (freq=809, prod=true, modern=false, slang=false) | got пос видит [FN_wrong]
+  на глости -> want наглости (freq=457, prod=true, modern=false, slang=false) | got на гости [FN_wrong]
+  уб ежали -> want убежали (freq=567, prod=true, modern=false, slang=false) | got уб если [FN_wrong]
+  св етлые -> want светлые (freq=603, prod=true, modern=false, slang=false) | got св теле [FN_wrong]
+  невозмо жного -> want невозможного (freq=465, prod=true, modern=false, slang=false) | got невозмо этого [FN_wrong]
+  подра зумеваю -> want подразумеваю (freq=505, prod=true, modern=false, slang=false) | got подра замечаю [FN_wrong]
+  наста иваешь -> want настаиваешь (freq=432, prod=true, modern=false, slang=false) | got наста имеешь [FN_wrong]
+  багажн ике -> want багажнике (freq=1379, prod=true, modern=false, slang=false) | got багажн иске [FN_wrong]
+  пр имерь -> want примерь (freq=411, prod=true, modern=false, slang=false) | got пр иметь [FN_wrong]
+  приг лашены -> want приглашены (freq=619, prod=true, modern=false, slang=false) | got приг лишены [FN_wrong]
+  зе леным -> want зеленым (freq=324, prod=true, modern=false, slang=false) | got зе личным [FN_wrong]
+  охоти лись -> want охотились (freq=492, prod=true, modern=false, slang=false) | got охоти лист [FN_wrong]
+  по льщен -> want польщен (freq=590, prod=true, modern=false, slang=false) | got по лорен [FN_wrong]
+  маши нку -> want машинку (freq=474, prod=true, modern=false, slang=false) | got маши нику [FN_wrong]
+  упомя нула -> want упомянула (freq=807, prod=true, modern=false, slang=false) | got упомя нуля [FN_wrong]
+  по пулярен -> want популярен (freq=647, prod=true, modern=false, slang=false) | got по популярен [FN_wrong]
+  заклю чению -> want заключению (freq=500, prod=true, modern=false, slang=false) | got заклю серию [FN_wrong]
+  дамо чки -> want дамочки (freq=744, prod=true, modern=false, slang=false) | got дамо чеки [FN_wrong]
+  вт янули -> want втянули (freq=347, prod=true, modern=false, slang=false) | got вт янки [FN_wrong]
+
+mixed_layout: failures=3 targetMissingFromProdLexicon=0 targetFreq<100=0 wrongTargetKnown=3
+  lbdfy -> want диван (freq=1955, prod=true, modern=false, slang=false) | got lady [FN_wrong]
+  levfz -> want думая (freq=1931, prod=true, modern=false, slang=false) | got level [FN_wrong]
+  rheue -> want кругу (freq=1760, prod=true, modern=false, slang=false) | got there [FN_wrong]
+
+context_ambiguous_words: failures=35 targetMissingFromProdLexicon=0 targetFreq<100=7 wrongTargetKnown=0
+  внести вклада -> want вклад (freq=1286, prod=true, modern=false, slang=false) | got внести вклада [FN]
+  уделить внимания -> want внимание (freq=22551, prod=true, modern=false, slang=false) | got уделить внимания [FN]
+  проявить заботы -> want заботу (freq=1302, prod=true, modern=false, slang=false) | got проявить заботы [FN]
+  иметь значений -> want значение (freq=5571, prod=true, modern=false, slang=false) | got иметь значений [FN]
+  проявлять интереса -> want интерес (freq=3011, prod=true, modern=false, slang=false) | got проявлять интереса [FN]
+  одержать победе -> want победу (freq=2687, prod=true, modern=false, slang=false) | got одержать победе [FN]
+  принести пользы -> want пользу (freq=5133, prod=true, modern=false, slang=false) | got принести пользы [FN]
+  потерпеть поражением -> want поражение (freq=1770, prod=true, modern=false, slang=false) | got потерпеть поражением [FN]
+  оказать услуга -> want услугу (freq=3326, prod=true, modern=false, slang=false) | got оказать услуга [FN]
+  достичь успех -> want успеха (freq=2748, prod=true, modern=false, slang=false) | got достичь успех [FN]
+  принимать участия -> want участие (freq=3765, prod=true, modern=false, slang=false) | got принимать участия [FN]
+  о браузера -> want браузере (freq=25, prod=true, modern=true, slang=false) | got о браузера [FN]
+  без вопросу -> want вопроса (freq=1757, prod=true, modern=false, slang=false) | got без вопросу [FN]
+  для городу -> want города (freq=14559, prod=true, modern=false, slang=false) | got для городу [FN]
+  без группе -> want группы (freq=8169, prod=true, modern=false, slang=false) | got без группе [FN]
+  перед заказа -> want заказом (freq=140, prod=true, modern=false, slang=false) | got перед заказа [FN]
+  против инструменту -> want инструмента (freq=178, prod=true, modern=false, slang=false) | got против инструменту [FN]
+  против квартире -> want квартиры (freq=3763, prod=true, modern=false, slang=false) | got против квартире [FN]
+  вопреки комнаты -> want комнате (freq=18106, prod=true, modern=false, slang=false) | got вопреки комнаты [FN]
+  о маршрута -> want маршруте (freq=191, prod=true, modern=false, slang=false) | got о маршрута [FN]
+  около месту -> want места (freq=22996, prod=true, modern=false, slang=false) | got около месту [FN]
+  о механизма -> want механизме (freq=76, prod=true, modern=false, slang=false) | got о механизма [FN]
+  согласно модуля -> want модулю (freq=22, prod=true, modern=false, slang=false) | got согласно модуля [FN]
+  навстречу описания -> want описанию (freq=445, prod=true, modern=false, slang=false) | got навстречу описания [FN]
+  против оплате -> want оплаты (freq=847, prod=true, modern=false, slang=false) | got против оплате [FN]
+  без письму -> want письма (freq=6214, prod=true, modern=false, slang=false) | got без письму [FN]
+  около планшету -> want планшета (freq=55, prod=true, modern=false, slang=false) | got около планшету [FN]
+  для процессору -> want процессора (freq=57, prod=true, modern=false, slang=false) | got для процессору [FN]
+  против релизу -> want релиза (freq=44, prod=true, modern=true, slang=true) | got против релизу [FN]
+  без решению -> want решения (freq=6128, prod=true, modern=false, slang=false) | got без решению [FN]
+  без соглашению -> want соглашения (freq=1007, prod=true, modern=false, slang=false) | got без соглашению [FN]
+  без сообщению -> want сообщения (freq=4533, prod=true, modern=false, slang=false) | got без сообщению [FN]
+  согласно удаления -> want удалению (freq=104, prod=true, modern=false, slang=false) | got согласно удаления [FN]
+  навстречу устройства -> want устройству (freq=117, prod=true, modern=false, slang=false) | got навстречу устройства [FN]
+  перед экспедиции -> want экспедицией (freq=47, prod=true, modern=false, slang=false) | got перед экспедиции [FN]
+
+=== NEGATIVE FALSE POSITIVES: INPUT LEXICON / REASON ===
+{
+  "colloquial_slang/slang_protected": {
+    "count": 9,
+    "inRu": 0,
+    "inEn": 0,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 9,
+    "reasons": {
+      "typo": 9
+    }
+  },
+  "technical_vocabulary/technical_term_valid_en": {
+    "count": 15,
+    "inRu": 0,
+    "inEn": 0,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 15,
+    "reasons": {
+      "typo": 15
+    }
+  },
+  "technical_vocabulary/technical_term_valid_ru": {
+    "count": 1,
+    "inRu": 0,
+    "inEn": 0,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 1,
+    "reasons": {
+      "typo": 1
+    }
+  },
+  "anglicisms_brands/brand_or_anglicism_valid": {
+    "count": 16,
+    "inRu": 0,
+    "inEn": 0,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 16,
+    "reasons": {
+      "typo": 16
+    }
+  },
+  "anglicisms_brands/loanword_valid_ru": {
+    "count": 2,
+    "inRu": 0,
+    "inEn": 0,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 2,
+    "reasons": {
+      "typo": 2
+    }
+  },
+  "russian_morphology/case_form_valid": {
+    "count": 2,
+    "inRu": 0,
+    "inEn": 0,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 2,
+    "reasons": {
+      "typo": 2
+    }
+  },
+  "russian_morphology/tricky_valid_form": {
+    "count": 1,
+    "inRu": 1,
+    "inEn": 0,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 0,
+    "reasons": {
+      "typo": 1
+    }
+  },
+  "joined_split_words/valid_separate_pair": {
+    "count": 1,
+    "inRu": 0,
+    "inEn": 0,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 1,
+    "reasons": {
+      "typo": 1
+    }
+  },
+  "mixed_layout/mixed_script_identifier": {
+    "count": 1,
+    "inRu": 0,
+    "inEn": 0,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 1,
+    "reasons": {
+      "typo": 1
+    }
+  },
+  "mixed_layout/valid_latin_word": {
+    "count": 2,
+    "inRu": 0,
+    "inEn": 1,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 1,
+    "reasons": {
+      "typo": 2
+    }
+  },
+  "correct_no_change/proper_name_or_place": {
+    "count": 3,
+    "inRu": 3,
+    "inEn": 0,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 0,
+    "reasons": {
+      "typo": 3
+    }
+  },
+  "correct_no_change/short_valid_word": {
+    "count": 1,
+    "inRu": 1,
+    "inEn": 0,
+    "inModern": 0,
+    "inSlang": 0,
+    "oov": 0,
+    "reasons": {
+      "typo": 1
+    }
+  }
+}
+
+=== ACCURACY OF PRODUCTION LEXICON FOR EXPECTED POSITIVES (ALL) ===
+{"positives":705,"expectedTargetInProdLexicon":659,"expectedTargetMissingFromProdLexicon":46,"absentByCat":{"common_typos":1,"technical_vocabulary":15,"joined_split_words":30}}
