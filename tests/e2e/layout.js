@@ -161,7 +161,7 @@ async function viewCases(context, baseUrl, worker, read) {
       return chrome.storage.local.set({popupLayout: 'ghost'});
     });
     for (const kind of ['textarea', 'contenteditable']) {
-      for (const [key, text] of [['Control+ArrowRight', 'добрый '], ['Tab', 'добрый день ']]) {
+      for (const [key, text] of [['Control+ArrowRight', 'добрый '], ['Tab', 'добрый день '], ['Escape', 'доб']]) {
         await page.goto(baseUrl + '/' + kind + '.html');
         await page.click('#editor');
         await page.waitForTimeout(450);
@@ -171,6 +171,13 @@ async function viewCases(context, baseUrl, worker, read) {
         await kb.press(key);
         assert.deepEqual(await read(page, kind), {text, caretStart: text.length, caretEnd: text.length});
         assert.ok(await page.locator('#editor').evaluate(el => el === document.activeElement));
+        if (key === 'Escape') {
+          await ghost.waitFor({state: 'hidden', timeout: 1500});
+          await kb.insertText('р');
+          assert.deepEqual(await read(page, kind), {text: 'добр', caretStart: 4, caretEnd: 4});
+          console.log('[PASS] Escape dismisses Ghost and preserves manual typing', kind);
+          continue;
+        }
         await kb.press('Backspace');
         assert.deepEqual(await read(page, kind), {text: 'доб', caretStart: 3, caretEnd: 3});
         console.log('[PASS] Ghost acceptance, focus, caret and Backspace', kind, key);
