@@ -1167,7 +1167,7 @@
   }
 
   // Этап 2 + Этап 3 + Этап 5 (кандидатные фильтры и защиты) для одного fuzzy-кандидата
-  function isKnownValidRuWordForm(state, lowerQuery, normQuery) {
+  function isKnownValidRuWordForm(state, lowerQuery, normQuery, requiredCases = 0) {
     if (!/^[а-яё]+$/.test(lowerQuery) || !state.context || !state.context.ruMorph) return false;
     const ruMorph = state.context.ruMorph;
     if (typeof analyzeRuNominalWord !== 'function') return false;
@@ -1177,6 +1177,7 @@
     for (let i = 0; i < analyses.length; i += 1) {
       const a = analyses[i];
       if (!a || (a.pos !== 'noun' && a.pos !== 'adj')) continue;
+      if (requiredCases && !(a.caseMask & requiredCases)) continue;
       const lemmas = a.pos === 'noun' ? ruMorph.nounLemmas : ruMorph.adjLemmas;
       if (!lemmas || a.lemmaIdx < 0 || a.lemmaIdx >= lemmas.length) continue;
       const lemma = String(lemmas[a.lemmaIdx] || '').toLowerCase();
@@ -1363,7 +1364,7 @@
       score,
       canAutocorrect,
       needsRuEvidence: protectSlangOpt && langId === 'ru' && !state.knownFreq && !hasBoost && !ctxMatch &&
-        edits >= 2 && adjCost > 0.80 && kindFlags !== 'collapsed' && kindFlags !== 'rollover',
+        kindFlags !== 'collapsed' && kindFlags !== 'rollover',
       edits,
       adjCost
     });
@@ -1788,6 +1789,11 @@
     if (!best.needsRuEvidence) return false;
     const source = state.normQuery;
     const target = best.candNorm;
+    // A regular oblique form may be absent from the frequency index.
+    // Require both a known lemma and a compatible prepositional reading.
+    const prep = RU_MORPH_PREPS[state.prevLower];
+    if (prep?.caseMask && isKnownValidRuWordForm(state, state.lowerQuery, source, prep.caseMask)) return true;
+    if (best.edits < 2 || best.adjCost <= 0.80) return false;
     // Large relative changes and loss of a productive diminutive suffix
     // are risky for names, abbreviations and informal speech.
     if (source.length - target.length >= 2 &&

@@ -319,7 +319,7 @@ async function run() {
   await checkCorrection('достичь успехом', 'успеха');
   await checkCorrection('перед встреча', 'встречей');
 
-  for (const phrase of ['процик райзен', 'прям гипер', 'с промтом', 'в дзшке', 'в лсшке', 'в дискордике']) {
+  for (const phrase of ['процик райзен', 'прям гипер', 'с промтом', 'в дзшке', 'в лсшке', 'в дискордике', 'в репке']) {
     for (const mode of ['soft', 'normal', 'strict']) await checkCorrection(phrase, null, mode);
   }
   await checkCorrection('сревер', 'сервер');
