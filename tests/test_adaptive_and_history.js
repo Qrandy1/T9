@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI, asAdminChrome } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 
@@ -200,11 +201,11 @@ async function run() {
       },
       runtime: {
         lastError: null,
-        getURL: (rel) => path.join(ROOT, rel),
+        getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(ROOT, rel),
         openOptionsPage: () => openedTabs.push({ url: 'options.html' }),
         onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
         onInstalled: { addListener() {} },
-        sendMessage(msg, cb) {
+        sendMessage(msg, cb, senderOverride) {
           return new Promise((resolve, reject) => {
             let settled = false;
             const finish = (resp) => {
@@ -216,7 +217,7 @@ async function run() {
             };
             let handled = false;
             for (const fn of bgMessageListeners) {
-              if (fn(msg, {}, finish) === true) handled = true;
+              if (fn(msg, senderOverride || {}, finish) === true) handled = true;
             }
             if (!handled && !settled) {
               reject(new Error('Unhandled runtime message: ' + msg.type));
@@ -278,7 +279,7 @@ async function run() {
   vm.runInContext(sources['background.js'], bgCtx, { filename: 'background.js' });
 
   const clientChrome = makeChrome(false);
-  await clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  await clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
 
   // Mount content.js
   const doc = new MockDocument();
@@ -406,7 +407,7 @@ async function run() {
 
   let popupClosed = false;
   const popCtx = vm.createContext({
-    console, URL, Date, Math, Array, Object, JSON, Promise, chrome: clientChrome,
+    console, URL, Date, Math, Array, Object, JSON, Promise, chrome: asAdminChrome(clientChrome),
     document: popDoc, window: { close: () => { popupClosed = true; } }
   });
   popCtx.globalThis = popCtx;
@@ -494,7 +495,7 @@ async function run() {
     Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 },
     Element: MockElement, HTMLElement: MockElement, HTMLInputElement: MockElement, HTMLTextAreaElement: MockElement,
     Event: MockEvent, CustomEvent: MockEvent, KeyboardEvent: MockEvent,
-    chrome: clientChrome
+    chrome: asAdminChrome(clientChrome)
   });
   optCtx.globalThis = optCtx;
   vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['options.js'], optCtx);

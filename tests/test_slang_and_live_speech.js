@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 
@@ -29,7 +30,7 @@ async function run() {
   const chrome = {
     runtime: {
       lastError: null,
-      getURL: (rel) => path.join(ROOT, rel),
+      getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(ROOT, rel),
       onMessage: { addListener: (fn) => listeners.push(fn) },
       onInstalled: { addListener() {} }
     },
@@ -82,18 +83,18 @@ async function run() {
   const ctx = vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'background.js'), 'utf8'), ctx, { filename: 'background.js' });
 
-  const send = (msg) =>
+  const send = (msg, sender = {}) =>
     new Promise((resolve, reject) => {
       let done = false;
       const finish = (resp) => { if (!done) { done = true; resolve(resp); } };
       let handled = false;
       for (const fn of listeners) {
-        if (fn(msg, {}, finish) === true) handled = true;
+        if (fn(msg, sender, finish) === true) handled = true;
       }
       if (!handled && !done) reject(new Error('Unhandled message ' + msg.type));
     });
 
-  await send({ type: 'T9_STATS', waitSymSpell: true });
+  await send({ type: 'T9_STATS', waitSymSpell: true }, ADMIN_UI);
 
   const auto = (word, opts = {}) =>
     send({

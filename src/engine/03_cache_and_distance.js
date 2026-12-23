@@ -534,3 +534,12 @@
     return bestWord ? { word: bestWord, freq: bestFreq } : null;
   }
 
+  // Scratch matrices and candidate indices can retain the last query even
+  // though they are not caches. No result depends on their previous contents.
+  function clearQueryScratch() {
+    DP_COST_BUF.fill(0);
+    DP_EDIT_BUF.fill(0);
+    DEL_BUCKET_BUF.fill(0);
+    CODE_BUF_A.fill(0);
+  }
+

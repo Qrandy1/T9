@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI, asAdminChrome } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 
@@ -18,11 +19,11 @@ function makeChrome(isBg) {
   return {
     runtime: {
       lastError: null,
-      getURL: (r) => path.join(ROOT, r),
+      getURL: (r) => r === '' ? EXTENSION_BASE : path.join(ROOT, r),
       onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
       onInstalled: { addListener() {} },
       openOptionsPage() {},
-      sendMessage(msg, cb) {
+      sendMessage(msg, cb, senderOverride) {
         return new Promise((resolve) => {
           let settled = false;
           const finish = (resp) => {
@@ -32,7 +33,7 @@ function makeChrome(isBg) {
             if (typeof cb === 'function') cb(out);
             resolve(out);
           };
-          for (const fn of bgMessageListeners) fn(msg, {}, finish);
+          for (const fn of bgMessageListeners) fn(msg, senderOverride || {}, finish);
         });
       }
     },
@@ -211,7 +212,7 @@ async function run() {
   const btnSite = mkP('button', 'btn-toggle-site');
   const statusPill = mkP('span', 'status-pill');
   for (const [t, id] of [['input', 'toggle-enabled'], ['input', 'toggle-typos'], ['input', 'toggle-layout'], ['input', 'toggle-suggestions'], ['button', 'btn-open-options'], ['span', 'all-options-meta'], ['span', 'site-domain'], ['p', 'dict-meta'], ['section', 'options-card']]) mkP(t, id);
-  const popCtx = vm.createContext({ console, URL, Date, Math, Array, Object, JSON, Promise, chrome: makeChrome(false), document: popDoc, window: { close() {} } });
+  const popCtx = vm.createContext({ console, URL, Date, Math, Array, Object, JSON, Promise, chrome: asAdminChrome(makeChrome(false)), document: popDoc, window: { close() {} } });
   popCtx.globalThis = popCtx;
   vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['popup.js'], popCtx);
   await tick(60);
@@ -245,7 +246,7 @@ async function run() {
   const ctObj = { console, Date, Math, Array, Object, JSON, Promise, Set, Map, RegExp, parseFloat, parseInt, isNaN, URL, performance: globalThis.performance, setTimeout, clearTimeout, requestAnimationFrame: (f) => f(), navigator: { userAgent: 'Firefox' }, window: { location: { hostname: 'chat.example.com', href: 'https://chat.example.com/', protocol: 'https:' }, innerWidth: 1280, innerHeight: 800, scrollX: 0, scrollY: 0, getSelection: () => doc.getSelection(), getComputedStyle: () => { computedStyleCount += 1; return { font: '16px sans-serif', lineHeight: '22px' }; }, addEventListener() {}, matchMedia: () => ({ matches: false }) }, document: doc, Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 }, Element: MockElement, HTMLElement: MockElement, HTMLInputElement: MockInput, HTMLTextAreaElement: MockTA, Event: MockEvent, CustomEvent: MockEvent, KeyboardEvent: MockEvent, Range: MockRange, chrome: raceAwareChrome };
   ctObj.globalThis = ctObj;
   vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'], vm.createContext(ctObj));
-  await makeChrome(false).runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  await makeChrome(false).runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   await tick(40);
   // Verify Lazy Init: only focusin listener before focusing any editable field, 0 Shadow DOM nodes
   assert.strictEqual((doc._listeners.focusin || []).length, 1, 'Lazy init must attach only focusin before focus');

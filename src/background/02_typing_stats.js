@@ -305,7 +305,7 @@ function rebuildPersonalKeyDiscounts(opts) {
   return changed;
 }
 
-function removePersonalKeyPair(rawTyped, rawExpected) {
+function removePersonalKeyPair(rawTyped, rawExpected, deferPersist = false) {
   const exp = String(rawExpected || '').trim().toLowerCase();
   const typ = rawTyped === '_omit' ? '_omit' : String(rawTyped || '').trim().toLowerCase();
   if (!HEATMAP_VALID_KEYS.has(exp) || (typ !== '_omit' && !HEATMAP_VALID_KEYS.has(typ))) {
@@ -322,7 +322,7 @@ function removePersonalKeyPair(rawTyped, rawExpected) {
     delete typingStats.keyMisses[exp];
   }
   rebuildPersonalKeyDiscounts();
-  persistTypingStatsImmediate();
+  if (!deferPersist) persistTypingStatsImmediate().catch(() => {});
   return true;
 }
 
@@ -414,6 +414,13 @@ function recordAutocorrectToStats(original, replaced, timestamp) {
   bucket.corrections += 1;
   bucket.charsSaved += estSaved;
 
+  // In aggregate-only mode neither word pairs nor the derived key heatmap
+  // learn from the text, while the existing numeric correction count remains.
+  if (!bgStoreOriginalWords) {
+    schedulePersistTypingStats();
+    return;
+  }
+
   const pairKey = `${orig}\t${repl}`;
   const prevPair = typingStats.typoPairs[pairKey];
   if (prevPair) {
@@ -463,7 +470,7 @@ function recordAutocorrectUndoToStats(original, replaced, timestamp) {
     bucket.corrections -= 1;
   }
 
-  if (orig && repl) {
+  if (bgStoreOriginalWords && orig && repl) {
     const pairKey = `${orig}\t${repl}`;
     const entry = typingStats.typoPairs[pairKey];
     if (entry) {
@@ -945,9 +952,19 @@ function normalizeUsageSource(rawSource) {
   return USAGE_SUGGESTION_SOURCE_SET.has(s) ? s : '';
 }
 
-function rememberRecentAutocorrectMetric(logId, metricType) {
+function metricTrackingId(rawId) {
+  if (bgStoreOriginalWords) return rawId;
+  const id = typeof rawId === 'string' ? rawId : '';
+  // Content uses ac/sn/punct-<numeric epoch>-<numeric sequence>. Do not retain
+  // arbitrary sender-provided strings as RAM metric IDs when opted out.
+  return /^(?:ac|sn|punct)-[0-9]{1,16}-[0-9]{1,10}$/.test(id) ? id : '';
+}
+
+function rememberRecentAutocorrectMetric(logId, metricType, timestamp) {
   if (!logId) return;
-  recentAutocorrectMetricMap.set(logId, { type: metricType, undone: false, lateEdited: false });
+  const row = { type: metricType, undone: false, lateEdited: false };
+  if (!bgStoreOriginalWords) row.timestamp = Number(timestamp) || Date.now();
+  recentAutocorrectMetricMap.set(logId, row);
   if (recentAutocorrectMetricMap.size > MAX_RECENT_AC_METRIC_IDS) {
     const oldestKey = recentAutocorrectMetricMap.keys().next().value;
     if (oldestKey !== undefined) recentAutocorrectMetricMap.delete(oldestKey);
@@ -982,18 +999,21 @@ function recordUsageSuggestionDismissed(rawCount) {
   schedulePersistUsageMetrics();
 }
 
-function recordUsageAutocorrectApplied(logId, rawReason, isSnippet, original, replaced) {
+function recordUsageAutocorrectApplied(logId, rawReason, isSnippet, original, replaced, timestamp) {
+  logId = metricTrackingId(logId);
   const metricType = classifyAutocorrectMetricType(rawReason, isSnippet, original, replaced);
   usageMetrics.autocorrect[metricType].applied += 1;
   if (logId) {
-    rememberRecentAutocorrectMetric(logId, metricType);
+    rememberRecentAutocorrectMetric(logId, metricType, timestamp);
   }
   schedulePersistUsageMetrics();
   return metricType;
 }
 
 function recordUsageAutocorrectUndone(logId, rawReason, isSnippet, original, replaced) {
+  logId = metricTrackingId(logId);
   const rec = logId ? recentAutocorrectMetricMap.get(logId) : null;
+  if (!bgStoreOriginalWords && !rec) return false;
   if (rec && rec.undone) return false;
   const metricType = rec
     ? rec.type
@@ -1009,7 +1029,9 @@ function recordUsageAutocorrectUndone(logId, rawReason, isSnippet, original, rep
 }
 
 function recordUsageAutocorrectLateEdit(logId, rawReason, original, replaced) {
+  logId = metricTrackingId(logId);
   const rec = logId ? recentAutocorrectMetricMap.get(logId) : null;
+  if (!bgStoreOriginalWords && !rec) return false;
   if (rec && (rec.undone || rec.lateEdited)) return false;
   const metricType = rec
     ? rec.type

@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { EXTENSION_BASE, ADMIN_UI } = require('../tests/helpers/mock_sender');
 
 const ROOT = path.resolve(__dirname, '..');
 const DEFAULT_SNAPSHOT_PATH = path.join(ROOT, 'temp', 'rankings_before.json');
@@ -76,7 +77,7 @@ function createRuntimeEnv() {
   const chrome = {
     runtime: {
       lastError: null,
-      getURL: (rel) => path.join(ROOT, rel),
+      getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(ROOT, rel),
       onMessage: { addListener: (fn) => listeners.push(fn) },
       onInstalled: { addListener() {} }
     },
@@ -147,7 +148,7 @@ function createRuntimeEnv() {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   }
 
-  function send(msg) {
+  function send(msg, sender = {}) {
     return new Promise((resolve, reject) => {
       let done = false;
       const finish = (resp) => {
@@ -157,7 +158,7 @@ function createRuntimeEnv() {
       };
       let handled = false;
       for (const fn of listeners) {
-        if (fn(msg, {}, finish) === true) handled = true;
+        if (fn(msg, sender, finish) === true) handled = true;
       }
       if (!handled && !done) reject(new Error('Unhandled message ' + msg.type));
     });
@@ -553,7 +554,7 @@ async function snapshotHardBench(send, ctx, sandbox) {
       timestamp: FIXED_NOW_MS + 20 + i
     });
   }
-  const stAfterPersonal = await send({ type: 'T9_STATS' });
+  const stAfterPersonal = await send({ type: 'T9_STATS' }, ADMIN_UI);
   const omitPair = (stAfterPersonal.typingStats.personalKeyPairs || []).find(
     (p) => p.kind === 'omit' && p.expected === 'и'
   );
@@ -601,7 +602,7 @@ function findFirstDiffLine(expectedStr, actualStr) {
 
 async function generateSnapshotJson() {
   const { send, ctx, sandbox } = createRuntimeEnv();
-  await send({ type: 'T9_STATS', waitSymSpell: true });
+  await send({ type: 'T9_STATS', waitSymSpell: true }, ADMIN_UI);
 
   const predict = await snapshotPredictCases(send, ctx, PREDICT_CASES);
   const ksr = await snapshotKsrSentences(send, ctx, KSR_SENTENCES);

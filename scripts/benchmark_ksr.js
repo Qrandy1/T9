@@ -18,6 +18,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { EXTENSION_BASE, ADMIN_UI } = require('../tests/helpers/mock_sender');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -244,7 +245,7 @@ function createEnv() {
   const chrome = {
     runtime: {
       lastError: null,
-      getURL: (rel) => path.join(ROOT, rel),
+      getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(ROOT, rel),
       onMessage: { addListener: (fn) => listeners.push(fn) },
       onInstalled: { addListener() {} }
     },
@@ -293,7 +294,7 @@ function createEnv() {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   }
 
-  function send(msg) {
+  function send(msg, sender = {}) {
     return new Promise((resolve, reject) => {
       let done = false;
       const finish = (resp) => {
@@ -303,7 +304,7 @@ function createEnv() {
       };
       let handled = false;
       for (const fn of listeners) {
-        if (fn(msg, {}, finish) === true) handled = true;
+        if (fn(msg, sender, finish) === true) handled = true;
       }
       if (!handled && !done) reject(new Error('Unhandled message ' + msg.type));
     });
@@ -1085,7 +1086,7 @@ async function main() {
   const isExternal = splitKind !== 'dev';
 
   const { send, ctx } = createEnv();
-  const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
+  const stats = await send({ type: 'T9_STATS', waitSymSpell: true }, ADMIN_UI);
   const neuralNote = stats.neuralVocabSize
     ? `, нейро: ${stats.neuralVocabSize} слов (dim=${stats.neuralDim})`
     : '';

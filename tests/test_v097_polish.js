@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 
@@ -81,10 +82,10 @@ function createBgInstance(sharedStorage, sharedIDB, fetchCounter) {
   const makeChrome = (isBg) => ({
     runtime: {
       lastError: null,
-      getURL: (r) => path.join(ROOT, r),
+      getURL: (r) => r === '' ? EXTENSION_BASE : path.join(ROOT, r),
       onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
       onInstalled: { addListener() {} },
-      sendMessage(msg, cb) {
+      sendMessage(msg, cb, senderOverride) {
         return new Promise((resolve) => {
           let settled = false;
           const finish = (resp) => {
@@ -94,7 +95,7 @@ function createBgInstance(sharedStorage, sharedIDB, fetchCounter) {
             if (typeof cb === 'function') cb(out);
             resolve(out);
           };
-          for (const fn of bgMessageListeners) fn(msg, {}, finish);
+          for (const fn of bgMessageListeners) fn(msg, senderOverride || {}, finish);
         });
       }
     },
@@ -317,7 +318,7 @@ async function run() {
 
   // 1. Cold boot #1: hot SymSpell batch works IMMEDIATELY before async chunked SymSpell finishes!
   const bg1 = createBgInstance(sharedStorage, sharedIDB, fetch1);
-  const stImmediate = await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stImmediate = await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(stImmediate.ok, true);
   assert.strictEqual(stImmediate.loadedFromCache, false);
   assert.strictEqual(stImmediate.symSpellHotReady, true, 'Hot 5k SymSpell batch must be ready immediately at boot');
@@ -329,7 +330,7 @@ async function run() {
   assert.strictEqual(hotTypoEn.autocorrect, 'that', 'Hot SymSpell batch must fix common EN typo immediately');
 
   // Wait for full SymSpell + async IDB snapshot write
-  await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   await new Promise((r) => setTimeout(r, 80));
   assert.strictEqual(fetch1.gzCount, 5, 'First boot should fetch 5 .gz files (ru, en, ngrams, ru_morph, neural_lm)');
   console.log('✓ Hot SymSpell 5k startup batch & expanded bigrams verified');
@@ -337,7 +338,7 @@ async function run() {
   // 2. Cold boot #2 (simulating Chrome MV3 Service Worker wake-up): loads from IndexedDB without fetching .gz!
   const fetch2 = { count: 0, gzCount: 0 };
   const bg2 = createBgInstance(sharedStorage, sharedIDB, fetch2);
-  const stCached = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const stCached = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   assert.strictEqual(stCached.loadedFromCache, true, 'Second SW boot must restore snapshot from IndexedDB');
   assert.strictEqual(fetch2.gzCount, 0, 'Cached SW wake-up must skip fetching .gz dictionaries');
   assert(stCached.totalWords >= 570000);

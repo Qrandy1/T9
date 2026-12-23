@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 
@@ -206,10 +207,10 @@ async function run() {
     return {
       runtime: {
         lastError: null,
-        getURL: (rel) => path.join(ROOT, rel),
+        getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(ROOT, rel),
         onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
         onInstalled: { addListener() {} },
-        sendMessage(msg, cb) {
+        sendMessage(msg, cb, senderOverride) {
           return new Promise((resolve, reject) => {
             let settled = false;
             const finish = (resp) => {
@@ -221,7 +222,7 @@ async function run() {
             };
             let handled = false;
             for (const fn of bgMessageListeners) {
-              if (fn(msg, {}, finish) === true) handled = true;
+              if (fn(msg, senderOverride || {}, finish) === true) handled = true;
             }
             if (!handled && !settled) {
               reject(new Error('Unhandled runtime message: ' + msg.type));
@@ -282,7 +283,7 @@ async function run() {
   vm.runInContext(sources['background.js'], bgCtx, { filename: 'background.js' });
 
   const clientChrome = makeChrome(false);
-  await clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  await clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
 
   const auto = (word, opts = {}) =>
     clientChrome.runtime.sendMessage({

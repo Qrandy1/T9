@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI, asAdminChrome } = require('./helpers/mock_sender');
 const vm = require('vm');
 const zlib = require('zlib');
 const assert = require('assert');
@@ -82,10 +83,10 @@ function createBgEnv(sharedStorage, sharedIDB, fetchCounter, customFetchOverride
   const makeChrome = (isBg) => ({
     runtime: {
       lastError: null,
-      getURL: (r) => path.join(ROOT, r),
+      getURL: (r) => r === '' ? EXTENSION_BASE : path.join(ROOT, r),
       onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
       onInstalled: { addListener() {} },
-      sendMessage(msg, cb) {
+      sendMessage(msg, cb, senderOverride) {
         return new Promise((resolve) => {
           let settled = false;
           const finish = (resp) => {
@@ -95,7 +96,7 @@ function createBgEnv(sharedStorage, sharedIDB, fetchCounter, customFetchOverride
             if (typeof cb === 'function') cb(out);
             resolve(out);
           };
-          for (const fn of bgMessageListeners) fn(msg, {}, finish);
+          for (const fn of bgMessageListeners) fn(msg, senderOverride || {}, finish);
         });
       }
     },
@@ -207,7 +208,7 @@ async function runTests() {
   const fetch1 = { count: 0, gzCount: 0 };
 
   const bg1 = createBgEnv(sharedStorage, sharedIDB, fetch1);
-  const st1 = await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const st1 = await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   assert.strictEqual(st1.ok, true);
   assert.strictEqual(st1.ruMorphNounCount, nounCount);
   assert.strictEqual(st1.ruMorphAdjCount, adjCount);
@@ -219,7 +220,7 @@ async function runTests() {
 
   const fetch2 = { count: 0, gzCount: 0 };
   const bg2 = createBgEnv(sharedStorage, sharedIDB, fetch2);
-  const st2 = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const st2 = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   assert.strictEqual(st2.ok, true);
   assert.strictEqual(fetch2.gzCount, 0, 'Warm IDB wake-up must fetch 0 .gz files');
   assert.strictEqual(st2.ruMorphLoadedFromCache, true, 'ruMorph must restore from IndexedDB cache');
@@ -686,7 +687,7 @@ async function runTests() {
     { count: 0, gzCount: 0 },
     (p) => (String(p).endsWith('ru_morph.bin.gz') ? Promise.resolve({ ok: false, status: 404 }) : null)
   );
-  const stMissing = await missingBg.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stMissing = await missingBg.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(stMissing.ok, true);
   assert.strictEqual(stMissing.ruMorphNounCount, 0);
   const qMissing = await missingBg.clientChrome.runtime.sendMessage({ type: 'T9_QUERY', prefix: 'прив', limit: 5 });
@@ -707,7 +708,7 @@ async function runTests() {
       });
     }
   );
-  const stCorrupt = await corruptBg.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stCorrupt = await corruptBg.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(stCorrupt.ok, true);
   assert.strictEqual(stCorrupt.ruMorphNounCount, 0);
   console.log('✓ Graceful degradation verified on missing and corrupted ru_morph.bin.gz');
@@ -767,7 +768,7 @@ async function runTests() {
       navigator: { userAgent: 'Chrome/130' },
       window: { location: { href: 'chrome-extension://id/options.html', protocol: 'chrome-extension:', hostname: 'id' }, innerWidth: 1200, innerHeight: 800, scrollX: 0, scrollY: 0, getSelection: () => optDoc.getSelection(), getComputedStyle: () => ({}), addEventListener() {}, matchMedia: () => ({ matches: false }) },
       document: optDoc,
-      chrome: clientChrome
+      chrome: asAdminChrome(clientChrome)
     });
     optCtx.globalThis = optCtx;
     vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + optionsSrc, optCtx);

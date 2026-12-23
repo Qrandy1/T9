@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI } = require('./helpers/mock_sender');
 const vm = require('vm');
 const zlib = require('zlib');
 const assert = require('assert');
@@ -82,10 +83,10 @@ function createBgEnv(sharedStorage, sharedIDB, fetchCounter) {
   const makeChrome = (isBg) => ({
     runtime: {
       lastError: null,
-      getURL: (r) => path.join(ROOT, r),
+      getURL: (r) => r === '' ? EXTENSION_BASE : path.join(ROOT, r),
       onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
       onInstalled: { addListener() {} },
-      sendMessage(msg, cb) {
+      sendMessage(msg, cb, senderOverride) {
         sentMessages.push(clone(msg));
         return new Promise((resolve) => {
           let settled = false;
@@ -96,7 +97,7 @@ function createBgEnv(sharedStorage, sharedIDB, fetchCounter) {
             if (typeof cb === 'function') cb(out);
             resolve(out);
           };
-          for (const fn of bgMessageListeners) fn(msg, {}, finish);
+          for (const fn of bgMessageListeners) fn(msg, senderOverride || {}, finish);
         });
       }
     },
@@ -280,7 +281,7 @@ async function run() {
   assert.strictEqual(ngramsRawBuf.slice(0, 4).toString('ascii'), 'T9NG', 'Binary ngrams magic must be T9NG');
 
   const bg1 = createBgEnv(sharedStorage, sharedIDB, fetch1);
-  const st1 = await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const st1 = await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   assert.strictEqual(st1.ok, true);
   assert.strictEqual(st1.ngramsFormatVersion, 2, `Expected ngramsFormatVersion=2, got ${st1.ngramsFormatVersion}`);
   assert(st1.corpusBigramKeys >= 10000, `Expected >= 10000 bigram keys, got ${st1.corpusBigramKeys}`);
@@ -341,7 +342,7 @@ async function run() {
   // Verify cached SW wake-up skips fetching ALL .gz files and retains corpus keys.
   const fetch2 = { count: 0, gzCount: 0 };
   const bg2 = createBgEnv(sharedStorage, sharedIDB, fetch2);
-  const st2 = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const st2 = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   assert.strictEqual(fetch2.gzCount, 0, 'IDB wake-up must skip all .gz fetches including ngrams.bin.gz');
   assert.strictEqual(st2.ngramsLoadedFromCache, true, 'Binary N-grams must restore from IDB cache');
   assert.strictEqual(st2.corpusTrigramKeys, st1.corpusTrigramKeys);
@@ -420,7 +421,7 @@ async function run() {
     type: 'T9_STATS',
     enabledLanguages: ['ru'],
     waitSymSpell: true
-  });
+  }, undefined, ADMIN_UI);
   assert.strictEqual(stRuOnly.enWords, 0);
   const nwEnFiltered = await bg2.clientChrome.runtime.sendMessage({
     type: 'T9_NEXT_WORD',
@@ -433,7 +434,7 @@ async function run() {
     type: 'T9_STATS',
     enabledLanguages: ['ru', 'en'],
     waitSymSpell: true
-  });
+  }, undefined, ADMIN_UI);
   console.log('✓ Active language filter verified for corpus N-grams');
 
   // Verify content.js Document/Topic Cache + sensitive field privacy + userTrigrams learning.
@@ -535,28 +536,28 @@ async function run() {
     'интерфейсе',
     `Personal learned trigram must rank #1, got ${JSON.stringify(nwLearnedTri.suggestions)}`
   );
-  const stWithTri = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stWithTri = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert(stWithTri.userTrigramCount >= 1);
 
-  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_CLEAR_STATS' });
-  const stAfterClear = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_CLEAR_STATS' }, undefined, ADMIN_UI);
+  const stAfterClear = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(stAfterClear.userTrigramCount, 0, 'T9_CLEAR_STATS must reset userTrigrams');
   console.log('✓ Personal userTrigrams learning & reset verified');
 
   // Verify T9_IGNORED_ADD purges word from userDict, userBoosts, userBigrams, and userTrigrams.
-  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_USER_DICT_ADD', word: 'финский' });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_USER_DICT_ADD', word: 'финский' }, undefined, ADMIN_UI);
   await bg2.clientChrome.runtime.sendMessage({
     type: 'T9_RECORD_SELECTION',
     word: 'финский',
     prev2Word: 'это',
     prevWord: 'же'
   });
-  const stBeforeIgnore = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stBeforeIgnore = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert(stBeforeIgnore.userDictCount >= 1 && stBeforeIgnore.bigramCount >= 1 && stBeforeIgnore.userTrigramCount >= 1);
 
   const ignRes = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_IGNORED_ADD', word: 'финский' });
   assert.strictEqual(ignRes.ok, true);
-  const stAfterIgnore = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stAfterIgnore = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(stAfterIgnore.userDictCount, 0, 'T9_IGNORED_ADD must remove word from userDict');
   assert.strictEqual(stAfterIgnore.boostCount, 0, 'T9_IGNORED_ADD must remove word from userBoosts');
   assert.strictEqual(stAfterIgnore.bigramCount, 0, 'T9_IGNORED_ADD must purge word from userBigrams');
@@ -614,7 +615,7 @@ async function run() {
   console.log('✓ Safe digit handling (alt_digits default, next-word guard, Numpad guard) verified');
 
   // Verify auto-rollback of learning on Backspace right after accepting a suggestion.
-  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_CLEAR_STATS' });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_CLEAR_STATS' }, undefined, ADMIN_UI);
   await bg2.clientChrome.storage.local.set({ digitSelectionMode: 'alt_digits' });
   await new Promise((r) => setTimeout(r, 20));
   ta.focus();
@@ -627,7 +628,7 @@ async function run() {
   ta.dispatchEvent(acceptAlt1);
   assert.strictEqual(acceptAlt1.defaultPrevented, true, 'Alt+1 must accept suggestion before rollback check');
   await new Promise((r) => setTimeout(r, 30));
-  const stAfterAccept = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stAfterAccept = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert(stAfterAccept.boostCount >= 1 && stAfterAccept.bigramCount >= 1 && stAfterAccept.userTrigramCount >= 1);
 
   const bsEv = new MockEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
@@ -635,7 +636,7 @@ async function run() {
   assert.strictEqual(bsEv.defaultPrevented, true, 'One-Backspace Undo after accept must restore original prefix');
   assert.strictEqual(ta.value, 'это очень прив', 'One-Backspace Undo must restore "это очень прив"');
   await new Promise((r) => setTimeout(r, 30));
-  const stAfterRollback = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stAfterRollback = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(stAfterRollback.boostCount, 0, 'Backspace after accept must roll back boost');
   assert.strictEqual(stAfterRollback.bigramCount, 0, 'Backspace after accept must roll back bigram');
   assert.strictEqual(stAfterRollback.userTrigramCount, 0, 'Backspace after accept must roll back trigram');
@@ -655,16 +656,16 @@ async function run() {
   ta.dispatchEvent(bsEvNoUndo);
   assert.strictEqual(bsEvNoUndo.defaultPrevented, false, 'When backspaceUndoEnabled=false, Backspace rollback must not prevent native char deletion');
   await new Promise((r) => setTimeout(r, 30));
-  const stAfterNoUndoRollback = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stAfterNoUndoRollback = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(stAfterNoUndoRollback.boostCount, 0, 'Backspace rollback with undo disabled must still roll back boost');
   assert.strictEqual(stAfterNoUndoRollback.bigramCount, 0, 'Backspace rollback with undo disabled must still roll back bigram');
   assert.strictEqual(stAfterNoUndoRollback.userTrigramCount, 0, 'Backspace rollback with undo disabled must still roll back trigram');
   await bg2.clientChrome.storage.local.set({ backspaceUndoEnabled: true });
-  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_CLEAR_STATS' });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_CLEAR_STATS' }, undefined, ADMIN_UI);
   console.log('✓ Suggestion acceptance Backspace learning rollback verified');
 
   // Verify T9_NGRAM_REMOVE & T9_NGRAMS_CLEAR (and preservation of userDict).
-  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_USER_DICT_ADD', word: 'тестслово' });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_USER_DICT_ADD', word: 'тестслово' }, undefined, ADMIN_UI);
   await bg2.clientChrome.runtime.sendMessage({
     type: 'T9_RECORD_SELECTION',
     word: 'альфа',
@@ -681,7 +682,7 @@ async function run() {
     kind: 'bigram',
     prev: 'два',
     next: 'альфа'
-  });
+  }, undefined, ADMIN_UI);
   assert.strictEqual(remBi.ok, true);
   assert.strictEqual(remBi.userBigrams.length, 1, 'Removing one bigram should preserve others');
   assert.strictEqual(remBi.userBigrams[0][0], 'три');
@@ -693,16 +694,16 @@ async function run() {
     prev2: 'один',
     prev: 'два',
     next: 'альфа'
-  });
+  }, undefined, ADMIN_UI);
   assert.strictEqual(remTri.ok, true);
   assert.strictEqual(remTri.userTrigrams.length, 0);
   assert.strictEqual(remTri.userBigrams.length, 1);
 
-  const clrAllNgrams = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_NGRAMS_CLEAR' });
+  const clrAllNgrams = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_NGRAMS_CLEAR' }, undefined, ADMIN_UI);
   assert.strictEqual(clrAllNgrams.ok, true);
   assert.strictEqual(clrAllNgrams.userBigrams.length, 0);
   assert.strictEqual(clrAllNgrams.userTrigrams.length, 0);
-  const stAfterNgramsClear = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stAfterNgramsClear = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert(stAfterNgramsClear.userDictCount >= 1, 'T9_NGRAMS_CLEAR must preserve userDict');
   console.log('✓ T9_NGRAM_REMOVE & T9_NGRAMS_CLEAR verified');
 
@@ -850,13 +851,13 @@ async function run() {
   });
   assert.strictEqual(qYoOff.suggestions[0], 'счету', `yoMode=off must fold ё -> е in phrases, got ${JSON.stringify(qYoOff.suggestions)}`);
 
-  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', enabledLanguages: ['en'], waitSymSpell: true });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', enabledLanguages: ['en'], waitSymSpell: true }, undefined, ADMIN_UI);
   const ruSuppressed = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_QUERY', prefix: 'сам', prevWord: 'на', limit: 5 });
   assert(!ruSuppressed.suggestions.includes('самом деле'), 'RU phrases must be suppressed when only EN is active');
-  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', enabledLanguages: ['ru', 'en'], waitSymSpell: true });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', enabledLanguages: ['ru', 'en'], waitSymSpell: true }, undefined, ADMIN_UI);
 
   // E2E Ghost Text multi-word completion ("на сам" -> Tab -> "на самом деле ") + Backspace rollback.
-  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_CLEAR_STATS' });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_CLEAR_STATS' }, undefined, ADMIN_UI);
   await bg2.clientChrome.storage.local.set({ digitSelectionMode: 'alt_digits', insertSpaceAfterAccept: true });
   await new Promise((r) => setTimeout(r, 20));
   ta.focus();
@@ -875,7 +876,7 @@ async function run() {
   const bsPhraseRollback = new MockEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
   ta.dispatchEvent(bsPhraseRollback);
   await new Promise((r) => setTimeout(r, 30));
-  const stAfterPhraseRollback = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stAfterPhraseRollback = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(stAfterPhraseRollback.boostCount, 0, 'Multi-word rollback must revert all token boosts');
   assert.strictEqual(stAfterPhraseRollback.bigramCount, 0, 'Multi-word rollback must revert all bigrams');
   assert.strictEqual(stAfterPhraseRollback.userTrigramCount, 0, 'Multi-word rollback must revert all trigrams');
@@ -928,7 +929,7 @@ async function run() {
   }
 
   // Backspace undo on smart comma restores original slice without learning "но" & suppresses immediate re-trigger:
-  const dictCountBeforeCommaUndo = (await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' })).userDictCount;
+  const dictCountBeforeCommaUndo = (await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI)).userDictCount;
   const triggerNo = pressSpaceAfter('хотел успеть но');
   assert.strictEqual(triggerNo.defaultPrevented, true);
   assert.strictEqual(ta.value, 'хотел успеть, но ');
@@ -938,7 +939,7 @@ async function run() {
   assert.strictEqual(undoCommaBs.defaultPrevented, true, 'Backspace right after smart comma must undo it');
   assert.strictEqual(ta.value, 'хотел успеть но ', 'Backspace undo must restore "хотел успеть но "');
   await new Promise((r) => setTimeout(r, 30));
-  const dictCountAfterCommaUndo = (await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' })).userDictCount;
+  const dictCountAfterCommaUndo = (await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI)).userDictCount;
   assert.strictEqual(dictCountAfterCommaUndo, dictCountBeforeCommaUndo, 'Undoing smart comma must NOT learn into userDict');
 
   const reSpaceAfterUndo = pressSpaceAfter('хотел успеть но');
