@@ -7325,6 +7325,9 @@
     'сутки', 'утро', 'вечер', 'ночь', 'лето', 'зима', 'весна', 'осень'
   ]);
 
+  // Partitive genitive is possible with allocation of an unspecified amount.
+  const RU_MORPH_AC_PARTITIVE_VERBS = new Set(['уделять', 'уделить', 'приносить', 'принести']);
+
   const RU_MORPH_AC_FIXED_COLLOCATIONS = Object.freeze({
     внести: { вклад: RU_CASE_ACC },
     вносить: { вклад: RU_CASE_ACC },
@@ -7455,15 +7458,17 @@
     let lemmaIdx = -1;
     let hasSg = false;
     let hasPl = false;
-    let inputHasAcc = false;
+    let inputCases = 0;
+    let ambiguousLemma = false;
     for (let i = 0; i < analyses.length; i += 1) {
       const a = analyses[i];
       if (a.pos === 'adj') return null;
       if (a.pos !== 'noun' || a.lemmaIdx < 0) continue;
       if (lemmaIdx < 0) lemmaIdx = a.lemmaIdx;
+      else if (lemmaIdx !== a.lemmaIdx) ambiguousLemma = true;
       if (a.numberMask & RU_NUM_SG) hasSg = true;
       if (a.numberMask & RU_NUM_PL) hasPl = true;
-      if (a.caseMask & RU_CASE_ACC) inputHasAcc = true;
+      inputCases |= a.caseMask;
     }
     if (lemmaIdx < 0) return null;
     const meta = ruMorph.nounMeta[lemmaIdx];
@@ -7489,18 +7494,32 @@
     if (slot && scoreRuSlotAgreement(lowerQuery, slot, ruMorph) >= 0.5) return null;
 
     let targetCase = collocCase;
-    let targetNumberMask = RU_NUM_SG;
+    const targetNumberMask = hasSg === hasPl ? RU_NUM_ALL : hasPl ? RU_NUM_PL : RU_NUM_SG;
     let targetSource = 'colloc';
     let useLoc2 = false;
     if (collocCase) {
-      targetNumberMask = RU_NUM_SG;
+      // A verb governs case, not number. A single compatible reading
+      // suffices, even for forms like "роли" (gen.sg / acc.pl).
+      if (ambiguousLemma || targetNumberMask === RU_NUM_ALL || (inputCases & collocCase)) return null;
+      if (collocCase === RU_CASE_ACC && (inputCases & RU_CASE_GEN)) {
+        // Negation may scope over a modal + infinitive ("не смог получить").
+        const prev3 = String(opts?.prev3Word || '').trim().toLowerCase();
+        if (prev2Lower === 'не' || prev2Lower === 'нельзя' || prev3 === 'не' ||
+            RU_MORPH_AC_PARTITIVE_VERBS.has(prevFolded)) return null;
+      }
     } else {
       targetCase = slot.caseMask;
       if (prevFolded === 'с' || prevFolded === 'со') {
-        if (inputHasAcc && RU_MORPH_AC_DURATION_ACC_LEMMAS.has(lemma)) return null;
+        // Duration and comparisons ("с неделю", "размером с дом").
+        if ((inputCases & RU_CASE_ACC) && (!(inputCases & RU_CASE_NOM) ||
+            RU_MORPH_AC_DURATION_ACC_LEMMAS.has(lemma) || prev2Lower === 'размером' ||
+            prev2Lower === 'ростом' || prev2Lower === 'величиной')) return null;
         targetCase = RU_CASE_INS;
       }
-      targetNumberMask = hasSg && !hasPl ? RU_NUM_SG : hasPl && !hasSg ? RU_NUM_PL : RU_NUM_ALL;
+      // Without a speech/thought governor, contact with a surface takes
+      // the accusative ("о стену", "об угол").
+      if ((prevFolded === 'о' || prevFolded === 'об' || prevFolded === 'обо') &&
+          (inputCases & RU_CASE_ACC) && !RU_O_PREP_PREV2.has(prev2Lower)) return null;
       targetSource = slot.source;
       useLoc2 = Boolean(slot.useLoc2);
     }
@@ -15074,7 +15093,7 @@
             minAutocorrectLength: needsEnContextualFastQuery ? Math.min(minAutoLen, normQuery.length) : minAutoLen,
             aggressiveness, keyboardProximity, adaptiveAutocorrect: opts.adaptiveAutocorrect,
             hyphenSupport, ignoreUppercase: opts.ignoreUppercase, priorityLanguage, layoutDirection,
-            prevWord, prev2Word, prevPunct: opts.prevPunct, isBOS: Boolean(opts.isBOS),
+            prevWord, prev2Word, prev3Word: opts.prev3Word, prevPunct: opts.prevPunct, isBOS: Boolean(opts.isBOS),
             sessionWords: opts.sessionWords, topicWords, bestPrefixWord: prefixRes.bestWord,
             secondPrefixFreq: prefixRes.secondFreq, nowMs: opts.nowMs, disabledScorers: opts.disabledScorers
           },
@@ -15485,6 +15504,7 @@
         layoutDirection: opts.layoutDirection || settings.layoutDirection,
         prevWord,
         prev2Word,
+        prev3Word: opts.prev3Word,
         prevPunct: opts.prevPunct,
         isBOS: Boolean(opts.isBOS),
         sessionWords: opts.sessionWords,

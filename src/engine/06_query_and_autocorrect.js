@@ -981,7 +981,7 @@
             minAutocorrectLength: needsEnContextualFastQuery ? Math.min(minAutoLen, normQuery.length) : minAutoLen,
             aggressiveness, keyboardProximity, adaptiveAutocorrect: opts.adaptiveAutocorrect,
             hyphenSupport, ignoreUppercase: opts.ignoreUppercase, priorityLanguage, layoutDirection,
-            prevWord, prev2Word, prevPunct: opts.prevPunct, isBOS: Boolean(opts.isBOS),
+            prevWord, prev2Word, prev3Word: opts.prev3Word, prevPunct: opts.prevPunct, isBOS: Boolean(opts.isBOS),
             sessionWords: opts.sessionWords, topicWords, bestPrefixWord: prefixRes.bestWord,
             secondPrefixFreq: prefixRes.secondFreq, nowMs: opts.nowMs, disabledScorers: opts.disabledScorers
           },
@@ -1392,6 +1392,7 @@
         layoutDirection: opts.layoutDirection || settings.layoutDirection,
         prevWord,
         prev2Word,
+        prev3Word: opts.prev3Word,
         prevPunct: opts.prevPunct,
         isBOS: Boolean(opts.isBOS),
         sessionWords: opts.sessionWords,
