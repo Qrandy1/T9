@@ -69,7 +69,7 @@
     {
       "category": "common_typos",
       "wantPos": 85,
-      "gotPos": 85,
+      "gotPos": 81,
       "wantNeg": 45,
       "gotNeg": 45
     },
@@ -113,7 +113,7 @@
       "wantPos": 35,
       "gotPos": 35,
       "wantNeg": 95,
-      "gotNeg": 95
+      "gotNeg": 94
     },
     {
       "category": "russian_morphology",
@@ -125,7 +125,7 @@
     {
       "category": "joined_split_words",
       "wantPos": 65,
-      "gotPos": 65,
+      "gotPos": 64,
       "wantNeg": 65,
       "gotNeg": 65
     },
@@ -148,7 +148,7 @@
       "wantPos": 0,
       "gotPos": 0,
       "wantNeg": 135,
-      "gotNeg": 135
+      "gotNeg": 128
     }
   ],
   "cases": [
@@ -432,15 +432,6 @@
       "expectedScope": "word"
     },
     {
-      "id": "rc-0032",
-      "category": "common_typos",
-      "subcategory": "phonetic_confusion",
-      "word": "зюзанна",
-      "expectedType": "correct",
-      "expected": "сюзанна",
-      "expectedScope": "word"
-    },
-    {
       "id": "rc-0033",
       "category": "common_typos",
       "subcategory": "phonetic_confusion",
@@ -519,15 +510,6 @@
       "word": "офыциантка",
       "expectedType": "correct",
       "expected": "официантка",
-      "expectedScope": "word"
-    },
-    {
-      "id": "rc-0042",
-      "category": "common_typos",
-      "subcategory": "phonetic_confusion",
-      "word": "патрыка",
-      "expectedType": "correct",
-      "expected": "патрика",
       "expectedScope": "word"
     },
     {
@@ -666,15 +648,6 @@
       "expectedScope": "word"
     },
     {
-      "id": "rc-0058",
-      "category": "common_typos",
-      "subcategory": "phonetic_confusion",
-      "word": "ellison",
-      "expectedType": "correct",
-      "expected": "allison",
-      "expectedScope": "word"
-    },
-    {
       "id": "rc-0059",
       "category": "common_typos",
       "subcategory": "phonetic_confusion",
@@ -690,15 +663,6 @@
       "word": "firgil",
       "expectedType": "correct",
       "expected": "virgil",
-      "expectedScope": "word"
-    },
-    {
-      "id": "rc-0061",
-      "category": "common_typos",
-      "subcategory": "phonetic_confusion",
-      "word": "friderick",
-      "expectedType": "correct",
-      "expected": "frederick",
       "expectedScope": "word"
     },
     {
@@ -5683,7 +5647,7 @@
       "subcategory": "technical_term_typo",
       "word": "лагентност",
       "expectedType": "correct",
-      "expected": "лагентность",
+      "expected": "латентность",
       "expectedScope": "word"
     },
     {
@@ -7396,13 +7360,6 @@
       "expectedType": "no_change"
     },
     {
-      "id": "rc-0900",
-      "category": "anglicisms_brands",
-      "subcategory": "loanword_valid_ru",
-      "word": "линдинг",
-      "expectedType": "no_change"
-    },
-    {
       "id": "rc-0901",
       "category": "anglicisms_brands",
       "subcategory": "loanword_valid_ru",
@@ -7967,7 +7924,7 @@
       "category": "russian_morphology",
       "subcategory": "tsya_infinitive",
       "word": "взорватся",
-      "prevWord": "начали",
+      "prevWord": "могут",
       "expectedType": "correct",
       "expected": "взорваться",
       "expectedScope": "word"
@@ -7977,7 +7934,7 @@
       "category": "russian_morphology",
       "subcategory": "tsya_infinitive",
       "word": "восстановится",
-      "prevWord": "начала",
+      "prevWord": "хочет",
       "expectedType": "correct",
       "expected": "восстановиться",
       "expectedScope": "word"
@@ -7997,7 +7954,7 @@
       "category": "russian_morphology",
       "subcategory": "tsya_infinitive",
       "word": "достатся",
-      "prevWord": "будете",
+      "prevWord": "может",
       "expectedType": "correct",
       "expected": "достаться",
       "expectedScope": "word"
@@ -8077,7 +8034,7 @@
       "category": "russian_morphology",
       "subcategory": "tsya_infinitive",
       "word": "погрузится",
-      "prevWord": "начал",
+      "prevWord": "хочет",
       "expectedType": "correct",
       "expected": "погрузиться",
       "expectedScope": "word"
@@ -8137,7 +8094,7 @@
       "category": "russian_morphology",
       "subcategory": "tsya_infinitive",
       "word": "развалится",
-      "prevWord": "умею",
+      "prevWord": "может",
       "expectedType": "correct",
       "expected": "развалиться",
       "expectedScope": "word"
@@ -8177,7 +8134,7 @@
       "category": "russian_morphology",
       "subcategory": "tsya_infinitive",
       "word": "удивится",
-      "prevWord": "решил",
+      "prevWord": "может",
       "expectedType": "correct",
       "expected": "удивиться",
       "expectedScope": "word"
@@ -8197,7 +8154,7 @@
       "category": "russian_morphology",
       "subcategory": "tsya_infinitive",
       "word": "хранится",
-      "prevWord": "хочу",
+      "prevWord": "будет",
       "expectedType": "correct",
       "expected": "храниться",
       "expectedScope": "word"
@@ -8575,7 +8532,7 @@
       "category": "russian_morphology",
       "subcategory": "tsya_finite_or_infinitive_valid",
       "word": "додуматься",
-      "prevWord": "буду",
+      "prevWord": "можно",
       "expectedType": "no_change"
     },
     {
@@ -8639,7 +8596,7 @@
       "category": "russian_morphology",
       "subcategory": "tsya_finite_or_infinitive_valid",
       "word": "прекратиться",
-      "prevWord": "хотят",
+      "prevWord": "могут",
       "expectedType": "no_change"
     },
     {
@@ -8655,7 +8612,7 @@
       "category": "russian_morphology",
       "subcategory": "tsya_finite_or_infinitive_valid",
       "word": "прикоснутся",
-      "prevWord": "ребёнок",
+      "prevWord": "они",
       "expectedType": "no_change"
     },
     {
@@ -8671,7 +8628,7 @@
       "category": "russian_morphology",
       "subcategory": "tsya_finite_or_infinitive_valid",
       "word": "развернутся",
-      "prevWord": "кто",
+      "prevWord": "они",
       "expectedType": "no_change"
     },
     {
@@ -9008,16 +8965,6 @@
       "prevWord": "дамо",
       "expectedType": "correct",
       "expected": "дамочки",
-      "expectedScope": "span"
-    },
-    {
-      "id": "rc-1088",
-      "category": "joined_split_words",
-      "subcategory": "broken_space_join",
-      "word": "шилась",
-      "prevWord": "ли",
-      "expectedType": "correct",
-      "expected": "лишилась",
       "expectedScope": "span"
     },
     {
@@ -11321,7 +11268,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "correct_case_context",
       "word": "саду",
-      "prevWord": "согласно",
+      "prevWord": "по",
       "expectedType": "no_change"
     },
     {
@@ -11385,7 +11332,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "correct_tsya_context",
       "word": "выделятся",
-      "prevWord": "она",
+      "prevWord": "они",
       "expectedType": "no_change"
     },
     {
@@ -11449,7 +11396,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "correct_tsya_context",
       "word": "осуществиться",
-      "prevWord": "начали",
+      "prevWord": "может",
       "expectedType": "no_change"
     },
     {
@@ -11489,7 +11436,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "correct_tsya_context",
       "word": "подкрепиться",
-      "prevWord": "начали",
+      "prevWord": "хотим",
       "expectedType": "no_change"
     },
     {
@@ -11521,7 +11468,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "correct_tsya_context",
       "word": "пошевелиться",
-      "prevWord": "начал",
+      "prevWord": "может",
       "expectedType": "no_change"
     },
     {
@@ -11553,7 +11500,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "correct_tsya_context",
       "word": "притворятся",
-      "prevWord": "это",
+      "prevWord": "они",
       "expectedType": "no_change"
     },
     {
@@ -11585,7 +11532,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "correct_tsya_context",
       "word": "сдаться",
-      "prevWord": "буду",
+      "prevWord": "могу",
       "expectedType": "no_change"
     },
     {
@@ -11593,7 +11540,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "correct_tsya_context",
       "word": "сложится",
-      "prevWord": "они",
+      "prevWord": "это",
       "expectedType": "no_change"
     },
     {
@@ -11625,7 +11572,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "correct_tsya_context",
       "word": "становится",
-      "prevWord": "они",
+      "prevWord": "он",
       "expectedType": "no_change"
     },
     {
@@ -11633,7 +11580,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "correct_tsya_context",
       "word": "стучатся",
-      "prevWord": "это",
+      "prevWord": "они",
       "expectedType": "no_change"
     },
     {
@@ -11721,7 +11668,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "homophone_context",
       "word": "посветить",
-      "prevWord": "фонарик",
+      "prevWord": "фонариком",
       "expectedType": "no_change"
     },
     {
@@ -11729,7 +11676,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "homophone_context",
       "word": "посвятить",
-      "prevWord": "свет",
+      "prevWord": "жизнь",
       "expectedType": "no_change"
     },
     {
@@ -11793,7 +11740,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "homophone_context",
       "word": "развевать",
-      "prevWord": "флаг",
+      "prevWord": "будет",
       "expectedType": "no_change"
     },
     {
@@ -11801,7 +11748,7 @@
       "category": "context_ambiguous_words",
       "subcategory": "homophone_context",
       "word": "развивается",
-      "prevWord": "ветер",
+      "prevWord": "процесс",
       "expectedType": "no_change"
     },
     {
@@ -12612,27 +12559,6 @@
       "expectedType": "no_change"
     },
     {
-      "id": "rc-1543",
-      "category": "correct_no_change",
-      "subcategory": "short_valid_word",
-      "word": "гар",
-      "expectedType": "no_change"
-    },
-    {
-      "id": "rc-1544",
-      "category": "correct_no_change",
-      "subcategory": "short_valid_word",
-      "word": "дим",
-      "expectedType": "no_change"
-    },
-    {
-      "id": "rc-1545",
-      "category": "correct_no_change",
-      "subcategory": "short_valid_word",
-      "word": "дре",
-      "expectedType": "no_change"
-    },
-    {
       "id": "rc-1546",
       "category": "correct_no_change",
       "subcategory": "short_valid_word",
@@ -12647,24 +12573,10 @@
       "expectedType": "no_change"
     },
     {
-      "id": "rc-1548",
-      "category": "correct_no_change",
-      "subcategory": "short_valid_word",
-      "word": "име",
-      "expectedType": "no_change"
-    },
-    {
       "id": "rc-1549",
       "category": "correct_no_change",
       "subcategory": "short_valid_word",
       "word": "ими",
-      "expectedType": "no_change"
-    },
-    {
-      "id": "rc-1550",
-      "category": "correct_no_change",
-      "subcategory": "short_valid_word",
-      "word": "мэй",
       "expectedType": "no_change"
     },
     {
@@ -12689,13 +12601,6 @@
       "expectedType": "no_change"
     },
     {
-      "id": "rc-1554",
-      "category": "correct_no_change",
-      "subcategory": "short_valid_word",
-      "word": "тэк",
-      "expectedType": "no_change"
-    },
-    {
       "id": "rc-1555",
       "category": "correct_no_change",
       "subcategory": "short_valid_word",
@@ -12707,13 +12612,6 @@
       "category": "correct_no_change",
       "subcategory": "short_valid_word",
       "word": "эре",
-      "expectedType": "no_change"
-    },
-    {
-      "id": "rc-1557",
-      "category": "correct_no_change",
-      "subcategory": "short_valid_word",
-      "word": "эрл",
       "expectedType": "no_change"
     },
     {
@@ -13405,6 +13303,517 @@
       "expectedType": "no_change",
       "rationale": "Кириллическая транслитерация бренда допустима в разговорном тексте; нормализация к латинице/регистру спорна.",
       "ambiguous": true
+    },
+    {
+      "id": "rc-0032",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "зюзанна",
+      "expectedType": "correct",
+      "expected": "сюзанна",
+      "expectedScope": "word",
+      "ambiguous": true,
+      "rationale": "17.7-A: Форма собственного имени/вариант «Зюзанна» спорна; без контекста нельзя однозначно выбирать между именами."
+    },
+    {
+      "id": "rc-0042",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "патрыка",
+      "expectedType": "correct",
+      "expected": "патрика",
+      "expectedScope": "word",
+      "ambiguous": true,
+      "rationale": "17.7-A: «Патрык» — возможная белорусская/иностранная форма имени; замена на «патрика» неоднозначна."
+    },
+    {
+      "id": "rc-0058",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "ellison",
+      "expectedType": "correct",
+      "expected": "allison",
+      "expectedScope": "word",
+      "ambiguous": true,
+      "rationale": "17.7-A: Ellison и Allison — обе употребительные фамилии/имена; замена неоднозначна."
+    },
+    {
+      "id": "rc-0061",
+      "category": "common_typos",
+      "subcategory": "phonetic_confusion",
+      "word": "friderick",
+      "expectedType": "correct",
+      "expected": "frederick",
+      "expectedScope": "word",
+      "ambiguous": true,
+      "rationale": "17.7-A: Friderick — возможный вариант написания имени; замена на Frederick неоднозначна."
+    },
+    {
+      "id": "rc-0900",
+      "category": "anglicisms_brands",
+      "subcategory": "loanword_valid_ru",
+      "word": "линдинг",
+      "expectedType": "no_change",
+      "ambiguous": true,
+      "rationale": "17.7-A: «линдинг» конкурирует с нормативным «лендинг»; ожидание no_change спорно."
+    },
+    {
+      "id": "rc-1088",
+      "category": "joined_split_words",
+      "subcategory": "broken_space_join",
+      "word": "шилась",
+      "prevWord": "ли",
+      "expectedType": "correct",
+      "expected": "лишилась",
+      "expectedScope": "span",
+      "ambiguous": true,
+      "rationale": "17.7-A: Обе половины «ли» и «шилась» — допустимые русские словоформы; склейка неоднозначна."
+    },
+    {
+      "id": "rc-1543",
+      "category": "correct_no_change",
+      "subcategory": "short_valid_word",
+      "word": "гар",
+      "expectedType": "no_change",
+      "ambiguous": true,
+      "rationale": "17.7-A: Короткая форма «гар» без контекста: нормативность/часть речи спорны."
+    },
+    {
+      "id": "rc-1544",
+      "category": "correct_no_change",
+      "subcategory": "short_valid_word",
+      "word": "дим",
+      "expectedType": "no_change",
+      "ambiguous": true,
+      "rationale": "17.7-A: «дим» без контекста может быть именем/сокращением или опечаткой «дым»; неоднозначно."
+    },
+    {
+      "id": "rc-1545",
+      "category": "correct_no_change",
+      "subcategory": "short_valid_word",
+      "word": "дре",
+      "expectedType": "no_change",
+      "ambiguous": true,
+      "rationale": "17.7-A: «дре» без контекста не является однозначным общеупотребительным словом."
+    },
+    {
+      "id": "rc-1548",
+      "category": "correct_no_change",
+      "subcategory": "short_valid_word",
+      "word": "име",
+      "expectedType": "no_change",
+      "ambiguous": true,
+      "rationale": "17.7-A: «име» в словаре частот — спорная/устаревшая форма; в современном русском без контекста неоднозначна."
+    },
+    {
+      "id": "rc-1550",
+      "category": "correct_no_change",
+      "subcategory": "short_valid_word",
+      "word": "мэй",
+      "expectedType": "no_change",
+      "ambiguous": true,
+      "rationale": "17.7-A: «мэй» — транслитерация имени/месяца; требует контекста."
+    },
+    {
+      "id": "rc-1554",
+      "category": "correct_no_change",
+      "subcategory": "short_valid_word",
+      "word": "тэк",
+      "expectedType": "no_change",
+      "ambiguous": true,
+      "rationale": "17.7-A: «тэк» — сокращение (ТЭК), строчное написание без контекста спорно."
+    },
+    {
+      "id": "rc-1557",
+      "category": "correct_no_change",
+      "subcategory": "short_valid_word",
+      "word": "эрл",
+      "expectedType": "no_change",
+      "ambiguous": true,
+      "rationale": "17.7-A: «эрл» — транслитерация титула/имени; требует контекста."
     }
-  ]
+  ],
+  "validation": {
+    "stage": "17.7-A",
+    "originalFile": "research_cases_original.json",
+    "originalSha256": "19a0aa8a4b418f411da6a8a7f30e5dd6f52392f445743974befb456752c51d9c",
+    "changeCount": 39,
+    "changes": [
+      {
+        "id": "rc-0676",
+        "action": "update",
+        "field": "expected",
+        "from": "лагентность",
+        "to": "латентность",
+        "reason": "Исправлена ошибочная целевая форма: нормативное слово «латентность», не «лагентность»."
+      },
+      {
+        "id": "rc-0967",
+        "action": "update",
+        "field": "prevWord",
+        "from": "начали",
+        "to": "могут",
+        "reason": "Неестественное сочетание «начали взорваться» (вид/сочетаемость); сохранена целевая форма, контекст сделан грамматичным."
+      },
+      {
+        "id": "rc-0968",
+        "action": "update",
+        "field": "prevWord",
+        "from": "начала",
+        "to": "хочет",
+        "reason": "«начала восстановиться» неестественно по виду; контекст заменён на грамматичный."
+      },
+      {
+        "id": "rc-0970",
+        "action": "update",
+        "field": "prevWord",
+        "from": "будете",
+        "to": "может",
+        "reason": "«будете достаться» грамматически неверно; контекст заменён."
+      },
+      {
+        "id": "rc-0978",
+        "action": "update",
+        "field": "prevWord",
+        "from": "начал",
+        "to": "хочет",
+        "reason": "«начал погрузиться» неестественно по виду; контекст заменён."
+      },
+      {
+        "id": "rc-0984",
+        "action": "update",
+        "field": "prevWord",
+        "from": "умею",
+        "to": "может",
+        "reason": "«умею развалиться» семантически неестественно; контекст заменён."
+      },
+      {
+        "id": "rc-0988",
+        "action": "update",
+        "field": "prevWord",
+        "from": "решил",
+        "to": "может",
+        "reason": "«решил удивиться» семантически неестественно; контекст заменён."
+      },
+      {
+        "id": "rc-0990",
+        "action": "update",
+        "field": "prevWord",
+        "from": "хочу",
+        "to": "будет",
+        "reason": "«хочу храниться» семантически неестественно; контекст заменён."
+      },
+      {
+        "id": "rc-1041",
+        "action": "update",
+        "field": "prevWord",
+        "from": "буду",
+        "to": "можно",
+        "reason": "«буду додуматься» грамматически неверно: вспомогательное «буду» требует несовершенного вида."
+      },
+      {
+        "id": "rc-1049",
+        "action": "update",
+        "field": "prevWord",
+        "from": "хотят",
+        "to": "могут",
+        "reason": "«хотят прекратиться» неестественно; контекст заменён."
+      },
+      {
+        "id": "rc-1051",
+        "action": "update",
+        "field": "prevWord",
+        "from": "ребёнок",
+        "to": "они",
+        "reason": "Согласование числа: «прикоснутся» — форма 3-го лица множественного числа."
+      },
+      {
+        "id": "rc-1053",
+        "action": "update",
+        "field": "prevWord",
+        "from": "кто",
+        "to": "они",
+        "reason": "Согласование числа: «развернутся» — форма 3-го лица множественного числа."
+      },
+      {
+        "id": "rc-1375",
+        "action": "update",
+        "field": "prevWord",
+        "from": "она",
+        "to": "они",
+        "reason": "Согласование числа: «выделятся» — форма 3-го лица множественного числа."
+      },
+      {
+        "id": "rc-1383",
+        "action": "update",
+        "field": "prevWord",
+        "from": "начали",
+        "to": "может",
+        "reason": "«начали осуществиться» грамматически неверно."
+      },
+      {
+        "id": "rc-1388",
+        "action": "update",
+        "field": "prevWord",
+        "from": "начали",
+        "to": "хотим",
+        "reason": "«начали подкрепиться» неестественно по виду; контекст заменён."
+      },
+      {
+        "id": "rc-1392",
+        "action": "update",
+        "field": "prevWord",
+        "from": "начал",
+        "to": "может",
+        "reason": "«начал пошевелиться» неестественно по виду; контекст заменён."
+      },
+      {
+        "id": "rc-1396",
+        "action": "update",
+        "field": "prevWord",
+        "from": "это",
+        "to": "они",
+        "reason": "Согласование числа: «притворятся» — форма 3-го лица множественного числа."
+      },
+      {
+        "id": "rc-1400",
+        "action": "update",
+        "field": "prevWord",
+        "from": "буду",
+        "to": "могу",
+        "reason": "«буду сдаться» грамматически неверно."
+      },
+      {
+        "id": "rc-1401",
+        "action": "update",
+        "field": "prevWord",
+        "from": "они",
+        "to": "это",
+        "reason": "Согласование числа: «сложится» — форма 3-го лица единственного числа."
+      },
+      {
+        "id": "rc-1405",
+        "action": "update",
+        "field": "prevWord",
+        "from": "они",
+        "to": "он",
+        "reason": "Согласование числа: «становится» — форма 3-го лица единственного числа."
+      },
+      {
+        "id": "rc-1406",
+        "action": "update",
+        "field": "prevWord",
+        "from": "это",
+        "to": "они",
+        "reason": "Согласование числа: «стучатся» — форма 3-го лица множественного числа."
+      },
+      {
+        "id": "rc-1367",
+        "action": "update",
+        "field": "prevWord",
+        "from": "согласно",
+        "to": "по",
+        "reason": "«согласно саду» семантически неестественно; сохранён дательный падеж в естественном контексте «по саду»."
+      },
+      {
+        "id": "rc-1418",
+        "action": "update",
+        "field": "prevWord",
+        "from": "свет",
+        "to": "жизнь",
+        "reason": "«свет посвятить» — неестественное сочетание; словоформа «посвятить» сохранена в естественном контексте «жизнь посвятить»."
+      },
+      {
+        "id": "rc-1417",
+        "action": "update",
+        "field": "prevWord",
+        "from": "фонарик",
+        "to": "фонариком",
+        "reason": "«фонарик посветить» — неестественное управление; словоформа «посветить» сохранена в контексте «фонариком посветить»."
+      },
+      {
+        "id": "rc-1426",
+        "action": "update",
+        "field": "prevWord",
+        "from": "флаг",
+        "to": "будет",
+        "reason": "«флаг развевать» — неестественная инфинитивная фраза без вспомогательного глагола; «будет развевать» естественно."
+      },
+      {
+        "id": "rc-1427",
+        "action": "update",
+        "field": "prevWord",
+        "from": "ветер",
+        "to": "процесс",
+        "reason": "«ветер развивается» семантически неестественно; «процесс развивается» — естественный контекст для «развивается»."
+      },
+      {
+        "id": "rc-0032",
+        "action": "move_to_ambiguous",
+        "reason": "Форма собственного имени/вариант «Зюзанна» спорна; без контекста нельзя однозначно выбирать между именами.",
+        "original": {
+          "id": "rc-0032",
+          "category": "common_typos",
+          "subcategory": "phonetic_confusion",
+          "word": "зюзанна",
+          "expectedType": "correct",
+          "expected": "сюзанна",
+          "expectedScope": "word"
+        }
+      },
+      {
+        "id": "rc-0042",
+        "action": "move_to_ambiguous",
+        "reason": "«Патрык» — возможная белорусская/иностранная форма имени; замена на «патрика» неоднозначна.",
+        "original": {
+          "id": "rc-0042",
+          "category": "common_typos",
+          "subcategory": "phonetic_confusion",
+          "word": "патрыка",
+          "expectedType": "correct",
+          "expected": "патрика",
+          "expectedScope": "word"
+        }
+      },
+      {
+        "id": "rc-0058",
+        "action": "move_to_ambiguous",
+        "reason": "Ellison и Allison — обе употребительные фамилии/имена; замена неоднозначна.",
+        "original": {
+          "id": "rc-0058",
+          "category": "common_typos",
+          "subcategory": "phonetic_confusion",
+          "word": "ellison",
+          "expectedType": "correct",
+          "expected": "allison",
+          "expectedScope": "word"
+        }
+      },
+      {
+        "id": "rc-0061",
+        "action": "move_to_ambiguous",
+        "reason": "Friderick — возможный вариант написания имени; замена на Frederick неоднозначна.",
+        "original": {
+          "id": "rc-0061",
+          "category": "common_typos",
+          "subcategory": "phonetic_confusion",
+          "word": "friderick",
+          "expectedType": "correct",
+          "expected": "frederick",
+          "expectedScope": "word"
+        }
+      },
+      {
+        "id": "rc-0900",
+        "action": "move_to_ambiguous",
+        "reason": "«линдинг» конкурирует с нормативным «лендинг»; ожидание no_change спорно.",
+        "original": {
+          "id": "rc-0900",
+          "category": "anglicisms_brands",
+          "subcategory": "loanword_valid_ru",
+          "word": "линдинг",
+          "expectedType": "no_change"
+        }
+      },
+      {
+        "id": "rc-1088",
+        "action": "move_to_ambiguous",
+        "reason": "Обе половины «ли» и «шилась» — допустимые русские словоформы; склейка неоднозначна.",
+        "original": {
+          "id": "rc-1088",
+          "category": "joined_split_words",
+          "subcategory": "broken_space_join",
+          "word": "шилась",
+          "prevWord": "ли",
+          "expectedType": "correct",
+          "expected": "лишилась",
+          "expectedScope": "span"
+        }
+      },
+      {
+        "id": "rc-1543",
+        "action": "move_to_ambiguous",
+        "reason": "Короткая форма «гар» без контекста: нормативность/часть речи спорны.",
+        "original": {
+          "id": "rc-1543",
+          "category": "correct_no_change",
+          "subcategory": "short_valid_word",
+          "word": "гар",
+          "expectedType": "no_change"
+        }
+      },
+      {
+        "id": "rc-1544",
+        "action": "move_to_ambiguous",
+        "reason": "«дим» без контекста может быть именем/сокращением или опечаткой «дым»; неоднозначно.",
+        "original": {
+          "id": "rc-1544",
+          "category": "correct_no_change",
+          "subcategory": "short_valid_word",
+          "word": "дим",
+          "expectedType": "no_change"
+        }
+      },
+      {
+        "id": "rc-1545",
+        "action": "move_to_ambiguous",
+        "reason": "«дре» без контекста не является однозначным общеупотребительным словом.",
+        "original": {
+          "id": "rc-1545",
+          "category": "correct_no_change",
+          "subcategory": "short_valid_word",
+          "word": "дре",
+          "expectedType": "no_change"
+        }
+      },
+      {
+        "id": "rc-1548",
+        "action": "move_to_ambiguous",
+        "reason": "«име» в словаре частот — спорная/устаревшая форма; в современном русском без контекста неоднозначна.",
+        "original": {
+          "id": "rc-1548",
+          "category": "correct_no_change",
+          "subcategory": "short_valid_word",
+          "word": "име",
+          "expectedType": "no_change"
+        }
+      },
+      {
+        "id": "rc-1550",
+        "action": "move_to_ambiguous",
+        "reason": "«мэй» — транслитерация имени/месяца; требует контекста.",
+        "original": {
+          "id": "rc-1550",
+          "category": "correct_no_change",
+          "subcategory": "short_valid_word",
+          "word": "мэй",
+          "expectedType": "no_change"
+        }
+      },
+      {
+        "id": "rc-1554",
+        "action": "move_to_ambiguous",
+        "reason": "«тэк» — сокращение (ТЭК), строчное написание без контекста спорно.",
+        "original": {
+          "id": "rc-1554",
+          "category": "correct_no_change",
+          "subcategory": "short_valid_word",
+          "word": "тэк",
+          "expectedType": "no_change"
+        }
+      },
+      {
+        "id": "rc-1557",
+        "action": "move_to_ambiguous",
+        "reason": "«эрл» — транслитерация титула/имени; требует контекста.",
+        "original": {
+          "id": "rc-1557",
+          "category": "correct_no_change",
+          "subcategory": "short_valid_word",
+          "word": "эрл",
+          "expectedType": "no_change"
+        }
+      }
+    ]
+  }
 }

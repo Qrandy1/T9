@@ -1,0 +1,128 @@
+{
+  "ok": true,
+  "errors": [],
+  "warnings": [],
+  "controlSources": [
+    "scripts/benchmark.js",
+    "scripts/benchmark_hard.js",
+    "scripts/benchmark_ksr.js",
+    "scripts/benchmark_predict.js",
+    "scripts/punctuation_control_set.js",
+    "scripts/holdout/ksr.json",
+    "scripts/holdout/predict.json",
+    "scripts/release_test/ksr.json",
+    "scripts/release_test/predict.json"
+  ],
+  "controlVocabularyTokens": 10644,
+  "sets": {
+    "researchStrict": {
+      "total": 1567,
+      "positives": 700,
+      "negatives": 867,
+      "negativeSharePct": 55.33
+    },
+    "researchAmbiguous": {
+      "total": 71,
+      "flagged": 71
+    },
+    "holdout": {
+      "total": 300,
+      "positives": 129,
+      "negatives": 171,
+      "negativeSharePct": 57
+    }
+  },
+  "categoryBreakdown": {
+    "common_typos": {
+      "total": 126,
+      "positives": 81,
+      "negatives": 45,
+      "subcategories": 3
+    },
+    "missing_transposed_letters": {
+      "total": 135,
+      "positives": 95,
+      "negatives": 40,
+      "subcategories": 3
+    },
+    "adjacent_key_errors": {
+      "total": 135,
+      "positives": 95,
+      "negatives": 40,
+      "subcategories": 2
+    },
+    "doubled_letters": {
+      "total": 135,
+      "positives": 85,
+      "negatives": 50,
+      "subcategories": 3
+    },
+    "colloquial_slang": {
+      "total": 130,
+      "positives": 30,
+      "negatives": 100,
+      "subcategories": 3
+    },
+    "technical_vocabulary": {
+      "total": 130,
+      "positives": 50,
+      "negatives": 80,
+      "subcategories": 3
+    },
+    "anglicisms_brands": {
+      "total": 129,
+      "positives": 35,
+      "negatives": 94,
+      "subcategories": 3
+    },
+    "russian_morphology": {
+      "total": 130,
+      "positives": 65,
+      "negatives": 65,
+      "subcategories": 7
+    },
+    "joined_split_words": {
+      "total": 129,
+      "positives": 64,
+      "negatives": 65,
+      "subcategories": 5
+    },
+    "mixed_layout": {
+      "total": 130,
+      "positives": 65,
+      "negatives": 65,
+      "subcategories": 5
+    },
+    "context_ambiguous_words": {
+      "total": 130,
+      "positives": 35,
+      "negatives": 95,
+      "subcategories": 6
+    },
+    "correct_no_change": {
+      "total": 128,
+      "positives": 0,
+      "negatives": 128,
+      "subcategories": 6
+    }
+  },
+  "overlapAudit": {
+    "researchStrictInputControlOverlap": 0,
+    "holdoutInputControlOverlap": 0,
+    "ambiguousAnalysisOnlyControlTokenOverlap": 0,
+    "researchStrictVsHoldoutInputWordOverlap": 0,
+    "researchStrictVsHoldoutScenarioOverlap": 0,
+    "ambiguousVsHoldoutInputWordOverlap": 0,
+    "strictVsAmbiguousInputWordOverlap": 0,
+    "researchExpectedTargetTokenOverlapWithControls": 51,
+    "researchExpectedTargetOverlapByCategory": {
+      "adjacent_key_errors": 1,
+      "russian_morphology": 7,
+      "joined_split_words": 30,
+      "context_ambiguous_words": 13
+    },
+    "note": "Input-token and scenario-key overlaps must be zero. Expected-target token overlap is reported separately: it only reflects shared vocabulary (e.g. prepositions/common words inside target phrases), not duplicate test cases."
+  },
+  "ambiguousControlOverlapExamples": [],
+  "strictVsAmbiguousWordExamples": []
+}
