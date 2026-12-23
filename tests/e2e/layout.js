@@ -65,7 +65,7 @@ async function layoutCases(context, baseUrl, read, worker) {
     assert.equal(metrics.lookback.undone, 2);
     console.log('Direct layout', metrics.layout.applied, 'lookback', metrics.lookback.applied);
     await speedCases(context, baseUrl, worker);
-    await viewCases(context, baseUrl, worker);
+    await viewCases(context, baseUrl, worker, read);
   }
   assert.deepEqual(failures, []);
 }
@@ -101,7 +101,7 @@ async function speedCases(context, baseUrl, worker) {
     } finally { await page.close(); }
   }
 }
-async function viewCases(context, baseUrl, worker) {
+async function viewCases(context, baseUrl, worker, read) {
   const page = await context.newPage();
   const views = () => worker.evaluate(() => computeUsageMetricsSummary().views);
   try {
@@ -156,6 +156,23 @@ async function viewCases(context, baseUrl, worker) {
     assert.equal(closed.popup.shown - before.popup.shown, 1);
     assert.equal(closed.popup.closed - before.popup.closed, 1);
     console.log('[PASS] One Ghost impression across prefix updates, Tab, popup and focus loss');
+    await worker.evaluate(() => {
+      querySuggestions = () => ({ok: true, suggestions: ['добрый день'], suggestionSources: ['ngram']});
+      return chrome.storage.local.set({popupLayout: 'ghost'});
+    });
+    for (const kind of ['textarea', 'contenteditable']) {
+      await page.goto(baseUrl + '/' + kind + '.html');
+      await page.click('#editor');
+      await page.waitForTimeout(450);
+      await kb.insertText('доб');
+      const ghost = page.locator('#ru-t9-extension-host .is-open[data-ghost-mode]');
+      await ghost.waitFor({state: 'visible', timeout: 5000});
+      await kb.press('Control+ArrowRight');
+      assert.deepEqual(await read(page, kind), {text: 'добрый ', caretStart: 7, caretEnd: 7});
+      await kb.press('Backspace');
+      assert.deepEqual(await read(page, kind), {text: 'доб', caretStart: 3, caretEnd: 3});
+      console.log('[PASS] Ctrl+Right accepts one word, Backspace restores prefix and caret', kind);
+    }
   } finally {
     await page.close();
     await worker.evaluate(() => {
