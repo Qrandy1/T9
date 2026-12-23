@@ -1,5 +1,6 @@
 'use strict';
 
+const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -10,6 +11,7 @@ const ROOT = process.argv[2] || path.resolve(__dirname, '..');
 
 class UxEvent {
   constructor(type, o = {}) {
+    this.isTrusted = o.isTrusted !== false;
     this.type = type;
     this.bubbles = Boolean(o.bubbles);
     this.cancelable = Boolean(o.cancelable);
@@ -706,6 +708,7 @@ async function run() {
     chrome: makeChrome(false)
   };
   ctObj.globalThis = ctObj;
+  installMockPrivateDisplay(ctObj);
   ctObj.self = ctObj;
   const ctCtx = vm.createContext(ctObj);
   vm.runInContext(
@@ -741,7 +744,7 @@ async function run() {
   };
   const getWords = () => {
     const sr = getShadow();
-    return sr ? Array.from(sr.querySelectorAll('.t9-word')).map((el) => el.textContent) : [];
+    return sr ? Array.from(sr.querySelectorAll('.t9-word')).map((el) => visualText(el)) : [];
   };
   const getToast = () => {
     const sr = getShadow();
@@ -878,6 +881,9 @@ async function run() {
     sZ2.appendChild(doc.createTextNode('\u200B \u200B'));
     const s3 = doc.createElement('span');
     const s3Text = doc.createTextNode('\u200Bдеде');
+    // This case tests token/context extraction with a visible caret. Unlike
+    // the intentional no-caret case above, give the mock a real layout rect.
+    s3Text._clientRect = {left: 80, right: 80, top: 34, bottom: 54, width: 0, height: 20};
     s3.appendChild(s3Text);
     ceZw.appendChild(s1);
     ceZw.appendChild(sZ1);
@@ -888,9 +894,9 @@ async function run() {
     ceZw.focus();
     doc.getSelection().collapse(s3Text, s3Text.data.length);
     ceZw.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'е' }));
-    await waitUntil(() => Array.from(getShadow().querySelectorAll('.t9-word')).some((el) => el.textContent === 'деле'), 800);
+    await waitUntil(() => Array.from(getShadow().querySelectorAll('.t9-word')).some((el) => visualText(el) === 'деле'), 800);
     // "на самом деде" -> trigram context should suggest "деле" even with \u200B separators!
-    const itemsText = Array.from(getShadow().querySelectorAll('.t9-word')).map((el) => el.textContent);
+    const itemsText = Array.from(getShadow().querySelectorAll('.t9-word')).map((el) => visualText(el));
     assert(
       itemsText.includes('деле'),
       `ZWSP separators must not truncate prevWord/prev2Word context (got: ${JSON.stringify(itemsText)})`
@@ -900,13 +906,14 @@ async function run() {
     const ceNbsp = doc.createElement('div');
     ceNbsp.setAttribute('contenteditable', 'true');
     const nbspTn = doc.createTextNode('привет\u00A0кск');
+    nbspTn._clientRect = {left: 80, right: 80, top: 34, bottom: 54, width: 0, height: 20};
     ceNbsp.appendChild(nbspTn);
     doc.body.appendChild(ceNbsp);
     ceNbsp.focus();
     doc.getSelection().collapse(nbspTn, nbspTn.data.length);
     ceNbsp.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'к' }));
-    await waitUntil(() => Array.from(getShadow().querySelectorAll('.t9-word')).some((el) => el.textContent === 'как'), 800);
-    const nbspItems = Array.from(getShadow().querySelectorAll('.t9-word')).map((el) => el.textContent);
+    await waitUntil(() => Array.from(getShadow().querySelectorAll('.t9-word')).some((el) => visualText(el) === 'как'), 800);
+    const nbspItems = Array.from(getShadow().querySelectorAll('.t9-word')).map((el) => visualText(el));
     assert(
       nbspItems.includes('как'),
       `NBSP preceding token should still resolve "кск" -> "как" (got: ${JSON.stringify(nbspItems)})`
@@ -1030,7 +1037,7 @@ async function run() {
     assert(!beforeBadge.includes('/'), `First ghost item should stay minimal without 1/N counter, got "${beforeBadge}"`);
     inpGhost.dispatchEvent(new UxEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
     const activeAfterDown = popup.querySelectorAll('.t9-item').find((x) => x.classList.contains('is-active'));
-    const secondWord = activeAfterDown.querySelector('.t9-word').textContent;
+    const secondWord = visualText(activeAfterDown.querySelector('.t9-word'));
     const secondBadge = activeAfterDown.querySelector('.t9-badge').textContent;
     assert(secondBadge.startsWith('2/'), `Active ghost badge on index 1 must show "2/N", got "${secondBadge}"`);
 

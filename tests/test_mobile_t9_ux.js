@@ -1,5 +1,6 @@
 'use strict';
 
+const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -10,6 +11,7 @@ const ROOT = process.argv[2] || path.resolve(__dirname, '..');
 
 class MobEvent {
   constructor(type, o = {}) {
+    this.isTrusted = o.isTrusted !== false;
     this.type = type;
     this.bubbles = Boolean(o.bubbles);
     this.cancelable = Boolean(o.cancelable);
@@ -560,6 +562,7 @@ async function run() {
     chrome: bgClient
   };
   ctObj.globalThis = ctObj;
+  installMockPrivateDisplay(ctObj);
   ctObj.self = ctObj;
   vm.runInContext(
     sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'],
@@ -582,7 +585,7 @@ async function run() {
   };
   const getWords = () => {
     const sr = getShadow();
-    return sr ? sr.querySelectorAll('.t9-word').map((el) => el.textContent) : [];
+    return sr ? sr.querySelectorAll('.t9-word').map((el) => visualText(el)) : [];
   };
 
   // 1. Chained Next-Word after accepting suggestion (Tab -> ArrowRight -> Tab) + Smart Comma compatibility

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
+const { installMockPrivateDisplay, visualText } = require('./mock_private_display');
 
 function clone(v) {
   return v === undefined ? undefined : JSON.parse(JSON.stringify(v));
@@ -11,6 +12,7 @@ function clone(v) {
 
 class MockEvent {
   constructor(type, o = {}) {
+    this.isTrusted = o.isTrusted !== false;
     this.type = type;
     this.bubbles = Boolean(o.bubbles);
     this.cancelable = Boolean(o.cancelable);
@@ -647,6 +649,7 @@ function createRuntimeHarness(rootDir, opts = {}) {
     chrome: clientChrome
   };
   ctObj.globalThis = ctObj;
+  installMockPrivateDisplay(ctObj);
   ctObj.self = ctObj;
   const ctCtx = vm.createContext(ctObj);
   vm.runInContext(
@@ -691,5 +694,6 @@ module.exports = {
   MockRange,
   MockSelection,
   MockDocument,
-  createRuntimeHarness
+  createRuntimeHarness,
+  visualText
 };

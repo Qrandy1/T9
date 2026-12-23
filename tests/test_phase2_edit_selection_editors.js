@@ -1,3 +1,4 @@
+const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -12,6 +13,7 @@ for (const f of ['languages.js', 'settings.js', 'engine.js', 'emoji.js', 'backgr
 
 class MockEvent {
   constructor(type, o = {}) {
+    this.isTrusted = o.isTrusted !== false;
     this.type = type;
     this.bubbles = Boolean(o.bubbles);
     this.cancelable = Boolean(o.cancelable);
@@ -378,6 +380,7 @@ async function run() {
     chrome: clientChrome
   };
   ctObj.globalThis = ctObj;
+  installMockPrivateDisplay(ctObj);
   vm.runInContext(
     sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'],
     vm.createContext(ctObj)
@@ -405,7 +408,7 @@ async function run() {
     assert(popup && popup.classList.contains('is-open'), 'Popup must open when clicking inside typo прв|иет');
     assert.notStrictEqual(popup.getAttribute('data-ghost-mode'), 'inline', 'Ghost inline must be off mid-word');
     const items = popup.querySelectorAll('.t9-word');
-    assert(items.length > 0 && items[0].textContent === 'привет', `First mid-word fix must be "привет", got "${items[0] && items[0].textContent}"`);
+    assert(items.length > 0 && visualText(items[0]) === 'привет', `First mid-word fix must be "привет", got "${items[0] && visualText(items[0])}"`);
     const badges = popup.querySelectorAll('.t9-badge');
     assert(badges[0] && badges[0].textContent.includes('исправить'), `Mid-word badge must say "исправить", got "${badges[0] && badges[0].textContent}"`);
 
@@ -420,7 +423,7 @@ async function run() {
     inp.dispatchEvent(new MockEvent('mouseup', { bubbles: true }));
     await tick(35);
     assert(popup.classList.contains('is-open'), "Popup should still open for don|'t");
-    const donWords = popup.querySelectorAll('.t9-word').map((el) => el.textContent);
+    const donWords = popup.querySelectorAll('.t9-word').map((el) => visualText(el));
     assert(!donWords.includes("don't"), "Mid-word filter must still exclude fullWord don't");
     assert(donWords.includes('done'), "Mid-word suggestions for don|'t must still include done");
     console.log('✓ Mid-word full-word repair verified (прв|иет -> привет, don|\'t preserved)');

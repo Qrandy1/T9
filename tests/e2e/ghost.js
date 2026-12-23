@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const {privateText} = require('./private_display');
 
 const inline = '#ru-t9-extension-host .is-open[data-ghost-mode="inline"] .is-active .t9-word';
 const frames = page => page.evaluate(() => new Promise(resolve =>
@@ -51,7 +52,7 @@ async function geometry(page, baseUrl, kind, shadow) {
       throw error;
     });
     await frames(page);
-    assert.match(await ghost.textContent(), /^прогр.+/);
+    assert.match(await privateText(page,ghost), /^прогр.+/);
   }
   async function aligned(stage) {
     await frames(page);
@@ -130,7 +131,7 @@ async function geometry(page, baseUrl, kind, shadow) {
   await page.locator('section').evaluate(el => { el.scrollTop = 0; });
   await show();
   assert.equal(await value(), before);
-  const word = await ghost.textContent();
+  const word = await privateText(page,ghost);
   await page.keyboard.press('Tab');
   assert.equal((await value()).replace(/\u00a0/g, ' '), before.slice(0,-5) + word + ' ');
   assert.ok(await editor.evaluate(el => el.getRootNode().activeElement === el));

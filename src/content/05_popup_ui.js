@@ -1,3 +1,297 @@
+  // The host DOM contains only blank measured slots. All text generated from
+  // user data (not just candidates labelled userDict/session) stays here or in
+  // the extension-origin display document. Provenance tags are not security
+  // labels: personalised n-grams, inflection and compose can share public tags.
+  const protectedLabels = new Map();
+  let protectedSlotSequence = 0;
+  let protectedRevision = 0;
+  let protectedSelectionIndex = -1;
+  let protectedAltExpanded = false;
+  let protectedAltTimer = null;
+  let privateDisplayFrame = null;
+  let privateDisplayPort = null;
+  let privateDisplayUrl = '';
+  let privateDisplayReady = false;
+  let privateDisplayPainted = -1;
+  let protectedPaintSerial = 0;
+  let paintedProtectedSerial = -1;
+  let privateDisplayHasLabels = false;
+  let pendingProtectedSlots = new Set();
+  let paintedProtectedSlots = new Set();
+  const privateRowIndex = new WeakMap();
+  const privateAction = new WeakMap();
+  let protectedMeasureContext = null;
+
+  function markProtectedRevision() {
+    protectedRevision += 1;
+    // Never leave an old suffix onscreen under a new token/revision.
+    hideProtectedDisplayImmediately();
+    if (popupEl) popupEl.setAttribute('data-t9-privacy-revision', String(protectedRevision));
+  }
+
+  function hideProtectedDisplayImmediately() {
+    if (privateDisplayFrame) privateDisplayFrame.style.visibility = 'hidden';
+    privateDisplayPainted = -1;
+    paintedProtectedSerial = -1;
+    paintedProtectedSlots.clear();
+    if (popupEl) popupEl.setAttribute('data-t9-privacy-ready', 'false');
+  }
+
+  function resetProtectedDisplay() {
+    hideProtectedDisplayImmediately();
+    if (privateDisplayPort) privateDisplayPort.close();
+    if (privateDisplayFrame && privateDisplayFrame.parentNode) privateDisplayFrame.parentNode.removeChild(privateDisplayFrame);
+    privateDisplayPort = null;
+    privateDisplayFrame = null;
+    privateDisplayReady = false;
+    privateDisplayHasLabels = false;
+    protectedLabels.clear();
+    markProtectedRevision();
+  }
+
+  function mountProtectedDisplay() {
+    // Extension-origin URL, never a srcdoc/data/blob URL containing the user's
+    // text. If permissions, CSP, or navigation block it, acceptance fails closed.
+    if (!chrome.runtime || typeof chrome.runtime.getURL !== 'function' || typeof MessageChannel !== 'function') return;
+    const url = chrome.runtime.getURL('privacy-display.html');
+    const origin = /^(?:chrome-extension|moz-extension):\/\/[^/]+(?=\/)/i.exec(url)?.[0];
+    if (!origin) return;
+    const frame = document.createElement('iframe');
+    frame.className = 't9-private-display';
+    frame.setAttribute('aria-label', 'Защищённое отображение Т9');
+    frame.setAttribute('tabindex', '-1');
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    frame.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;max-width:none;max-height:none;display:block;visibility:hidden;background:transparent;border:0;margin:0;padding:0;pointer-events:none;z-index:2147483647;';
+    // Listen before setting src/mounting the frame. A new navigation invalidates
+    // readiness/ack, even if a hostile page restores the original src later.
+    privateDisplayFrame = frame;
+    privateDisplayUrl = url;
+    frame.addEventListener('load', (event) => {
+      if (event.isTrusted === false || frame !== privateDisplayFrame) return;
+      if (privateDisplayPort) privateDisplayPort.close();
+      privateDisplayPort = null;
+      privateDisplayReady = false;
+      hideProtectedDisplayImmediately();
+      if (!protectedFrameIntact() || !frame.contentWindow) return;
+      try {
+        const channel = new MessageChannel();
+        privateDisplayPort = channel.port1;
+        channel.port1.onmessage = ({ data }) => {
+          if (privateDisplayPort !== channel.port1 || frame !== privateDisplayFrame || !data) return;
+          if (data.kind === 'ready') {
+            privateDisplayReady = true;
+            paintProtectedDisplay();
+          } else if (data.kind === 'painted' && data.revision === protectedRevision && privateDisplayReady) {
+            if (data.serial !== protectedPaintSerial || !protectedFrameIntact()) return;
+            privateDisplayPainted = data.revision;
+            paintedProtectedSerial = data.serial;
+            paintedProtectedSlots = new Set(pendingProtectedSlots);
+            if (popupEl) popupEl.setAttribute('data-t9-privacy-ready', privateDisplayHasLabels ? 'true' : 'false');
+            frame.style.visibility = privateDisplayHasLabels ? 'visible' : 'hidden';
+          }
+        };
+        channel.port1.start();
+        frame.contentWindow.postMessage({ kind: 't9-protected-view-bind' }, origin, [channel.port2]);
+      } catch (_) {
+        privateDisplayReady = false;
+        hideProtectedDisplayImmediately();
+      }
+    });
+    frame.setAttribute('src', url);
+    shadowRoot.appendChild(frame);
+  }
+
+  function protectedFrameIntact() {
+    const frame = privateDisplayFrame;
+    return Boolean(frame && frame.isConnected && frame.parentNode === shadowRoot &&
+      frame.getAttribute('src') === privateDisplayUrl && frame.getAttribute('srcdoc') === null &&
+      frame.getAttribute('sandbox') === 'allow-scripts allow-same-origin');
+  }
+
+  function protectedSuggestionViewReady(index = selectedIndex) {
+    const row = listEl && Array.from(listEl.children || []).find(el => privateRowIndex.get(el) === index);
+    const container = suggestions.length ? row : emojiOnlyLabelEl;
+    return Boolean(container && protectedViewReady(container));
+  }
+
+  function protectedViewReady(container = null) {
+    if (!privateDisplayReady || privateDisplayPainted !== protectedRevision ||
+        paintedProtectedSerial !== protectedPaintSerial || !privateDisplayHasLabels ||
+        !protectedFrameIntact() ||
+        privateDisplayFrame.style.visibility !== 'visible') return false;
+    const box = privateDisplayFrame.getBoundingClientRect();
+    if (!box || box.width <= 0 || box.height <= 0) return false;
+    if (container && !Array.from(protectedLabels).some(([el, record]) =>
+      (el === container || container.contains(el)) && paintedProtectedSlots.has(record.slot))) return false;
+    const style = window.getComputedStyle(privateDisplayFrame);
+    return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+  }
+
+  function clearProtectedLabelsWithin(container) {
+    if (!container) return;
+    let changed = false;
+    for (const [el] of protectedLabels) {
+      if (el !== container && !(container.contains && container.contains(el))) continue;
+      protectedLabels.delete(el);
+      el.textContent = '';
+      el.removeAttribute('data-t9-private-slot');
+      el.removeAttribute('data-t9-private-multiline');
+      el.classList.remove('t9-private-slot');
+      if (el.style) el.style.width = '';
+      changed = true;
+    }
+    if (changed) markProtectedRevision();
+  }
+
+  function setProtectedText(el, value, multiline = false) {
+    if (!el) return;
+    const text = String(value || '').slice(0, 10000);
+    const previous = protectedLabels.get(el);
+    if (previous && previous.text === text && previous.multiline === multiline) return;
+    const slot = previous ? previous.slot : ++protectedSlotSequence;
+    protectedLabels.set(el, { slot, text, multiline });
+    el.setAttribute('data-t9-private-slot', String(slot));
+    if (multiline) el.setAttribute('data-t9-private-multiline', 'true');
+    el.classList.add('t9-private-slot');
+    el.textContent = '\u00a0';
+    markProtectedRevision();
+  }
+
+  function clearMirrorText() {
+    if (!mirrorEl) return;
+    if (mirrorTextNode && mirrorTextNode.parentNode === mirrorEl) {
+      mirrorTextNode.nodeValue = '';
+      if (mirrorMarkerEl) mirrorMarkerEl.textContent = '';
+    } else {
+      mirrorEl.textContent = '';
+      if (mirrorMarkerEl) {
+        mirrorMarkerEl.textContent = '';
+        mirrorEl.appendChild(mirrorMarkerEl);
+      }
+    }
+  }
+
+  function labelTypography(el) {
+    const css = window.getComputedStyle(el);
+    const size = Math.max(4, Math.min(100, parseFloat(css.fontSize) || Number(settings.popupFontSize) || 13));
+    // Never measure candidate glyphs using a page-provided custom @font-face.
+    // Otherwise an attacker can encode specific words through ligature widths.
+    const mono = String(css.fontFamily || '').toLowerCase().split(',').some(f => f.trim() === 'monospace');
+    const weight = /^(?:[1-9]00|normal|bold)$/.test(css.fontWeight) ? css.fontWeight : '400';
+    return {
+      fontFamily: mono ? 'monospace' : 'sans-serif',
+      fontSize: size,
+      fontWeight: weight,
+      fontStyle: ['italic','oblique'].includes(css.fontStyle) ? css.fontStyle : 'normal',
+      lineHeight: parseFloat(css.lineHeight) || size * 1.35,
+      letterSpacing: parseFloat(css.letterSpacing) || 0,
+      wordSpacing: parseFloat(css.wordSpacing) || 0,
+      direction: css.direction || 'ltr',
+      textAlign: css.textAlign || 'left',
+      color: css.color || '#1e293b',
+      css
+    };
+  }
+
+  function textWidth(text, typography) {
+    if (!protectedMeasureContext) {
+      const canvas = document.createElement('canvas'); // never mounted in page DOM
+      if (typeof canvas.getContext === 'function') protectedMeasureContext = canvas.getContext('2d');
+    }
+    let measured = Array.from(text).length * typography.fontSize * 0.58;
+    if (protectedMeasureContext) {
+      protectedMeasureContext.font = `${typography.fontStyle} ${typography.fontWeight} ${typography.fontSize}px ${typography.fontFamily}`;
+      measured = protectedMeasureContext.measureText(text).width;
+    }
+    return Math.max(0, measured + Array.from(text).length * typography.letterSpacing +
+      (text.match(/ /g) || []).length * typography.wordSpacing);
+  }
+
+  function protectedArrow(el) {
+    return popupEl && popupEl.getAttribute('data-layout') === 'ghost' &&
+      popupEl.getAttribute('data-ghost-mode') === 'chip' &&
+      (el.classList.contains('t9-autocorrect-word') || el.classList.contains('t9-replace-word'));
+  }
+
+  function measureProtectedLabels() {
+    for (const [el, record] of protectedLabels) {
+      if (!el.isConnected) continue;
+      const typography = labelTypography(el);
+      if (record.multiline) {
+        const available = Math.max(60, el.clientWidth - (parseFloat(typography.css.paddingLeft) || 0) -
+          (parseFloat(typography.css.paddingRight) || 0) || 300);
+        const rows = record.text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(textWidth(line, typography) / available)), 0);
+        el.textContent = ('\u00a0\n').repeat(Math.min(rows, 500) - 1) + '\u00a0';
+      } else {
+        const width = 2 * Math.ceil((textWidth(record.text, typography) + (protectedArrow(el) ? textWidth('→ ', typography) : 0)) / 2);
+        el.style.width = `${Math.max(1, width)}px`;
+      }
+    }
+  }
+
+  function labelIsOpen(el) {
+    if (popupEl && (el === popupEl || popupEl.contains(el))) return popupEl.classList.contains('is-open');
+    if (toastEl && (el === toastEl || toastEl.contains(el))) return toastEl.classList.contains('is-visible');
+    if (punctPreviewEl && (el === punctPreviewEl || punctPreviewEl.contains(el))) return punctPreviewEl.classList.contains('is-open');
+    return false;
+  }
+
+  function paintProtectedDisplay() {
+    if (!privateDisplayReady || !privateDisplayPort || !protectedFrameIntact()) return;
+    const labels = [];
+    for (const [el, record] of protectedLabels) {
+      if (!el.isConnected || !record.text || !labelIsOpen(el) || el.hidden) continue;
+      const rect = el.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+      const typography = labelTypography(el);
+      let clipLeft = Math.max(0, rect.left), clipTop = Math.max(0, rect.top);
+      let clipRight = Math.min(window.innerWidth, rect.right ?? rect.left + rect.width), clipBottom = Math.min(window.innerHeight, rect.bottom ?? rect.top + rect.height);
+      let opacity = 1;
+      let visible = true;
+      for (let node = el; node && node !== hostEl; node = node.parentElement) {
+        const css = node === el ? typography.css : window.getComputedStyle(node);
+        if (node.hidden || css.display === 'none' || css.visibility === 'hidden') { visible = false; break; }
+        const waitingPopup = node === popupEl && popupEl.getAttribute('data-t9-privacy-ready') === 'false';
+        if (!waitingPopup && css.opacity !== undefined && css.opacity !== '') opacity *= Number(css.opacity) || 0;
+        if (node !== el && ((css.overflowX && css.overflowX !== 'visible') || (css.overflowY && css.overflowY !== 'visible'))) {
+          const box = node.getBoundingClientRect();
+          if (css.overflowX && css.overflowX !== 'visible') { clipLeft = Math.max(clipLeft, box.left); clipRight = Math.min(clipRight, box.right); }
+          if (css.overflowY && css.overflowY !== 'visible') { clipTop = Math.max(clipTop, box.top); clipBottom = Math.min(clipBottom, box.bottom); }
+        }
+      }
+      if (!visible || clipRight <= clipLeft || clipBottom <= clipTop || opacity <= 0.001) continue;
+      const sx = el.offsetWidth ? rect.width / el.offsetWidth : 1;
+      const sy = el.offsetHeight ? rect.height / el.offsetHeight : 1;
+      let left = rect.left, top = rect.top, width = rect.width, height = rect.height;
+      if (record.multiline) {
+        const pL = parseFloat(typography.css.paddingLeft) || 0, pR = parseFloat(typography.css.paddingRight) || 0;
+        const pT = parseFloat(typography.css.paddingTop) || 0;
+        left += pL * sx;
+        top += (pT - (el.scrollTop || 0)) * sy;
+        width = Math.max(1, width - (pL + pR) * sx);
+        height = Math.max(height, (el.scrollHeight || rect.height) * sy);
+      }
+      labels.push({ slot: record.slot, text: record.text, left, top, width, height,
+        clipLeft, clipTop, clipWidth: clipRight - clipLeft, clipHeight: clipBottom - clipTop,
+        fontFamily: typography.fontFamily, fontSize: typography.fontSize * sy,
+        fontWeight: typography.fontWeight, fontStyle: typography.fontStyle,
+        lineHeight: typography.lineHeight * sy, letterSpacing: typography.letterSpacing * sx,
+        wordSpacing: typography.wordSpacing * sx, color: typography.color, direction: typography.direction,
+        textAlign: typography.textAlign, opacity, multiline: record.multiline, arrow: protectedArrow(el) });
+    }
+    privateDisplayHasLabels = labels.length > 0;
+    pendingProtectedSlots = new Set(labels.map(label => label.slot));
+    if (!privateDisplayHasLabels) privateDisplayFrame.style.visibility = 'hidden';
+    try {
+      const serial = ++protectedPaintSerial;
+      privateDisplayPort.postMessage({ kind: 'paint', revision: protectedRevision, serial, labels,
+        announcement: isOpen && suggestions[selectedIndex] ? suggestions[selectedIndex] : '' });
+    } catch (_) {
+      privateDisplayReady = false;
+      hideProtectedDisplayImmediately();
+    }
+  }
+
   function ensurePopup() {
     if (popupEl && hostEl && hostEl.isConnected) {
       return true;
@@ -8,9 +302,10 @@
       return false;
     }
 
-    hostEl = document.getElementById(HOST_ID);
-    if (!hostEl) {
-      hostEl = document.createElement('div');
+    // Never adopt a host supplied by the page (even if it has our id/shadow).
+    resetProtectedDisplay();
+    hostEl = document.createElement('div');
+    {
       hostEl.id = HOST_ID;
       hostEl.style.cssText =
         'position: fixed !important;' +
@@ -27,7 +322,7 @@
       mountRoot.appendChild(hostEl);
     }
 
-    shadowRoot = hostEl.shadowRoot || hostEl.attachShadow({ mode: 'open' });
+    shadowRoot = hostEl.attachShadow({ mode: 'open' });
     shadowRoot.textContent = '';
 
     const style = document.createElement('style');
@@ -47,6 +342,11 @@
         overflow: hidden;
         border-style: solid;
       }
+      .t9-private-slot { display: inline-block; vertical-align: baseline; white-space: pre; }
+      .t9-private-slot[data-t9-private-multiline="true"] { display: block; white-space: pre-wrap; }
+      .t9-private-slot::before { content: none !important; }
+      .t9-popup[data-t9-privacy-ready="false"] { opacity: 0 !important; pointer-events: none !important; }
+      .t9-popup, .t9-popup.is-open, .t9-punct-preview, .t9-punct-preview.is-open, .t9-toast, .t9-toast.is-visible { transition: none !important; }
       .t9-popup {
         --t9-bg: rgba(255, 255, 255, 0.9);
         --t9-text: #0f172a;
@@ -812,6 +1112,7 @@
 
     mirrorEl = document.createElement('div');
     mirrorEl.className = 't9-mirror';
+    mirrorEl.style.cssText = 'position:fixed;top:-9999px;left:-9999px;visibility:hidden;pointer-events:none;overflow:hidden;border-style:solid;';
     mirrorEl.setAttribute('aria-hidden', 'true');
     if (typeof document.createTextNode === 'function') {
       mirrorTextNode = document.createTextNode('');
@@ -824,6 +1125,7 @@
     popupEl.className = 't9-popup';
     popupEl.setAttribute('role', 'listbox');
     popupEl.setAttribute('aria-label', 'Т9 подсказки');
+    popupEl.setAttribute('data-t9-privacy-ready', 'false');
     popupEl.setAttribute('data-theme', settings.theme);
     popupEl.setAttribute('data-placement', 'bottom');
 
@@ -914,6 +1216,7 @@
       btn.type = 'button';
       btn.className = 't9-sel-btn';
       btn.dataset.action = selActions[i].action;
+      privateAction.set(btn, selActions[i].action);
       btn.textContent = selActions[i].label;
       btn.title = selActions[i].title;
       selToolbarEl.appendChild(btn);
@@ -935,6 +1238,8 @@
 
     punctPreviewListEl = document.createElement('div');
     punctPreviewListEl.className = 't9-punct-list';
+    punctPreviewTextEl.addEventListener('scroll', paintProtectedDisplay);
+    punctPreviewListEl.addEventListener('scroll', paintProtectedDisplay);
 
     const punctActionsEl = document.createElement('div');
     punctActionsEl.className = 't9-punct-actions';
@@ -942,11 +1247,13 @@
     punctAcceptBtn.type = 'button';
     punctAcceptBtn.className = 't9-punct-btn';
     punctAcceptBtn.dataset.previewAction = 'accept';
+    privateAction.set(punctAcceptBtn, 'accept');
     punctAcceptBtn.textContent = 'Применить';
     const punctDeclineBtn = document.createElement('button');
     punctDeclineBtn.type = 'button';
     punctDeclineBtn.className = 't9-punct-btn';
     punctDeclineBtn.dataset.previewAction = 'decline';
+    privateAction.set(punctDeclineBtn, 'decline');
     punctDeclineBtn.textContent = 'Отклонить';
     punctActionsEl.appendChild(punctAcceptBtn);
     punctActionsEl.appendChild(punctDeclineBtn);
@@ -957,23 +1264,30 @@
     punctPreviewEl.appendChild(punctActionsEl);
 
     shadowRoot.appendChild(style);
-    shadowRoot.appendChild(mirrorEl);
+    const mirrorHost = document.createElement('div');
+    mirrorHost.setAttribute('aria-hidden', 'true');
+    const mirrorRoot = mirrorHost.attachShadow({ mode: 'closed' });
+    mirrorRoot.appendChild(mirrorEl);
+    shadowRoot.appendChild(mirrorHost);
     shadowRoot.appendChild(popupEl);
     shadowRoot.appendChild(toastEl);
     shadowRoot.appendChild(selToolbarEl);
     shadowRoot.appendChild(punctPreviewEl);
+    mountProtectedDisplay();
 
     selToolbarEl.addEventListener('mousedown', (event) => {
       event.preventDefault();
     });
 
     selToolbarEl.addEventListener('click', (event) => {
+      if (event.isTrusted === false) return;
       const target = event.target;
       const btn = target && typeof target.closest === 'function' ? target.closest('.t9-sel-btn') : null;
-      if (!btn || !btn.dataset || !btn.dataset.action) return;
+      const action = privateAction.get(btn);
+      if (!action) return;
       event.preventDefault();
       event.stopPropagation();
-      runSelectionToolbarAction(btn.dataset.action);
+      runSelectionToolbarAction(action);
     });
 
     punctPreviewEl.addEventListener('mousedown', (event) => {
@@ -981,12 +1295,14 @@
     });
 
     punctPreviewEl.addEventListener('click', (event) => {
+      if (event.isTrusted === false) return;
       const target = event.target;
       const btn = target && typeof target.closest === 'function' ? target.closest('.t9-punct-btn') : null;
-      if (!btn || !btn.dataset || !btn.dataset.previewAction) return;
+      const action = privateAction.get(btn);
+      if (!action) return;
       event.preventDefault();
       event.stopPropagation();
-      runPunctuationPreviewAction(btn.dataset.previewAction);
+      runPunctuationPreviewAction(action);
     });
 
     toastEl.addEventListener('mousedown', (event) => {
@@ -1008,13 +1324,14 @@
         toastTimer = setTimeout(() => {
           toastTimer = null;
           if (toastEl && !toastHovered) {
-            toastEl.classList.remove('is-visible', 'is-interactive');
+            hideAutocorrectToast(true);
           }
         }, 900);
       }
     });
 
     toastUndoBtnEl.addEventListener('click', (event) => {
+      if (event.isTrusted === false) return;
       event.preventDefault();
       event.stopPropagation();
       if (!lastAutocorrect || !lastAutocorrect.el) {
@@ -1028,6 +1345,7 @@
     });
 
     toastNeverBtnEl.addEventListener('click', (event) => {
+      if (event.isTrusted === false) return;
       event.preventDefault();
       event.stopPropagation();
       if (!lastAutocorrect || !lastAutocorrect.el) {
@@ -1060,13 +1378,14 @@
     });
 
     popupEl.addEventListener('click', (event) => {
+      if (event.isTrusted === false) return;
       const target = event.target;
       const ignoreBtn =
         target && typeof target.closest === 'function' ? target.closest('.t9-item-ignore') : null;
       if (ignoreBtn) {
         event.preventDefault();
         event.stopPropagation();
-        const ignoreIdx = Number(ignoreBtn.dataset.index);
+        const ignoreIdx = privateRowIndex.get(ignoreBtn);
         if (Number.isInteger(ignoreIdx) && ignoreIdx >= 0 && ignoreIdx < suggestions.length) {
           ignoreSuggestionAtIndex(ignoreIdx);
         }
@@ -1074,7 +1393,7 @@
       }
 
       const emojiBtn = target && typeof target.closest === 'function' ? target.closest('.t9-emoji-btn') : null;
-      if (emojiBtn) {
+      if (emojiBtn && emojiBtn === emojiBtnEl) {
         applyEmojiSuggestion();
         return;
       }
@@ -1082,18 +1401,19 @@
       const item = target && typeof target.closest === 'function' ? target.closest('.t9-item') : null;
       if (!item) return;
 
-      const idx = Number(item.dataset.index);
+      const idx = privateRowIndex.get(item);
       if (Number.isInteger(idx) && idx >= 0 && idx < suggestions.length) {
         applySuggestion(idx);
       }
     });
 
     listEl.addEventListener('mousemove', (event) => {
+      if (event.isTrusted === false) return;
       const target = event.target;
       const item = target && typeof target.closest === 'function' ? target.closest('.t9-item') : null;
       if (!item) return;
 
-      const idx = Number(item.dataset.index);
+      const idx = privateRowIndex.get(item);
       if (Number.isInteger(idx) && idx !== selectedIndex && idx >= 0 && idx < suggestions.length) {
         selectedIndex = idx;
         updateSelectionClasses();
@@ -1106,6 +1426,10 @@
   function updateSelectionClasses() {
     if (!listEl) return;
     const items = listEl.children || listEl.childNodes || [];
+    if (protectedSelectionIndex !== selectedIndex) {
+      protectedSelectionIndex = selectedIndex;
+      markProtectedRevision();
+    }
     const isGhostMulti = settings.popupLayout === 'ghost' && items.length > 1;
     for (let i = 0; i < items.length; i += 1) {
       const active = i === selectedIndex;
@@ -1126,6 +1450,8 @@
     }
     if (settings.popupLayout === 'ghost' && isOpen && activeTarget) {
       positionPopup(activeTarget, null);
+    } else {
+      paintProtectedDisplay();
     }
   }
 
@@ -1194,7 +1520,9 @@
       return;
     }
     lastRenderedKey = nextRenderKey;
+    protectedSelectionIndex = selectedIndex;
 
+    clearProtectedLabelsWithin(listEl);
     listEl.textContent = '';
 
     listEl.hidden = !hasWords;
@@ -1203,9 +1531,10 @@
     if (emojiOnlyLabelEl) {
       if (!hasWords && currentEmoji) {
         emojiOnlyLabelEl.hidden = false;
-        emojiOnlyLabelEl.textContent = `Эмодзи для «${prefix}»`;
+        setProtectedText(emojiOnlyLabelEl, `Эмодзи для «${prefix}»`);
       } else {
         emojiOnlyLabelEl.hidden = true;
+        clearProtectedLabelsWithin(emojiOnlyLabelEl);
       }
     }
 
@@ -1234,7 +1563,9 @@
       if (i === selectedIndex) li.classList.add('is-active');
 
       li.dataset.index = String(i);
+      privateRowIndex.set(li, i);
       li.setAttribute('role', 'option');
+      li.setAttribute('aria-label', `Подсказка ${i + 1} из ${suggestions.length}`);
       li.setAttribute('aria-selected', i === selectedIndex ? 'true' : 'false');
 
       const leftWrap = document.createElement('span');
@@ -1255,54 +1586,54 @@
       if (isAutocorrectRow) {
         const autoSpan = document.createElement('span');
         autoSpan.className = 't9-autocorrect-word';
-        autoSpan.textContent = word;
+        setProtectedText(autoSpan, word);
         wordSpan.appendChild(autoSpan);
       } else if (isMidWordFixRow) {
         const autoSpan = document.createElement('span');
         autoSpan.className = 't9-autocorrect-word';
-        autoSpan.textContent = word;
+        setProtectedText(autoSpan, word);
         wordSpan.appendChild(autoSpan);
       } else if (prefix && word.toLowerCase().startsWith(prefix.toLowerCase())) {
         const prefixSpan = document.createElement('span');
         prefixSpan.className = 't9-prefix';
-        prefixSpan.textContent = word.slice(0, prefix.length);
+        setProtectedText(prefixSpan, word.slice(0, prefix.length));
 
         const restText = word.slice(prefix.length);
         const tailSpaceIdx = restText.indexOf(' ');
         if (tailSpaceIdx > 0) {
           const restSpan = document.createElement('span');
           restSpan.className = 't9-rest';
-          restSpan.textContent = restText.slice(0, tailSpaceIdx);
+          setProtectedText(restSpan, restText.slice(0, tailSpaceIdx));
           const tailSpan = document.createElement('span');
           tailSpan.className = 't9-rest-tail';
-          tailSpan.textContent = restText.slice(tailSpaceIdx);
+          setProtectedText(tailSpan, restText.slice(tailSpaceIdx));
           wordSpan.appendChild(prefixSpan);
           wordSpan.appendChild(restSpan);
           wordSpan.appendChild(tailSpan);
         } else {
           const restSpan = document.createElement('span');
           restSpan.className = 't9-rest';
-          restSpan.textContent = restText;
+          setProtectedText(restSpan, restText);
           wordSpan.appendChild(prefixSpan);
           wordSpan.appendChild(restSpan);
         }
       } else if (prefix && currentMode === 'prefix') {
         const replaceSpan = document.createElement('span');
         replaceSpan.className = 't9-replace-word';
-        replaceSpan.textContent = word;
+        setProtectedText(replaceSpan, word);
         wordSpan.appendChild(replaceSpan);
       } else if (!prefix && word.indexOf(' ') > 0) {
         const tailSpaceIdx = word.indexOf(' ');
         const headSpan = document.createElement('span');
         headSpan.className = 't9-rest';
-        headSpan.textContent = word.slice(0, tailSpaceIdx);
+        setProtectedText(headSpan, word.slice(0, tailSpaceIdx));
         const tailSpan = document.createElement('span');
         tailSpan.className = 't9-rest-tail';
-        tailSpan.textContent = word.slice(tailSpaceIdx);
+        setProtectedText(tailSpan, word.slice(tailSpaceIdx));
         wordSpan.appendChild(headSpan);
         wordSpan.appendChild(tailSpan);
       } else {
-        wordSpan.textContent = word;
+        setProtectedText(wordSpan, word);
       }
 
       leftWrap.appendChild(numSpan);
@@ -1363,9 +1694,10 @@
         ignoreBtn.type = 'button';
         ignoreBtn.className = 't9-item-ignore';
         ignoreBtn.dataset.index = String(i);
+        privateRowIndex.set(ignoreBtn, i);
         ignoreBtn.textContent = '×';
         ignoreBtn.title = 'Скрыть слово навсегда (в игнор) · Shift+Del';
-        ignoreBtn.setAttribute('aria-label', `Скрыть «${word}»`);
+        ignoreBtn.setAttribute('aria-label', 'Скрыть подсказку');
         rightWrap.appendChild(ignoreBtn);
       }
 
@@ -1488,11 +1820,17 @@
       mirrorMarkerEl = marker;
     }
 
-    const lineH = (mirrorMarkerEl.offsetHeight || mirrorStyleCache.lineHeightNum) * sy;
-    const rawX = fieldRect.left + ((mirrorMarkerEl.offsetLeft || 0) - (el.scrollLeft || 0)) * sx;
+    let lineH, rawX, mirrorY;
+    try {
+      lineH = (mirrorMarkerEl.offsetHeight || mirrorStyleCache.lineHeightNum) * sy;
+      rawX = fieldRect.left + ((mirrorMarkerEl.offsetLeft || 0) - (el.scrollLeft || 0)) * sx;
+      mirrorY = (mirrorMarkerEl.offsetTop || 0) - (el.scrollTop || 0);
+    } finally {
+      clearMirrorText();
+    }
     let rawY;
     if (isTextarea) {
-      rawY = fieldRect.top + ((mirrorMarkerEl.offsetTop || 0) - (el.scrollTop || 0)) * sy;
+      rawY = fieldRect.top + mirrorY * sy;
     } else {
       const contentTop = fieldRect.top + (mirrorStyleCache.borderTopNum + mirrorStyleCache.paddingTopNum) * sy;
       const contentBottom = fieldRect.bottom - (mirrorStyleCache.borderBottomNum + mirrorStyleCache.paddingBottomNum) * sy;
@@ -1749,8 +2087,34 @@
 
   // Count only the completion itself. The automatic trailing space is optional.
   const MIN_LONG_GHOST_CHARS = 4;
+  function setProtectedAltExpanded(expanded) {
+    const apply = value => {
+      if (protectedAltExpanded === value) return;
+      protectedAltExpanded = value;
+      if (isOpen && activeTarget) {
+        markProtectedRevision();
+        positionPopup(activeTarget, null);
+      }
+    };
+    if (expanded) {
+      if (protectedAltExpanded || protectedAltTimer || !isOpen || !activeTarget || suggestions.length < 2 ||
+          settings.popupLayout !== 'ghost' || settings.digitSelectionMode !== 'alt_digits') return;
+      // A quick Alt+Right chord keeps the already-painted first word. Holding
+      // Alt reveals the remaining protected rows before a digit can accept one.
+      protectedAltTimer = setTimeout(() => {
+        protectedAltTimer = null;
+        if (isOpen && activeTarget && settings.popupLayout === 'ghost') apply(true);
+      }, 60);
+    } else {
+      clearTimeout(protectedAltTimer);
+      protectedAltTimer = null;
+      apply(false);
+    }
+  }
+
   function positionPopup(target, wordRange) {
     if (!popupEl || !target || !target.el) return;
+    if (!privateDisplayFrame) { hidePopup(true, true); return; }
 
     const vv = window.visualViewport;
     const viewportW = vv && vv.width > 0 ? Math.min(window.innerWidth, vv.width) : window.innerWidth;
@@ -1771,8 +2135,9 @@
     let gap = 6;
 
     const wasOpen = popupEl.classList.contains('is-open');
+    popupEl.setAttribute('data-layout', protectedAltExpanded ? 'horizontal' : settings.popupLayout);
 
-    if (settings.popupLayout === 'ghost') {
+    if (settings.popupLayout === 'ghost' && !protectedAltExpanded) {
       const activeWord = suggestions[selectedIndex] || '';
       const isAutoRow = selectedIndex === 0 && Boolean(currentAutocorrect);
       const isNonPrefixReplacement =
@@ -1819,6 +2184,7 @@
         popupEl.setAttribute('data-narrow', String(width < 120));
         popupEl.style.maxWidth = `${width}px`;
         popupEl.setAttribute('data-placement', 'inline');
+        measureProtectedLabels();
         const word = popupEl.querySelector('.is-active .t9-word');
         const lineHeight = word?.offsetHeight * scale || caretRect.height;
         popupEl.style.top = `${caretRect.top + (caretRect.height - lineHeight) / 2}px`;
@@ -1828,6 +2194,7 @@
           void popupEl.offsetWidth;
         }
         popupEl.classList.add('is-open');
+        paintProtectedDisplay();
         return;
       }
 
@@ -1841,6 +2208,7 @@
     popupEl.style.transform = '';
     popupEl.style.transformOrigin = '';
     popupEl.style.maxWidth = `${Math.max(180, viewportW - margin * 2)}px`;
+    measureProtectedLabels();
     popupEl.classList.add('is-measuring');
     const popupRect = popupEl.getBoundingClientRect();
     const popupWidth = popupRect.width || 244;
@@ -1878,6 +2246,7 @@
       void popupEl.offsetWidth;
     }
     popupEl.classList.add('is-open');
+    paintProtectedDisplay();
   }
 
   function hideAutocorrectToast(immediate) {
@@ -1887,6 +2256,8 @@
     }
     toastHovered = false;
     if (!toastEl) return;
+    clearProtectedLabelsWithin(toastEl);
+    hideProtectedDisplayImmediately();
     if (immediate) {
       toastEl.style.transition = 'none';
       toastEl.classList.remove('is-visible', 'is-interactive');
@@ -1895,12 +2266,14 @@
     } else {
       toastEl.classList.remove('is-visible', 'is-interactive');
     }
+    paintProtectedDisplay();
   }
 
   function showStatusToast(text, durationMs) {
     if (!ensurePopup() || !toastEl || !toastTextEl) return;
     applyThemeAttributes();
-    toastTextEl.textContent = text;
+    setProtectedText(toastTextEl, text);
+    measureProtectedLabels();
     if (toastUndoBtnEl) toastUndoBtnEl.hidden = true;
     if (toastNeverBtnEl) toastNeverBtnEl.hidden = true;
     toastEl.classList.remove('is-interactive');
@@ -1914,11 +2287,12 @@
     void toastEl.offsetWidth;
     toastEl.style.transition = '';
     toastEl.classList.add('is-visible');
+    paintProtectedDisplay();
 
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastTimer = null;
-      if (toastEl) toastEl.classList.remove('is-visible', 'is-interactive');
+      if (toastEl) hideAutocorrectToast(true);
     }, durationMs || 1400);
   }
 
@@ -1928,7 +2302,8 @@
 
     applyThemeAttributes();
     const label = customLabel || (isSnippet ? 'сниппет' : 'исправлено');
-    toastTextEl.textContent = `${label}: ${originalWord} → ${replacedWord}`;
+    setProtectedText(toastTextEl, `${label}: ${originalWord} → ${replacedWord}`);
+    measureProtectedLabels();
     const canInteractiveUndo = Boolean(lastAutocorrect);
     const canSuppressWord =
       canInteractiveUndo &&
@@ -1973,13 +2348,12 @@
     void toastEl.offsetWidth;
     toastEl.style.transition = '';
     toastEl.classList.add('is-visible');
+    paintProtectedDisplay();
 
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastTimer = null;
-      if (toastEl && !toastHovered) {
-        toastEl.classList.remove('is-visible', 'is-interactive');
-      }
+      if (toastEl && !toastHovered) hideAutocorrectToast(true);
     }, Math.min(Math.max(Number(settings.toastDurationMs) || 1200, 500), 3000));
   }
 
@@ -1995,7 +2369,16 @@
     }
     scrollRepositionRaf = 0;
     isOpen = false;
+    clearProtectedLabelsWithin(popupEl);
+    if (listEl) listEl.textContent = '';
+    clearMirrorText();
+    hideProtectedDisplayImmediately();
     lastRenderedKey = '';
+    lastRenderedPrefix = '';
+    protectedSelectionIndex = -1;
+    protectedAltExpanded = false;
+    clearTimeout(protectedAltTimer);
+    protectedAltTimer = null;
     suggestions = [];
     suggestionSources = [];
     selectedIndex = 0;
@@ -2021,5 +2404,6 @@
         popupEl.classList.remove('is-open');
       }
     }
+    paintProtectedDisplay();
   }
 

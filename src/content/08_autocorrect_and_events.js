@@ -160,7 +160,7 @@
       recordSpeed(target, manual, manual + countChars(replacement) - countChars(wordInfo.prefix));
     }
     if (!isSnippet && !isSensitiveField(target.el)) {
-      recordSessionTopicWord(replacement);
+      recordSessionTopicWord(replacement, target);
     }
 
     const canTrack = Boolean(target && target.el && !isSensitiveField(target.el));
@@ -182,7 +182,7 @@
       );
     }
 
-    debugLog(isSnippet ? 'Раскрыт сниппет:' : 'Автозамена:', wordInfo.prefix, '→', replacement);
+    debugLog(isSnippet ? 'Раскрыт сниппет' : 'Автозамена');
     recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet, reason, { logId, actionId });
     dismissedSignature = null;
     undoneSignature = null;
@@ -377,7 +377,7 @@
           if (!replaceInputFieldText(el, finalReplacement + triggerChar, replaceStart, expectedEnd, preservedCaret)) return false;
           if (!isSensitiveField(target.el)) {
             recordSpeed(target, 0, countChars(finalReplacement) - countChars(originalSpan), 0, false);
-            recordSessionTopicWord(finalReplacement);
+            recordSessionTopicWord(finalReplacement, target);
           }
           const canTrackIn = Boolean(target && target.el && !isSensitiveField(target.el));
           const inLogId = canTrackIn ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
@@ -473,7 +473,7 @@
         if (!replaceContentEditableText(target.el, range, finalReplacement + triggerChar + rawTypedAfter)) return false;
         if (!isSensitiveField(target.el)) {
           recordSpeed(target, 0, countChars(finalReplacement) - countChars(originalSpan), 0, false);
-          recordSessionTopicWord(finalReplacement);
+          recordSessionTopicWord(finalReplacement, target);
         }
         const canTrackCe = Boolean(target && target.el && !isSensitiveField(target.el));
         const ceLogId = canTrackCe ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
@@ -565,7 +565,7 @@
         );
       }
     }
-    debugLog('One-Backspace Undo подсказки:', rec.word, '→', rec.originalPrefix);
+    debugLog('One-Backspace Undo подсказки');
     return true;
   }
 
@@ -606,7 +606,7 @@
       },
       () => {}
     );
-    debugLog('Откат обучения принятой подсказки (Backspace):', rec.word);
+    debugLog('Откат обучения принятой подсказки (Backspace)');
     return true;
   }
 
@@ -707,7 +707,7 @@
       cancelPendingLateEdit(undoLogId);
       hidePopup();
       hideAutocorrectToast(true);
-      debugLog(isComma ? 'Отмена умной запятой (Backspace):' : 'Отмена автозамены (Backspace):', originalWord);
+      debugLog(isComma ? 'Отмена умной запятой (Backspace)' : 'Отмена автозамены (Backspace)');
 
       if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
@@ -726,7 +726,7 @@
               res.adaptive &&
               res.adaptive.suppressedNow
             ) {
-              showStatusToast(`Замена «${originalWord} → ${replacedWord}» отключена`, 1600);
+              showStatusToast('Замена отключена', 1600);
             }
           }
         );
@@ -802,7 +802,7 @@
       cancelPendingLateEdit(undoLogId);
       hidePopup();
       hideAutocorrectToast(true);
-      debugLog(isComma ? 'Отмена умной запятой CE (Backspace):' : 'Отмена автозамены CE (Backspace):', originalWord);
+      debugLog(isComma ? 'Отмена умной запятой CE (Backspace)' : 'Отмена автозамены CE (Backspace)');
 
       if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
@@ -821,7 +821,7 @@
               res.adaptive &&
               res.adaptive.suppressedNow
             ) {
-              showStatusToast(`Замена «${originalWord} → ${replacedWord}» отключена`, 1600);
+              showStatusToast('Замена отключена', 1600);
             }
           }
         );
@@ -853,6 +853,7 @@
   // Keep just that candidate across the edit, never a correction or a list.
   let pendingContinuation = null;
   function captureContinuation(event) {
+    if (event.isTrusted === false) return;
     if (isProgrammaticEdit || composing || event.isComposing || isFromOwnHost(event)) return;
     if (event.inputType === 'insertCompositionText' || event.inputType === 'insertFromComposition') return;
     pendingContinuation = null;
@@ -898,12 +899,29 @@
     if (selToolbarOpen) hideSelectionToolbar(true);
 
     const rawNode = getEventTarget(event);
-    const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+    const target = resolveEventEditableTarget(rawNode);
     if (!isExtensionActiveOnSite(rawNode || (target && target.el))) {
       resetRuntimeState();
       return;
     }
 
+    if (!target || !isContextTargetAllowed(target)) {
+      resetRuntimeState();
+      return;
+    }
+    if (event.isTrusted === false) {
+      // Framework/programmatic edits may still refresh previews, but cannot
+      // complete an earlier trusted autocorrect or record lexical learning.
+      latestAutocorrectRequestId += 1;
+      layoutEpoch += 1;
+      pendingAutoTrigger = null;
+      pendingContinuation = null;
+      lastAutocorrect = null;
+      lastAcceptedSuggestion = null;
+      watchTargetAttributes(target.el);
+      updateForTarget(target, { ignoreDismissed: true });
+      return;
+    }
     recordTypingBurstActivity(target, event);
     if (target && event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') {
       punctuationHistory.delete(target.el);
@@ -1018,12 +1036,13 @@
 
   let composing = false;
   function handleKeyDown(event) {
-    if (isProgrammaticEdit) return;
+    // Only native user keyboard input may accept a private suggestion.
+    if (event.isTrusted === false || isProgrammaticEdit || !settingsReady) return;
     if (isFromOwnHost(event) || event.isComposing) return;
     checkSpaNavigation();
 
     const rawNode = getEventTarget(event);
-    const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+    const target = resolveEventEditableTarget(rawNode);
     const targetNode = rawNode || (target && target.el);
     if (target) watchTargetAttributes(target.el);
 
@@ -1041,10 +1060,10 @@
       if (isTabPaused) {
         resetRuntimeState();
         showStatusToast('Т9 на паузе на этой вкладке', 1600);
-        debugLog('Пауза вкладки включена:', settings.pauseTabHotkey);
+        debugLog('Пауза вкладки включена');
       } else {
         showStatusToast('Т9 снова активен на этой вкладке', 1600);
-        debugLog('Пауза вкладки снята:', settings.pauseTabHotkey);
+        debugLog('Пауза вкладки снята');
       }
       return;
     }
@@ -1061,6 +1080,7 @@
     if (composing || previewOnly(targetNode) || event.key === 'AltGraph' ||
         (event.getModifierState && event.getModifierState('AltGraph'))) return;
     if (suggestionContext && !suggestionContext()) hidePopup(true);
+    if (event.key === 'Alt' && !event.ctrlKey && !event.metaKey && !event.shiftKey) setProtectedAltExpanded(true);
     if (event.key === 'Control' || event.key === 'Alt' || event.key === 'Shift' || event.key === 'Meta') return;
 
     // Горячая клавиша перевода раскладки (по умолчанию Alt+R или Pause).
@@ -1393,7 +1413,7 @@
         }
 
         if (!isIgnored && !isSensitiveField(target.el)) {
-          recordSessionTopicWord(wordInfo.prefix);
+          recordSessionTopicWord(wordInfo.prefix, target);
         }
 
         const isDuplicateWordTrigger =
@@ -1500,7 +1520,7 @@
         } else {
           commitRawNow();
           if (!wordInfo.canAutocorrect) {
-            debugLog('Пропуск автозамены (короткое слово или КАПС):', wordInfo.prefix);
+            debugLog('Пропуск автозамены (короткое слово или КАПС)');
           }
         }
       } else if (event.key === ' ' && tryApplySmartRussianComma(target)) {
@@ -1640,11 +1660,12 @@
   }
 
   function handleKeyUp(event) {
+    if (event.isTrusted !== false && event.key === 'Alt') { setProtectedAltExpanded(false); return; }
     if (isProgrammaticEdit) return;
     if (isFromOwnHost(event) || event.isComposing) return;
 
     const rawNode = getEventTarget(event);
-    const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+    const target = resolveEventEditableTarget(rawNode);
     if (!target || !isExtensionActiveOnSite(target.el) || !isTargetFocused(target)) {
       if (selToolbarOpen) hideSelectionToolbar();
       return;
@@ -1685,6 +1706,7 @@
     if (isFromOwnHost(event)) return;
     checkSpaNavigation();
     const rawNode = getEventTarget(event);
+    if (rawNode && isPrivateContextBranch(rawNode)) { resetRuntimeState(); return; }
     const directTarget = resolveEditableTarget(rawNode);
     if (!directTarget) {
       const activeFallback = resolveEditableTarget(getDeepActiveElement());
@@ -1740,6 +1762,7 @@
         hideSelectionToolbar();
       }
       if (!activeFocused) {
+        if (!selFocused) resetContextPrivacyState();
         if (!selFocused) stopWatchingTargetAttributes();
         latestRequestId += 1;
         layoutEpoch += 1;
@@ -1751,6 +1774,7 @@
         lastAcceptedSuggestion = null;
         flushClientLatency();
         flushTypingStats(true);
+        hideAutocorrectToast(true);
         hidePopup();
       }
     });
@@ -1865,10 +1889,10 @@
     composing = false;
     const session = speedComposition;
     speedComposition = null;
-    if (isProgrammaticEdit) return;
+    if (event.isTrusted === false || isProgrammaticEdit) return;
     if (isFromOwnHost(event)) return;
     const rawNode = getEventTarget(event);
-    const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+    const target = resolveEventEditableTarget(rawNode);
     if (!target || !isExtensionActiveOnSite(target.el)) return;
     if (session && session.el === target.el && event.data) {
       recordManualEdit(target, session.start, session.selected, event.data);
@@ -1890,12 +1914,12 @@
       if (isFromOwnHost(event)) return;
       checkSpaNavigation();
       const rawNode = getEventTarget(event);
-      const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+      const target = resolveEventEditableTarget(rawNode);
       if (target && isExtensionActiveOnSite(target.el)) {
+        if (contextScopeEl !== target.el) resetContextPrivacyState(target.el);
         watchTargetAttributes(target.el);
       } else {
-        stopWatchingTargetAttributes();
-        if (isOpen || selToolbarOpen) hidePopup(true);
+        resetRuntimeState();
       }
     }, true);
     document.addEventListener('beforeinput', captureSpeedBefore, true);
@@ -1903,6 +1927,7 @@
     document.addEventListener('beforeinput', handlePreviewInput, true);
     document.addEventListener('input', handleInput, true);
     document.addEventListener('compositionstart', event => {
+      if (event.isTrusted === false) return;
       captureContinuation(event);
       captureSpeedBefore(event);
       speedComposition = speedBefore;
@@ -1934,6 +1959,7 @@
     document.addEventListener('focusout', handleFocusOut, true);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
+        resetContextPrivacyState();
         lastAutocorrect = null;
         flushClientLatency();
         flushTypingStats(true);
@@ -1948,6 +1974,7 @@
       }
     } catch (_) {}
     window.addEventListener('blur', () => {
+      resetContextPrivacyState();
       lastAutocorrect = null;
       lastAcceptedSuggestion = null;
       flushClientLatency();
@@ -1969,7 +1996,7 @@
     if (runtimeActivated) return;
     if (isFromOwnHost(event)) return;
     const rawNode = getEventTarget(event);
-    const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+    const target = resolveEventEditableTarget(rawNode);
     if (!target) return;
     activateRuntime();
     watchTargetAttributes(target.el);
@@ -1979,7 +2006,7 @@
     if (runtimeActivated) return;
     if (isFromOwnHost(event)) return;
     const rawNode = getEventTarget(event);
-    const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+    const target = resolveEventEditableTarget(rawNode);
     if (!target) return;
     activateRuntime();
     handleInput(event);

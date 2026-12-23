@@ -70,19 +70,20 @@
 
     const tag = (el.tagName || '').toUpperCase();
     const richTextEditable = isRichTextEditableEl(el);
+    const editableField = tag === 'INPUT' || tag === 'TEXTAREA' || isContentEditableEl(el) || el.getAttribute('role') === 'textbox';
 
     const autocorrectAttr = (el.getAttribute('autocorrect') || '').trim().toLowerCase();
-    if (autocorrectAttr === 'off' && !richTextEditable) {
+    if (autocorrectAttr === 'off' && editableField && !richTextEditable) {
       return true;
     }
 
     const spellcheckAttr = (el.getAttribute('spellcheck') || '').trim().toLowerCase();
-    if (spellcheckAttr === 'false' && !richTextEditable) {
+    if (spellcheckAttr === 'false' && editableField && !richTextEditable) {
       return true;
     }
 
     const grammAttr = (el.getAttribute('data-gramm') || '').trim().toLowerCase();
-    if (grammAttr === 'false' && !richTextEditable && tag !== 'TEXTAREA') {
+    if (grammAttr === 'false' && editableField && !richTextEditable && tag !== 'TEXTAREA') {
       return true;
     }
 
@@ -102,7 +103,105 @@
       return true;
     }
 
+    // Nonstandard text fields used for credentials, payment/security codes.
+    // These are deliberately conservative hints, not a universal secret detector.
+    if (el.getAttribute('data-private') === 'true' || el.getAttribute('data-sensitive') === 'true') return true;
+    const hintRe = /(?:\b(?:password|passphrase|passcode|otp|captcha|cvv|cvc|pin)(?:[_-]|\b)|\b(?:one[ _-]?time|verification|security|auth(?:entication)?|access|recovery)[ _-]+(?:code|pin)\b|парол[ьяюе]|пин[- ]?код|код (?:подтверждения|проверки|доступа|безопасности)|одноразов[а-яё]* код)/i;
+    for (const attr of ['name', 'id', 'placeholder', 'aria-label', 'title', 'data-testid']) {
+      const hint = String(el.getAttribute(attr) || '').replace(/([a-z0-9])([A-Z])/g, '$1_$2');
+      if (hintRe.test(hint)) return true;
+    }
     return false;
+  }
+
+  function contextParent(el) {
+    if (el.parentElement) return el.parentElement;
+    const root = typeof el.getRootNode === 'function' ? el.getRootNode() : null;
+    return root && root.host && root.host !== el ? root.host : null;
+  }
+
+  function isHiddenContextElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const attr = name => String(el.getAttribute?.(name) || '').trim().toLowerCase();
+    if (el.hidden || el.getAttribute?.('hidden') != null || el.getAttribute?.('inert') != null ||
+        attr('aria-hidden') === 'true' || attr('data-t9-ignore') === 'true') return true;
+    const tag = (el.tagName || '').toUpperCase();
+    // Closed disclosure widgets can have a computed display value even though
+    // their children are not rendered. Conservatively skip the whole branch.
+    if ((tag === 'DETAILS' || tag === 'DIALOG') && el.open !== true && el.getAttribute?.('open') == null) return true;
+    if (el.getAttribute?.('popover') != null) {
+      try { if (!el.matches?.(':popover-open')) return true; } catch (_) { return true; }
+    }
+    const hiddenStyle = style => {
+      if (!style) return false;
+      return style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' ||
+        style.contentVisibility === 'hidden' || (style.opacity !== '' && style.opacity != null && Number(style.opacity) === 0) ||
+        /opacity\(\s*0(?:\.0+)?%?\s*\)/i.test(style.filter || '') ||
+        /^rect\(\s*0(?:px)?(?:\s*,?\s*0(?:px)?){3}\s*\)$/i.test(style.clip || '') ||
+        /^inset\(50%(?:\s+50%){0,3}\)$/i.test(style.clipPath || '');
+    };
+    if (hiddenStyle(el.style)) return true;
+    try {
+      const view = el.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+      if (typeof view?.getComputedStyle === 'function' && hiddenStyle(view.getComputedStyle(el))) return true;
+    } catch (_) {
+      return true; // do not inspect a branch whose visibility cannot be established
+    }
+    return false;
+  }
+
+  // Verify ancestors too, including a ShadowRoot's host. A hidden or excluded
+  // ancestor must not become readable simply because the child has no hint.
+  function isPrivateContextBranch(node) {
+    let el = node && node.nodeType === 3 ? node.parentElement : node;
+    let visited = 0;
+    while (el && el.nodeType === 1 && visited < 128) {
+      if (isHiddenContextElement(el) || isSensitiveField(el)) return true;
+      el = contextParent(el);
+      visited += 1;
+    }
+    return Boolean(el && el.nodeType === 1); // pathological depth: fail closed
+  }
+
+  function isContextSelectionAllowed(root) {
+    const selection = getSelectionForNode(root);
+    if (!selection || !selection.rangeCount || typeof selection.getRangeAt !== 'function') return true;
+    const range = selection.getRangeAt(0);
+    for (const node of [range.startContainer, range.endContainer]) {
+      if (!node || (node !== root && !root.contains?.(node))) continue;
+      let el = node.nodeType === 3 ? node.parentElement : node;
+      while (el && el !== root) {
+        if (isHiddenContextElement(el) || isSensitiveField(el) ||
+            String(el.getAttribute?.('contenteditable') || '').toLowerCase() === 'false') return false;
+        el = contextParent(el);
+      }
+    }
+    if (selection.isCollapsed || range.collapsed) return true;
+    // Endpoints alone do not prove that a selection avoids a hidden or private
+    // subtree in the middle. If an engine/mock cannot test intersection, reject
+    // conservatively when any protected branch occurs within the bounded root.
+    let visited = 0;
+    const stack = [{ node: root, child: 0 }];
+    while (stack.length && visited < 400) {
+      const frame = stack[stack.length - 1];
+      const children = frame.node.childNodes;
+      if (!children || frame.child >= children.length) { stack.pop(); continue; }
+      const child = children[frame.child++];
+      visited += 1;
+      if (!child || child.nodeType !== 1) continue;
+      try { if (typeof range.intersectsNode === 'function' && !range.intersectsNode(child)) continue; }
+      catch (_) { return false; }
+      if (isHiddenContextElement(child) || isSensitiveField(child) ||
+          String(child.getAttribute?.('contenteditable') || '').toLowerCase() === 'false') return false;
+      stack.push({ node: child, child: 0 });
+    }
+    return stack.length === 0;
+  }
+
+  function isContextTargetAllowed(target) {
+    if (!target || !target.el || !target.el.isConnected || !isExtensionActiveOnSite(target.el)) return false;
+    const current = resolveEditableTarget(target.el);
+    return Boolean(current && current.kind === target.kind && current.el === target.el);
   }
 
   function isEligibleInputEl(el) {
@@ -110,7 +209,7 @@
     if (el.disabled || el.readOnly) return false;
     if (el.closest && el.closest('[data-t9-ignore="true"]')) return false;
     if (settings.disableInCodeEditors && isInsideCodeEditor(el)) return false;
-    if (isSensitiveField(el)) return false;
+    if (isPrivateContextBranch(el)) return false;
 
     const tag = (el.tagName || '').toUpperCase();
     if (tag === 'TEXTAREA') {
@@ -139,7 +238,7 @@
     if (!node) return null;
     let el = node.nodeType === 3 ? node.parentElement : node;
     if (!el || el.nodeType !== 1) return null;
-    if (el.closest && el.closest('[data-t9-ignore="true"]')) return null;
+    if (isPrivateContextBranch(el)) return null;
 
     if (isEligibleInputEl(el)) {
       return { kind: 'input', el };
@@ -153,8 +252,8 @@
       }
       if (
         (settings.disableInCodeEditors && (isInsideCodeEditor(root) || isInsideCodeEditor(el))) ||
-        isSensitiveField(root) ||
-        isSensitiveField(el)
+        isPrivateContextBranch(root) ||
+        !isContextSelectionAllowed(root)
       ) {
         return null;
       }
@@ -181,8 +280,13 @@
     return null;
   }
 
+  function resolveEventEditableTarget(node) {
+    if (node && isPrivateContextBranch(node)) return null;
+    return resolveEditableTarget(node) || resolveEditableTarget(getDeepActiveElement());
+  }
+
   function isTargetFocused(target) {
-    if (!target || !target.el || !target.el.isConnected) return false;
+    if (!isContextTargetAllowed(target)) return false;
     const active = getDeepActiveElement();
     if (!active) return false;
     if (target.kind === 'input') {
@@ -481,7 +585,25 @@
     return extractPrevContext(beforeCurrent);
   }
 
-  function recordSessionTopicWord(rawWord) {
+  function resetContextPrivacyState(nextScope = null) {
+    contextScopeEl = nextScope;
+    sessionTopicWords = [];
+    topicCacheState = { el: null, len: -1, contextKey: '', at: 0, words: [] };
+    if (sessionVocabMap) sessionVocabMap.clear();
+    sessionVocabScanState = { at: 0, el: null, fieldLen: -1 };
+  }
+
+  function ensureContextScope(target) {
+    if (!isContextTargetAllowed(target)) {
+      resetContextPrivacyState();
+      return false;
+    }
+    if (contextScopeEl !== target.el) resetContextPrivacyState(target.el);
+    return true;
+  }
+
+  function recordSessionTopicWord(rawWord, target = resolveEditableTarget(getDeepActiveElement())) {
+    if (!ensureContextScope(target)) return;
     const w = String(rawWord || '').trim().toLowerCase();
     if (!w || w.length < 4 || /\d/.test(w) || !PURE_WORD_RE.test(w)) return;
     if (ignoredWordsSet.has(w) || TOPIC_STOP_WORDS.has(w)) return;
@@ -494,7 +616,7 @@
   }
 
   function collectTopicWords(target, excludeLower, contextKey) {
-    if (!target || !target.el || isSensitiveField(target.el)) return [];
+    if (!ensureContextScope(target)) return [];
 
     let fullText = '';
     let caret = 0;
@@ -502,7 +624,7 @@
       fullText = target.el.value || '';
       caret = typeof target.el.selectionStart === 'number' ? target.el.selectionStart : fullText.length;
     } else {
-      fullText = target.el.textContent || '';
+      fullText = boundedVisibleEditableText(target.el, 2500);
       caret = fullText.length;
     }
 
@@ -510,18 +632,20 @@
     const ctxKey = contextKey !== undefined ? String(contextKey) : String(Math.floor(caret / 32));
     const now = performance.now();
 
+    const winStart = Math.max(0, caret - 2500);
+    const winEnd = Math.min(len, caret + 2500);
+    const windowText = fullText.slice(winStart, winEnd);
+    // Plain input has no child DOM. Cache only the same field/caret/context and
+    // bounded content fingerprint; do not retain the actual field string.
+    // Contenteditable and page scans always re-evaluate CSS visibility.
+    let contentTag = 2166136261;
+    for (let i = 0; i < windowText.length; i += 1) contentTag = Math.imul(contentTag ^ windowText.charCodeAt(i), 16777619);
     let baseList;
-    if (
-      topicCacheState.el === target.el &&
-      topicCacheState.contextKey === ctxKey &&
-      Math.abs(topicCacheState.len - len) < 40 &&
-      now - topicCacheState.at < 1500
-    ) {
+    if (target.kind === 'input' && topicCacheState.el === target.el && topicCacheState.contextKey === ctxKey &&
+        topicCacheState.len === len && topicCacheState.caret === caret && topicCacheState.contentTag === contentTag &&
+        now - topicCacheState.at < 1500) {
       baseList = topicCacheState.words;
     } else {
-      const winStart = Math.max(0, caret - 2500);
-      const winEnd = Math.min(len, caret + 2500);
-      const windowText = fullText.slice(winStart, winEnd);
       const counts = new Map();
       const lastPos = new Map();
       const beforeSeq = [];
@@ -581,7 +705,9 @@
         }
       }
 
-      topicCacheState = { el: target.el, len, contextKey: ctxKey, at: now, words: combined };
+      topicCacheState = target.kind === 'input'
+        ? { el: target.el, len, caret, contextKey: ctxKey, contentTag, at: now, words: combined }
+        : { el: null, len: -1, contextKey: '', at: 0, words: [] };
       baseList = combined;
     }
 
@@ -600,15 +726,66 @@
     if (el === hostEl || el.id === HOST_ID) return true;
     const tag = (el.tagName || '').toUpperCase();
     if (SESSION_VOCAB_SKIP_TAGS.has(tag)) return true;
-    if (el.hidden) return true;
+    if (isHiddenContextElement(el) || isSensitiveField(el)) return true;
     if (typeof el.getAttribute === 'function') {
-      if (el.getAttribute('aria-hidden') === 'true') return true;
-      if (el.getAttribute('data-t9-ignore') === 'true') return true;
       const ce = el.getAttribute('contenteditable');
-      if (ce !== null && ce.toLowerCase() !== 'false') return true;
+      if (ce !== null) return true; // do not read other editors or noneditable islands
     }
-    if (isSensitiveField(el)) return true;
-    return false;
+    return Boolean(el.isContentEditable);
+  }
+
+  // Bounded lazy DFS: only one child is pushed per iteration, so a page with
+  // a huge child list cannot allocate an unbounded traversal stack. Count all
+  // visited nodes and charge even whitespace against the character budget.
+  function walkVisibleContextText(root, maxChars, maxNodes, perNodeCap, reverse, skipElement, visitText) {
+    if (!root || isPrivateContextBranch(root)) return;
+    let scannedChars = 0;
+    let visitedNodes = 0;
+    const stack = [{ node: root, entered: false, child: 0 }];
+    while (stack.length && scannedChars < maxChars && visitedNodes < maxNodes) {
+      const frame = stack[stack.length - 1];
+      const node = frame.node;
+      if (!frame.entered) {
+        visitedNodes += 1;
+        frame.entered = true;
+        if (node.nodeType === 3) {
+          const txt = node.data || '';
+          const take = Math.min(txt.length, perNodeCap, maxChars - scannedChars);
+          if (take) {
+            scannedChars += take;
+            const slice = reverse ? txt.slice(-take) : txt.slice(0, take);
+            visitText(slice);
+          }
+          stack.pop();
+          continue;
+        }
+        if (node.nodeType !== 1 || skipElement(node, node === root)) {
+          stack.pop();
+          continue;
+        }
+        frame.child = reverse ? (node.childNodes?.length || 0) - 1 : 0;
+      }
+      const children = node.childNodes;
+      if (!children || frame.child < 0 || frame.child >= children.length) {
+        stack.pop();
+        continue;
+      }
+      const child = children[frame.child];
+      frame.child += reverse ? -1 : 1;
+      if (child) stack.push({ node: child, entered: false, child: 0 });
+    }
+  }
+
+  function boundedVisibleEditableText(root, maxChars) {
+    const pieces = [];
+    walkVisibleContextText(root, maxChars, 400, maxChars, true, (el, isRoot) => {
+      if (isRoot) return false;
+      const tag = (el.tagName || '').toUpperCase();
+      return SESSION_VOCAB_SKIP_TAGS.has(tag) || isHiddenContextElement(el) || isSensitiveField(el) ||
+        String(el.getAttribute?.('contenteditable') || '').toLowerCase() === 'false';
+    }, txt => pieces.push(txt));
+    // Never concatenate tokens across a skipped branch or an element boundary.
+    return pieces.reverse().join(' ').slice(-maxChars);
   }
 
   function addRawTextToSessionVocab(rawText, tempCounts, nowMs, skipCaretWordRange) {
@@ -665,50 +842,22 @@
       if (sessionVocabMap && sessionVocabMap.size > 0) sessionVocabMap.clear();
       return;
     }
-    if (!target || !target.el || isSensitiveField(target.el)) return;
+    if (!ensureContextScope(target)) return;
 
     const now = performance.now();
-    const fieldText = target.kind === 'input' ? (target.el.value || '') : (target.el.textContent || '');
+    const fieldText = target.kind === 'input' ? (target.el.value || '') : boundedVisibleEditableText(target.el, 2000);
     const fieldLen = fieldText.length;
-    if (
-      sessionVocabScanState.el === target.el &&
-      Math.abs(sessionVocabScanState.fieldLen - fieldLen) < 24 &&
-      now - sessionVocabScanState.at < 4000
-    ) {
-      return;
-    }
+    // Page visibility can change synchronously (including CSSOM changes without
+    // a DOM mutation event). Re-scan on use instead of serving stale 4s words.
 
     const tempCounts = new Map();
     const nowMs = Date.now();
 
     // 1. Видимый текст страницы (ограниченный бюджет <= 12 000 символов и <= 400 узлов)
     if (typeof document !== 'undefined' && document.body) {
-      const stack = [document.body];
-      let scannedChars = 0;
-      let visitedNodes = 0;
-      while (stack.length > 0 && scannedChars < 12000 && visitedNodes < 400) {
-        const node = stack.pop();
-        if (!node) continue;
-        visitedNodes += 1;
-        if (node.nodeType === 3) {
-          const txt = node.data || '';
-          if (txt && txt.trim()) {
-            const slice = txt.length > 1500 ? txt.slice(0, 1500) : txt;
-            scannedChars += slice.length;
-            addRawTextToSessionVocab(slice, tempCounts, nowMs, null);
-          }
-          continue;
-        }
-        if (node.nodeType === 1) {
-          if (isSessionVocabSkippedElement(node)) continue;
-          const children = node.childNodes;
-          if (children && children.length > 0) {
-            for (let i = children.length - 1; i >= 0; i -= 1) {
-              stack.push(children[i]);
-            }
-          }
-        }
-      }
+      walkVisibleContextText(document.body, 12000, 400, 1500, false,
+        el => isSessionVocabSkippedElement(el),
+        slice => addRawTextToSessionVocab(slice, tempCounts, nowMs, null));
     }
 
     // 2. Текст текущего (нечувствительного) поля до/вокруг курсора
@@ -744,7 +893,7 @@
 
   function getRelevantSessionWords(target, queryToken, mode) {
     if (settings.sessionVocabulary === false) return [];
-    if (!target || !target.el || isSensitiveField(target.el)) return [];
+    if (!ensureContextScope(target)) return [];
     scanPageSessionVocabulary(target);
     if (!sessionVocabMap || sessionVocabMap.size === 0) return [];
 

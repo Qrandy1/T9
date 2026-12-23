@@ -1,5 +1,6 @@
 'use strict';
 
+const { visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -789,7 +790,7 @@ async function runTests() {
   const gHost = ghostHarness.doc.getElementById('ru-t9-extension-host');
   assert(gHost && gHost.shadowRoot, 'Ghost popup host must exist');
   const tailEl = gHost.shadowRoot.querySelector('.t9-rest-tail');
-  assert(tailEl && tailEl.textContent.trim().length > 0, 'Expected .t9-rest-tail for 2-word Ghost Compose phrase');
+  assert(tailEl && visualText(tailEl).trim().length > 0, 'Expected .t9-rest-tail for 2-word Ghost Compose phrase');
   const firstComposeWord = qComposeOn.composePhrase.split(' ')[0];
   gTa.dispatchEvent(new MockEvent('keydown', { key: 'ArrowRight', ctrlKey: true, cancelable: true, bubbles: true }));
   await ghostHarness.flush(40);
@@ -822,7 +823,7 @@ async function runTests() {
   const ncHost = noComposeHarness.doc.getElementById('ru-t9-extension-host');
   assert(ncHost && ncHost.shadowRoot, 'Ghost popup host must exist when ghostCompose=false');
   const ncTail = ncHost.shadowRoot.querySelector('.t9-rest-tail');
-  assert(!ncTail || !ncTail.textContent.trim(), `ghostCompose=false must NOT render 2-word .t9-rest-tail, got "${ncTail && ncTail.textContent}"`);
+  assert(!ncTail || !visualText(ncTail).trim(), `ghostCompose=false must NOT render 2-word .t9-rest-tail, got "${ncTail && visualText(ncTail)}"`);
 
   // Tab accepts full 2-word compose phrase (fresh harness without sessionTopicWords['meeting'])
   const ghostHarness2 = createRuntimeHarness(ROOT, {

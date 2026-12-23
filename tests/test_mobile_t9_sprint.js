@@ -1,5 +1,6 @@
 'use strict';
 
+const { visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -330,7 +331,7 @@ async function runTests() {
   await tick(40);
   const host = env.getHost();
   const listItems1 = host && host.shadowRoot ? host.shadowRoot.querySelectorAll('.t9-item') : [];
-  const rendered1 = listItems1.map((el) => el.textContent);
+  const rendered1 = listItems1.map((el) => visualText(el));
   assert(
     rendered1.some((t) => t.includes('Константина')),
     `Expected inflected Session Vocabulary "Константина" for "для Кон", got ${JSON.stringify(rendered1)}`
@@ -344,14 +345,14 @@ async function runTests() {
   inp.setSelectionRange(inp.value.length, inp.value.length);
   inp.dispatchEvent(new MockEvent('input', { bubbles: true, inputType: 'insertText', data: 'Т' }));
   await tick(40);
-  const hiddenRendered = (host && host.shadowRoot ? host.shadowRoot.querySelectorAll('.t9-item') : []).map((el) => el.textContent);
+  const hiddenRendered = (host && host.shadowRoot ? host.shadowRoot.querySelectorAll('.t9-item') : []).map((el) => visualText(el));
   assert(!hiddenRendered.some((t) => t.includes('СекретныйТокенСкрытый')), 'aria-hidden text must never enter Session Vocabulary');
 
   inp.value = 'SuperSec';
   inp.setSelectionRange(inp.value.length, inp.value.length);
   inp.dispatchEvent(new MockEvent('input', { bubbles: true, inputType: 'insertText', data: 'c' }));
   await tick(40);
-  const pwdRendered = (host && host.shadowRoot ? host.shadowRoot.querySelectorAll('.t9-item') : []).map((el) => el.textContent);
+  const pwdRendered = (host && host.shadowRoot ? host.shadowRoot.querySelectorAll('.t9-item') : []).map((el) => visualText(el));
   assert(!pwdRendered.some((t) => t.includes('SuperSecretPasswordXYZ')), 'password input text must never enter Session Vocabulary');
 
   // Verify PostgreSQL suggested from page RAM vocab
@@ -359,7 +360,7 @@ async function runTests() {
   inp.setSelectionRange(inp.value.length, inp.value.length);
   inp.dispatchEvent(new MockEvent('input', { bubbles: true, inputType: 'insertText', data: 't' }));
   await tick(40);
-  const pgRendered = (host && host.shadowRoot ? host.shadowRoot.querySelectorAll('.t9-item') : []).map((el) => el.textContent);
+  const pgRendered = (host && host.shadowRoot ? host.shadowRoot.querySelectorAll('.t9-item') : []).map((el) => visualText(el));
   assert(pgRendered.some((t) => t.includes('PostgreSQL')), `Expected PostgreSQL from page Session Vocab, got ${JSON.stringify(pgRendered)}`);
 
   // Verify ClickHouse is protected from autocorrection when on page
@@ -901,7 +902,7 @@ async function runTests() {
     await tick(60);
     const popupHost = env.doc.getElementById('ru-t9-extension-host');
     const tailEl = popupHost && popupHost.shadowRoot ? popupHost.shadowRoot.querySelector('.t9-rest-tail') : null;
-    assert(tailEl && tailEl.textContent.trim().length > 0, 'Multi-word Ghost phrase must render a .t9-rest-tail two-tone span');
+    assert(tailEl && visualText(tailEl).trim().length > 0, 'Multi-word Ghost phrase must render a .t9-rest-tail two-tone span');
 
     const ctrlRight = new MockEvent('keydown', { bubbles: true, cancelable: true, key: 'ArrowRight', code: 'ArrowRight', ctrlKey: true });
     ghostInp.dispatchEvent(ctrlRight);

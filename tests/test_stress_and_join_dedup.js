@@ -1,3 +1,4 @@
+const { installMockPrivateDisplay } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -12,6 +13,7 @@ for (const f of ['languages.js', 'settings.js', 'engine.js', 'emoji.js', 'backgr
 
 class MockEvent {
   constructor(type, o = {}) {
+    this.isTrusted = o.isTrusted !== false;
     this.type = type;
     this.bubbles = Boolean(o.bubbles);
     this.cancelable = Boolean(o.cancelable);
@@ -358,6 +360,7 @@ async function run() {
     chrome: clientChrome
   };
   ctObj.globalThis = ctObj;
+  installMockPrivateDisplay(ctObj);
   vm.runInContext(
     sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'],
     vm.createContext(ctObj)

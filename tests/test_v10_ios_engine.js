@@ -1,3 +1,4 @@
+const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -120,6 +121,7 @@ function makeChrome(isBg) {
 
 class MockEvent {
   constructor(type, o = {}) {
+    this.isTrusted = o.isTrusted !== false;
     this.type = type; this.bubbles = !!o.bubbles; this.cancelable = !!o.cancelable;
     this.composed = true; this.key = o.key || ''; this.code = o.code || '';
     this.ctrlKey = !!o.ctrlKey; this.altKey = !!o.altKey; this.shiftKey = !!o.shiftKey; this.metaKey = !!o.metaKey;
@@ -387,6 +389,7 @@ async function run() {
     chrome: makeChrome(false)
   };
   ctObj.globalThis = ctObj;
+  installMockPrivateDisplay(ctObj);
   vm.runInContext(
     sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'],
     vm.createContext(ctObj)
@@ -406,7 +409,7 @@ async function run() {
   await new Promise((r) => setTimeout(r, 60));
   const host = doc.getElementById('ru-t9-extension-host');
   assert(host && host.shadowRoot.querySelector('.t9-popup').classList.contains('is-open'), 'Opening quote stripped cleanly');
-  const wordsQuote = [...host.shadowRoot.querySelectorAll('.t9-word')].map((e) => e.textContent);
+  const wordsQuote = [...host.shadowRoot.querySelectorAll('.t9-word')].map((e) => visualText(e));
   assert(wordsQuote.includes('привет'), `Expected "привет" for "'приве", got ${JSON.stringify(wordsQuote)}`);
   // Check mid-word contraction recognition "don|'t" stays one token (prefix "don", tail "'t", fullWord "don't")
   // and selecting another word ("done") replaces the whole contraction cleanly without leaving "'t" behind.
@@ -416,7 +419,7 @@ async function run() {
   inp.dispatchEvent(new MockEvent('input', { bubbles: true }));
   await new Promise((r) => setTimeout(r, 60));
   assert(host.shadowRoot.querySelector('.t9-popup').classList.contains('is-open'), "Expected popup inside don|'t");
-  const donWords = [...host.shadowRoot.querySelectorAll('.t9-word')].map((e) => e.textContent);
+  const donWords = [...host.shadowRoot.querySelectorAll('.t9-word')].map((e) => visualText(e));
   assert(!donWords.includes("don't"), 'Already-complete fullWord "don\'t" should be filtered from mid-word choices');
   const doneIdx = donWords.indexOf('done');
   assert(doneIdx >= 0, `Expected "done" in ${JSON.stringify(donWords)}`);

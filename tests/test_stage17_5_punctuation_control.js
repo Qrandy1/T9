@@ -8,6 +8,7 @@
  * Нарушения текущих правил, которые ждут правил этапа A, зарегистрированы в tests/known_failures.json.
  */
 
+const { visualText } = require('./helpers/mock_private_display');
 const assert = require('assert');
 const path = require('path');
 
@@ -469,7 +470,7 @@ async function runTests() {
   await tick(200);
   assert(pPreview && pPreview.classList.contains('is-open'), 'Превью пунктуации должно открыться');
   assert.strictEqual(pPreview.getAttribute('aria-hidden'), 'false');
-  assert.strictEqual(pPreview.querySelector('.t9-punct-text').textContent, 'Привет, как дела?');
+  assert.strictEqual(visualText(pPreview.querySelector('.t9-punct-text')), 'Привет, как дела?');
   assert(pPreview.querySelectorAll('.t9-punct-item').length >= 2, 'Превью должно показать предлагаемые изменения');
   assert.strictEqual(pInput.value, 'Привет ,как дела ?', 'До подтверждения текст не меняется');
   const declineBtn = pPreview.querySelector('[data-preview-action="decline"]');
@@ -506,7 +507,7 @@ async function runTests() {
   punctBtn.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
   await tick(200);
   assert(pPreview.classList.contains('is-open'));
-  assert.strictEqual(pPreview.querySelector('.t9-punct-text').textContent, 'Привет, мир\nКак дела?');
+  assert.strictEqual(visualText(pPreview.querySelector('.t9-punct-text')), 'Привет, мир\nКак дела?');
   pPreview.querySelector('[data-preview-action="accept"]').dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
   await tick(80);
   assert.strictEqual(pArea.value, 'Привет, мир\nКак дела?', 'Перенос строки сохраняется');
@@ -533,7 +534,7 @@ async function runTests() {
   punctBtn.dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
   await tick(200);
   assert(pPreview.classList.contains('is-open'), 'Превью для contenteditable');
-  assert.strictEqual(pPreview.querySelector('.t9-punct-text').textContent, 'Москва — столица России');
+  assert.strictEqual(visualText(pPreview.querySelector('.t9-punct-text')), 'Москва — столица России');
   pPreview.querySelector('[data-preview-action="accept"]').dispatchEvent(new MockEvent('click', { bubbles: true, cancelable: true }));
   await tick(80);
   assert.strictEqual(pText.data, 'Москва — столица России');

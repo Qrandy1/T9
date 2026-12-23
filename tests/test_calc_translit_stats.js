@@ -1,3 +1,4 @@
+const { visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -64,7 +65,7 @@ async function run() {
   doc.body.appendChild(ce);
 
   const getPopupItems = () => [...getHost().shadowRoot.querySelectorAll('.t9-item')];
-  const getPopupWord = (li) => li.querySelector('.t9-word').textContent;
+  const getPopupWord = (li) => visualText(li.querySelector('.t9-word'));
   const isPopupOpen = () => {
     const h = getHost();
     return Boolean(h && h.shadowRoot.querySelector('.t9-popup').classList.contains('is-open'));
@@ -108,7 +109,7 @@ async function run() {
   for (const bad of ['=42', '==2+2', '!=2+2', 'https://a.b?x=2+2', '=1/0', '=']) {
     await setInputExpr(inp, bad);
     assert(
-      !isPopupOpen() || getPopupItems().every((li) => !li.textContent.includes('ответ')),
+      !isPopupOpen() || getPopupItems().every((li) => !visualText(li).includes('ответ')),
       `Calc must NOT trigger for "${bad}"`
     );
   }

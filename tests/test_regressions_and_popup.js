@@ -1,3 +1,4 @@
+const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -65,7 +66,8 @@ function makeChrome(isBg) {
 }
 
 class MockEvent {
-  constructor(type, o = {}) { this.type = type; this.bubbles = !!o.bubbles; this.cancelable = !!o.cancelable; this.composed = o.composed !== undefined ? !!o.composed : true; this.key = o.key || ''; this.code = o.code || ''; this.ctrlKey = !!o.ctrlKey; this.altKey = !!o.altKey; this.shiftKey = !!o.shiftKey; this.metaKey = !!o.metaKey; this.isComposing = !!o.isComposing; this.inputType = o.inputType || ''; this.target = o.target || null; this._cp = o.composedPath || null; this.defaultPrevented = false; this.propagationStopped = false; this.immediatePropagationStopped = false; }
+  constructor(type, o = {}) {
+    this.isTrusted = o.isTrusted !== false; this.type = type; this.bubbles = !!o.bubbles; this.cancelable = !!o.cancelable; this.composed = o.composed !== undefined ? !!o.composed : true; this.key = o.key || ''; this.code = o.code || ''; this.ctrlKey = !!o.ctrlKey; this.altKey = !!o.altKey; this.shiftKey = !!o.shiftKey; this.metaKey = !!o.metaKey; this.isComposing = !!o.isComposing; this.inputType = o.inputType || ''; this.target = o.target || null; this._cp = o.composedPath || null; this.defaultPrevented = false; this.propagationStopped = false; this.immediatePropagationStopped = false; }
   composedPath() { return this._cp ? [...this._cp] : (this.target ? [this.target] : []); }
   preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
   stopPropagation() { this.propagationStopped = true; }
@@ -231,6 +233,9 @@ async function run() {
   class MockTA extends MockElement { constructor(d) { super('textarea', d); } }
   const oc = doc.createElement.bind(doc);
   doc.createElement = (t) => t === 'input' ? new MockInput(doc) : t === 'textarea' ? new MockTA(doc) : oc(t);
+  // Count style snapshots actually consumed by the caret mirror. Visibility
+  // checks and protected renderer typography now legitimately read computed
+  // styles too; the original mirror cache gate remains exact.
   let computedStyleCount = 0;
   let delayQueryMs = 0;
   const raceAwareChrome = makeChrome(false);
@@ -242,8 +247,9 @@ async function run() {
     }
     return origSendMsg(msg, cb);
   };
-  const ctObj = { console, Date, Math, Array, Object, JSON, Promise, Set, Map, RegExp, parseFloat, parseInt, isNaN, URL, performance: globalThis.performance, setTimeout, clearTimeout, requestAnimationFrame: (f) => f(), navigator: { userAgent: 'Firefox' }, window: { location: { hostname: 'chat.example.com', href: 'https://chat.example.com/', protocol: 'https:' }, innerWidth: 1280, innerHeight: 800, scrollX: 0, scrollY: 0, getSelection: () => doc.getSelection(), getComputedStyle: () => { computedStyleCount += 1; return { font: '16px sans-serif', lineHeight: '22px' }; }, addEventListener() {}, matchMedia: () => ({ matches: false }) }, document: doc, Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 }, Element: MockElement, HTMLElement: MockElement, HTMLInputElement: MockInput, HTMLTextAreaElement: MockTA, Event: MockEvent, CustomEvent: MockEvent, KeyboardEvent: MockEvent, Range: MockRange, chrome: raceAwareChrome };
+  const ctObj = { console, Date, Math, Array, Object, JSON, Promise, Set, Map, RegExp, parseFloat, parseInt, isNaN, URL, performance: globalThis.performance, setTimeout, clearTimeout, requestAnimationFrame: (f) => f(), navigator: { userAgent: 'Firefox' }, window: { location: { hostname: 'chat.example.com', href: 'https://chat.example.com/', protocol: 'https:' }, innerWidth: 1280, innerHeight: 800, scrollX: 0, scrollY: 0, getSelection: () => doc.getSelection(), getComputedStyle: () => { let counted = false; return { font: '16px sans-serif', lineHeight: '22px', get borderLeftWidth() { if (!counted) { computedStyleCount += 1; counted = true; } return undefined; } }; }, addEventListener() {}, matchMedia: () => ({ matches: false }) }, document: doc, Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 }, Element: MockElement, HTMLElement: MockElement, HTMLInputElement: MockInput, HTMLTextAreaElement: MockTA, Event: MockEvent, CustomEvent: MockEvent, KeyboardEvent: MockEvent, Range: MockRange, chrome: raceAwareChrome };
   ctObj.globalThis = ctObj;
+  installMockPrivateDisplay(ctObj);
   vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'], vm.createContext(ctObj));
   await makeChrome(false).runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
   await tick(40);
@@ -260,7 +266,7 @@ async function run() {
   mi.value = 'сказал привтт тебе'; mi.setSelectionRange(11, 11);
   mi.dispatchEvent(new MockEvent('input', { bubbles: true }));
   assert(await waitShown());
-  const words = [...doc.getElementById('ru-t9-extension-host').shadowRoot.querySelectorAll('.t9-word')].map((e) => e.textContent);
+  const words = [...doc.getElementById('ru-t9-extension-host').shadowRoot.querySelectorAll('.t9-word')].map((e) => visualText(e));
   const idx = words.indexOf('привет');
   assert(idx >= 0);
   mi.dispatchEvent(new MockEvent('keydown', { key: idx === 0 ? 'Tab' : String(idx + 1), bubbles: true, cancelable: true }));
@@ -478,9 +484,9 @@ async function run() {
   perfIn.setSelectionRange(6, 6);
   perfIn.dispatchEvent(new MockEvent('input', { bubbles: true }));
   await tick(30);
-  const wordsNow = [...hostShadow.querySelectorAll('.t9-word')].map((e) => e.textContent);
+  const wordsNow = [...hostShadow.querySelectorAll('.t9-word')].map((e) => visualText(e));
   await tick(90); // Wait for stale 'мол' response to arrive
-  const wordsAfterStale = [...hostShadow.querySelectorAll('.t9-word')].map((e) => e.textContent);
+  const wordsAfterStale = [...hostShadow.querySelectorAll('.t9-word')].map((e) => visualText(e));
   assert.deepStrictEqual(wordsAfterStale, wordsNow, 'Stale out-of-order T9_QUERY response must never overwrite newer suggestions');
   console.log('✓ Mirror-div style cache, DOM node reuse, Lazy Init & race condition protection passed');
 
@@ -535,6 +541,7 @@ async function run() {
       chrome: fChrome
     };
     fObj.globalThis = fObj;
+    installMockPrivateDisplay(fObj);
     const fCtx = vm.createContext(fObj);
     vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'], fCtx);
     return {

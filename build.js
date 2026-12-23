@@ -76,7 +76,9 @@ const RUNTIME_FILES = [
   'popup.js',
   'options.html',
   'options.css',
-  'options.js'
+  'options.js',
+  'privacy-display.html',
+  'privacy-display.js'
 ];
 
 const RUNTIME_JS_FILES = [
@@ -87,7 +89,8 @@ const RUNTIME_JS_FILES = [
   'background.js',
   'content.js',
   'popup.js',
-  'options.js'
+  'options.js',
+  'privacy-display.js'
 ];
 
 const FORBIDDEN_RUNTIME_RULES = [

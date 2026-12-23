@@ -1,3 +1,4 @@
+const { installMockPrivateDisplay } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -188,6 +189,7 @@ function makeChrome(isBg) {
 
 class MockEvent {
   constructor(type, opts = {}) {
+    this.isTrusted = opts.isTrusted !== false;
     this.type = type;
     this.bubbles = !!opts.bubbles;
     this.cancelable = !!opts.cancelable;
@@ -552,6 +554,7 @@ async function runTests() {
     chrome: makeChrome(false)
   });
   optCtx.globalThis = optCtx;
+  installMockPrivateDisplay(optCtx);
   vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['options.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'], optCtx);
   await new Promise((r) => setTimeout(r, 80));
 
@@ -666,6 +669,7 @@ async function runTests() {
     chrome: makeChrome(false)
   });
   pageCtx.globalThis = pageCtx;
+  installMockPrivateDisplay(pageCtx);
   vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'], pageCtx);
   await new Promise((r) => setTimeout(r, 40));
 

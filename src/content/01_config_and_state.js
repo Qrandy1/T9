@@ -35,8 +35,13 @@
         if (fe.hidden || (typeof fe.getAttribute === 'function' && fe.getAttribute('aria-hidden') === 'true')) {
           return true;
         }
-        if (fe.style && (fe.style.display === 'none' || fe.style.visibility === 'hidden')) {
-          return true;
+        // Same-origin parent frame and its ancestors can be hidden by CSS.
+        for (let ancestor = fe, visited = 0; ancestor && visited < 128; ancestor = ancestor.parentElement, visited += 1) {
+          const st = ancestor.ownerDocument?.defaultView?.getComputedStyle?.(ancestor) || ancestor.style;
+          if (ancestor.hidden || ancestor.getAttribute?.('aria-hidden') === 'true' ||
+              ancestor.getAttribute?.('data-t9-ignore') === 'true' || ancestor.getAttribute?.('inert') != null ||
+              st?.display === 'none' || st?.visibility === 'hidden' || st?.visibility === 'collapse' ||
+              st?.contentVisibility === 'hidden' || (st?.opacity !== '' && st?.opacity != null && Number(st.opacity) === 0)) return true;
         }
         if (typeof fe.getBoundingClientRect === 'function') {
           const rect = fe.getBoundingClientRect();
@@ -305,6 +310,7 @@
   let lastAcceptedSuggestion = null;
   let lastAutoInsertedSpace = null; // { kind, el, caretAfterSpace }
   let lastCommittedTokenSig = null;
+  let contextScopeEl = null; // Context words never cross focused editor boundaries.
   let sessionTopicWords = []; // Только в RAM: недавние слова текущей переписки (>= 4 букв)
   let topicCacheState = { el: null, len: -1, contextKey: '', at: 0, words: [] };
   let sessionVocabMap = null; // Только в RAM вкладки (создаётся лениво, cap <= 160): norm -> { word, norm, count, isProper, lastSeenAt }
@@ -356,6 +362,8 @@
   const MAX_PENDING_LATE_EDITS = 16;
   let runtimeActivated = false;
   let settingsSyncInitialized = false;
+  let settingsReady = false;
+  let pendingPolicyRefresh = false;
   let ignoreScrollUntil = 0;
   let scrollRepositionRaf = 0;
   let isProgrammaticEdit = false;
@@ -401,6 +409,7 @@
       activeAttrObserver = new MutationObserver(() => {
         if (!observedTargetEl) return;
         mirrorStyleCache = null;
+        resetContextPrivacyState(observedTargetEl);
         const stillEligible = resolveEditableTarget(observedTargetEl);
         if (!stillEligible || !isExtensionActiveOnSite(observedTargetEl)) {
           resetRuntimeState();
@@ -410,14 +419,18 @@
       });
     }
     try {
-      activeAttrObserver.observe(el, {
-        attributes: true,
-        attributeFilter: [
-            'type', 'autocomplete', 'inputmode', 'name', 'id', 'style', 'class', 'wrap',
-          'readonly', 'disabled', 'contenteditable', 'data-t9-ignore',
-          'spellcheck', 'autocorrect', 'data-gramm', 'aria-disabled', 'aria-readonly'
-        ]
-      });
+      const attributeFilter = [
+        'type', 'autocomplete', 'inputmode', 'name', 'id', 'style', 'class', 'wrap',
+        'readonly', 'disabled', 'contenteditable', 'data-t9-ignore', 'data-private', 'data-sensitive',
+        'spellcheck', 'autocorrect', 'data-gramm', 'aria-disabled', 'aria-readonly', 'aria-hidden',
+        'hidden', 'inert', 'placeholder', 'aria-label', 'title', 'data-testid'
+      ];
+      activeAttrObserver.observe(el, { attributes: true, attributeFilter, subtree: isContentEditableEl(el) });
+      // A focused editor can remain focused while a parent is hidden or opted out.
+      let ancestor = contextParent(el);
+      for (let visited = 0; ancestor && visited < 128; ancestor = contextParent(ancestor), visited += 1) {
+        activeAttrObserver.observe(ancestor, { attributes: true, attributeFilter });
+      }
       observedTargetEl = el;
     } catch (_) {
       observedTargetEl = null;
@@ -437,10 +450,10 @@
     return true;
   }
 
-  function debugLog(...args) {
-    if (settings.debug) {
-      console.info('[T9]', ...args);
-    }
+  function debugLog(message) {
+    // Call sites use static event descriptions; never print raw tokens,
+    // replacements, snippets, field text or caller-supplied arguments.
+    if (settings.debug) console.info('[T9]', message);
   }
 
   function normalizeSettings(raw) {
@@ -606,14 +619,36 @@
         topSitePolicy.topAllowed = Boolean(res.topAllowed);
         topSitePolicy.frameAllowed = Boolean(res.frameAllowed);
         if (!topSitePolicy.allowed) {
+          pendingPolicyRefresh = false;
           resetRuntimeState();
+        } else {
+          refreshFocusedAfterPolicy();
         }
       }
     });
   }
 
+  function refreshFocusedAfterPolicy() {
+    if (!settingsReady || !pendingPolicyRefresh) return;
+    pendingPolicyRefresh = false;
+    requestAnimationFrame(() => {
+      const target = resolveEditableTarget(getDeepActiveElement());
+      if (target && isTargetFocused(target) && isExtensionActiveOnSite(target.el)) {
+        updateForTarget(target, { ignoreDismissed: true });
+      }
+    });
+  }
+
   function isExtensionActiveOnSite(targetEl) {
-    if (!settings.enabled || isTabPaused) return false;
+    // No text-bearing message may be constructed under placeholder defaults.
+    // A real first focus/input can precede async storage.get, especially in
+    // lazy cross-origin frames. Re-evaluate the eligible live focus afterward.
+    if (!settingsReady) {
+      if (targetEl) pendingPolicyRefresh = true;
+      return false;
+    }
+    if (!settings.enabled || isTabPaused || isTinyOrHiddenSubframe()) return false;
+    if (targetEl && isPrivateContextBranch(targetEl)) return false;
     if (targetEl && targetEl.closest && targetEl.closest('[data-t9-ignore="true"]')) {
       return false;
     }
@@ -647,6 +682,11 @@
     }
 
     refreshTopSitePolicy(false);
+    if (topSitePolicy.resolved) return topSitePolicy.allowed;
+    if (!anc.topVerifiedSync) {
+      if (targetEl) pendingPolicyRefresh = true;
+      return false;
+    }
 
     if (hasActiveSiteRestrictions()) {
       if (anc.topVerifiedSync) {
@@ -685,10 +725,7 @@
     lastCommittedTokenSig = null;
     lastCompletedByT9Sig = null;
     pendingLateEditChecks = [];
-    sessionTopicWords = [];
-    topicCacheState = { el: null, len: -1, contextKey: '', at: 0, words: [] };
-    if (sessionVocabMap) sessionVocabMap.clear();
-    sessionVocabScanState = { at: 0, el: null, fieldLen: -1 };
+    resetContextPrivacyState();
     hidePopup(true);
     hideAutocorrectToast(true);
     hideSelectionToolbar(true);
@@ -705,6 +742,7 @@
         if (chrome.runtime && chrome.runtime.lastError) return;
         punctuationUndoCounts = items.punctuationUndoCounts || {};
         settings = normalizeSettings(items);
+        settingsReady = true;
         rebuildLanguagePatterns();
         rebuildSnippetsMap(items ? items.userSnippets : {});
         rebuildIgnoredWordsSet(items ? items.ignoredWords : {});
@@ -716,6 +754,7 @@
         if (!isExtensionActiveOnSite(activeTarget ? activeTarget.el : null)) {
           resetRuntimeState();
         }
+        refreshFocusedAfterPolicy();
       });
     } catch (_) {}
 
@@ -746,6 +785,7 @@
           }
         }
         settings = normalizeSettings({ ...settings, ...patch });
+        if (changes.sessionVocabulary || sitePolicyChanged || changes.disableInCodeEditors || changes.disableInContentEditable) resetContextPrivacyState();
         rebuildLanguagePatterns();
         applyThemeAttributes();
         if (sitePolicyChanged && isSubframeWindow()) {

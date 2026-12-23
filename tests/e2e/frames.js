@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const {privateText} = require('./private_display');
 
 async function textareaKeys(frame, kb, label) {
   const editor = frame.locator('#editor');
@@ -27,13 +28,13 @@ async function textareaKeys(frame, kb, label) {
   await ghost.waitFor({state:'hidden', timeout:2000});
   await kb.press('End');
   await ghost.waitFor({state:'visible', timeout:5000});
-  const word = await ghost.textContent();
+  const word = await privateText(frame, ghost);
   await kb.press('Tab');
   await verify(word + ' ');
   await kb.press('Backspace');
   await verify('прогр');
   await type('доброго ');
-  assert.equal(await ghost.textContent(), 'времени суток');
+  assert.equal(await privateText(frame, ghost), 'времени суток');
   await kb.press('Control+ArrowRight');
   await verify('доброго времени ');
   console.log('[PASS] Escape, selection, Tab, Backspace and Ctrl+Right', label);
@@ -59,7 +60,7 @@ async function shadowKeys(page, baseUrl) {
   await kb.insertText('прогр');
   const ghost = page.locator('#ru-t9-extension-host .is-open[data-ghost-mode="inline"] .is-active .t9-word');
   await ghost.waitFor({state:'visible', timeout:10000});
-  const word = await ghost.textContent();
+  const word = await privateText(page, ghost);
   await page.evaluate(() => { window.observed.length = 0; });
   await kb.press('Tab');
   assert.deepEqual(await page.evaluate(() => window.observed), Array(3).fill([true, word + ' ']));
@@ -103,7 +104,7 @@ async function resizedFrameCases(context, baseUrl) {
       await kb.insertText('прогр');
       const ghost = child.locator('#ru-t9-extension-host .is-open[data-ghost-mode="inline"] .is-active .t9-word');
       await ghost.waitFor({state: 'visible', timeout: 20000});
-      const word = await ghost.textContent();
+      const word = await privateText(child, ghost);
       assert.match(word, /^прогр.+/);
       const expected = word + ' ';
       assert.deepEqual(await read(), ['прогр', 5, 5]);

@@ -1,5 +1,6 @@
 'use strict';
 
+const { installMockPrivateDisplay } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -364,12 +365,19 @@ function mountContentFrame(env, sources, frameOpts) {
   class FakeMutationObserver {
     constructor(cb) {
       this._cb = cb;
-      this._target = null;
+      this._targets = new Map();
       observers.push(this);
     }
-    observe(target) { this._target = target; }
-    disconnect() { this._target = null; }
-    trigger(el) { if (this._target === el) this._cb([{ target: el }]); }
+    observe(target, opts = {}) { this._targets.set(target, opts); }
+    disconnect() { this._targets.clear(); }
+    trigger(el) {
+      for (const [target, opts] of this._targets) {
+        if (target === el || (opts.subtree && target.contains(el))) {
+          this._cb([{ target: el }]);
+          return;
+        }
+      }
+    }
   }
 
   const sender = {
@@ -400,6 +408,7 @@ function mountContentFrame(env, sources, frameOpts) {
     chrome: clientChrome
   });
   ctCtx.globalThis = ctCtx;
+  installMockPrivateDisplay(ctCtx);
   vm.runInContext(
     sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'],
     ctCtx

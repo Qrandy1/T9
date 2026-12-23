@@ -10,7 +10,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const checker = path.resolve(__dirname, '../scripts/check_release_package.js');
-const rootFiles = ['languages.js', 'settings.js', 'engine.js', 'emoji.js', 'background.js', 'content.js', 'popup.html', 'popup.css', 'popup.js', 'options.html', 'options.css', 'options.js'];
+const rootFiles = ['languages.js', 'settings.js', 'engine.js', 'emoji.js', 'background.js', 'content.js', 'popup.html', 'popup.css', 'popup.js', 'options.html', 'options.css', 'options.js', 'privacy-display.html', 'privacy-display.js'];
 const resources = ['data/bigrams.json', 'data/en_dict.txt.gz', 'data/modern_dict.json', 'data/neural_lm.bin.gz', 'data/ngrams.bin.gz', 'data/ru_dict.txt.gz', 'data/ru_morph.bin.gz', 'data/slang_dict.json', 'data/starter_trigrams.json', 'icons/icon-48.png', 'icons/icon-128.png'];
 
 function write(root, relative, contents) {
@@ -23,6 +23,7 @@ function manifest(target) {
   const m = { manifest_version: 3, name: 'Synthetic T9 fixture', version: '1.0.0',
     icons, action: { default_popup: 'popup.html', default_icon: icons }, options_ui: { page: 'options.html' },
     content_scripts: [{ matches: ['<all_urls>'], js: ['languages.js', 'settings.js', 'emoji.js', 'content.js'] }],
+    web_accessible_resources: [{ resources: ['privacy-display.html'], matches: ['<all_urls>'] }],
   };
   if (target === 'firefox') {
     m.browser_specific_settings = { gecko: { id: 'synthetic@example.invalid', strict_min_version: '113.0' } };
@@ -74,7 +75,7 @@ function treeSnapshot(root) {
 const tests = [
   ['exact clean packages pass; deterministic digest and no writes', root => {
     const before = treeSnapshot(root);
-    const a = expect(root, 0, [/firefox: 24\/24 files/, /chrome: 24\/24 files/, /PASS: exact allowlisted/, /Not a release approval/]);
+    const a = expect(root, 0, [/firefox: 26\/26 files/, /chrome: 26\/26 files/, /PASS: exact allowlisted/, /Not a release approval/]);
     const b = expect(root, 0, [/PASS:/]);
     assert.equal(a, b);
     assert.deepEqual(treeSnapshot(root), before);
@@ -82,8 +83,8 @@ const tests = [
   ['single target and separate trusted unpacked directory', root => {
     const external = path.join(root, 'unpacked copy');
     fs.renameSync(path.join(root, 'dist/firefox'), external);
-    expect(root, 0, [/firefox: 24\/24 files/, /PASS:/], ['--target', 'firefox', '--package', external]);
-    expect(root, 0, [/chrome: 24\/24 files/, /PASS:/], ['--target', 'chrome']);
+    expect(root, 0, [/firefox: 26\/26 files/, /PASS:/], ['--target', 'firefox', '--package', external]);
+    expect(root, 0, [/chrome: 26\/26 files/, /PASS:/], ['--target', 'chrome']);
     expect(root, 1, [/package\/firefox\/\.: missing/]);
   }],
   ['unexpected root paths and nested resources fail closed without reading', root => {
@@ -94,7 +95,7 @@ const tests = [
   }],
   ['extra source resource is detected even if stale dist remains clean', root => {
     write(root, 'data/debug-synthetic.json', '{}');
-    expect(root, 1, [/source\/"data\/debug-synthetic\.json".*unexpected path/, /24\/24 files/]);
+    expect(root, 1, [/source\/"data\/debug-synthetic\.json".*unexpected path/, /26\/26 files/]);
   }],
   ['missing required files and tampered data or bundle are detected', root => {
     fs.rmSync(path.join(root, 'dist/firefox/engine.js'));
@@ -121,6 +122,14 @@ const tests = [
     write(root, 'manifest.json', bytes);
     write(root, 'dist/firefox/manifest.json', bytes);
     expect(root, 1, [/expected Manifest V3/, /expected action\.default_popup/, /content_scripts JS list differs/]);
+  }],
+  ['display page is the only web-accessible resource', root => {
+    const m = JSON.parse(manifest('chrome'));
+    m.web_accessible_resources[0].resources.push('background.js');
+    const bytes = JSON.stringify(m);
+    write(root, 'manifest.chrome.json', bytes);
+    write(root, 'dist/chrome/manifest.json', bytes);
+    expect(root, 1, [/web_accessible_resources must expose only/]);
   }],
   ['missing source bytes, package directory and archive-as-directory fail safely', root => {
     fs.rmSync(path.join(root, 'options.js'));

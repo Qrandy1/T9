@@ -1,5 +1,6 @@
 'use strict';
 
+const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -156,6 +157,7 @@ function createBgInstance(sharedStorage, sharedIDB, fetchCounter) {
 
 class MockEvent {
   constructor(type, o = {}) {
+    this.isTrusted = o.isTrusted !== false;
     this.type = type; this.bubbles = !!o.bubbles; this.cancelable = !!o.cancelable;
     this.composed = o.composed !== undefined ? !!o.composed : true;
     this.key = o.key || ''; this.code = o.code || '';
@@ -386,6 +388,7 @@ async function run() {
     chrome: bg2.clientChrome
   };
   ctObj.globalThis = ctObj;
+  installMockPrivateDisplay(ctObj);
   vm.runInContext(
     sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'],
     vm.createContext(ctObj)
@@ -445,17 +448,17 @@ async function run() {
   inp.setSelectionRange(3, 3);
   inp.dispatchEvent(new MockEvent('input', { bubbles: true }));
   await tick(50);
-  const firstWordBefore = host.shadowRoot.querySelectorAll('.t9-word')[0].textContent.toLowerCase();
+  const firstWordBefore = visualText(host.shadowRoot.querySelectorAll('.t9-word')[0]).toLowerCase();
   const firstIgnoreBtn = host.shadowRoot.querySelectorAll('.t9-item-ignore')[0];
   assert(firstIgnoreBtn, 'Suggestion item must render inline ignore × button');
   firstIgnoreBtn.click();
   await tick(40);
   assert(sharedStorage.ignoredWords && sharedStorage.ignoredWords[firstWordBefore], 'Clicking × must persist word to ignoredWords');
-  const wordsAfterClick = [...host.shadowRoot.querySelectorAll('.t9-word')].map((e) => e.textContent.toLowerCase());
+  const wordsAfterClick = [...host.shadowRoot.querySelectorAll('.t9-word')].map((e) => visualText(e).toLowerCase());
   assert(!wordsAfterClick.includes(firstWordBefore), 'Ignored word must immediately disappear from popup');
 
   // Shift+Delete on next active suggestion
-  const secondWord = host.shadowRoot.querySelectorAll('.t9-word')[0].textContent.toLowerCase();
+  const secondWord = visualText(host.shadowRoot.querySelectorAll('.t9-word')[0]).toLowerCase();
   const shiftDel = new MockEvent('keydown', { key: 'Delete', shiftKey: true, bubbles: true, cancelable: true });
   inp.dispatchEvent(shiftDel);
   await tick(40);

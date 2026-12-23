@@ -72,13 +72,27 @@ async function raceCases(check, worker) {
     await kb.insertText(text);
     await kb.press('Control+Shift+ArrowLeft');
     await page.locator('[data-action=fix]').waitFor({state: 'visible', timeout: 3000});
-    await page.evaluate(() => {
-      const root = document.getElementById('ru-t9-extension-host').shadowRoot;
-      root.querySelector('[data-action=fix]').click();
-      document.querySelector('#editor').setSelectionRange(0, 6);
+    // A real click is required at the privacy boundary. Hold the background
+    // response so changing selection before it arrives is deterministic.
+    await worker.evaluate(() => {
+      const original = ensureReady;
+      self.releaseSelectionQuery = () => { ensureReady = original; };
+      ensureReady = (...args) => {
+        ensureReady = original;
+        return new Promise(resolve => {
+          self.heldSelectionQuery = true;
+          self.releaseSelectionQuery = () => resolve(original(...args));
+        });
+      };
     });
-    await page.waitForTimeout(500);
-    assert.deepEqual(await state(), {text, caretStart: 0, caretEnd: 6});
+    try {
+      await page.locator('[data-action=fix]').click();
+      await page.evaluate(() => document.querySelector('#editor').setSelectionRange(0, 6));
+      assert.equal(await worker.evaluate(() => self.heldSelectionQuery), true);
+      await worker.evaluate(() => self.releaseSelectionQuery());
+      await page.waitForTimeout(500);
+      assert.deepEqual(await state(), {text, caretStart: 0, caretEnd: 6});
+    } finally { await worker.evaluate(() => self.releaseSelectionQuery()).catch(()=>{}); }
   });
   await check('A1 reorder', 'textarea', async (page, kb, state, ghost) => {
     await kb.insertText('прогр');

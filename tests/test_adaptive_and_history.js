@@ -1,3 +1,4 @@
+const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -14,6 +15,7 @@ const optionsHtml = fs.readFileSync(path.join(ROOT, 'options.html'), 'utf8');
 
 class MockEvent {
   constructor(type, o = {}) {
+    this.isTrusted = o.isTrusted !== false;
     this.type = type;
     this.bubbles = Boolean(o.bubbles);
     this.cancelable = Boolean(o.cancelable);
@@ -304,6 +306,7 @@ async function run() {
     chrome: clientChrome
   };
   ctObj.globalThis = ctObj;
+  installMockPrivateDisplay(ctObj);
   vm.runInContext(
     sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['emoji.js'] + '\n' + sources['content.js'],
     vm.createContext(ctObj)
@@ -364,7 +367,7 @@ async function run() {
   assert.notStrictEqual(storageData.autocorrectLog.at(-1).id, firstUndo.id);
   const host = doc.getElementById('ru-t9-extension-host');
   const toastText = host.shadowRoot.querySelector('.t9-toast');
-  assert(toastText.textContent.includes('отключена'), `Expected adaptive disable toast, got "${toastText.textContent}"`);
+  assert(visualText(toastText).includes('отключена'), `Expected adaptive disable toast, got "${visualText(toastText)}"`);
 
   // 3rd attempt must NOT autocorrect
   await typeAndSpace('привет кок');

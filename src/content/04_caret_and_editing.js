@@ -139,7 +139,9 @@
   function isBlockBoundary(node, root) {
     if (!node || node === root || node.nodeType !== 1) return false;
     const tag = (node.tagName || '').toUpperCase();
-    return BLOCK_TAGS.has(tag) || INLINE_VOID_TAGS.has(tag);
+    // Never build a text range spanning a protected/private inline subtree.
+    return BLOCK_TAGS.has(tag) || INLINE_VOID_TAGS.has(tag) || isHiddenContextElement(node) ||
+      isSensitiveField(node) || String(node.getAttribute?.('contenteditable') || '').toLowerCase() === 'false';
   }
 
   function findPreviousTextNodeInBlock(node, root) {
@@ -231,6 +233,7 @@
   }
 
   function getCharAfterCaret(root, caretRange) {
+    if (isPrivateContextBranch(caretRange.endContainer)) return '';
     const container = caretRange.endContainer;
     const offset = caretRange.endOffset;
 
@@ -258,6 +261,7 @@
 
   function collectBackwardSegments(root, caretRange, maxChars, maxSpaces = 3) {
     const segments = [];
+    if (isPrivateContextBranch(caretRange.startContainer)) return segments;
     let collectedLen = 0;
     let curNode = null;
     let curEndOffset = 0;
@@ -288,8 +292,9 @@
     let spaceCount = 0;
     while (curNode && collectedLen < maxChars) {
       if (curEndOffset > 0) {
-        const slice = curNode.data.slice(0, curEndOffset);
-        segments.unshift({ node: curNode, start: 0, end: curEndOffset, text: slice });
+        const start = Math.max(0, curEndOffset - (maxChars - collectedLen));
+        const slice = curNode.data.slice(start, curEndOffset);
+        segments.unshift({ node: curNode, start, end: curEndOffset, text: slice });
         collectedLen += slice.length;
         const matches = slice.match(/[\s\u00A0]/g);
         if (matches) {
@@ -309,6 +314,7 @@
 
   function collectForwardSegments(root, caretRange, maxChars) {
     const segments = [];
+    if (isPrivateContextBranch(caretRange.endContainer)) return segments;
     let collectedLen = 0;
     let curNode = null;
     let curStartOffset = 0;
@@ -339,8 +345,9 @@
 
     while (curNode && collectedLen < maxChars) {
       if (curStartOffset < curNode.data.length) {
-        const slice = curNode.data.slice(curStartOffset);
-        segments.push({ node: curNode, start: curStartOffset, end: curNode.data.length, text: slice });
+        const end = Math.min(curNode.data.length, curStartOffset + maxChars - collectedLen);
+        const slice = curNode.data.slice(curStartOffset, end);
+        segments.push({ node: curNode, start: curStartOffset, end, text: slice });
         collectedLen += slice.length;
         if (/[\s\u200B-\u200D\uFEFF]/.test(slice)) {
           break;
@@ -435,6 +442,9 @@
       .replace(/[\u200B-\u200D\uFEFF]/g, ' ')
       .replace(/\u00A0/g, ' ');
     const afterTail = extractWordTailAfter(forwardText);
+    // A strict context cap may cut a pathological unbroken token in two.
+    // Never convert a truncated tail into an editable replacement range.
+    if (forwardText.length >= 64 && afterTail.length === forwardText.length) return null;
     const isMidWord = afterTail.length > 0;
 
     const segments = collectBackwardSegments(root, caretRange, 192, settings.inlineCalculatorEnabled ? 12 : 6);
@@ -442,6 +452,7 @@
 
     const fullText = segments.map((s) => s.text).join('');
     const cleanText = fullText.replace(/[\u200B-\u200D\uFEFF]/g, ' ').replace(/\u00A0/g, ' ');
+    if (fullText.length >= 192 && !/\s/.test(cleanText)) return null;
 
     if (!isMidWord) {
       const calc = extractInlineCalcFromLine(cleanText, fullText.length, root);
@@ -607,7 +618,7 @@
   }
 
   function getTokenBeforeCursor(target) {
-    if (!target) return null;
+    if (!isContextTargetAllowed(target)) return null;
     if (target.kind === 'input') {
       return getInputTokenBeforeCursor(target.el);
     }

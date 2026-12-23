@@ -188,9 +188,9 @@
   }
 
   let suggestionContext = null;
-  function canAcceptSuggestion(target) {
+  function canAcceptSuggestion(target, index = selectedIndex) {
     return target && activeTarget && activeTarget.el === target.el && !previewOnly(target.el) &&
-      suggestionContext && suggestionContext() &&
+      protectedSuggestionViewReady(index) && isContextTargetAllowed(target) && suggestionContext && suggestionContext() &&
       (settings.popupLayout !== 'ghost' || ghostStillVisible(target));
   }
 
@@ -248,7 +248,7 @@
     };
 
     if (wordInfo.prefix && ignoredWordsSet.has(wordInfo.prefix.toLowerCase())) {
-      debugLog('Слово в словаре исключений (игнор-лист):', wordInfo.prefix);
+      debugLog('Слово в словаре исключений');
       latestRequestId += 1;
       currentAutocorrect = null;
       currentAutocorrectReason = null;
@@ -310,6 +310,7 @@
       }
 
       const dispatchNextQuery = () => {
+        if (!isContextTargetAllowed(target) || !isTargetFocused(target)) { resetRuntimeState(); return; }
         const expectedCursorSnap = getCursorContextSnapshot(target);
         const queryStartedAt = performance.now();
         const topicWords = collectTopicWords(
@@ -341,7 +342,7 @@
           },
           (response) => {
             if (reqId !== latestRequestId || !suggestionContext || !suggestionContext()) return;
-            if (!isExtensionActiveOnSite(target.el) || !settings.showSuggestions || !settings.bigramSuggestions) {
+            if (!isContextTargetAllowed(target) || !settings.showSuggestions || !settings.bigramSuggestions) {
               hidePopup();
               return;
             }
@@ -443,7 +444,7 @@
 
     const expectedSignature = getFieldSignature(target, wordInfo);
     if (!ignoreDismissed && dismissedSignature === expectedSignature) {
-      debugLog('Плашка скрыта пользователем (Esc) для токена:', wordInfo.prefix);
+      debugLog('Плашка скрыта пользователем (Esc)');
       return;
     }
     if (ignoreDismissed) {
@@ -487,6 +488,7 @@
     }
 
     const executeQuery = () => {
+      if (!isContextTargetAllowed(target) || !isTargetFocused(target)) { resetRuntimeState(); return; }
       const expectedCursorSnap = getCursorContextSnapshot(target);
       const queryStartedAt = performance.now();
       const topicWords = collectTopicWords(
@@ -565,7 +567,7 @@
 
       sendBackgroundMessage(messagePayload, (response) => {
         if (reqId !== latestRequestId || !suggestionContext || !suggestionContext()) return;
-        if (!isExtensionActiveOnSite(target.el)) {
+        if (!isContextTargetAllowed(target)) {
           resetRuntimeState();
           return;
         }
@@ -616,8 +618,7 @@
 
         if (!settings.showSuggestions && !liveEmoji) {
           currentMidWordFix = null;
-          isOpen = false;
-          if (popupEl) popupEl.classList.remove('is-open');
+          hidePopup(true, true);
           return;
         }
 
@@ -717,7 +718,7 @@
 
     const delayMs = !isOpen && settings.popupDelayMs > 0 ? settings.popupDelayMs : 0;
     if (delayMs > 0) {
-      debugLog(`Отложенный показ (${delayMs} мс) для:`, wordInfo.prefix);
+      debugLog('Отложенный показ', delayMs);
       popupDelayTimer = setTimeout(() => {
         popupDelayTimer = null;
         if (isTargetFocused(target)) executeQuery();
@@ -1011,7 +1012,8 @@
   }
 
   function applySuggestion(index, options = {}) {
-    if (!canAcceptSuggestion(activeTarget) || index < 0 || index >= suggestions.length) {
+    if (!protectedSuggestionViewReady(index)) return false;
+    if (index < 0 || index >= suggestions.length || !canAcceptSuggestion(activeTarget, index)) {
       hidePopup();
       return false;
     }
@@ -1060,9 +1062,9 @@
     }
 
     const insertText = word + appendSpace;
-    debugLog(isCalc ? 'Принят расчёт:' : 'Принята подсказка:', word, appendSpace ? '(+пробел)' : '');
+    debugLog(isCalc ? 'Принят расчёт' : 'Принята подсказка', Boolean(appendSpace));
 
-    if (!canAcceptSuggestion(acceptedTarget)) return false;
+    if (!canAcceptSuggestion(acceptedTarget, index)) return false;
     const applied = acceptedTarget.kind === 'input'
       ? replaceInputFieldText(acceptedTarget.el, insertText, wordInfo.start, wordInfo.end)
       : replaceCompletionRange(acceptedTarget.el, wordInfo.wordRange, insertText);
@@ -1185,6 +1187,7 @@
   }
 
   function ignoreSuggestionAtIndex(index) {
+    if (!protectedSuggestionViewReady(index)) return;
     if (currentMode === 'calc') return;
     if (index < 0 || index >= suggestions.length) return;
     const rawWord = String(suggestions[index] || '').trim();
@@ -1216,7 +1219,7 @@
       renderSuggestions(lastRenderedPrefix, '');
     }
     showStatusToast(`«${rawWord}» скрыто (в исключениях)`, 1400);
-    debugLog('Слово добавлено в исключения из плашки:', lower);
+    debugLog('Слово добавлено в исключения из плашки');
   }
 
   function trySmartPunctuation(target, key) {
@@ -1353,7 +1356,7 @@
       };
       dismissedSignature = null;
       undoneSignature = null;
-      debugLog('Умная запятая:', edit.displayFrom, '→', edit.displayTo);
+      debugLog('Умная запятая');
       showAutocorrectToast(target, edit.displayFrom, edit.displayTo, false, 'запятая');
       return true;
     }
@@ -1407,7 +1410,7 @@
     };
     dismissedSignature = null;
     undoneSignature = null;
-    debugLog('Умная запятая (CE):', edit.displayFrom, '→', edit.displayTo);
+    debugLog('Умная запятая (CE)');
     showAutocorrectToast(target, edit.displayFrom, edit.displayTo, false, 'запятая');
     return true;
   }

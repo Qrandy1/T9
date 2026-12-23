@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const {privateText} = require('./private_display');
 
 async function layoutCases(context, baseUrl, read, worker) {
   const phrases = [
@@ -19,10 +20,7 @@ async function layoutCases(context, baseUrl, read, worker) {
       const kb = page.keyboard;
       await page.click('#editor');
       await kb.insertText('прогр');
-      await page.waitForFunction(() => {
-        const root = document.getElementById('ru-t9-extension-host')?.shadowRoot;
-        return root?.querySelector('.t9-item, .t9-ghost')?.textContent;
-      }, null, {timeout: 30000});
+      assert.ok(await privateText(page, page.locator('#ru-t9-extension-host .is-open .t9-item.is-active :is(.t9-word,.t9-autocorrect-word,.t9-replace-word), #ru-t9-extension-host .t9-ghost.is-visible').first(), 30000));
       // Wait for the first complete dictionary-backed correction before timing fast bursts.
       await kb.press('Control+a');
       await kb.insertText('првиет');
@@ -84,8 +82,7 @@ async function speedCases(context, baseUrl, worker) {
       const before = await snapshot();
       const kb = page.keyboard;
       for (const ch of 'прогр') await kb.insertText(ch);
-      await page.waitForFunction(() => document.getElementById('ru-t9-extension-host')
-        ?.shadowRoot?.querySelector('.t9-item, .t9-ghost')?.textContent);
+      assert.ok(await privateText(page, page.locator('#ru-t9-extension-host .is-open .t9-item.is-active :is(.t9-word,.t9-autocorrect-word,.t9-replace-word), #ru-t9-extension-host .t9-ghost.is-visible').first(), 30000));
       await kb.press('Tab');
       const length = await page.locator('#editor').evaluate(el => (el.value || el.textContent).length);
       assert.ok(length > 5);

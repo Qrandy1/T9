@@ -3,6 +3,7 @@
 // node tests/e2e/run_e2e.js --firefox --ghost-bench
 const assert = require('node:assert/strict');
 const {withFirefoxSettings} = require('../tests/e2e/firefox');
+const {privateLabels,resolvePrivateParts} = require('../tests/e2e/private_display');
 const {setTimeout: wait} = require('node:timers/promises');
 
 // A scripted typist recognizes only exact continuations of a fixed target.
@@ -28,11 +29,17 @@ function installProbe() {
   function frame() {
     const popup = document.getElementById('ru-t9-extension-host')?.shadowRoot
       ?.querySelector('.is-open[data-layout="ghost"]');
-    const word = popup?.querySelector('.t9-item.is-active .t9-word')?.textContent;
+    function parts(node) {
+      if (!node) return [];
+      if (node.nodeType === 1 && node.hasAttribute('data-t9-private-slot')) return [{slot:node.getAttribute('data-t9-private-slot'),hiddenPrefix:node.classList.contains('t9-prefix')}];
+      if (node.nodeType === 3) return [{text:node.nodeValue || ''}];
+      return Array.from(node.childNodes || []).flatMap(parts);
+    }
+    const wordParts = parts(popup?.querySelector('.t9-item.is-active .t9-word'));
     const rect = popup?.getBoundingClientRect();
-    const shown = word && rect.width && rect.height && rect.right > 0 && rect.bottom > 0 &&
+    const shown = wordParts.length && rect.width && rect.height && rect.right > 0 && rect.bottom > 0 &&
       rect.left < innerWidth && rect.top < innerHeight && Number(getComputedStyle(popup).opacity) > 0;
-    visible = shown ? {word, mode: popup.dataset.ghostMode} : null;
+    visible = shown ? {parts:wordParts, mode: popup.dataset.ghostMode, revision:popup.getAttribute('data-t9-privacy-revision')} : null;
     if (started !== null && shown) {
       times.push(performance.now() - started);
       started = null;
@@ -51,7 +58,18 @@ async function trial(page, baseUrl, wpm, target) {
   await page.evaluate(installProbe);
   const kb = page.keyboard;
   const slot = 12000 / wpm;
-  const read = () => page.evaluate(() => window.ghostProbe());
+  const read = async () => {
+    const state=await page.evaluate(() => window.ghostProbe());
+    if(state.visible) {
+      // Resolve the current opaque slot snapshot in the trusted automation
+      // process, never by writing the word into page-readable JS. A raced
+      // unpainted revision is not counted as a visible candidate.
+      const labels=await privateLabels(page);
+      const word=state.visible.revision===labels.__revision?resolvePrivateParts(state.visible.parts,labels):null;
+      state.visible=word===null?null:{word,mode:state.visible.mode};
+    }
+    return state;
+  };
   const row = {keys: 0, tab: 0, ctrlRight: 0, space: 0, undo: 0, inline: 0, chip: 0};
   const start = performance.now();
   let deadline = start + slot;

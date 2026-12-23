@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
+const {privateText} = require('./private_display');
 
 async function historyCases(check, kinds, commands = ['Control+ArrowRight', 'Alt+ArrowRight', 'Alt+2']) {
   for (const kind of kinds) {
@@ -31,10 +32,18 @@ async function historyCases(check, kinds, commands = ['Control+ArrowRight', 'Alt
       await kb.insertText('доброго ');
       await ghost();
       const [mod, key] = command.split('+');
-      await kb.down(mod);
-      await ghost();
-      const words = await page.locator('.t9-item').evaluateAll(items => items.map(item => item.textContent));
+      // Alt+digit opens the protected alternatives; read actual painted labels
+      // instead of the formerly hidden plaintext in the host DOM. The quick
+      // Alt+Right chord uses the already-painted first word before expansion.
+      const rows = page.locator('#ru-t9-extension-host .t9-item');
+      const wordAt = index => privateText(page, rows.nth(index).locator(':is(.t9-word,.t9-autocorrect-word,.t9-replace-word)').first(), 6000);
+      const words = [await wordAt(0)];
       assert.match(words[0], /времени суток/);
+      await kb.down(mod);
+      if (key === '2') {
+        await page.locator('#ru-t9-extension-host .t9-popup[data-layout="horizontal"][data-t9-privacy-ready="true"]').waitFor({state:'visible', timeout:6000});
+        words[1] = await wordAt(1);
+      }
       await kb.press(key);
       await kb.up(mod);
       const text = (await state()).text;

@@ -1,5 +1,6 @@
 'use strict';
 
+const { visualText } = require('./helpers/mock_private_display');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {createRuntimeHarness, MockEvent, tick} = require('./helpers/mock_env');
@@ -90,12 +91,12 @@ async function run() {
   const popup = getHost().shadowRoot.querySelector('.t9-popup');
   append('р');
   assert.ok(popup.classList.contains('is-open'), 'Do not flash off between matching letters');
-  assert.equal(popup.querySelector('.t9-rest').textContent, 'ый');
+  assert.equal(visualText(popup.querySelector('.t9-rest')), 'ый');
   append('ы');
-  assert.equal(popup.querySelector('.t9-rest').textContent, 'й');
+  assert.equal(visualText(popup.querySelector('.t9-rest')), 'й');
   held[1]({ok:true, suggestions:['добрым']});
   held[0]({ok:true, suggestions:['доброго']});
-  assert.equal(popup.querySelector('.t9-rest').textContent, 'м');
+  assert.equal(visualText(popup.querySelector('.t9-rest')), 'м');
   append('й');
   assert.ok(!popup.classList.contains('is-open'), 'Diverging input must drop the old tail immediately');
   key('Escape');

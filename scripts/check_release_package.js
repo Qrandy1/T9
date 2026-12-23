@@ -11,7 +11,7 @@ const crypto = require('node:crypto');
 const RUNTIME_FILES = Object.freeze([
   'background.js', 'content.js', 'emoji.js', 'engine.js', 'languages.js',
   'options.css', 'options.html', 'options.js', 'popup.css', 'popup.html',
-  'popup.js', 'settings.js',
+  'popup.js', 'settings.js', 'privacy-display.html', 'privacy-display.js',
   'data/bigrams.json', 'data/en_dict.txt.gz', 'data/modern_dict.json',
   'data/neural_lm.bin.gz', 'data/ngrams.bin.gz', 'data/ru_dict.txt.gz',
   'data/ru_morph.bin.gz', 'data/slang_dict.json', 'data/starter_trigrams.json',
@@ -150,6 +150,12 @@ function validateManifest(entry, target, label, issues) {
   }
   if (m.action?.default_popup !== 'popup.html') problem('expected action.default_popup = popup.html');
   if (m.options_ui?.page !== 'options.html') problem('expected options_ui.page = options.html');
+  const war = m.web_accessible_resources;
+  if (!Array.isArray(war) || war.length !== 1 || !plain(war[0]) ||
+      Object.keys(war[0]).length !== 2 || !sameArray(war[0].resources, ['privacy-display.html']) ||
+      !sameArray(war[0].matches, ['<all_urls>'])) {
+    problem('web_accessible_resources must expose only the display-only HTML for matching sites');
+  }
   for (const [field, value] of [['icons', m.icons], ['action.default_icon', m.action?.default_icon]]) {
     if (!plain(value) || Object.keys(value).length !== 2 || value['48'] !== 'icons/icon-48.png' || value['128'] !== 'icons/icon-128.png') problem(`unexpected ${field} (expected the two allowlisted icons)`);
   }

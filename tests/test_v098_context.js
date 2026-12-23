@@ -1,5 +1,6 @@
 'use strict';
 
+const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -158,6 +159,7 @@ function createBgEnv(sharedStorage, sharedIDB, fetchCounter) {
 
 class MockEvent {
   constructor(type, o = {}) {
+    this.isTrusted = o.isTrusted !== false;
     this.type = type; this.bubbles = !!o.bubbles; this.cancelable = !!o.cancelable;
     this.composed = o.composed !== undefined ? !!o.composed : true;
     this.key = o.key || ''; this.code = o.code || '';
@@ -475,6 +477,7 @@ async function run() {
   };
   win.window = win;
   win.globalThis = win;
+  installMockPrivateDisplay(win);
   const cCtx = vm.createContext(win);
   vm.runInContext(sources['languages.js'], cCtx, { filename: 'languages.js' });
   vm.runInContext(sources['settings.js'], cCtx, { filename: 'settings.js' });
@@ -729,7 +732,7 @@ async function run() {
 
   // ArrowDown cycles to 2nd item & keeps inline mode, Tab accepts 2nd suggestion cleanly.
   const itemsBeforeDown = ghostHost.shadowRoot.querySelectorAll('.t9-item');
-  const secondWord = itemsBeforeDown[1] && itemsBeforeDown[1].querySelector('.t9-word').textContent;
+  const secondWord = itemsBeforeDown[1] && visualText(itemsBeforeDown[1].querySelector('.t9-word'));
   assert(secondWord && secondWord.startsWith('прив'), 'Expected 2nd suggestion starting with прив');
   const downEv = new MockEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
   ta.dispatchEvent(downEv);

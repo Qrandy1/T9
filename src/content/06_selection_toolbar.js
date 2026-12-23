@@ -1,8 +1,12 @@
   function hidePunctuationPreview() {
     selPunctuationPreview = null;
     if (!punctPreviewEl) return;
+    clearProtectedLabelsWithin(punctPreviewEl);
+    if (punctPreviewListEl) punctPreviewListEl.textContent = '';
+    hideProtectedDisplayImmediately();
     punctPreviewEl.classList.remove('is-open');
     punctPreviewEl.setAttribute('aria-hidden', 'true');
+    paintProtectedDisplay();
   }
 
   function hideSelectionToolbar(immediate) {
@@ -399,23 +403,25 @@
     if (punctPreviewTitleEl) {
       punctPreviewTitleEl.textContent = `Пунктуация · изменений: ${edits.length || Number(data.changedCount) || 1}`;
     }
-    if (punctPreviewTextEl) punctPreviewTextEl.textContent = fixedText;
+    if (punctPreviewTextEl) setProtectedText(punctPreviewTextEl, fixedText, true);
     if (punctPreviewListEl) {
+      clearProtectedLabelsWithin(punctPreviewListEl);
       punctPreviewListEl.textContent = '';
       for (const edit of edits.slice(0, 8)) {
         const item = document.createElement('div');
         item.className = 't9-punct-item';
         const from = edit.original === '' ? '∅' : String(edit.original);
         const to = edit.replacement === '' ? '∅' : String(edit.replacement);
-        item.textContent = `${from} → ${to}${edit.reason ? ` · ${edit.reason}` : ''}`;
-        if (edit.reason) item.title = edit.reason;
+        setProtectedText(item, `${from} → ${to}${edit.reason ? ` · ${edit.reason}` : ''}`);
         punctPreviewListEl.appendChild(item);
       }
     }
     punctPreviewEl.setAttribute('aria-hidden', 'false');
     const anchor = info.rect || target.el.getBoundingClientRect();
+    measureProtectedLabels();
     positionPunctuationPreview(anchor);
     punctPreviewEl.classList.add('is-open');
+    paintProtectedDisplay();
   }
 
   function runPunctuationPreviewAction(action) {
@@ -433,7 +439,7 @@
       }
       return;
     }
-    if (!target || !target.el || !state.selectionCheck || !state.selectionCheck()) {
+    if (!protectedViewReady(punctPreviewEl) || !target || !target.el || !state.selectionCheck || !state.selectionCheck()) {
       hidePunctuationPreview();
       hideSelectionToolbar();
       return;
@@ -469,7 +475,7 @@
 
   function getEditableSelectionInfo(target) {
     if (!settings.selectionToolbarEnabled || !target || !target.el) return null;
-    if (!isExtensionActiveOnSite(target.el) || isSensitiveField(target.el)) return null;
+    if (!isContextTargetAllowed(target)) return null;
 
     const fieldRect = target.el.getBoundingClientRect();
     if (target.kind === 'input') {

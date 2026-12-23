@@ -33,6 +33,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
 const { buildFixtures } = require('./build_fixtures');
+const {privateLabels, resolvePrivateParts} = require('./private_display');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const FIXTURES_DIR = path.join(ROOT, 'tests', 'e2e', 'fixtures');
@@ -158,33 +159,11 @@ async function readEditorState(page, kind) {
 }
 
 async function clearEditor(page, kind) {
-  await page.evaluate((editorKind) => {
-    if (editorKind === 'textarea') {
-      const el = document.getElementById('editor');
-      el.focus();
-      el.value = '';
-      el.setSelectionRange(0, 0);
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      return;
-    }
-    if (editorKind === 'prosemirror') {
-      const view = window.__pmView;
-      const { state } = view;
-      const tr = state.tr.delete(0, state.doc.content.size);
-      view.dispatch(tr);
-      view.focus();
-      return;
-    }
-    const el = document.getElementById('editor');
-    el.focus();
-    el.textContent = '';
-    const sel = window.getSelection();
-    const r = document.createRange();
-    r.selectNodeContents(el);
-    r.collapse(true);
-    sel.removeAllRanges();
-    sel.addRange(r);
-  }, kind);
+  // The privacy boundary deliberately ignores page-fabricated input events.
+  // Clear through the native editor path, like the user.
+  await page.locator('#editor').focus();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
   await page.waitForTimeout(80);
 }
 
@@ -196,6 +175,9 @@ async function waitForVisibleT9Ui(page, timeoutMs = 6000, textPredicate = null) 
       if (!host || !host.shadowRoot) return null;
       const popup = host.shadowRoot.querySelector('.t9-popup');
       const ghost = host.shadowRoot.querySelector('.t9-ghost');
+      const parts = node => !node ? [] : node.nodeType === 1 && node.hasAttribute('data-t9-private-slot')
+        ? [{slot: node.getAttribute('data-t9-private-slot'), hiddenPrefix: node.classList.contains('t9-prefix')}]
+        : node.nodeType === 3 ? [{text: node.nodeValue || ''}] : Array.from(node.childNodes || []).flatMap(parts);
       const inspect = (el, kind) => {
         if (!el) return null;
         const cs = getComputedStyle(el);
@@ -209,9 +191,9 @@ async function waitForVisibleT9Ui(page, timeoutMs = 6000, textPredicate = null) 
           kind,
           layout: el.dataset ? (el.dataset.layout || '') : '',
           ghostMode: el.getAttribute ? (el.getAttribute('data-ghost-mode') || '') : '',
-          text: (el.textContent || '').trim(),
-          activeText: activeEl ? (activeEl.textContent || '').trim() : (el.textContent || '').trim(),
-          activeWord: wordEl ? (wordEl.textContent || '').trim() : '',
+          text: parts(el.getAttribute('data-ghost-mode') === 'inline' ? (wordEl || activeEl || el) : el),
+          activeText: parts(el.getAttribute('data-ghost-mode') === 'inline' ? (wordEl || activeEl || el) : (activeEl || el)),
+          activeWord: parts(wordEl),
           rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height },
           vw: window.innerWidth,
           vh: window.innerHeight
@@ -219,7 +201,15 @@ async function waitForVisibleT9Ui(page, timeoutMs = 6000, textPredicate = null) 
       };
       return inspect(popup, popup?.dataset.layout === 'ghost' ? 'ghost' : 'popup') || inspect(ghost, 'ghost');
     });
-    if (ui && (!textPredicate || textPredicate(ui))) return ui;
+    if (ui) {
+      const labels = await privateLabels(page);
+      const fields = ['text', 'activeText', 'activeWord'];
+      const resolved = fields.map(key => resolvePrivateParts(ui[key], labels));
+      if (resolved.every(value => value !== null)) {
+        fields.forEach((key, index) => { ui[key] = resolved[index].trim(); });
+        if (!textPredicate || textPredicate(ui)) return ui;
+      }
+    }
     await page.waitForTimeout(60);
   }
   return null;

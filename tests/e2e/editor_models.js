@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const {setTimeout: wait} = require('node:timers/promises');
+const {privateText} = require('./private_display');
 
 function readModel(kind) {
   const el = document.getElementById('editor');
@@ -65,10 +66,8 @@ async function editorCase(page, baseUrl, kind, key) {
   });
   // Separate typing from the edit in Quill and ProseMirror history.
   await wait(1150);
-  const hint = await page.evaluate(() => {
-    const popup = document.getElementById('ru-t9-extension-host').shadowRoot.querySelector('.is-open[data-ghost-mode]');
-    return {mode: popup.dataset.ghostMode, word: popup.querySelector('.is-active .t9-word').textContent};
-  });
+  const mode = await page.evaluate(() => document.getElementById('ru-t9-extension-host').shadowRoot.querySelector('.is-open[data-ghost-mode]').dataset.ghostMode);
+  const hint = {mode, word:await privateText(page,'#ru-t9-extension-host .is-open[data-ghost-mode] .is-active .t9-word')};
   const preview = kind === 'slate';
   const verify = async (text, focused = true, undo = 1, redo = 0) => {
     await wait(200);
@@ -142,7 +141,7 @@ async function navigationCase(page, baseUrl, kind) {
   await verify('прогр');
   await hint.waitFor({state:'visible', timeout:6000});
   if (!preview) {
-    const word = await hint.textContent();
+    const word = await privateText(page,hint);
     await kb.press('Tab');
     await verify(word + ' ');
     await kb.press('Backspace');
@@ -151,7 +150,7 @@ async function navigationCase(page, baseUrl, kind) {
   await openEditor(page, baseUrl, kind);
   await kb.insertText('доброго ');
   await hint.waitFor({state:'visible', timeout:6000});
-  assert.equal(await hint.textContent(), 'времени суток');
+  assert.equal(await privateText(page,hint), 'времени суток');
   await verify('доброго ');
   await kb.press('Control+ArrowRight');
   await verify(preview ? 'доброго ' : 'доброго времени ');

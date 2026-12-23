@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { chromium } = require('playwright');
+const {privateLabels, resolvePrivateParts} = require('./private_display');
 
 async function rmDirSafe(dirPath) {
   for (let i = 0; i < 6; i += 1) {
@@ -61,7 +62,7 @@ async function waitForSwReady(serviceWorker) {
 }
 
 async function inspectPopupInContext(pageOrFrame) {
-  return pageOrFrame
+  const ui = await pageOrFrame
     .evaluate(() => {
       const host = document.getElementById('ru-t9-extension-host');
       if (!host || !host.shadowRoot) return null;
@@ -76,21 +77,28 @@ async function inspectPopupInContext(pageOrFrame) {
       if (!visible) return null;
       const rect = popup.getBoundingClientRect();
       if (!(rect.width > 0 && rect.height > 0)) return null;
-      const items = Array.from(popup.querySelectorAll('.t9-item')).map((el) => {
-        const w = el.querySelector('.t9-word, .t9-autocorrect-word, .t9-replace-word');
-        return (w ? w.textContent : el.textContent || '').trim();
-      });
+      const parts = node => !node ? [] : node.nodeType === 1 && node.hasAttribute('data-t9-private-slot')
+        ? [{slot: node.getAttribute('data-t9-private-slot'), hiddenPrefix: node.classList.contains('t9-prefix')}]
+        : node.nodeType === 3 ? [{text: node.nodeValue || ''}] : Array.from(node.childNodes || []).flatMap(parts);
+      const items = Array.from(popup.querySelectorAll('.t9-item')).map((el) => parts(el.querySelector('.t9-word, .t9-autocorrect-word, .t9-replace-word') || el));
       const activeEl = popup.querySelector('.t9-item.is-active') || popup.querySelector('.t9-item');
       const activeWordEl = activeEl
         ? activeEl.querySelector('.t9-word, .t9-autocorrect-word, .t9-replace-word')
         : null;
       return {
-        text: (popup.textContent || '').trim(),
-        activeText: (activeWordEl ? activeWordEl.textContent : activeEl ? activeEl.textContent : '').trim(),
+        text: parts(popup),
+        activeText: parts(activeWordEl || activeEl),
         items
       };
     })
     .catch(() => null);
+  if (!ui) return null;
+  const labels = await privateLabels(pageOrFrame);
+  const items = ui.items.map(parts => resolvePrivateParts(parts, labels));
+  const text = resolvePrivateParts(ui.text, labels);
+  const activeText = resolvePrivateParts(ui.activeText, labels);
+  if (text === null || activeText === null || items.some(value => value === null)) return null;
+  return {text: text.trim(), activeText: activeText.trim(), items: items.map(value => value.trim())};
 }
 
 async function waitForPopup(pageOrFrame, timeoutMs = 6000, predicate = null) {
@@ -172,13 +180,9 @@ async function getIdbSnapshotCount(serviceWorker) {
 }
 
 async function clearTextarea(page, selector = '#editor') {
-  await page.evaluate((sel) => {
-    const el = document.querySelector(sel);
-    el.focus();
-    el.value = '';
-    el.setSelectionRange(0, 0);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-  }, selector);
+  await page.locator(selector).focus();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
   await page.waitForTimeout(80);
 }
 
@@ -645,11 +649,11 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
       flatten: false
     });
     let cdpReqSeq = 1;
-    const sendIncog = (method, params = {}) =>
+    const sendToSession = (targetSessionId, method, params = {}) =>
       new Promise((resolve, reject) => {
         const id = cdpReqSeq++;
         const onMsg = (ev) => {
-          if (ev.sessionId !== sessionId) return;
+          if (ev.sessionId !== targetSessionId) return;
           const parsed = JSON.parse(ev.message);
           if (parsed.id === id) {
             bcdp.off('Target.receivedMessageFromTarget', onMsg);
@@ -658,8 +662,9 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
           }
         };
         bcdp.on('Target.receivedMessageFromTarget', onMsg);
-        bcdp.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id, method, params }) }).catch(reject);
+        bcdp.send('Target.sendMessageToTarget', { sessionId: targetSessionId, message: JSON.stringify({ id, method, params }) }).catch(reject);
       });
+    const sendIncog = (method, params = {}) => sendToSession(sessionId, method, params);
     const evalIncog = async (expression) => {
       const res = await sendIncog('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
       if (res && res.exceptionDetails) {
@@ -673,26 +678,63 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
       await sendIncog('Input.dispatchKeyEvent', down);
       await sendIncog('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode });
     };
-    const getIncogPopup = () =>
-      evalIncog(`(() => {
+    const readRendererLabels = async () => {
+      const {frameTree} = await sendIncog('Page.getFrameTree');
+      const walk = tree => [tree.frame, ...(tree.childFrames || []).flatMap(walk)];
+      const renderer = walk(frameTree).find(frame => /^(?:chrome|moz)-extension:\/\/[^/]+\/privacy-display\.html(?:[?#]|$)/.test(frame.url));
+      if (!renderer) return {};
+      const expr = `({...Object.fromEntries(Array.from(document.querySelectorAll('.t9-private-text[data-t9-private-slot]')).map(el=>[el.getAttribute('data-t9-private-slot'),el.textContent || ''])),__announcement:document.getElementById('t9-private-announcement')?.textContent || ''})`;
+      // CDP runs this in the extension frame, never in the hostile page world.
+      try {
+        const {executionContextId} = await sendIncog('Page.createIsolatedWorld', {frameId: renderer.id, worldName: 'T9 test inspector'});
+        const res = await sendIncog('Runtime.evaluate', {expression: expr, contextId: executionContextId, returnByValue: true});
+        if (res.exceptionDetails) throw Error('renderer evaluation failed');
+        return res.result.value || {};
+      } catch (_) {
+        // Chromium may place the extension HTML in a separate process (OOPIF).
+        const attach = await bcdp.send('Target.attachToTarget', {targetId: renderer.id, flatten: false});
+        try {
+          const res = await sendToSession(attach.sessionId, 'Runtime.evaluate', {expression: expr, returnByValue: true});
+          if (res.exceptionDetails) throw Error('renderer OOPIF evaluation failed');
+          return res.result.value || {};
+        } finally { await bcdp.send('Target.detachFromTarget', {sessionId: attach.sessionId}).catch(()=>{}); }
+      }
+    };
+    const getIncogPopup = async () => {
+      const ui = await evalIncog(`(() => {
         const host = document.getElementById('ru-t9-extension-host');
         if (!host || !host.shadowRoot) return null;
         const p = host.shadowRoot.querySelector('.t9-popup');
         if (!p || !p.classList.contains('is-open')) return null;
-        const items = Array.from(p.querySelectorAll('.t9-item')).map(el => {
-          const w = el.querySelector('.t9-word, .t9-autocorrect-word, .t9-replace-word');
-          return (w ? w.textContent : el.textContent || '').trim();
-        });
-        return { items, text: p.textContent.trim() };
+        const parts = node => !node ? [] : node.nodeType === 1 && node.hasAttribute('data-t9-private-slot')
+          ? [{slot:node.getAttribute('data-t9-private-slot'),hiddenPrefix:node.classList.contains('t9-prefix')}] : node.nodeType === 3
+          ? [{text:node.nodeValue || ''}] : Array.from(node.childNodes || []).flatMap(parts);
+        return {items:Array.from(p.querySelectorAll('.t9-item')).map(el=>parts(el.querySelector('.t9-word, .t9-autocorrect-word, .t9-replace-word') || el)),text:parts(p)};
       })()`);
-    const clearIncogEditor = () =>
-      evalIncog(`(() => {
-        const el = document.getElementById('editor');
-        el.focus();
-        el.value = '';
-        el.setSelectionRange(0, 0);
-        el.dispatchEvent(new Event('input', { bubbles: true }));
+      if (!ui) return null;
+      const labels = await readRendererLabels().catch(()=>({}));
+      const items = ui.items.map(parts=>resolvePrivateParts(parts, labels));
+      const text = resolvePrivateParts(ui.text, labels);
+      return text === null || items.some(v=>v === null) ? null : {items:items.map(v=>v.trim()),text:text.trim()};
+    };
+    const clickIncog = async selector => {
+      const point = await evalIncog(`(() => {
+        const btn = document.getElementById('ru-t9-extension-host')?.shadowRoot?.querySelector(${JSON.stringify(selector)});
+        if (!btn || btn.hidden) return null;
+        const r = btn.getBoundingClientRect();
+        return r.width && r.height ? {x:r.x+r.width/2,y:r.y+r.height/2} : null;
       })()`);
+      if (!point) return false;
+      await sendIncog('Input.dispatchMouseEvent', {type:'mousePressed',button:'left',clickCount:1,...point});
+      await sendIncog('Input.dispatchMouseEvent', {type:'mouseReleased',button:'left',clickCount:1,...point});
+      return true;
+    };
+    const clearIncogEditor = async () => {
+      await evalIncog(`document.getElementById('editor').focus()`);
+      await sendIncog('Input.dispatchKeyEvent', {type:'keyDown', key:'a', code:'KeyA', modifiers:2, windowsVirtualKeyCode:65});
+      await sendIncog('Input.dispatchKeyEvent', {type:'keyUp', key:'a', code:'KeyA', modifiers:2, windowsVirtualKeyCode:65});
+      await pressIncogKey('Backspace', 'Backspace', 8);
+    };
 
     await new Promise((r) => setTimeout(r, 600));
     await clearIncogEditor();
@@ -709,13 +751,7 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
     );
     const ignoredWordInIncog = incogUi1.items[0].toLowerCase();
 
-    const clickedIgnore = await evalIncog(`(() => {
-      const host = document.getElementById('ru-t9-extension-host');
-      const btn = host && host.shadowRoot && host.shadowRoot.querySelector('.t9-item-ignore');
-      if (!btn) return false;
-      btn.click();
-      return true;
-    })()`);
+    const clickedIgnore = await clickIncog('.t9-item-ignore');
     assert.equal(clickedIgnore, true, 'C3b: ignore button must exist in incognito popup');
     await waitForCondition(
       async () => {
@@ -763,18 +799,7 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
       5000,
       'C3b autocorrect in incognito'
     );
-    const clickedNever = await waitForCondition(
-      () =>
-        evalIncog(`(() => {
-          const host = document.getElementById('ru-t9-extension-host');
-          const btn = host && host.shadowRoot && host.shadowRoot.querySelector('.t9-toast-never');
-          if (!btn || btn.hidden) return false;
-          btn.click();
-          return true;
-        })()`),
-      4000,
-      'C3b click Не исправлять in incognito toast'
-    );
+    const clickedNever = await waitForCondition(() => clickIncog('.t9-toast-never'), 4000, 'C3b click Не исправлять in incognito toast');
     assert.equal(clickedNever, true);
     await waitForCondition(
       async () => (await evalIncog(`document.getElementById('editor').value`)).includes('првиет'),
@@ -869,13 +894,8 @@ async function testC4CrossHostIframeFieldMutationAndSpa({ context, serviceWorker
   )}`;
   const assertFramePolicy = async (page, frame, selector, shouldWork, label) => {
     await frame.click(selector);
-    await frame.evaluate((sel) => {
-      const el = document.querySelector(sel);
-      el.focus();
-      el.value = '';
-      el.setSelectionRange(0, 0);
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    }, selector);
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
     await page.waitForTimeout(100);
     await page.keyboard.type('прогр', { delay: 20 });
     if (shouldWork) {
