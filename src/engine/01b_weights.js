@@ -353,6 +353,9 @@
     FUZZY_EN_APOS_BONUS: 0.85, // Лог-бонус точного восстановления пропущенного EN-апострофа (dont -> don't)
     FUZZY_HIGH_FREQ_COST_THRESHOLD: 20000, // Порог частоты, открывающий highFreqMaxCost
     FUZZY_SCORE_COST_SLOPE: 2.45, // Вес штрафа adjCost в итоговом fuzzy-скоре
+    FUZZY_EDGE_EDIT_BONUS: 0.55, // Бонус уверенности для 1-замены в первой/последней букве при точном остальном совпадении
+    FUZZY_OOV_PREFIX_DOM_FACTOR: 1.0, // Фактор доминирования префикса для уверенной 1-edit правки OOV-слова
+    FUZZY_VALID_FORM_LEMMA_MIN_FREQ: 10, // Мин. частота леммы для защиты корректной редкой словоформы из словаря
     FUZZY_GUARD_DISTANT_SAME_COST: 1.15, // Анти-FP: мин. стоимость дальней замены той же длины (4..6)
     FUZZY_GUARD_DISTANT_SAME_MAX_FREQ: 250000, // Анти-FP: макс. частота блокируемой дальней замены той же длины
     FUZZY_GUARD_DISTANT_SHORT_COST: 0.85, // Анти-FP: мин. стоимость укорачивания короткого (<=5) слова

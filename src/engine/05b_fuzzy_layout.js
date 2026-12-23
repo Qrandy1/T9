@@ -238,6 +238,7 @@
   const FUZZY_W_EN_APOS_MIN_FREQ = T9_WEIGHTS.FUZZY_EN_APOS_MIN_FREQ;
   const FUZZY_W_EN_APOS_BONUS = T9_WEIGHTS.FUZZY_EN_APOS_BONUS;
   const FUZZY_W_SCORE_COST_SLOPE = T9_WEIGHTS.FUZZY_SCORE_COST_SLOPE;
+  const FUZZY_W_EDGE_EDIT_BONUS = T9_WEIGHTS.FUZZY_EDGE_EDIT_BONUS;
 
   const FUZZY_SCORERS = registerPipelineScorers('fuzzy', [
     {
@@ -330,6 +331,15 @@
       description: 'Персональный тайбрейк по тепловой карте соседних клавиш пользователя',
       score(cand) {
         return cand.personalTieBonus || 0;
+      }
+    },
+    {
+      id: 'fuzzy.edge_edit',
+      pipeline: 'fuzzy',
+      stage: 'scoring',
+      description: 'Бонус уверенности для одиночной замены в первой или последней букве',
+      score(cand) {
+        return cand.isEdgeEdit ? FUZZY_W_EDGE_EDIT_BONUS : 0;
       }
     },
     {
@@ -1099,6 +1109,27 @@
   }
 
   // Этап 2 + Этап 3 + Этап 5 (кандидатные фильтры и защиты) для одного fuzzy-кандидата
+  function isKnownValidRuWordForm(state, lowerQuery, normQuery) {
+    if (!/^[а-яё]+$/.test(lowerQuery) || !state.context || !state.context.ruMorph) return false;
+    const ruMorph = state.context.ruMorph;
+    if (typeof analyzeRuNominalWord !== 'function') return false;
+    const folded = normQuery || lowerQuery;
+    const analyses = analyzeRuNominalWord(lowerQuery, folded, ruMorph);
+    if (!Array.isArray(analyses) || analyses.length === 0) return false;
+    for (let i = 0; i < analyses.length; i += 1) {
+      const a = analyses[i];
+      if (!a || (a.pos !== 'noun' && a.pos !== 'adj')) continue;
+      const lemmas = a.pos === 'noun' ? ruMorph.nounLemmas : ruMorph.adjLemmas;
+      if (!lemmas || a.lemmaIdx < 0 || a.lemmaIdx >= lemmas.length) continue;
+      const lemma = String(lemmas[a.lemmaIdx] || '').toLowerCase();
+      if (!lemma) continue;
+      const lemmaNorm = normalizeWithFold(lemma, state.foldCfg);
+      const freq = getBestKnownFrequency(state.index, lemma, lemmaNorm, state.yoMode);
+      if (freq >= T9_WEIGHTS.FUZZY_VALID_FORM_LEMMA_MIN_FREQ) return true;
+    }
+    return false;
+  }
+
   function scoreAndPushFuzzyCandidate(state, word, freq, adjCost, edits, langId, kindFlags, targetNormForPhon, personalTieBonus) {
     const w = state.fw;
     const normQuery = state.normQuery;
@@ -1168,6 +1199,11 @@
       word.length >= 2 &&
       normQuery[0] === normalizeWithFold(word[1], state.foldCfg) &&
       normQuery[1] === normalizeWithFold(word[0], state.foldCfg);
+    const isEdgeEdit =
+      langId === 'en' &&
+      edits === 1 &&
+      candNorm.length === normQuery.length &&
+      (candNorm.slice(1) === normQuery.slice(1) || candNorm.slice(0, -1) === normQuery.slice(0, -1));
 
     const cand = {
       score: 0,
@@ -1181,6 +1217,7 @@
       grammarMult,
       sameFirst,
       firstTwoSwap,
+      isEdgeEdit,
       hasTopicMatch: Boolean(state.topicSet && adjCost <= FUZZY_W_TOPIC_MAX_COST && state.topicSet.has(word)),
       isPhoneticIdentity: Boolean(
         state.queryPhonKey &&
@@ -1210,6 +1247,7 @@
       state.aggressiveness !== 'strict' &&
       !hasBoost &&
       !ctxMatch &&
+      !isEdgeEdit &&
       edits === 1 &&
       ((candNorm.length === normQuery.length && normQuery.length >= 4 && normQuery.length <= 6 && adjCost >= w.guardDistSameCost && effectiveFreq < w.guardDistSameMaxFreq) ||
         (normQuery.length <= 5 && candNorm.length < normQuery.length && adjCost >= w.guardDistShortCost && effectiveFreq < w.guardDistShortMaxFreq));
@@ -1247,7 +1285,10 @@
       }
     }
 
+    const protectedKnownRuWord =
+      state.knownFreq > 0 && !hasBoost && !ctxMatch && isKnownValidRuWordForm(state, state.lowerQuery, normQuery);
     const canAutocorrect =
+      !protectedKnownRuWord &&
       !isDistantUnseenSubstitution &&
       !isAggressiveShrinkToTiny &&
       !isOverAggressiveShortRewrite &&
@@ -1257,6 +1298,7 @@
 
     state.fuzzyCandidates.push({
       word,
+      candNorm,
       freq: effectiveFreq,
       contextFreq: effectiveFreq * contextMult * Math.max(1, grammarMult),
       hasBigram: Boolean(ctxMatch),
@@ -1656,17 +1698,39 @@
   // Этап 5: выбор победителя автокоррекции (layout vs fuzzy, prefix dominance) и extras
   function finalizeFuzzyAutocorrect(state, layoutWord, layoutPrefixWords) {
     let autocorrect = null;
-    const bestFuzzy = state.fuzzyCandidates[0] || null;
+    const allCandidates = state.fuzzyCandidates;
+    let bestFuzzy = allCandidates[0] || null;
+    if (bestFuzzy && bestFuzzy.canAutocorrect) {
+      const bestPrefixWord = state.opts.bestPrefixWord || '';
+      const bestPrefixNorm = bestPrefixWord ? normalizeWithFold(bestPrefixWord, state.foldCfg) : '';
+      const isBestPrefixMissingLast = Boolean(
+        bestPrefixNorm &&
+        bestPrefixNorm.length === state.normQuery.length + 1 &&
+        bestPrefixNorm.startsWith(state.normQuery)
+      );
+      if (isBestPrefixMissingLast) {
+        for (let i = 0; i < allCandidates.length; i += 1) {
+          const c = allCandidates[i];
+          if (c.canAutocorrect && c.edits === 1 && c.candNorm === bestPrefixNorm) {
+            bestFuzzy = c;
+            break;
+          }
+        }
+      }
+    }
 
     if (layoutWord) {
-      if (layoutWord.missingSoftSign || !bestFuzzy || layoutWord.freq >= bestFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_VS_FUZZY_RATIO) {
+      const layoutCompareFuzzy = bestFuzzy || allCandidates[0] || null;
+      if (layoutWord.missingSoftSign || !layoutCompareFuzzy || layoutWord.freq >= layoutCompareFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_VS_FUZZY_RATIO) {
         autocorrect = { word: layoutWord.word, reason: 'layout', freq: layoutWord.freq };
       }
     }
 
     if (!autocorrect && bestFuzzy && bestFuzzy.canAutocorrect) {
-      const bfNorm = normalizeWithFold(bestFuzzy.word, state.foldCfg);
-      const selfIsBestPrefix = Boolean(state.opts.bestPrefixWord && state.opts.bestPrefixWord === bestFuzzy.word);
+      const bfNorm = bestFuzzy.candNorm || normalizeWithFold(bestFuzzy.word, state.foldCfg);
+      const bestPrefixNorm =
+        state.opts.bestPrefixWord ? normalizeWithFold(state.opts.bestPrefixWord, state.foldCfg) : '';
+      const selfIsBestPrefix = Boolean(bestPrefixNorm && bestPrefixNorm === bfNorm);
       const competingPrefixFreq = selfIsBestPrefix ? (Number(state.opts.secondPrefixFreq) || 0) : state.bestPrefixFreq;
       const isMissingSingleLastChar =
         Boolean(state.opts.isCommittedWord) &&
@@ -1674,9 +1738,14 @@
         bfNorm.length === state.normQuery.length + 1 &&
         bfNorm.startsWith(state.normQuery) &&
         bestFuzzy.freq >= T9_WEIGHTS.FUZZY_MISSING_LAST_MIN_FREQ;
-      const effectiveDomFactor = isMissingSingleLastChar
+      let effectiveDomFactor = isMissingSingleLastChar
         ? (bestFuzzy.freq >= T9_WEIGHTS.FUZZY_MISSING_LAST_HIGH_FREQ ? T9_WEIGHTS.FUZZY_MISSING_LAST_DOM_HIGH : T9_WEIGHTS.FUZZY_MISSING_LAST_DOM_MID)
         : state.thresholds.prefixDominanceFactor;
+      const isConfidentOovSingleEdit =
+        state.knownFreq === 0 && bestFuzzy.edits === 1 && !bestFuzzy.hasBigram;
+      if (isConfidentOovSingleEdit) {
+        effectiveDomFactor = Math.min(effectiveDomFactor, T9_WEIGHTS.FUZZY_OOV_PREFIX_DOM_FACTOR);
+      }
       if (competingPrefixFreq === 0 || state.overrideMode || bestFuzzy.contextFreq >= competingPrefixFreq * effectiveDomFactor) {
         autocorrect = { word: bestFuzzy.word, reason: 'typo', freq: bestFuzzy.freq };
       }

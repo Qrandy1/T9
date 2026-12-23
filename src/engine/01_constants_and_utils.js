@@ -23,7 +23,7 @@
     ru: 3500,
     en: 1500
   };
-  const MAX_DEL_BUCKET = 16;
+  const MAX_DEL_BUCKET = 64;
   const EMPTY_DEL_KEY = -2147483648;
   const DEL_BUCKET_BUF = new Int32Array(MAX_DEL_BUCKET);
   const MAX_DP_LEN = 32;
