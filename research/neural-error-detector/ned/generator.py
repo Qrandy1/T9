@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import Any
 
 from .common import (
@@ -49,16 +49,18 @@ ERROR_TYPES = (
     "duplication",
     "wrong_layout",
     "multi_error",
+    "fast_typing",
 )
 
 ERROR_WEIGHTS = {
-    "key_neighbor": 0.22,
-    "deletion": 0.17,
-    "insertion": 0.16,
-    "transposition": 0.13,
-    "duplication": 0.11,
-    "wrong_layout": 0.11,
-    "multi_error": 0.10,
+    "key_neighbor": 0.19,
+    "deletion": 0.13,
+    "insertion": 0.12,
+    "transposition": 0.12,
+    "duplication": 0.08,
+    "wrong_layout": 0.09,
+    "multi_error": 0.12,
+    "fast_typing": 0.15,
 }
 
 NEGATIVE_CATEGORY_WEIGHTS = {
@@ -80,6 +82,8 @@ POSITIVE_CATEGORY_WEIGHTS = {
 }
 
 SINGLE_ERROR_TYPES = ("key_neighbor", "deletion", "insertion", "transposition", "duplication", "wrong_layout")
+MULTI_ERROR_TYPES = ("key_neighbor", "deletion", "insertion", "transposition", "duplication")
+FAST_TYPING_OPS = ("key_neighbor", "deletion", "insertion", "transposition", "duplication")
 
 _TOKEN_LEN_MIN = 2
 _TOKEN_LEN_MAX = 32
@@ -186,29 +190,61 @@ def _apply_single_error(token: str, error_type: str, rng: random.Random) -> str 
     raise ValueError(f"unknown error type: {error_type}")
 
 
-def apply_error(token: str, error_type: str, rng: random.Random) -> str | None:
-    """Apply one synthetic error operation; returns None if not applicable."""
-    for _ in range(12):
+def _apply_error_once(token: str, ops: list[str], rng: random.Random) -> tuple[str | None, list[str]]:
+    cur = token
+    applied: list[str] = []
+    for op in ops:
+        nxt = _apply_single_error(cur, op, rng)
+        if nxt is None or nxt == cur:
+            return None, []
+        cur = nxt
+        applied.append(op)
+    return cur, applied
+
+
+def apply_error_with_ops(token: str, error_type: str, rng: random.Random) -> tuple[str | None, list[str]]:
+    """Apply one synthetic error scenario; returns (token, applied operation list).
+
+    ``multi_error`` combines 2-3 independent errors; ``fast_typing`` models a
+    rapid burst of slips (adjacent transposition/duplication, neighbour swaps,
+    dropped or extra characters).  Retries keep outputs valid and non-trivial.
+    """
+    for _ in range(16):
         if error_type == "multi_error":
-            first, second = rng.sample(SINGLE_ERROR_TYPES, 2)
-            mid = _apply_single_error(token, first, rng)
-            if mid is None:
-                continue
-            out = _apply_single_error(mid, second, rng)
+            n_ops = 3 if rng.random() < 0.35 else 2
+            ops = [rng.choice(MULTI_ERROR_TYPES) for _ in range(n_ops)]
+        elif error_type == "fast_typing":
+            n_ops = 3 if rng.random() < 0.35 else 2
+            ops = []
+            for _ in range(n_ops):
+                r = rng.random()
+                if r < 0.34:
+                    ops.append(rng.choice(("transposition", "duplication")))
+                elif r < 0.68:
+                    ops.append("key_neighbor")
+                else:
+                    ops.append(rng.choice(("deletion", "insertion")))
+        elif error_type in SINGLE_ERROR_TYPES:
+            ops = [error_type]
         else:
-            out = _apply_single_error(token, error_type, rng)
+            raise ValueError(f"unknown error type: {error_type}")
+        out, applied = _apply_error_once(token, ops, rng)
         if out is None:
             continue
-        if out == token:
-            continue
-        if out.casefold() == token.casefold():
+        if out == token or out.casefold() == token.casefold():
             continue
         if not (_TOKEN_LEN_MIN <= len(out) <= _TOKEN_LEN_MAX):
             continue
         if not _valid_token(out):
             continue
-        return out
-    return None
+        return out, applied
+    return None, []
+
+
+def apply_error(token: str, error_type: str, rng: random.Random) -> str | None:
+    """Apply one synthetic error operation; returns None if not applicable."""
+    out, _ops = apply_error_with_ops(token, error_type, rng)
+    return out
 
 
 def _entries_by_category(entries: list[LexiconEntry]) -> dict[str, list[LexiconEntry]]:
@@ -217,6 +253,37 @@ def _entries_by_category(entries: list[LexiconEntry]) -> dict[str, list[LexiconE
         out[e.category].append(e)
     for cat in out:
         out[cat].sort(key=lambda e: (e.token, e.family))
+    return out
+
+
+def _balanced_category_quota(weights: dict[str, float], total: int, caps: dict[str, int]) -> dict[str, int]:
+    """Weighted quota capped per category by available unique-token capacity."""
+    if total <= 0 or not weights:
+        return {}
+    active = {k: float(v) for k, v in weights.items() if float(v) > 0.0 and caps.get(k, 0) > 0}
+    if not active:
+        return {}
+    out: dict[str, int] = {k: 0 for k in active}
+    remaining = int(total)
+    while remaining > 0 and active:
+        round_q = weighted_quota(active, remaining)
+        progressed = False
+        for k in sorted(list(active)):
+            want = round_q.get(k, 0)
+            room = int(caps.get(k, 0)) - out[k]
+            take = min(want, room)
+            if take > 0:
+                out[k] += take
+                remaining -= take
+                progressed = True
+            if out[k] >= int(caps.get(k, 0)):
+                active.pop(k, None)
+        if not progressed:
+            break
+    if remaining > 0:
+        extra = weighted_quota({k: float(v) for k, v in weights.items() if float(v) > 0.0}, remaining)
+        for k, v in extra.items():
+            out[k] = out.get(k, 0) + int(v)
     return out
 
 
@@ -230,44 +297,34 @@ def _sample_negatives(
     if n_neg <= 0:
         return []
     by_cat = _entries_by_category(entries_split)
+    caps = {
+        c: len({e.token.casefold() for e in by_cat[c]})
+        for c in sorted(by_cat)
+        if by_cat[c]
+    }
     present = {c: NEGATIVE_CATEGORY_WEIGHTS.get(c, 0.1) for c in sorted(by_cat) if by_cat[c]}
-    quota = weighted_quota(present, n_neg)
+    quota = _balanced_category_quota(present, n_neg, caps)
     selected: list[LexiconEntry] = []
     seen_tokens: set[str] = set()
-    overflow: list[LexiconEntry] = []
-    leftover = 0
     for cat in sorted(by_cat):
         q = quota.get(cat, 0)
+        if q <= 0:
+            continue
         pool = list(by_cat[cat])
         # deterministic shuffle by hash (independent of rng call order)
         pool.sort(key=lambda e: stable_hash_hex(seed, "neg-pool", split, e.family, e.token))
         taken = 0
         for e in pool:
             if taken >= q:
-                overflow.append(e)
-                continue
-            key = e.token.casefold()
-            if key in seen_tokens:
-                overflow.append(e)
-                continue
-            seen_tokens.add(key)
-            selected.append(e)
-            taken += 1
-        if taken < q:
-            leftover += q - taken
-    if leftover > 0:
-        overflow.sort(key=lambda e: stable_hash_hex(seed, "neg-overflow", split, e.family, e.token))
-        for e in overflow:
-            if leftover <= 0:
                 break
             key = e.token.casefold()
             if key in seen_tokens:
                 continue
             seen_tokens.add(key)
             selected.append(e)
-            leftover -= 1
-    if leftover > 0:
-        # Small corpus/training case: sample with replacement deterministically.
+            taken += 1
+    if len(selected) < n_neg:
+        # Tiny-corpus fallback: sample with replacement deterministically.
         pool = sorted(entries_split, key=lambda e: stable_hash_hex(seed, "neg-repeat", split, e.family, e.token))
         if not pool:
             raise RuntimeError(f"no clean entries available for split {split}")
@@ -295,12 +352,16 @@ def _build_records(
     used_cf: set[str] = {e.token.casefold() for e in neg_entries}
 
     by_cat = _entries_by_category(entries_split)
-    present_cats = {c: POSITIVE_CATEGORY_WEIGHTS.get(c, 0.1) for c in sorted(by_cat) if by_cat[c]}
-    cat_quota = weighted_quota(present_cats, n_pos)
-    base_categories: list[str] = []
-    for cat in sorted(cat_quota):
-        base_categories.extend([cat] * cat_quota[cat])
-    base_categories = base_categories[:n_pos]
+    # Positive categories mirror the actual negative category mix of this split.
+    # The lexicon has limited unique colloquial/rare forms, so previously
+    # positives were heavily skewed towards those categories and the model could
+    # exploit category (script/structure) instead of the error pattern.
+    base_categories = [e.category for e in neg_entries]
+    while len(base_categories) > n_pos:
+        # Drop an excess slot from the largest category (deterministic).
+        counts = Counter(base_categories)
+        drop_cat = sorted(counts, key=lambda c: (-counts[c], c))[0]
+        base_categories.remove(drop_cat)
     while len(base_categories) < n_pos:
         base_categories.append(sorted(by_cat)[0])
     rng.shuffle(base_categories)
@@ -315,21 +376,25 @@ def _build_records(
 
     positives: list[dict[str, Any]] = []
     failures = 0
+    fallbacks = 0
+    requested_counts: dict[str, int] = defaultdict(int)
+    actual_counts: dict[str, int] = defaultdict(int)
     for idx in range(n_pos):
         cat = base_categories[idx]
-        et = error_types[idx]
+        requested_et = error_types[idx]
+        requested_counts[requested_et] += 1
         pool = by_cat.get(cat) or entries_split
         made: dict[str, Any] | None = None
-        # Prefer the requested error type; fall back to any other type if it is
-        # not applicable to a particular token (e.g. pure-mixed wrong layout).
-        attempts = [(et, 24)]
+        # Prefer the requested error scenario; fall back to any other scenario
+        # if it is not applicable to a particular token.
+        attempts = [(requested_et, 24)]
         for alt in ERROR_TYPES:
-            if alt != et:
+            if alt != requested_et:
                 attempts.append((alt, 10))
         for try_et, max_tries in attempts:
             for _ in range(max_tries):
                 base = rng.choice(pool)
-                corrupted = apply_error(base.token, try_et, rng)
+                corrupted, ops = apply_error_with_ops(base.token, try_et, rng)
                 if corrupted is None:
                     continue
                 cf = corrupted.casefold()
@@ -338,15 +403,20 @@ def _build_records(
                 if cf in global_clean_casefold or cf in used_cf:
                     continue
                 used_cf.add(cf)
+                if try_et != requested_et:
+                    fallbacks += 1
+                actual_counts[try_et] += 1
                 made = {
                     "token": corrupted,
                     "label": 1,
-                    "error_type": et if try_et == et else try_et,
+                    "error_type": try_et,
                     "category": base.category,
                     "language": base.language,
                     "family": base.family,
                     "subcategory": base.subcategory,
                     "base": base.token,
+                    "error_ops": list(ops),
+                    "error_count": len(ops),
                 }
                 break
             if made is not None:
@@ -368,6 +438,8 @@ def _build_records(
                 "family": e.family,
                 "subcategory": e.subcategory,
                 "base": e.token,
+                "error_ops": [],
+                "error_count": 0,
             }
         )
     records.extend(positives)
@@ -380,6 +452,11 @@ def _build_records(
         "negatives": len(neg_entries),
         "positives": len(positives),
         "positive_generation_failures": failures,
+        "error_type_fallbacks": fallbacks,
+        "error_types_requested": dict(sorted(requested_counts.items())),
+        "error_types_actual": dict(sorted(actual_counts.items())),
+        "negative_category_counts": dict(sorted(Counter(e.category for e in neg_entries).items())),
+        "positive_category_counts": dict(sorted(Counter(r["category"] for r in positives).items())),
     }
     return records, meta
 
@@ -431,8 +508,14 @@ def generate_splits(
         "requested_sizes": sizes,
         "generation": gen_meta,
         "error_weights": dict(ERROR_WEIGHTS),
+        "error_types": list(ERROR_TYPES),
         "negative_category_weights": dict(NEGATIVE_CATEGORY_WEIGHTS),
         "positive_category_weights": dict(POSITIVE_CATEGORY_WEIGHTS),
+        "positive_category_policy": "mirrors actual negative category counts per split",
+        "error_scenarios": {
+            "multi_error": "2-3 independent character edits",
+            "fast_typing": "2-3 rapid slips biased to adjacent transposition/duplication/key-neighbour/drop",
+        },
         "data_origin": (
             "self-authored synthetic lexicons, nominative brand names and deterministic invented names; "
             "no personal data, no external corpora"

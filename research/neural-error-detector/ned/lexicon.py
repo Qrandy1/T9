@@ -353,6 +353,16 @@ COLLOQUIAL_RU = """
 ясн понял принял погнали полетели хорош хватит давай давайте ну-ка эй алло привет-привет
 пока пока-пока увидимся спокночи доброе утро добрый вечер какдела чекак нормдела всёок
 ваще-то всё-таки как-то что-то где-то когда-то почему-то зачем-то
+лан ланчок агась ням нямка хаха хахаха хех хих ахах ойой вау ухты ого
+чел челик чекай чекнуть кину скинь кидай глянь гляну зырь зырим пиши напишу
+мем мемы мемчик мемный стрим стримить лайк лайкнуть лайки лайкать шерить шарить
+пофиг фиолетово нормок походу вроде реально внатуре капец жесть жуть классно
+круто суперски зашибись офигенно обалденно прикольно угарно смешно ржачно
+понятно ясн ясно понял принял погнали полетели давай давайте хватит хорош
+кринжово вайбово атмосферно лампово уютно душевно мило няшно милота
+сорян сорь сорри сори извиняюсь простите прости
+чё-то чёто че-то что-то как-то где-то когда-то зачем-то почему-то
+нафига нахрена зачем почём почем сколько скок скоко
 """
 
 COLLOQUIAL_EN = """
@@ -364,6 +374,11 @@ frfr smh fml gg wp glhf ez noob newbie pro op nerf buff lag laggy ping rickroll 
 stream streamer vlog vlogger selfie selfies hashtag emoji emojis unboxing giveaway spam ghost
 doomscroll doomscrolling binge googling googled texting texted friending lmao ikr omfg rn tfw mfw
 irl tldr eli5 ama psa nvm jk rly idc idgaf tbf wdym hbu hmu ly sm luv xoxo
+bruh sheesh yeet bet slaps mid goated rizz delulu vibing cringe sus cap flex ghost
+lowkey highkey deadass fam bro dude sis homie bestie ngl frfr smh fml gg wp glhf
+ez noob newbie pro op nerf buff lag laggy ping meme memes viral
+stream streamer vlog vlogger selfie selfies hashtag emoji emojis unboxing giveaway spam
+doomscroll doomscrolling binge googling googled texting texted friending
 """
 
 # Russian technical roots with explicit inflectional forms to keep word families
@@ -570,6 +585,15 @@ temperature logit? threshold? precision? recall? f1 roc auc confusion matrix sup
 sensitivity true false positive negative positives negatives rate ratio score scores loss losses
 gradient? learning rate scheduler optimizer? momentum weight decay regularization augmentation
 synthetic generator generated deterministic reproducibility seed seeds manifest manifest? hash checksum
+llm llms rag embeddings vector database vectorstore langchain llmops prompt prompts prompting
+typescript javascript rust golang kotlin swift scala elixir haskell clojure erlang
+react vue svelte angular solidjs nextjs nuxt remix astro tailwindcss bootstrap
+vite webpack rollup esbuild parcel swc babel eslint prettier stylelint
+docker compose podman containerd kubernetes helm argocd istio envoy
+postgres postgresql mysql mariadb sqlite oracle mongodb redis memcached
+kafka rabbitmq nats pulsar prometheus grafana loki tempo jaeger opentelemetry
+terraform pulumi ansible packer vagrant cloudformation
+github gitlab bitbucket jira confluence notion obsidian
 """.split()
 
 RARE_RU_FAMILIES = {
@@ -986,6 +1010,86 @@ def _make_invented_brands(tokens_target: int = 9000) -> list[LexiconEntry]:
     return out
 
 
+UNKNOWN_PREFIXES = [
+    "Aer", "Belv", "Corv", "Drav", "Elv", "Ferr", "Grav", "Halv", "Istr", "Jorv",
+    "Kelv", "Lorv", "Marv", "Norv", "Orv", "Pav", "Quor", "Rav", "Selv", "Torv",
+    "Ulv", "Vey", "Wor", "Xav", "Yor", "Zelv",
+]
+UNKNOWN_MIDDLES = ["a", "e", "i", "o", "u", "an", "en", "in", "on", "ar", "er", "or", "al", "el"]
+UNKNOWN_SUFFIXES = [
+    "ka", "to", "va", "do", "lo", "na", "ta", "la", "no", "ro", "ia", "ex", "ix", "um",
+    "on", "is", "ek", "ora", "ova", "era", "aro", "ira", "alo", "evo", "ino", "ary",
+    "ella", "enna", "issa", "orra", "utto", "anni", "etto", "ino", "ardo", "erto",
+]
+UNKNOWN_BRIDGES = ["", "n", "l", "r", "v", "m", "s", "t", "x", "k", "d", "p"]
+
+RU_UNKNOWN_PREFIXES = [
+    "Аэр", "Бел", "Вел", "Гор", "Дар", "Ел", "Жар", "Зел", "Ир", "Кар",
+    "Лор", "Мир", "Нор", "Ор", "Пел", "Рон", "Сел", "Тор", "Ур", "Фер",
+    "Хал", "Цел", "Чар", "Шел", "Эр", "Юр", "Яр", "Нев", "Слав", "Влад",
+]
+RU_UNKNOWN_MIDDLES = ["а", "е", "и", "о", "у", "ан", "ен", "ин", "он", "ар", "ер", "ор", "ал", "ел"]
+RU_UNKNOWN_SUFFIXES = [
+    "ка", "то", "ва", "до", "ло", "на", "та", "ла", "но", "ро", "ия", "ин", "ик",
+    "он", "ис", "ек", "ора", "ова", "ера", "аро", "ира", "ало", "ево", "ино",
+    "арь", "ель", "ист", "ник", "ец", "ыш", "ида", "ина", "ура",
+]
+RU_UNKNOWN_BRIDGES = ["", "н", "л", "р", "в", "м", "с", "т", "к", "д", "п"]
+
+
+def _make_unknown_words(tokens_target: int = 4200) -> list[LexiconEntry]:
+    """Deterministic valid-looking unknown names/terms (correct OOV tokens).
+
+    They model names, brands and niche terms that are valid in user text but
+    absent from the engine dictionaries.  Grouped into families by prefix and
+    middle syllables so whole families stay in one split.
+    """
+    out: list[LexiconEntry] = []
+    seen: set[str] = set()
+
+    def generate(
+        prefixes: list[str],
+        middles: list[str],
+        suffixes: list[str],
+        bridges: list[str],
+        language: str,
+        tag: str,
+        target: int,
+    ) -> None:
+        families: list[tuple[str, list[str]]] = []
+        for p_idx, prefix in enumerate(prefixes):
+            for m_idx, middle in enumerate(middles):
+                family = f"rare_valid:unknown:{tag}:{prefix}{middle}"
+                names: list[str] = []
+                for k in range(8):
+                    suffix = suffixes[(p_idx * 7 + m_idx * 5 + k * 3) % len(suffixes)]
+                    bridge = bridges[(p_idx * 3 + m_idx + k * 2) % len(bridges)]
+                    extra = ""
+                    if k % 2 == 1:
+                        extra = suffixes[(p_idx + m_idx * 3 + k * 5) % len(suffixes)]
+                    name = f"{prefix}{middle}{bridge}{suffix}{extra}"
+                    if len(name) > 20:
+                        name = f"{prefix}{middle}{bridge}{suffix}"
+                    names.append(name)
+                families.append((family, names))
+        count = 0
+        for family, names in families:
+            for base in names:
+                forms = (base[0].upper() + base[1:], base.lower())
+                for form in forms:
+                    if form in seen or not _valid_token(form):
+                        continue
+                    seen.add(form)
+                    out.append(LexiconEntry(form, family, "rare_valid", language, "unknown_word"))
+                    count += 1
+                    if count >= target:
+                        return
+
+    generate(UNKNOWN_PREFIXES, UNKNOWN_MIDDLES, UNKNOWN_SUFFIXES, UNKNOWN_BRIDGES, "en", "lat", 3000)
+    generate(RU_UNKNOWN_PREFIXES, RU_UNKNOWN_MIDDLES, RU_UNKNOWN_SUFFIXES, RU_UNKNOWN_BRIDGES, "ru", "cyr", 1200)
+    return out
+
+
 def _make_mixed_entries() -> list[LexiconEntry]:
     out: list[LexiconEntry] = []
     seen: set[str] = set()
@@ -1077,6 +1181,7 @@ def build_lexicon() -> list[LexiconEntry]:
     )
     entries.extend(_make_brand_entries())
     entries.extend(_make_invented_brands())
+    entries.extend(_make_unknown_words())
     entries.extend(_make_mixed_entries())
 
     # Deduplicate exact tokens and ensure that a case-insensitive spelling can

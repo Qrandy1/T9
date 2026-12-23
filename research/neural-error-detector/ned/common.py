@@ -14,9 +14,9 @@ REPO_ROOT = RESEARCH_DIR.parents[1]
 DATA_DIR = REPO_ROOT / "data"
 DEFAULT_ARTIFACTS_DIR = RESEARCH_DIR / "artifacts"
 
-PROTOCOL_VERSION = 1
-GENERATOR_VERSION = "ned-synth-v1"
-LEXICON_VERSION = "ned-lex-v1"
+PROTOCOL_VERSION = 2
+GENERATOR_VERSION = "ned-synth-v2"
+LEXICON_VERSION = "ned-lex-v2"
 
 # Explicit list of repository reference sets that must never be read by this
 # research pipeline.  They belong to the main T9 project and are intentionally
