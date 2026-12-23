@@ -593,7 +593,7 @@
     SPLIT_EN_APOS_RIGHT_MIN_FREQ: 2000, // Мин. частота правой части EN-склейки с апострофом
     SPLIT_MORPH_L1_LEFT_MIN_FREQ: 50000, // Мин. частота 1-буквенной левой части морфо-склейки (кврачу)
     SPLIT_MORPH_L3_LEFT_MIN_FREQ: 10000, // Мин. частота 2-3-буквенной левой части морфо-склейки
-    SPLIT_MORPH_RIGHT_MIN_FREQ: 350, // Мин. частота правой части морфо-склейки
+    SPLIT_MORPH_RIGHT_MIN_FREQ: 200, // Мин. частота правой части морфо-склейки
     SPLIT_PLAIN_L1_LEFT_MIN_FREQ: 50000, // Мин. частота 1-буквенной левой части обычной склейки
     SPLIT_PLAIN_L1_RIGHT_MIN_FREQ: 3000, // Мин. частота правой части 1-буквенной обычной склейки
     SPLIT_PLAIN_L2_MIN_FREQ: 15000, // Мин. частота половин при длине части <=2 без биграммы
@@ -744,10 +744,13 @@
     FUZZY_SPLIT_PENALTY_STRONG: 0.25, // Штраф за разделение склейки с сильным сигналом (биграмма/морфо)
     FUZZY_SPLIT_PENALTY_SINGLE_HEAD: 0.90, // Штраф за разделение 1-буквенной головы без сильного сигнала
     FUZZY_SPLIT_PENALTY_PLAIN: 0.50, // Штраф за обычное разделение склейки без биграммы
-    FUZZY_SPLIT_COMPETE_E1_MAX_COST: 0.55, // Порог стоимости сильного 1-edit слова, блокирующего бесбиграммный split
-    FUZZY_SPLIT_COMPETE_E1_MIN_FREQ: 20000, // Порог частоты сильного 1-edit слова, блокирующего бесбиграммный split
+    FUZZY_SPLIT_COMPETE_E1_MAX_COST: 0.80, // Порог стоимости сильного 1-edit слова, блокирующего split
+    FUZZY_SPLIT_COMPETE_E1_MIN_FREQ: 500, // Порог частоты сильного 1-edit слова, блокирующего split
     FUZZY_SPLIT_CTX_MULT_BG: 20, // Множитель contextFreq для биграммного/морфо-разделения склейки
     FUZZY_SPLIT_CTX_MULT_PLAIN: 2, // Множитель contextFreq для обычного разделения склейки
+    FUSED_TRIPLE_MIN_TOKEN_FREQ: 100, // Мин. частота каждого токена при разборе слитной фразы из 3 слов
+    FUSED_TRIPLE_SCORE_BASE: 0.15, // Базовый бонус кандидата разбора слитной фразы из 3 слов
+    FUSED_TRIPLE_CTX_MULT: 20, // Множитель contextFreq для разбора слитной фразы из 3 слов
     FUZZY_SPACEMISS_COMPETE_E1_COST: 0.90, // Порог стоимости 1-edit слова, блокирующего spacebar-miss split
     FUZZY_SPACEMISS_MORPH_K1_F1_MIN: 50000, // Мин. f1 для 1-буквенной головы морфо-spacebar-miss
     FUZZY_SPACEMISS_MORPH_K1_F2_MIN: 10000, // Мин. f2 для 1-буквенной головы морфо-spacebar-miss
@@ -774,7 +777,7 @@
     FUZZY_MISSING_LAST_DOM_MID: 2.5, // Фактор доминирования над префиксом для средней пропущенной последней буквы
 
     // === 7. 06_query_and_autocorrect: склейка пробела, lookback, fast-path, транслит ===
-    JOIN_OOV_HALF_MIN_FREQ: 1500, // Мин. частота склеенного слова, если одна из половин не в словаре
+    JOIN_OOV_HALF_MIN_FREQ: 250, // Мин. частота склеенного слова, если одна из половин не в словаре
     JOIN_RARE_HALF_MAX_FREQ: 150, // Макс. частота редкой половины для склейки разорванного слова
     JOIN_RARE_HALF_MIN_JOINED: 15000, // Мин. частота склеенного слова при редкой половине
     JOIN_RARE_HALF_RATIO: 250, // Кратность частоты склеенного слова над редкой половиной
@@ -12217,6 +12220,60 @@
     return bestPair;
   }
 
+  function findFusedTripleSplit(index, normQuery, activeLangId, ignoredWordsSet) {
+    if (!normQuery || normQuery.length < 7 || normQuery.length > 24) return null;
+    if (activeLangId === 'ru') {
+      if (!/^[а-яё]+$/.test(normQuery)) return null;
+    } else if (activeLangId === 'en') {
+      if (!/^[a-z]+$/.test(normQuery)) return null;
+    } else {
+      return null;
+    }
+    const minTokenFreq = T9_WEIGHTS.FUSED_TRIPLE_MIN_TOKEN_FREQ;
+    const tokenFreq = (token) => {
+      if (!token) return 0;
+      const idxs = lookupNormIndices(index, token);
+      if (!idxs) return 0;
+      let bestFreq = 0;
+      for (let i = 0; i < idxs.length; i += 1) {
+        const idx = idxs[i];
+        if (getWordLangId(index, idx) !== activeLangId) continue;
+        if (isIgnored(index.words[idx], ignoredWordsSet)) continue;
+        if (index.freqs[idx] > bestFreq) bestFreq = index.freqs[idx];
+      }
+      return bestFreq;
+    };
+    let best = null;
+    const n = normQuery.length;
+    for (let i = 1; i <= n - 4; i += 1) {
+      const t1 = normQuery.slice(0, i);
+      if (t1.length === 1 && !SINGLE_CHAR_SPLIT_HEADS.has(t1)) continue;
+      const f1 = tokenFreq(t1);
+      if (f1 < minTokenFreq) continue;
+      for (let j = i + 1; j <= n - 2; j += 1) {
+        const t2 = normQuery.slice(i, j);
+        const t3 = normQuery.slice(j);
+        if (t2.length < 2) continue;
+        if (t3.length < 2) continue;
+        if (!COMMON_SPLIT_HEADS.has(t1) && !COMMON_SPLIT_HEADS.has(t2)) continue;
+        const f2 = tokenFreq(t2);
+        if (f2 < minTokenFreq) continue;
+        const f3 = tokenFreq(t3);
+        if (f3 < minTokenFreq) continue;
+        const minF = Math.min(f1, f2, f3);
+        const geom = Math.cbrt(f1 * f2 * f3);
+        const score =
+          Math.log10(minF + 1) * T9_WEIGHTS.SPLIT_RANK_MIN_FREQ_WEIGHT +
+          Math.log10(geom + 1) * T9_WEIGHTS.SPLIT_RANK_GEOM_FREQ_WEIGHT +
+          T9_WEIGHTS.FUSED_TRIPLE_SCORE_BASE;
+        if (!best || score > best.score) {
+          best = { word: `${t1} ${t2} ${t3}`, freq: minF, score };
+        }
+      }
+    }
+    return best;
+  }
+
   const RU_LAUGH_RE = /^(?:а?ха(?:ха)+х?|[пб]ха(?:ха)+х?|хе(?:хе)+х?|хи(?:хи)+х?|гы(?:гы)+|бу(?:га)+га+)$/;
   const EN_LAUGH_RE = /^(?:a?ha(?:ha)+h?|he(?:he)+h?|lo(?:lo)+l*|ja(?:ja)+j?)$/;
   const SINGLE_CHAR_REPEAT_RE = /^([а-яёa-z])\1{2,}$/;
@@ -13616,6 +13673,33 @@
         });
       }
 
+      const hasAutocorrectableCandidate = state.fuzzyCandidates.some((fc) => fc.canAutocorrect);
+      if (
+        !bestSplit &&
+        !hasAutocorrectableCandidate &&
+        state.knownFreq === 0 &&
+        state.aggressiveness !== 'soft' &&
+        !state.overrideMode &&
+        !state.isMidSentenceCapitalized &&
+        !state.isTitleCaseWord &&
+        !state.isTechnicalToken &&
+        normQuery.length >= 7 &&
+        normQuery.length <= 24 &&
+        (activeMatch.id === 'ru' || activeMatch.id === 'en')
+      ) {
+        const triple = findFusedTripleSplit(index, normQuery, activeMatch.id, ignoredWordsSet);
+        if (triple) {
+          state.fuzzyCandidates.push({
+            word: triple.word,
+            freq: triple.freq,
+            contextFreq: triple.freq * T9_WEIGHTS.FUSED_TRIPLE_CTX_MULT,
+            hasBigram: true,
+            score: triple.score,
+            canAutocorrect: true
+          });
+        }
+      }
+
       // D2) Spacebar-miss split
       if (
         !bestSplit &&
@@ -13997,10 +14081,9 @@
     }
 
     const prevNorm = normalizeWithFold(prevWord, foldCfg);
-    if (
-      isProtectedSlangWord(prevWord, prevNorm, opts, context) ||
-      isProtectedSlangWord(lowerQuery, normQuery, opts, context)
-    ) {
+    const prevHalfSlang = isProtectedSlangWord(prevWord, prevNorm, opts, context);
+    const currHalfSlang = isProtectedSlangWord(lowerQuery, normQuery, opts, context);
+    if (currHalfSlang) {
       return null;
     }
     const fPrev = getBestKnownFrequency(index, prevWord, prevNorm, yoMode);
@@ -15145,6 +15228,31 @@
 
     if (mixedCase) {
       return { ok: true, autocorrect: null, autocorrectReason: null, cached: false, tookMs: performance.now() - startedAt };
+    }
+
+    // Если prev+word образует словарное слово, но склейка отклонена (например,
+    // обе половины валидны), не даём fuzzy-правке портить правый фрагмент.
+    if (
+      allowTypos &&
+      prevWord.length >= 2 &&
+      lowerQuery.length >= 2 &&
+      prevWord.length + lowerQuery.length >= 5 &&
+      !isIgnored(prevWord, ignoredWordsSet) &&
+      !isIgnored(lowerQuery, ignoredWordsSet) &&
+      ((/^[а-яё]+$/.test(prevWord) && /^[а-яё]+$/.test(lowerQuery)) ||
+        (/^[a-z]+$/.test(prevWord) && /^[a-z]+$/.test(lowerQuery)))
+    ) {
+      const rawJoinedNorm = normalizeWithFold(prevWord + lowerQuery, foldCfg);
+      const rawJoinedIndices = lookupNormIndices(index, rawJoinedNorm);
+      if (rawJoinedIndices && rawJoinedIndices.length > 0) {
+        const rawJoinedWord = index.words[rawJoinedIndices[0]];
+        if (!isIgnored(rawJoinedWord, ignoredWordsSet)) {
+          if (canCache) {
+            queryCache.set(cacheKey, { autocorrect: null, autocorrectReason: null });
+          }
+          return { ok: true, autocorrect: null, autocorrectReason: null, cached: false, tookMs: performance.now() - startedAt };
+        }
+      }
     }
 
     const aggressivenessFast = opts.aggressiveness || settings.autocorrectAggressiveness || 'normal';

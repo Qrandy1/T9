@@ -171,6 +171,60 @@
     return bestPair;
   }
 
+  function findFusedTripleSplit(index, normQuery, activeLangId, ignoredWordsSet) {
+    if (!normQuery || normQuery.length < 7 || normQuery.length > 24) return null;
+    if (activeLangId === 'ru') {
+      if (!/^[а-яё]+$/.test(normQuery)) return null;
+    } else if (activeLangId === 'en') {
+      if (!/^[a-z]+$/.test(normQuery)) return null;
+    } else {
+      return null;
+    }
+    const minTokenFreq = T9_WEIGHTS.FUSED_TRIPLE_MIN_TOKEN_FREQ;
+    const tokenFreq = (token) => {
+      if (!token) return 0;
+      const idxs = lookupNormIndices(index, token);
+      if (!idxs) return 0;
+      let bestFreq = 0;
+      for (let i = 0; i < idxs.length; i += 1) {
+        const idx = idxs[i];
+        if (getWordLangId(index, idx) !== activeLangId) continue;
+        if (isIgnored(index.words[idx], ignoredWordsSet)) continue;
+        if (index.freqs[idx] > bestFreq) bestFreq = index.freqs[idx];
+      }
+      return bestFreq;
+    };
+    let best = null;
+    const n = normQuery.length;
+    for (let i = 1; i <= n - 4; i += 1) {
+      const t1 = normQuery.slice(0, i);
+      if (t1.length === 1 && !SINGLE_CHAR_SPLIT_HEADS.has(t1)) continue;
+      const f1 = tokenFreq(t1);
+      if (f1 < minTokenFreq) continue;
+      for (let j = i + 1; j <= n - 2; j += 1) {
+        const t2 = normQuery.slice(i, j);
+        const t3 = normQuery.slice(j);
+        if (t2.length < 2) continue;
+        if (t3.length < 2) continue;
+        if (!COMMON_SPLIT_HEADS.has(t1) && !COMMON_SPLIT_HEADS.has(t2)) continue;
+        const f2 = tokenFreq(t2);
+        if (f2 < minTokenFreq) continue;
+        const f3 = tokenFreq(t3);
+        if (f3 < minTokenFreq) continue;
+        const minF = Math.min(f1, f2, f3);
+        const geom = Math.cbrt(f1 * f2 * f3);
+        const score =
+          Math.log10(minF + 1) * T9_WEIGHTS.SPLIT_RANK_MIN_FREQ_WEIGHT +
+          Math.log10(geom + 1) * T9_WEIGHTS.SPLIT_RANK_GEOM_FREQ_WEIGHT +
+          T9_WEIGHTS.FUSED_TRIPLE_SCORE_BASE;
+        if (!best || score > best.score) {
+          best = { word: `${t1} ${t2} ${t3}`, freq: minF, score };
+        }
+      }
+    }
+    return best;
+  }
+
   const RU_LAUGH_RE = /^(?:а?ха(?:ха)+х?|[пб]ха(?:ха)+х?|хе(?:хе)+х?|хи(?:хи)+х?|гы(?:гы)+|бу(?:га)+га+)$/;
   const EN_LAUGH_RE = /^(?:a?ha(?:ha)+h?|he(?:he)+h?|lo(?:lo)+l*|ja(?:ja)+j?)$/;
   const SINGLE_CHAR_REPEAT_RE = /^([а-яёa-z])\1{2,}$/;
@@ -1568,6 +1622,33 @@
           score: bestSplit.score,
           canAutocorrect: bestSplit.canAutocorrect
         });
+      }
+
+      const hasAutocorrectableCandidate = state.fuzzyCandidates.some((fc) => fc.canAutocorrect);
+      if (
+        !bestSplit &&
+        !hasAutocorrectableCandidate &&
+        state.knownFreq === 0 &&
+        state.aggressiveness !== 'soft' &&
+        !state.overrideMode &&
+        !state.isMidSentenceCapitalized &&
+        !state.isTitleCaseWord &&
+        !state.isTechnicalToken &&
+        normQuery.length >= 7 &&
+        normQuery.length <= 24 &&
+        (activeMatch.id === 'ru' || activeMatch.id === 'en')
+      ) {
+        const triple = findFusedTripleSplit(index, normQuery, activeMatch.id, ignoredWordsSet);
+        if (triple) {
+          state.fuzzyCandidates.push({
+            word: triple.word,
+            freq: triple.freq,
+            contextFreq: triple.freq * T9_WEIGHTS.FUSED_TRIPLE_CTX_MULT,
+            hasBigram: true,
+            score: triple.score,
+            canAutocorrect: true
+          });
+        }
       }
 
       // D2) Spacebar-miss split

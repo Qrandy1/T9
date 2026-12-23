@@ -107,10 +107,9 @@
     }
 
     const prevNorm = normalizeWithFold(prevWord, foldCfg);
-    if (
-      isProtectedSlangWord(prevWord, prevNorm, opts, context) ||
-      isProtectedSlangWord(lowerQuery, normQuery, opts, context)
-    ) {
+    const prevHalfSlang = isProtectedSlangWord(prevWord, prevNorm, opts, context);
+    const currHalfSlang = isProtectedSlangWord(lowerQuery, normQuery, opts, context);
+    if (currHalfSlang) {
       return null;
     }
     const fPrev = getBestKnownFrequency(index, prevWord, prevNorm, yoMode);
@@ -1255,6 +1254,31 @@
 
     if (mixedCase) {
       return { ok: true, autocorrect: null, autocorrectReason: null, cached: false, tookMs: performance.now() - startedAt };
+    }
+
+    // Если prev+word образует словарное слово, но склейка отклонена (например,
+    // обе половины валидны), не даём fuzzy-правке портить правый фрагмент.
+    if (
+      allowTypos &&
+      prevWord.length >= 2 &&
+      lowerQuery.length >= 2 &&
+      prevWord.length + lowerQuery.length >= 5 &&
+      !isIgnored(prevWord, ignoredWordsSet) &&
+      !isIgnored(lowerQuery, ignoredWordsSet) &&
+      ((/^[а-яё]+$/.test(prevWord) && /^[а-яё]+$/.test(lowerQuery)) ||
+        (/^[a-z]+$/.test(prevWord) && /^[a-z]+$/.test(lowerQuery)))
+    ) {
+      const rawJoinedNorm = normalizeWithFold(prevWord + lowerQuery, foldCfg);
+      const rawJoinedIndices = lookupNormIndices(index, rawJoinedNorm);
+      if (rawJoinedIndices && rawJoinedIndices.length > 0) {
+        const rawJoinedWord = index.words[rawJoinedIndices[0]];
+        if (!isIgnored(rawJoinedWord, ignoredWordsSet)) {
+          if (canCache) {
+            queryCache.set(cacheKey, { autocorrect: null, autocorrectReason: null });
+          }
+          return { ok: true, autocorrect: null, autocorrectReason: null, cached: false, tookMs: performance.now() - startedAt };
+        }
+      }
     }
 
     const aggressivenessFast = opts.aggressiveness || settings.autocorrectAggressiveness || 'normal';
