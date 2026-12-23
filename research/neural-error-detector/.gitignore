@@ -1,0 +1,6 @@
+# Generated datasets, checkpoints and exported weights are never committed.
+artifacts/
+**/__pycache__/
+*.pyc
+.ipynb_checkpoints/
+*.tmp

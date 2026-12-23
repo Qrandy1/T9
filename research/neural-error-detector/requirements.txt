@@ -1,0 +1,4 @@
+# Runtime dependencies for the research pipeline.
+# PyTorch CPU works for the smoke run; Colab already provides PyTorch+CUDA.
+numpy>=1.26
+torch>=2.2

@@ -1,0 +1,301 @@
+"""Unit tests for the research pipeline (stdlib unittest, no pytest needed)."""
+
+from __future__ import annotations
+
+import copy
+import json
+import math
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+import torch
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from ned.calibration import (
+    binary_metrics,
+    evaluate_logits,
+    expected_calibration_error,
+    fit_temperature,
+    sigmoid,
+    threshold_for_target_fpr,
+)
+from ned.common import PROTOCOL_VERSION, is_forbidden_path, read_json
+from ned.export import export_charcnn_t9ed, quantize_per_row, dequantize_per_row
+from ned.features import FEATURE_NAMES, EngineFeatureExtractor
+from ned.generator import ERROR_TYPES, generate_splits
+from ned.lexicon import build_lexicon
+from ned.models import ARCHITECTURES, build_model
+from ned.splits import (
+    load_and_verify_dataset,
+    read_jsonl,
+    save_dataset,
+    split_lexicon,
+)
+from ned.train import dataset_manifest_hash, validate_checkpoint
+from ned.vocab import BOS_ID, EOS_ID, TOKENS, UNK_ID, VOCAB_HASH, VOCAB_SIZE, encode
+
+
+class PipelineTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.lexicon = build_lexicon()
+        cls.splits, cls.manifest = generate_splits(
+            seed=4242, train_size=320, val_size=120, test_size=120
+        )
+
+    def test_lexicon_categories_and_uniqueness(self) -> None:
+        cats = {e.category for e in self.lexicon}
+        self.assertEqual(
+            cats,
+            {"common", "colloquial", "technical", "brands", "rare_valid", "mixed"},
+        )
+        tokens = [e.token for e in self.lexicon]
+        self.assertEqual(len(tokens), len(set(tokens)), "exact duplicate tokens in lexicon")
+        owner = {}
+        for e in self.lexicon:
+            cf = e.token.casefold()
+            if cf in owner:
+                self.assertEqual(owner[cf], e.family, f"casefold token shared across families: {e.token}")
+            owner[cf] = e.family
+            self.assertGreaterEqual(len(e.token), 2)
+            self.assertLessEqual(len(e.token), 32)
+            self.assertFalse(any(ch.isspace() for ch in e.token))
+        self.assertGreaterEqual(len(self.lexicon), 10000)
+        self.assertTrue(any(e.family.startswith("brands:invented:") for e in self.lexicon))
+        self.assertTrue(any(e.subcategory == "invented_brand" for e in self.lexicon))
+
+    def test_generated_splits_cover_required_error_types_and_categories(self) -> None:
+        all_records = [r for split in ("train", "val", "test") for r in self.splits[split]]
+        error_types = {r["error_type"] for r in all_records if r["label"] == 1}
+        self.assertTrue(set(ERROR_TYPES).issubset(error_types), error_types)
+        self.assertEqual({r["error_type"] for r in all_records if r["label"] == 0}, {"clean"})
+        cats = {r["category"] for r in all_records}
+        self.assertEqual(cats, {"common", "colloquial", "technical", "brands", "rare_valid", "mixed"})
+        self.assertIn("mixed", {r["language"] for r in all_records})
+        self.assertIn("ru", {r["language"] for r in all_records})
+        self.assertIn("en", {r["language"] for r in all_records})
+        for r in all_records:
+            self.assertIn(r["label"], (0, 1))
+            self.assertTrue(r["id"].startswith(("train-", "val-", "test-")))
+            if r["label"] == 1:
+                self.assertNotEqual(r["token"].casefold(), r["base"].casefold())
+                self.assertEqual(r["family"], r["family"])
+
+    def test_splits_are_family_disjoint_and_audited(self) -> None:
+        audit = self.manifest["audit"]
+        self.assertTrue(audit["leakage_free"])
+        for pair in audit["pairs"].values():
+            self.assertEqual(pair["exact_token_overlap"], 0)
+            self.assertEqual(pair["casefold_token_overlap"], 0)
+            self.assertEqual(pair["family_overlap"], 0)
+            self.assertEqual(pair["base_word_overlap"], 0)
+        for key in ("train", "val", "test"):
+            self.assertGreater(len(self.splits[key]), 0)
+        self.assertFalse(self.manifest["forbidden_sources_used"])
+        self.assertIn("scripts/holdout", self.manifest["excluded_reference_sets"])
+        self.assertIn("scripts/release_test", self.manifest["excluded_reference_sets"])
+
+    def test_split_assignment_is_deterministic_and_seeded(self) -> None:
+        a = split_lexicon(self.lexicon, seed=4242)
+        b = split_lexicon(self.lexicon, seed=4242)
+        c = split_lexicon(self.lexicon, seed=9999)
+        fa = {k: {e.family for e in v} for k, v in a.items()}
+        fb = {k: {e.family for e in v} for k, v in b.items()}
+        fc = {k: {e.family for e in v} for k, v in c.items()}
+        self.assertEqual(fa, fb)
+        self.assertNotEqual(fa["test"], fc["test"])
+
+    def test_generator_is_deterministic(self) -> None:
+        again, manifest2 = generate_splits(seed=4242, train_size=320, val_size=120, test_size=120)
+        self.assertEqual(self.splits, again)
+        self.assertEqual(self.manifest["audit"], manifest2["audit"])
+        self.assertEqual(self.manifest["lexicon_hash"], manifest2["lexicon_hash"])
+
+    def test_forbidden_reference_paths_are_refused(self) -> None:
+        self.assertTrue(is_forbidden_path(ROOT.parents[1] / "scripts" / "holdout" / "predict.json"))
+        self.assertTrue(is_forbidden_path(ROOT.parents[1] / "scripts" / "release_test" / "ksr.json"))
+        with self.assertRaises(PermissionError):
+            read_jsonl(ROOT.parents[1] / "scripts" / "holdout" / "predict.json")
+        with self.assertRaises(PermissionError):
+            load_and_verify_dataset(ROOT.parents[1] / "scripts" / "release_test")
+
+    def test_dataset_save_load_and_tamper_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base_manifest = {
+                "generator_version": self.manifest["generator_version"],
+                "lexicon_version": self.manifest["lexicon_version"],
+                "lexicon_hash": self.manifest["lexicon_hash"],
+                "seed": self.manifest["seed"],
+            }
+            saved = save_dataset(td, self.splits, base_manifest)
+            loaded, manifest = load_and_verify_dataset(td)
+            self.assertEqual({k: len(v) for k, v in loaded.items()}, {k: len(v) for k, v in self.splits.items()})
+            self.assertTrue(manifest["audit"]["leakage_free"])
+            self.assertEqual(saved["files"]["test"]["sha256"], manifest["files"]["test"]["sha256"])
+            # tamper one split file
+            p = Path(td) / "test.jsonl"
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"token": "tampered", "label": 1}, ensure_ascii=False) + "\n")
+            with self.assertRaises(RuntimeError):
+                load_and_verify_dataset(td)
+
+    def test_calibration_and_metrics(self) -> None:
+        labels = np.array([1, 1, 1, 1, 0, 0, 0, 0], dtype=np.int64)
+        probs = np.array([0.9, 0.8, 0.6, 0.4, 0.3, 0.2, 0.1, 0.05])
+        m = binary_metrics(labels, probs, 0.5)
+        self.assertEqual((m["tp"], m["fp"], m["tn"], m["fn"]), (3, 0, 4, 1))
+        self.assertAlmostEqual(m["precision"], 1.0)
+        self.assertAlmostEqual(m["recall"], 0.75)
+        self.assertAlmostEqual(m["f1"], 2 * 1.0 * 0.75 / 1.75)
+        self.assertAlmostEqual(m["fpr"], 0.0)
+        t = threshold_for_target_fpr(labels, probs, 0.0)
+        m2 = binary_metrics(labels, probs, t)
+        self.assertLessEqual(m2["fpr"], 0.0 + 1e-12)
+        # On this separable example the FPR=0 threshold still catches all positives.
+        self.assertEqual(m2["tp"], 4)
+        # Force overlap: the best safe threshold must drop positives rather than add FP.
+        probs_ov = np.array([0.9, 0.5, 0.45, 0.4, 0.42, 0.2, 0.1, 0.05])
+        t2 = threshold_for_target_fpr(labels, probs_ov, 0.0)
+        m3 = binary_metrics(labels, probs_ov, t2)
+        self.assertEqual(m3["fpr"], 0.0)
+        self.assertEqual(m3["tp"], 3)
+        t3 = threshold_for_target_fpr(labels, probs_ov, 0.25)
+        m4 = binary_metrics(labels, probs_ov, t3)
+        self.assertLessEqual(m4["fpr"], 0.25 + 1e-12)
+        self.assertEqual(m4["tp"], 4)
+        # calibration runs and returns finite values
+        logits = np.array([2.0, 1.0, -0.5, -2.0] * 25)
+        y = np.array([1, 1, 0, 0] * 25)
+        temp = fit_temperature(logits, y)
+        self.assertTrue(0.05 <= temp <= 20.0 and math.isfinite(temp))
+        ev = evaluate_logits(logits, y, temperature=temp, threshold=0.5)
+        self.assertTrue(0.0 <= ev["ece"] <= 1.0)
+        self.assertTrue(math.isfinite(ev["nll"]))
+        self.assertEqual(len(ev["reliability_bins"]), 15)
+        self.assertTrue(0.0 <= expected_calibration_error(y, sigmoid(logits)) <= 1.0)
+
+    def test_vocab_and_encoding(self) -> None:
+        self.assertEqual(len(set(TOKENS)), len(TOKENS))
+        self.assertEqual(VOCAB_SIZE, len(TOKENS))
+        self.assertEqual(len(VOCAB_HASH), 64)
+        ids = encode("abc", max_len=8)
+        self.assertEqual(ids[0], BOS_ID)
+        self.assertEqual(ids[-1], EOS_ID)
+        long_ids = encode("a" * 100, max_len=8)
+        self.assertEqual(len(long_ids), 8)
+        self.assertEqual(long_ids[0], BOS_ID)
+        self.assertEqual(long_ids[-1], EOS_ID)
+        unk = encode("🙂", max_len=8)
+        self.assertEqual(unk[1], UNK_ID)
+
+    def test_all_models_forward_and_metadata(self) -> None:
+        torch.manual_seed(1)
+        ids = torch.tensor([[2, 5, 6, 7, 3], [2, 9, 3, 0, 0]], dtype=torch.long)
+        x_feat = torch.randn(2, len(FEATURE_NAMES))
+        cfg = read_json(ROOT / "configs" / "smoke_cpu.json")
+        for arch in ARCHITECTURES:
+            m = build_model(arch, cfg["models"][arch], feature_dim=len(FEATURE_NAMES))
+            m.eval()
+            inp = x_feat if arch.startswith("feature") else ids
+            out = m(inp)
+            self.assertEqual(tuple(out.shape), (2,), arch)
+            self.assertTrue(torch.isfinite(out).all(), arch)
+            self.assertGreater(sum(p.numel() for p in m.parameters()), 0)
+
+    def test_quantization_and_js_parity(self) -> None:
+        rng = np.random.default_rng(0)
+        arr = rng.normal(size=(7, 13)).astype(np.float32)
+        q, scales = quantize_per_row(arr)
+        rec = dequantize_per_row(q, scales)
+        self.assertLess(float(np.max(np.abs(rec - arr))), 0.05)
+        torch.manual_seed(7)
+        model = build_model(
+            "char_cnn",
+            {"emb_dim": 8, "channels": [8, 12], "kernels": [3, 5], "hidden_dim": 8, "dropout": 0.0},
+        )
+        model.eval()
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "tiny.t9ed"
+            rep = export_charcnn_t9ed(
+                model,
+                out,
+                calibration={"temperature": 0.8, "threshold": 0.6, "target_fpr": 0.02},
+                probe_tokens=["привет", "првиет", "hello", "hlelo", "API-ключ", "ghbdtn", "Zylora"],
+            )
+            self.assertTrue(out.exists())
+            self.assertGreater(out.stat().st_size, 100)
+            self.assertLess(rep["max_abs_logit_diff_fp32_vs_int8"], 0.2)
+            if shutil.which("node"):
+                res = subprocess.run(
+                    [
+                        "node",
+                        str(ROOT / "js" / "test_parity.js"),
+                        "--model",
+                        str(out),
+                        "--probe",
+                        str(out) + ".probe.json",
+                        "--iters",
+                        "10",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                self.assertEqual(res.returncode, 0, res.stdout + "\n" + res.stderr)
+                data = json.loads(res.stdout)
+                self.assertEqual(data["mismatches_over_1e-3"], 0)
+                self.assertLess(data["max_abs_logit_diff_js_vs_python"], 1e-3)
+
+    def test_feature_extractor(self) -> None:
+        if not (ROOT.parents[1] / "data" / "ru_dict.txt.gz").exists():
+            self.skipTest("engine dictionaries not present")
+        ex = EngineFeatureExtractor(top_edit_words=3000)
+        f_hello = dict(zip(FEATURE_NAMES, ex.extract("hello")))
+        f_typo = dict(zip(FEATURE_NAMES, ex.extract("hlelo")))
+        f_layout = dict(zip(FEATURE_NAMES, ex.extract("руддщ")))
+        self.assertEqual(f_hello["known_whole"], 1.0)
+        self.assertTrue(f_hello["in_en_dict"] == 1.0)
+        self.assertEqual(f_typo["known_whole"], 0.0)
+        self.assertGreaterEqual(f_typo["transposition_fix_valid"] + f_typo["edit1_possible"], 1.0)
+        self.assertEqual(f_layout["layout_fix_valid"], 1.0)
+        self.assertGreater(f_layout["layout_fix_best_freq_log"], 0.0)
+        for k, v in f_hello.items():
+            self.assertTrue(math.isfinite(v), k)
+        self.assertEqual(len(FEATURE_NAMES), 36)
+
+    def test_checkpoint_validation_rejects_mismatch(self) -> None:
+        manifest_hash = dataset_manifest_hash(self.manifest)
+        ckpt = {
+            "checkpoint_version": 1,
+            "protocol_version": PROTOCOL_VERSION,
+            "arch": "char_cnn",
+            "model_cfg": {"emb_dim": 8},
+            "dataset_manifest_hash": manifest_hash,
+            "vocab_order_sha256": VOCAB_HASH,
+        }
+        validate_checkpoint(ckpt, arch="char_cnn", model_cfg={"emb_dim": 8}, manifest_hash=manifest_hash)
+        for field, value in (
+            ("arch", "char_bigru"),
+            ("model_cfg", {"emb_dim": 16}),
+            ("dataset_manifest_hash", "deadbeef"),
+            ("vocab_order_sha256", "deadbeef"),
+            ("protocol_version", 999),
+        ):
+            bad = copy.deepcopy(ckpt)
+            bad[field] = value
+            with self.assertRaises(RuntimeError, msg=field):
+                validate_checkpoint(bad, arch="char_cnn", model_cfg={"emb_dim": 8}, manifest_hash=manifest_hash)
+        with self.assertRaises(RuntimeError):
+            validate_checkpoint(ckpt, arch="char_cnn", model_cfg={"emb_dim": 8}, manifest_hash="other")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

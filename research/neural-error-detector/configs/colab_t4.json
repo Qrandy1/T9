@@ -1,0 +1,58 @@
+{
+  "name": "colab_t4",
+  "seed": 1337,
+  "data": {
+    "train_size": 60000,
+    "val_size": 4000,
+    "test_size": 4000,
+    "val_ratio": 0.15,
+    "test_ratio": 0.15
+  },
+  "training": {
+    "epochs": 12,
+    "batch_size": 256,
+    "lr": 0.0015,
+    "weight_decay": 0.0001,
+    "grad_clip": 1.0,
+    "patience": 3,
+    "min_delta": 0.0003,
+    "target_fpr": 0.01,
+    "target_fprs": [0.005, 0.01, 0.02, 0.05]
+  },
+  "models": {
+    "char_cnn": {
+      "emb_dim": 40,
+      "channels": [192, 256, 320],
+      "kernels": [3, 5, 7],
+      "hidden_dim": 256,
+      "dropout": 0.15
+    },
+    "char_bigru": {
+      "emb_dim": 48,
+      "hidden_dim": 128,
+      "num_layers": 2,
+      "dense_dim": 128,
+      "dropout": 0.12
+    },
+    "char_transformer": {
+      "emb_dim": 64,
+      "num_heads": 4,
+      "num_layers": 3,
+      "ffn_dim": 192,
+      "dense_dim": 128,
+      "dropout": 0.12,
+      "max_len": 36
+    },
+    "feature_logreg": {
+      "hidden_dim": 0,
+      "dropout": 0.0
+    },
+    "feature_mlp": {
+      "hidden_dim": 128,
+      "dropout": 0.1
+    }
+  },
+  "export": {
+    "max_len": 36
+  }
+}
