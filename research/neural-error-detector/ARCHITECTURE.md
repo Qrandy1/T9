@@ -15,6 +15,16 @@ p_error = P(во введённом токене есть ошибка | token, 
 
 Ограничения соблюдены: 100% локальный инференс, без платных API, без персональных данных, без чтения `scripts/holdout`, `scripts/release_test` и исследовательских контрольных наборов.
 
+## 0. Обновления v3 (подготовка к T4)
+
+- `PROTOCOL_VERSION=3`, `GENERATOR_VERSION=ned-synth-v3`, `LEXICON_VERSION=ned-lex-v3`, `CHECKPOINT_VERSION=3`: лексикон 73 640 записей / 4 424 семейства (расширены unknown words, technical/AI/бренды/сленг/mixed), реалистичный кластерный `fast_typing`, capacity-aware выборка негативов без повторов.
+- Контекстно-зависимые реальные опечатки (токен совпадает с другим существующим словом) хранятся отдельно в `contextual_typos.jsonl` (39 пар, 78 записей) с уникальными однозначными контекстами и не смешиваются с token-only сплитами.
+- **Feature selections** для ablation: `all` (36), `no_known_whole` (35), `no_dictionary` (16 структурных), `dictionary_only` (20 словарных); `feature_order_sha256` и `feature_names` сохраняются в checkpoint; экспорт T9ED v2 разрешён только для полного набора 36 признаков.
+- **Обучение**: поддержка CUDA (автовыбор устройства, перенос батчей/модели, checkpoint `device_type` guard), опциональные LR scheduler `cosine`/`plateau` с сохранением состояния в checkpoint, early stopping; CPU-детерминизм сохранён.
+- **Оценка**: `scripts/evaluate_runs_v3.py` (validation-only пороги, фактические test FPR 0.5/1/2/5%, P/R/F1, ROC-AUC/PR-AUC, ECE, OOV, категории, размер, JS latency); результаты v3 — `EXPERIMENTS_V3.md`, запуск на T4 — `COLAB_READY.md`.
+- **JS**: исследовательский адаптер `js/feature_index_adapter.js` (ленивый парсинг, переиспользование словарей T9, без дублирующего `known` Map, ленивый deletion index) + бенчмарк/parity `js/bench_feature_index_adapter.js`; основной движок не изменён.
+- **Notebook**: восстановлен UTF-8 русский текст, автопроверка кодировки, профили `smoke`/`pilot`/`full`, локальная проверка последовательного исполнения; T4/Drive-прогон не выполнялся.
+
 ## 2. Соответствие требованиям M1–M3 протокола T9
 
 В `scripts/TRAINING_PROTOCOL.md` проекта зафиксированы M1–M3 для Neural LM v2. Для word-level детектора они адаптированы так:
@@ -135,6 +145,9 @@ p_error = P(во введённом токене есть ошибка | token, 
 | `ned/vocab.py` | фиксированный char-vocab и encoding |
 | `ned/features.py` | 36 признаков движка, стандартизация, `FEATURE_NAMES_HASH` |
 | `ned/models.py` | CharCNN, CharBiGRU, CharTransformer, FeatureClassifier, **HybridCNNMLP** |
+| `ned/contextual.py` | 39 пар контекстно-разрешённых реальных опечаток и аудит отдельного среза |
+| `js/feature_index_adapter.js`, `js/bench_feature_index_adapter.js` | прототип ленивого/переиспользующего словари индекса и его parity/benchmark |
+| `EXPERIMENTS_V3.md`, `COLAB_READY.md` | фактические результаты v3, готовность и инструкция запуска T4 |
 | `ned/calibration.py` | метрики, ECE, temperature scaling, выбор порога по validation |
 | `ned/export.py` | INT8 per-row, T9ED v1/v2, probe, torch-инференс |
 | `ned/train.py` | обучение, early stopping, checkpoint/resume v2, evaluation, export, epoch callback |

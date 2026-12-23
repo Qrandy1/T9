@@ -1,29 +1,31 @@
-# Neural Error Detector — исследовательский прототип для T9
+# Neural Error Detector — исследовательский прототип для T9 (v3)
 
-Инфраструктура обучения компактной локальной нейросети, оценивающей вероятность ошибки в набранном RU/EN слове. Всё находится в `research/neural-error-detector/`; существующий движок, `PLAN.md`, `package.json`, словари и модели **не изменялись**. Интеграция в расширение на этом этапе не выполнялась — подготовлены формат INT8 T9ED v1/v2, Vanilla JS рантайм и план интеграции.
+Инфраструктура обучения компактной локальной нейросети, оценивающей вероятность ошибки в набранном RU/EN слове. Всё находится в `research/neural-error-detector/`; существующий движок T9, `PLAN.md`, `package.json`, словари и модели **не изменялись**.
 
-- Архитектура, T9ED v2 и соответствие M1–M3: [ARCHITECTURE.md](ARCHITECTURE.md)
-- Фактические результаты пилотов, разбор низкого recall и ограничения: [EXPERIMENTS.md](EXPERIMENTS.md)
-- Происхождение данных и **нерешённые лицензии словарей**: [DATA_AND_LICENSES.md](DATA_AND_LICENSES.md)
-- Colab для NVIDIA T4: [colab/colab_train_neural_error_detector.ipynb](colab/colab_train_neural_error_detector.ipynb)
+- Подготовка к T4 и пошаговый запуск: [COLAB_READY.md](COLAB_READY.md)
+- Результаты v3 (данные, ablation, устойчивость, JS, notebook): [EXPERIMENTS_V3.md](EXPERIMENTS_V3.md)
+- Архивные результаты v2: [EXPERIMENTS.md](EXPERIMENTS.md)
+- Архитектура, T9ED v2, M1–M3: [ARCHITECTURE.md](ARCHITECTURE.md)
+- Происхождение данных и нерешённые лицензии словарей: [DATA_AND_LICENSES.md](DATA_AND_LICENSES.md)
+- Colab notebook (UTF-8, восстановленные русские инструкции): [colab/colab_train_neural_error_detector.ipynb](colab/colab_train_neural_error_detector.ipynb)
 
-## Что готово
+## Что готово в v3
 
-- Детерминированный генератор данных **v2** (`ned-synth-v2`, `ned-lex-v2`): 8 типов ошибок, включая `fast_typing` и `multi_error` (2–3 одновременные опечатки), соседние клавиши, удаления/вставки/перестановки/удвоения, неверная раскладка, разговорная речь, технические термины, бренды, **неизвестные корректные слова** (`unknown_word`), смешанный RU/EN ввод; баланс категорий pos/neg в каждом сплите.
-- Разделение train/validation/test по лексическим семьям до аугментации; `audit_splits.py` (утечки) и `audit_data_quality.py` (баланс, токенизация, дубли, feature-shortcut/OOV-срез).
-- PyTorch-модели: `char_cnn`, `char_bigru`, `char_transformer`, `feature_logreg`, `feature_mlp` и новая компактная **`hybrid_cnn_mlp`** (CharCNN-ветка + MLP на 36 признаках движка, ~38k параметров в пилоте).
-- Обучение с checkpoint v2 (`last.pt`/`best.pt`), `--resume`, early stopping, детерминизмом seed/RNG; epoch-callback для live-графика в Colab.
-- Калибровка температуры, ECE/reliability bins, выбор порога **только на validation** для FPR 0.5%/1%/2%/5%; метрики и срезы по ошибкам/категориям/языкам; `scripts/analyze_runs.py` считает recall при FPR 0.5/1/2% и OOV-only срез.
-- **INT8 экспорт T9ED v1/v2**: `char_cnn` (v1) и `hybrid_cnn_mlp` (v2, с `feature_names`/`feature_standardizer`, без словарей внутри); probe с ожидаемыми признаками/logits/probs.
-- **Vanilla JS без Python**: `js/error_detector.js` (T9ED v1/v2, INT8, GELU, fusion) и `js/feature_extractor.js` (чистый JS-порт всех 36 признаков; индекс строится из локальных файлов T9). Parity проверяется `js/test_parity.js`: признаки ~1e-15, logits ~1e-6.
-- Полностью переписанный Google Colab notebook для T4: GPU-check, Drive, resume после отключения, live-график обучения, метрики, экспорт/скачивание, parity, проверка M1–M3.
-- 15 unit-тестов, скрипт проверки воспроизводимости/resume (включая hybrid).
+- **Notebook** полностью переписан в UTF-8 (13 ячеек, русские инструкции), с автоматической проверкой кодировки (`scripts/check_notebook_encoding.py`) и профилями `smoke`/`pilot`/`full`. Последовательное исполнение code-ячеек локально на CPU в `smoke` профиле: 11/11 успешно (`scripts/run_notebook_local.py`). Resume после отключения GPU поддержан через атомарные `last.pt`/`best.pt` на Google Drive.
+- **Данные v3** (`ned-synth-v3`, `ned-lex-v3`, `PROTOCOL_VERSION=3`): 73 640 записей лексикона, 4 424 семейства; расширены RU/EN сленг, технические термины, AI-модели/бренды, названия, mixed compounds, правильные неизвестные слова; реалистичный `fast_typing` (кластеры быстрых смазов); контекстные реальные опечатки, совпадающие с другими словами, вынесены в отдельный аудированный срез `contextual_typos.jsonl` (78 записей, 39 пар) и не смешиваются с token-only сплитами. Генерация без повторов (capacity-aware выборка), дубликаты/конфликты/утечки проверяются аудитами.
+- **Корреляция `known_whole` ослаблена без искусственной балансировки**: доля known negatives на test 0.386 (v2) → 0.306 (v3 pilot) → 0.207 (v3 full verify) при positives 0.009–0.012. Словарная группа всё ещё важна (см. ablation); OOV-срез считается отдельно.
+- **Ablation v3** на одинаковых данных: `feature_mlp`, `hybrid_cnn_mlp`, `hybrid` без `known_whole`, `hybrid` без словарной группы (16 структурных признаков), простой `dictionary_logreg` baseline. Результаты и выводы — в `EXPERIMENTS_V3.md`.
+- **Устойчивость обучения**: исследованы dropout (0.25/0.35), weight decay (0.01/0.05), cosine/plateau scheduler, уменьшение модели, ранняя остановка (patience 1/3) и расширение данных; 11 сопоставимых CPU-пилотов, результаты в `EXPERIMENTS_V3.md`.
+- **Честная оценка**: `scripts/evaluate_runs_v3.py` считает при порогах, выбранных только на validation, фактические test FPR для целей 0.5/1/2/5%, P/R/F1, ROC-AUC/PR-AUC, ECE, OOV-only, срезы по категориям/ошибкам/языкам, размер модели, INT8/JS-деградацию и JS-латентность. Предыдущие результаты v2 сохранены.
+- **GPU/T4**: поддержка CUDA в обучении (автовыбор устройства, перенос батчей/модели, RNG/checkpoint device guard); конфигурации `configs/t4_smoke.json`, `t4_pilot.json`, `t4_full.json`; full dataset (24 000/4 000/4 000) проверен локально по уникальности/аудитам.
+- **JavaScript**: `js/error_detector.js` (T9ED v1/v2 INT8), `js/feature_extractor.js` (36 признаков), `js/test_parity.js`; исследовательский прототип адаптера `js/feature_index_adapter.js` (ленивый парсинг, переиспользование словарей T9, без дублирующего known Map, ленивый deletion index) + `js/bench_feature_index_adapter.js` (parity=0, замеры). Основной движок не изменялся.
+- **Тесты**: `python tests/run_tests.py` — 18/18 PASS. `scripts/check_reproducibility.py` подтверждает детерминизм генерации/обучения и resume (включая cosine scheduler и несовместимый checkpoint guard).
 
 ## Требования
 
 - Python 3.10+ (проверено на Python 3.14.3).
 - PyTorch 2.2+ (проверено на `2.16.0+cpu`; в Colab — GPU-сборка).
-- NumPy (устанавливается с PyTorch), matplotlib желателен для графиков в Colab.
+- NumPy (устанавливается с PyTorch), matplotlib опционален для графиков (в Colab устанавливается).
 - Node.js 22+ (проверено на 26.13.1) — для JS parity/латентности; для обучения не нужен.
 
 Установка CPU-зависимостей:
@@ -33,151 +35,100 @@ python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
 python -m pip install -r requirements.txt
 ```
 
-## Быстрый старт (CPU, smoke)
+## Быстрый старт (CPU, smoke v3)
 
-Команды выполняются из `research/neural-error-detector` (или с полными путями от корня репозитория).
+Команды выполняются из `research/neural-error-detector`:
 
 ```bash
-cd research/neural-error-detector
+# 1. Сгенерировать данные v3 и проверить аудиты
+python scripts/generate_data.py --config configs/pilot_v3_cpu.json --out-dir artifacts/data/pilot_v3_cpu
+python scripts/audit_splits.py --data-dir artifacts/data/pilot_v3_cpu
+python scripts/audit_data_quality.py --data-dir artifacts/data/pilot_v3_cpu --out artifacts/data/pilot_v3_cpu/data_quality.json
+python scripts/analyze_data_distributions.py --data-dir artifacts/data/pilot_v3_cpu --out artifacts/data/pilot_v3_cpu/data_distributions.json
 
-# 1. Сгенерировать данные (по умолчанию smoke: 8000/2000/2000)
-python scripts/generate_data.py --config configs/smoke_cpu.json --out-dir artifacts/data/smoke_cpu
-
-# 2. Аудит утечек и качества/коротких путей
-python scripts/audit_splits.py --data-dir artifacts/data/smoke_cpu
-python scripts/audit_data_quality.py --data-dir artifacts/data/smoke_cpu --out artifacts/data/smoke_cpu/data_quality.json
-
-# 3. Обучить Hybrid CNN+MLP, экспортировать INT8 T9ED v2, проверить JS parity
-python scripts/train.py --config configs/smoke_cpu.json --arch hybrid_cnn_mlp \
-  --data-dir artifacts/data/smoke_cpu --out-dir artifacts/runs/smoke_cpu/hybrid_cnn_mlp --export
+# 2. Обучение Hybrid CNN+MLP, INT8 T9ED v2 export, JS parity
+python scripts/train.py --config configs/pilot_v3_cpu.json --arch hybrid_cnn_mlp \
+  --data-dir artifacts/data/pilot_v3_cpu --out-dir artifacts/runs/pilot_v3_cpu/hybrid --export
 node js/test_parity.js \
-  --model artifacts/runs/smoke_cpu/hybrid_cnn_mlp/model.t9ed \
-  --probe artifacts/runs/smoke_cpu/hybrid_cnn_mlp/model.t9ed.probe.json \
-  --out artifacts/runs/smoke_cpu/hybrid_cnn_mlp/js_parity.json
-
-# 4. (Опционально) CharCNN v1 и повторный standalone-экспорт из best.pt
-python scripts/train.py --config configs/smoke_cpu.json --arch char_cnn \
-  --data-dir artifacts/data/smoke_cpu --out-dir artifacts/runs/smoke_cpu/char_cnn --export
-python scripts/export_int8.py --run-dir artifacts/runs/smoke_cpu/char_cnn --data-dir artifacts/data/smoke_cpu
+  --model artifacts/runs/pilot_v3_cpu/hybrid/model.t9ed \
+  --probe artifacts/runs/pilot_v3_cpu/hybrid/model.t9ed.probe.json \
+  --data-dir ../../data \
+  --out artifacts/runs/pilot_v3_cpu/hybrid/js_parity.json
 ```
 
-`train.py` сам генерирует датасет, если нет `artifacts/data/<config>/manifest.json` (`--no-auto-data` отключает). `--export` работает для `char_cnn` (T9ED v1) и `hybrid_cnn_mlp` (T9ED v2).
+`train.py` сам генерирует датасет, если нет `artifacts/data/<config>/manifest.json` (`--no-auto-data` отключает).
 
-## Сравнение архитектур (CPU-пилот v2)
-
-```bash
-python scripts/compare_architectures.py --config configs/pilot_hybrid_cpu.json
-python scripts/analyze_runs.py \
-  --runs-root artifacts/runs/pilot_hybrid_cpu \
-  --data-dir artifacts/data/pilot_hybrid_cpu \
-  --out artifacts/runs/pilot_hybrid_cpu/analysis.json
-```
-
-`pilot_hybrid_cpu`: 8000/2000/2000, 8 эпох, seed 1337, target FPR 2%, target_fprs `[0.005, 0.01, 0.02, 0.05]`. Обучает все 6 архитектур на одном split/seed/бюджете, экспортирует `char_cnn` и `hybrid_cnn_mlp`, пишет `comparison.json`/`comparison.md`; `analyze_runs.py` добавляет recall при FPR 0.5/1/2/5% и OOV-only срез. Фактические числа и честные ограничения — в [EXPERIMENTS.md](EXPERIMENTS.md).
-
-Замер латентности Python-чекпоинтов (1 поток CPU):
+## Ablation, устойчивость, честная оценка
 
 ```bash
-python scripts/benchmark_latency.py \
-  --runs-root artifacts/runs/pilot_hybrid_cpu \
-  --data-dir artifacts/data/pilot_hybrid_cpu \
-  --iters 100 --threads 1 \
-  --out artifacts/runs/pilot_hybrid_cpu/latency_py.json
+python scripts/run_ablation_v3.py --config configs/pilot_v3_cpu.json \
+  --data-dir artifacts/data/pilot_v3_cpu --out-root artifacts/runs/pilot_v3_cpu/ablation
+python scripts/evaluate_runs_v3.py \
+  --runs-root artifacts/runs/pilot_v3_cpu/ablation \
+  --data-dir artifacts/data/pilot_v3_cpu \
+  --out artifacts/runs/pilot_v3_cpu/ablation/evaluation.json
+
+python scripts/run_stability_pilots.py --config configs/pilot_v3_cpu.json \
+  --data-dir artifacts/data/pilot_v3_cpu --out-root artifacts/runs/pilot_v3_cpu/stability
+python scripts/evaluate_runs_v3.py \
+  --runs-root artifacts/runs/pilot_v3_cpu/stability \
+  --data-dir artifacts/data/pilot_v3_cpu \
+  --out artifacts/runs/pilot_v3_cpu/stability/evaluation.json
 ```
 
 ## Проверка воспроизводимости, resume и unit-тестов
 
 ```bash
-# Детерминизм данных/двух обучений и эквивалентность "1 эпоха + --resume" == "2 эпохи";
-python scripts/check_reproducibility.py --arch hybrid_cnn_mlp
-python scripts/check_reproducibility.py --arch char_cnn
-
-# Unit-тесты (stdlib unittest, без pytest; включают hybrid export и JS parity)
+python scripts/check_reproducibility.py --arch hybrid_cnn_mlp --out-dir artifacts/reproducibility_v3_hybrid
+python scripts/check_reproducibility.py --arch hybrid_cnn_mlp --scheduler cosine --out-dir artifacts/reproducibility_v3_hybrid_cosine
+python scripts/check_reproducibility.py --arch char_cnn --out-dir artifacts/reproducibility_v3_char
 python tests/run_tests.py
 ```
 
-`check_reproducibility.py` проверяет: одинаковые SHA-256 датасета; одинаковые `model_state_sha256`/метрики двух запусков; совпадение непрерывных 2 эпох и `1 эпоха + --resume`; отказ `--resume` при несовпадении `model_cfg`/manifest/vocab/feature order.
+`check_reproducibility.py` проверяет: одинаковые SHA-256 датасета; одинаковые `model_state_sha256`/метрики двух запусков; совпадение непрерывных 2 эпох и `1 эпоха + --resume`; отказ `--resume` при несовместимом `model_cfg`/manifest/vocab/feature order/scheduler/device.
 
-## Checkpoint, resume, калибровка и пороги
-
-- `last.pt`/`best.pt` сохраняются атомарно после каждой эпохи в `--out-dir`.
-- Checkpoint v2: веса, оптимизатор, эпоха, `best_val_loss`, early-stopping state, история, RNG, `dataset_manifest_hash`, `vocab_order_sha256`, `feature_order_sha256`, `feature_standardizer` (feature/hybrid), `model_cfg`, protocol version.
-- Продолжение после разрыва:
+## Notebook и локальная проверка
 
 ```bash
-python scripts/train.py --config configs/smoke_cpu.json --arch hybrid_cnn_mlp \
-  --data-dir artifacts/data/smoke_cpu --out-dir artifacts/runs/smoke_cpu/hybrid_cnn_mlp \
-  --resume --export
+python scripts/check_notebook_encoding.py colab/colab_train_neural_error_detector.ipynb
+python scripts/run_notebook_local.py --profile smoke --clean
 ```
 
-- Несовместимый resume/чекпоинт завершается ошибкой с объяснением (M2).
-- Температура (NLL) и порог (максимальный recall при `FPR≤target`, при равенстве — более высокий порог) выбираются **только на validation**; test оценивается один раз. В `calibration.json` и `metrics.json` сохраняются `temperature`, `threshold`, `thresholds_by_target_fpr` для 0.5/1/2/5%.
+Полный сценарий для Google Colab T4, ресурсы, критерии успеха, список файлов для скачивания и рекомендация по архитектуре — в [COLAB_READY.md](COLAB_READY.md).
 
-## Экспорт INT8 и Vanilla JS
+## JavaScript adapter prototype
 
-`scripts/train.py --arch hybrid_cnn_mlp --export` или `scripts/export_int8.py` создают:
-- `model.t9ed` — T9ED v2: INT8 per-row веса CharCNN + feature MLP + fusion, header с vocab, `feature_names`, `feature_standardizer`, `calibration`;
-- `model.t9ed.probe.json` — токены, `features_raw`/`features_std`, ожидаемые logits/probs, FP32 vs INT8 разница;
-- `export_report.json`/`metrics.json` — размер, SHA-256, деградация FP32→INT8, метрики quantized test.
-
-Пример гибридного инференса в JS (браузер/Node, без Python; словари T9 нужны для 36 признаков):
-
-```js
-const { T9ErrorDetector } = require('./js/error_detector.js');
-const { T9FeatureExtractor, loadFeatureIndexFromUrls } = require('./js/feature_extractor.js');
-const runtime = chrome.runtime; // в расширении: chrome.runtime / browser.runtime
-
-// Индексируем локальные словари T9 (или адаптер к уже загруженным словарям движка)
-const index = await loadFeatureIndexFromUrls({
-  ru: runtime.getURL('data/ru_dict.txt.gz'),
-  en: runtime.getURL('data/en_dict.txt.gz'),
-  modern: runtime.getURL('data/modern_dict.json'),
-  slang: runtime.getURL('data/slang_dict.json'),
-});
-const featureExtractor = new T9FeatureExtractor(index);
-const buf = await (await fetch(runtime.getURL('model.t9ed'))).arrayBuffer();
-const detector = new T9ErrorDetector(buf, { featureExtractor });
-const res = detector.predict('првиет');
-if (res.isError && res.probability >= res.threshold) {
-  // кандидат на исправление; финальное решение остаётся за существующим движком
-}
-// Для v1 (char_cnn) достаточно: new T9ErrorDetector(buf).predict(token)
+```bash
+node js/bench_feature_index_adapter.js --data-dir ../../data --mode all --iters 200 \
+  --out artifacts/research_v3/feature_index_adapter.json
 ```
 
-Подробности формата T9ED v1/v2 и план ленивой интеграции — в [ARCHITECTURE.md](ARCHITECTURE.md). Основной движок не изменялся.
-
-## Google Colab (NVIDIA T4)
-
-1. Откройте `colab/colab_train_neural_error_detector.ipynb` в Google Colab.
-2. `Runtime -> Change runtime type -> T4 GPU`.
-3. `Runtime -> Run all`. Ноутбук проверит GPU, склонирует ветку `research/neural-error-detector`, подготовит/проверит данные `colab_t4` (60 000/4 000/4 000), обучит `hybrid_cnn_mlp` с early stopping и live-графиком, сохранит чекпоинты в `MyDrive/t9_neural_error_detector/`, посчитает FP32/INT8 метрики и Recall при FPR 0.5/1/2%, построит графики, проверит JS parity (если есть `node`), сохранит/скачает `model.t9ed`, отчёты и браузерный zip.
-4. После отключения снова запустите Run all: при наличии `last.pt` включится `RESUME`, данные с актуальным manifest переиспользуются, обучение продолжится с сохранённой эпохи.
-5. Для сравнения всех архитектур на T4 установите `RUN_COMPARISON = True` в ячейке 9.
-
-Ноутбук не использует платные API, не скачивает внешние корпуса и не обращается к `scripts/holdout`/`scripts/release_test`. **Полное обучение на T4 не запускалось** в этой работе; notebook проверен компиляцией ячеек и локальным CPU-пайплайном.
+Прототип не подключён к основному движку; parity с текущим `js/feature_extractor.js` подтверждён на 49 токенах (`max_abs_feature_diff=0`), замеры — в `EXPERIMENTS_V3.md`.
 
 ## Структура каталога
 
 ```
 research/neural-error-detector/
-├── README.md, ARCHITECTURE.md, EXPERIMENTS.md, DATA_AND_LICENSES.md
+├── README.md, ARCHITECTURE.md, EXPERIMENTS.md, EXPERIMENTS_V3.md, COLAB_READY.md, DATA_AND_LICENSES.md
 ├── requirements.txt, .gitignore
-├── configs/                # smoke_cpu, pilot_cpu, pilot_hybrid_cpu, colab_t4
-├── ned/                    # lexicon, generator, splits, vocab, features, models, calibration, export, train, keyboard, common
-├── scripts/                # generate_data, audit_splits, audit_data_quality, train, export_int8, evaluate,
-│                           # compare_architectures, analyze_runs, benchmark_latency, check_reproducibility
-├── js/                     # error_detector.js, feature_extractor.js, test_parity.js
+├── configs/                # smoke_cpu, pilot_cpu, pilot_hybrid_cpu, pilot_v3_cpu, t4_smoke, t4_pilot, t4_full
+├── ned/                    # lexicon, contextual, generator, splits, vocab, features, models, calibration, export, train, keyboard, common
+├── scripts/                # generate_data, audit_splits, audit_data_quality, analyze_data_distributions,
+│                           # train, export_int8, evaluate, analyze_runs, compare_architectures,
+│                           # evaluate_runs_v3, run_ablation_v3, run_stability_pilots,
+│                           # benchmark_latency, check_reproducibility, check_notebook_encoding, run_notebook_local
+├── js/                     # error_detector.js, feature_extractor.js, test_parity.js,
+│                           # feature_index_adapter.js, bench_feature_index_adapter.js
 ├── colab/                  # colab_train_neural_error_detector.ipynb
 ├── tests/                  # test_pipeline.py, run_tests.py
 └── artifacts/              # НЕ коммитится: датасеты, чекпоинты, модели, отчёты запусков
 ```
 
-## Ограничения текущего этапа (важно)
+## Ограничения (важно)
 
 - Данные синтетические; реальный пользовательский ввод, `scripts/holdout` и `scripts/release_test` не использовались. Абсолютные метрики нельзя переносить на реальный трафик.
-- **Лицензии/происхождение существующих словарей T9 для 36 признаков (feature-ветка, hybrid, JS feature extractor) не подтверждены.** До этого нельзя заявлять о готовности продукта/полного обучения; подробности в [DATA_AND_LICENSES.md](DATA_AND_LICENSES.md).
-- Словарные признаки на синтетике остаются коротким путём (`known_whole` negatives 0.386 vs positives 0.014); аудит предупреждает об этом, в отчёте приведён OOV-only срез. Категорийный дисбаланс исправлен.
-- В пилоте 8k hybrid лучший по AUC/AP/NLL/OOV-AUC, но не по F1 (уступает `feature_mlp`) и быстро переобучается; результат на 60k/T4 не проверен.
-- Символьные модели слабы при консервативном FPR (recall 0.10–0.18 при FPR≤2%); это family-disjoint задача + малый бюджет, а не ошибка токенизации.
-- BiGRU/Transformer не экспортируются в INT8/JS; T9ED v1/v2 и JS реализованы для `char_cnn`/`hybrid_cnn_mlp`.
-- Замер JS latency — в Node, не в браузере; сборка индекса признаков из словарей T9 в браузере требует отдельного замера/адаптера.
+- **Лицензии/происхождение словарей T9 для 36 признаков не подтверждены** (см. `DATA_AND_LICENSES.md`): feature-ветка, hybrid и JS feature extractor зависят от `data/ru_dict.txt.gz`, `data/en_dict.txt.gz`, `data/modern_dict.json`, `data/slang_dict.json`.
+- Словарная группа признаков остаётся ключевой для hybrid (без неё ROC-AUC падает 0.854 → 0.731 на pilot); `known_whole` сам по себе — не единственный короткий путь. OOV-срез и ablation приведены честно.
+- На pilot v3 hybrid лучше по AUC/AP/ECE/OOV AUC и фактическому test FPR, но `feature_mlp` лучше по F1/recall; итоговый выбор для продукта зависит от приоритета и проверяется на T4 full.
+- Полноценное обучение на T4/GPU в этой работе **не запускалось**; локально проверены CPU smoke, полный датасет и пилоты.
+- JS latency измерена в Node, не в браузере; адаптер — исследовательский прототип.
