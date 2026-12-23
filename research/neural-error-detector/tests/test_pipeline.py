@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
 
 from ned.calibration import (
     binary_metrics,
+    calibration_report,
     evaluate_logits,
     expected_calibration_error,
     fit_temperature,
@@ -28,18 +29,23 @@ from ned.calibration import (
     threshold_for_target_fpr,
 )
 from ned.common import PROTOCOL_VERSION, is_forbidden_path, read_json
-from ned.export import export_charcnn_t9ed, quantize_per_row, dequantize_per_row
-from ned.features import FEATURE_NAMES, EngineFeatureExtractor
+from ned.export import (
+    dequantize_per_row,
+    export_charcnn_t9ed,
+    export_hybrid_t9ed,
+    quantize_per_row,
+)
+from ned.features import FEATURE_NAMES, FEATURE_NAMES_HASH, EngineFeatureExtractor, fit_standardizer
 from ned.generator import ERROR_TYPES, generate_splits
 from ned.lexicon import build_lexicon
-from ned.models import ARCHITECTURES, build_model
+from ned.models import ARCHITECTURES, HYBRID_ARCHS, build_model
 from ned.splits import (
     load_and_verify_dataset,
     read_jsonl,
     save_dataset,
     split_lexicon,
 )
-from ned.train import dataset_manifest_hash, validate_checkpoint
+from ned.train import CHECKPOINT_VERSION, dataset_manifest_hash, validate_checkpoint
 from ned.vocab import BOS_ID, EOS_ID, TOKENS, UNK_ID, VOCAB_HASH, VOCAB_SIZE, encode
 
 
@@ -71,6 +77,7 @@ class PipelineTests(unittest.TestCase):
         self.assertGreaterEqual(len(self.lexicon), 10000)
         self.assertTrue(any(e.family.startswith("brands:invented:") for e in self.lexicon))
         self.assertTrue(any(e.subcategory == "invented_brand" for e in self.lexicon))
+        self.assertTrue(any(e.subcategory == "unknown_word" for e in self.lexicon))
 
     def test_generated_splits_cover_required_error_types_and_categories(self) -> None:
         all_records = [r for split in ("train", "val", "test") for r in self.splits[split]]
@@ -79,6 +86,8 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual({r["error_type"] for r in all_records if r["label"] == 0}, {"clean"})
         cats = {r["category"] for r in all_records}
         self.assertEqual(cats, {"common", "colloquial", "technical", "brands", "rare_valid", "mixed"})
+        self.assertIn("fast_typing", ERROR_TYPES)
+        self.assertIn("multi_error", ERROR_TYPES)
         self.assertIn("mixed", {r["language"] for r in all_records})
         self.assertIn("ru", {r["language"] for r in all_records})
         self.assertIn("en", {r["language"] for r in all_records})
@@ -88,6 +97,29 @@ class PipelineTests(unittest.TestCase):
             if r["label"] == 1:
                 self.assertNotEqual(r["token"].casefold(), r["base"].casefold())
                 self.assertEqual(r["family"], r["family"])
+
+    def test_generator_balances_categories_and_scenarios(self) -> None:
+        for split in ("train", "val", "test"):
+            pos = [r for r in self.splits[split] if r["label"] == 1]
+            neg = [r for r in self.splits[split] if r["label"] == 0]
+            pos_cats: dict[str, int] = {}
+            neg_cats: dict[str, int] = {}
+            for r in pos:
+                pos_cats[r["category"]] = pos_cats.get(r["category"], 0) + 1
+            for r in neg:
+                neg_cats[r["category"]] = neg_cats.get(r["category"], 0) + 1
+            for cat in set(pos_cats) | set(neg_cats):
+                self.assertLessEqual(abs(pos_cats.get(cat, 0) - neg_cats.get(cat, 0)), 2, (split, cat))
+            for r in pos:
+                self.assertIn("error_count", r)
+                if r["error_type"] in ("multi_error", "fast_typing"):
+                    self.assertGreaterEqual(r["error_count"], 2, r)
+                else:
+                    self.assertEqual(r["error_count"], 1, r)
+                self.assertEqual(len(r["error_ops"]), r["error_count"])
+        all_pos = [r for split in ("train", "val", "test") for r in self.splits[split] if r["label"] == 1]
+        self.assertEqual({r["error_type"] for r in all_pos}, set(ERROR_TYPES))
+        self.assertTrue(any(r["category"] == "rare_valid" and r["subcategory"] == "unknown_word" for r in all_pos))
 
     def test_splits_are_family_disjoint_and_audited(self) -> None:
         audit = self.manifest["audit"]
@@ -181,6 +213,20 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(math.isfinite(ev["nll"]))
         self.assertEqual(len(ev["reliability_bins"]), 15)
         self.assertTrue(0.0 <= expected_calibration_error(y, sigmoid(logits)) <= 1.0)
+        # 0.005 must not collide with 0.01 through fixed 2-decimal key rounding.
+        rng = np.random.default_rng(3)
+        v_logits = rng.normal(size=200)
+        v_labels = (rng.uniform(size=200) < 0.5).astype(np.int64)
+        t_logits = rng.normal(size=200)
+        t_labels = (rng.uniform(size=200) < 0.5).astype(np.int64)
+        rep = calibration_report(
+            v_logits, v_labels, t_logits, t_labels,
+            target_fprs=(0.005, 0.01, 0.02, 0.05), primary_target_fpr=0.02,
+        )
+        self.assertEqual(
+            set(rep["thresholds_by_target_fpr"].keys()), {"0.005", "0.01", "0.02", "0.05"}
+        )
+        self.assertEqual(set(rep["test_threshold_sweep"].keys()), {"0.005", "0.01", "0.02", "0.05"})
 
     def test_vocab_and_encoding(self) -> None:
         self.assertEqual(len(set(TOKENS)), len(TOKENS))
@@ -204,8 +250,12 @@ class PipelineTests(unittest.TestCase):
         for arch in ARCHITECTURES:
             m = build_model(arch, cfg["models"][arch], feature_dim=len(FEATURE_NAMES))
             m.eval()
-            inp = x_feat if arch.startswith("feature") else ids
-            out = m(inp)
+            if arch in HYBRID_ARCHS:
+                out = m(ids, x_feat)
+            elif arch.startswith("feature"):
+                out = m(x_feat)
+            else:
+                out = m(ids)
             self.assertEqual(tuple(out.shape), (2,), arch)
             self.assertTrue(torch.isfinite(out).all(), arch)
             self.assertGreater(sum(p.numel() for p in m.parameters()), 0)
@@ -271,10 +321,70 @@ class PipelineTests(unittest.TestCase):
             self.assertTrue(math.isfinite(v), k)
         self.assertEqual(len(FEATURE_NAMES), 36)
 
+    def test_hybrid_export_and_js_feature_parity(self) -> None:
+        if not (ROOT.parents[1] / "data" / "ru_dict.txt.gz").exists():
+            self.skipTest("engine dictionaries not present")
+        torch.manual_seed(11)
+        model = build_model(
+            "hybrid_cnn_mlp",
+            {
+                "emb_dim": 8,
+                "channels": [8, 12],
+                "kernels": [3, 5],
+                "char_dim": 12,
+                "feat_dim": 12,
+                "dropout": 0.0,
+            },
+            feature_dim=len(FEATURE_NAMES),
+        )
+        model.eval()
+        extractor = EngineFeatureExtractor()
+        probe = ["привет", "првиет", "hello", "hlelo", "API-ключ", "ghbdtn", "Zylora", "Aervelka"]
+        raw_probe = [extractor.extract(t) for t in probe]
+        means, stds = fit_standardizer(raw_probe)
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "hybrid.t9ed"
+            rep = export_hybrid_t9ed(
+                model,
+                out,
+                standardizer={"means": means, "stds": stds},
+                calibration={"temperature": 0.9, "threshold": 0.6, "target_fpr": 0.01},
+                probe_tokens=probe,
+                probe_raw_features=raw_probe,
+            )
+            self.assertTrue(out.exists())
+            self.assertGreater(out.stat().st_size, 1000)
+            self.assertLess(rep["max_abs_logit_diff_fp32_vs_int8"], 0.25)
+            header_ver = int.from_bytes(out.read_bytes()[4:6], "little")
+            self.assertEqual(header_ver, 2)
+            if shutil.which("node"):
+                res = subprocess.run(
+                    [
+                        "node",
+                        str(ROOT / "js" / "test_parity.js"),
+                        "--model",
+                        str(out),
+                        "--probe",
+                        str(out) + ".probe.json",
+                        "--iters",
+                        "5",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                )
+                self.assertEqual(res.returncode, 0, res.stdout + "\n" + res.stderr)
+                data = json.loads(res.stdout)
+                self.assertEqual(data["arch"], "hybrid_cnn_mlp")
+                self.assertEqual(data["mismatches_over_1e-3"], 0)
+                self.assertEqual(data["feature_mismatches_over_1e-4"], 0)
+                self.assertLess(data["max_abs_feature_diff_js_vs_python"], 1e-4)
+                self.assertLess(data["max_abs_logit_diff_js_vs_python"], 1e-3)
+
     def test_checkpoint_validation_rejects_mismatch(self) -> None:
         manifest_hash = dataset_manifest_hash(self.manifest)
         ckpt = {
-            "checkpoint_version": 1,
+            "checkpoint_version": CHECKPOINT_VERSION,
             "protocol_version": PROTOCOL_VERSION,
             "arch": "char_cnn",
             "model_cfg": {"emb_dim": 8},
@@ -288,6 +398,7 @@ class PipelineTests(unittest.TestCase):
             ("dataset_manifest_hash", "deadbeef"),
             ("vocab_order_sha256", "deadbeef"),
             ("protocol_version", 999),
+            ("checkpoint_version", 999),
         ):
             bad = copy.deepcopy(ckpt)
             bad[field] = value
@@ -295,6 +406,31 @@ class PipelineTests(unittest.TestCase):
                 validate_checkpoint(bad, arch="char_cnn", model_cfg={"emb_dim": 8}, manifest_hash=manifest_hash)
         with self.assertRaises(RuntimeError):
             validate_checkpoint(ckpt, arch="char_cnn", model_cfg={"emb_dim": 8}, manifest_hash="other")
+        # Hybrid checkpoint validates the feature order hash and standardizer.
+        hybrid = copy.deepcopy(ckpt)
+        hybrid.update(
+            {
+                "arch": "hybrid_cnn_mlp",
+                "model_cfg": {"char_dim": 12},
+                "feature_order_sha256": FEATURE_NAMES_HASH,
+                "feature_standardizer": {
+                    "feature_names": list(FEATURE_NAMES),
+                    "means": [0.0] * len(FEATURE_NAMES),
+                    "stds": [1.0] * len(FEATURE_NAMES),
+                },
+            }
+        )
+        validate_checkpoint(hybrid, arch="hybrid_cnn_mlp", model_cfg={"char_dim": 12}, manifest_hash=manifest_hash)
+        for field, value in (
+            ("feature_order_sha256", "deadbeef"),
+            ("feature_standardizer", None),
+        ):
+            bad = copy.deepcopy(hybrid)
+            bad[field] = value
+            with self.assertRaises(RuntimeError, msg=field):
+                validate_checkpoint(
+                    bad, arch="hybrid_cnn_mlp", model_cfg={"char_dim": 12}, manifest_hash=manifest_hash
+                )
 
 
 if __name__ == "__main__":
