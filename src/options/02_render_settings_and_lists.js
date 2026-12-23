@@ -806,6 +806,8 @@
       themeRadios[i].checked = themeRadios[i].value === currentSettings.theme;
     }
     optPopupLayoutEl.value = currentSettings.popupLayout;
+    optGhostDisplayEl.value = currentSettings.ghostDisplay;
+    optGhostDisplayEl.disabled = currentSettings.popupLayout !== 'ghost';
     optPopupPlacementEl.value = currentSettings.popupPlacement;
     optPopupFontSizeEl.value = String(currentSettings.popupFontSize);
     valPopupFontSizeEl.textContent = `${currentSettings.popupFontSize} px`;

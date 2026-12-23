@@ -452,6 +452,11 @@ async function main() {
       { kind: 'prosemirror', file: 'prosemirror.html', typoInput: 'сегдоня', typoExpected: 'сегодня' }
     ];
 
+    if (firefox && process.argv.includes('--ghost-bench')) {
+      await require('../../scripts/benchmark_ghost').runGhostBenchmark(
+        require('./firefox').launchFirefox, baseUrl, path.join(ROOT, 'dist', 'firefox'));
+      return;
+    }
     if (firefox && process.argv.includes('--layout-only')) {
       context = await require('./firefox').launchFirefox(path.join(ROOT, 'dist', 'firefox'));
       await require('./layout').layoutCases(context, baseUrl, readEditorState);

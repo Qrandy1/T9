@@ -389,9 +389,9 @@
             selectedIndex = 0;
             isOpen = true;
 
-            markUsagePopupShown(target, currentWordInfo, 'next');
             renderSuggestions('', `${searchMs.toFixed(2)} мс`);
             positionPopup(target, currentWordInfo.wordRange || null);
+            if (isOpen) markUsagePopupShown(target, currentWordInfo, 'next');
             observeSuggestionView(target, currentWordInfo);
             reportRenderLatency(renderStartMs, 'T9_NEXT_WORD');
           }
@@ -684,11 +684,9 @@
         selectedIndex = 0;
         isOpen = true;
 
-        if (nextSuggestions.length > 0) {
-          markUsagePopupShown(target, currentWordInfo, 'prefix');
-        }
         renderSuggestions(currentWordInfo.prefix, timingText);
         positionPopup(target, currentWordInfo.wordRange || null);
+        if (isOpen && suggestions.length) markUsagePopupShown(target, currentWordInfo, 'prefix');
         observeSuggestionView(target, currentWordInfo);
         reportRenderLatency(renderStartMs, 'T9_QUERY');
       });

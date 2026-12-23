@@ -1676,6 +1676,8 @@
     return false;
   }
 
+  // Count only the completion itself. The automatic trailing space is optional.
+  const MIN_LONG_GHOST_CHARS = 4;
   function positionPopup(target, wordRange) {
     if (!popupEl || !target || !target.el) return;
 
@@ -1721,6 +1723,15 @@
         (isPrefixTail || isNextMode) &&
         !hasTextAfterCaretOnLine(target) &&
         roomRight >= 44;
+
+      const inlineOnly = settings.ghostDisplay === 'inline' || settings.ghostDisplay === 'long';
+      if (inlineOnly && (!useInline || (settings.ghostDisplay === 'long' &&
+          countChars(activeWord.slice(isNextMode ? 0 : lastRenderedPrefix.length)) < MIN_LONG_GHOST_CHARS))) {
+        // Remove all keyboard acceptance paths. Space correction is independent
+        // of visibility and still requires the original field signature.
+        hidePopup(true, true);
+        return;
+      }
 
       if (useInline) {
         popupEl.setAttribute('data-ghost-mode', 'inline');
@@ -1888,7 +1899,7 @@
     }, Math.min(Math.max(Number(settings.toastDurationMs) || 1200, 500), 3000));
   }
 
-  function hidePopup(immediate) {
+  function hidePopup(immediate, keepCorrection = false) {
     suggestionContext = null;
     if (popupDelayTimer) {
       clearTimeout(popupDelayTimer);
@@ -1905,8 +1916,10 @@
     selectedIndex = 0;
     currentMode = 'prefix';
     currentEmoji = null;
-    currentAutocorrect = null;
-    currentAutocorrectReason = null;
+    if (!keepCorrection) {
+      currentAutocorrect = null;
+      currentAutocorrectReason = null;
+    }
     currentTranslitWord = null;
     currentMidWordFix = null;
     currentIsMidWord = false;

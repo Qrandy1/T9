@@ -65,6 +65,7 @@
 
     // 4. Внешний вид
     theme: 'auto', // 'auto' | 'light' | 'dark'
+    ghostDisplay: 'auto', // auto | inline | long
     popupLayout: 'ghost', // 'ghost' | 'horizontal' | 'vertical'
     popupPlacement: 'below', // 'below' | 'above'
     popupFontSize: 13, // 12..18
@@ -635,6 +636,7 @@
       // 4. Внешний вид
       theme,
       popupLayout,
+      ghostDisplay: ['inline', 'long'].includes(merged.ghostDisplay) ? merged.ghostDisplay : 'auto',
       popupPlacement,
       popupFontSize: clampInt(merged.popupFontSize, 12, 18, DEFAULT_SETTINGS.popupFontSize),
       popupDensity,

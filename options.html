@@ -566,6 +566,18 @@
 
               <div class="control-row">
                 <div class="toggle-text">
+                  <label class="toggle-title" for="opt-ghost-display">Показ Ghost Text</label>
+                  <span class="toggle-sub">В режиме «Только в строке» подсказка скроется, если у каретки нет места. Длина продолжения считается без автопробела.</span>
+                </div>
+                <select id="opt-ghost-display" class="select-input">
+                  <option value="auto">В строке или рядом с кареткой</option>
+                  <option value="inline">Только в строке</option>
+                  <option value="long">В строке от 4 новых знаков</option>
+                </select>
+              </div>
+
+              <div class="control-row">
+                <div class="toggle-text">
                   <span class="toggle-title">Предпочитаемая позиция</span>
                   <span class="toggle-sub">С автопереворотом, если не хватает места у края экрана</span>
                 </div>

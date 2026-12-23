@@ -68,6 +68,11 @@ assert.strictEqual(S.mergeSettings({ punctuationMode: 'off' }).smartRussianComma
 for (const punctuationMode of ['careful', 'smart', 'extended']) {
   assert.strictEqual(S.mergeSettings({ punctuationMode }).punctuationMode, punctuationMode);
 }
+assert.strictEqual(S.mergeSettings({}).ghostDisplay, 'auto');
+assert.strictEqual(S.mergeSettings({ghostDisplay: 'unknown'}).ghostDisplay, 'auto');
+for (const ghostDisplay of ['inline', 'long']) {
+  assert.strictEqual(S.mergeSettings({ghostDisplay}).ghostDisplay, ghostDisplay);
+}
 const migrated = S.mergeSettings({
   autoYo: false,
   acceptWithTab: true,
@@ -592,6 +597,11 @@ async function runTests() {
   await new Promise((r) => setTimeout(r, 50));
   assert(!optHost.shadowRoot.querySelector('.t9-popup').classList.contains('is-open'), '[data-t9-ignore] management inputs must not show T9 popup');
 
+  const display = optDoc.getElementById('opt-ghost-display');
+  display.value = 'long';
+  display.dispatchEvent(new MockEvent('change', {bubbles: true}));
+  assert.strictEqual(storageData.ghostDisplay, 'long');
+
   // Test Hotkey Recorder in Tab 2
   optDoc.getElementById('btn-record-layout-hotkey').click();
   optDoc.dispatchEvent(new MockEvent('keydown', { key: 'l', code: 'KeyL', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
@@ -631,6 +641,7 @@ async function runTests() {
   optDoc.getElementById('btn-reset-settings').click();
   await new Promise((r) => setTimeout(r, 40));
   assert.strictEqual(storageData.popupLayout, 'ghost');
+  assert.strictEqual(storageData.ghostDisplay, 'auto');
   assert(storageData.userDict['гипертекст'], 'Reset settings only must preserve userDict');
   assert(storageData.userSnippets['ID'], 'Reset settings only must preserve userSnippets');
 

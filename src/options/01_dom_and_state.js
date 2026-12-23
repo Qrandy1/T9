@@ -119,6 +119,7 @@
 
   // Tab 4 controls + Live Preview
   const themeRadios = Array.from(document.querySelectorAll('input[name="theme"]'));
+  const optGhostDisplayEl = document.getElementById('opt-ghost-display');
   const optPopupLayoutEl = document.getElementById('opt-popup-layout');
   const optPopupPlacementEl = document.getElementById('opt-popup-placement');
   const optPopupFontSizeEl = document.getElementById('opt-popup-font-size');

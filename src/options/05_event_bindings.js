@@ -237,6 +237,9 @@
   optPopupLayoutEl.addEventListener('change', () =>
     savePatch({ popupLayout: optPopupLayoutEl.value })
   );
+  optGhostDisplayEl.addEventListener('change', () =>
+    savePatch({ ghostDisplay: optGhostDisplayEl.value })
+  );
   optPopupPlacementEl.addEventListener('change', () =>
     savePatch({ popupPlacement: optPopupPlacementEl.value })
   );

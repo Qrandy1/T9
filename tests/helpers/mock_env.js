@@ -216,6 +216,12 @@ class MockElement extends MockNode {
       this.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = s;
     }
   }
+  removeAttribute(k) {
+    delete this._attrs[k];
+    if (k.startsWith('data-')) {
+      delete this.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())];
+    }
+  }
   getAttribute(k) {
     return Object.prototype.hasOwnProperty.call(this._attrs, k) ? this._attrs[k] : null;
   }

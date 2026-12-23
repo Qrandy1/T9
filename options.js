@@ -120,6 +120,7 @@
 
   // Tab 4 controls + Live Preview
   const themeRadios = Array.from(document.querySelectorAll('input[name="theme"]'));
+  const optGhostDisplayEl = document.getElementById('opt-ghost-display');
   const optPopupLayoutEl = document.getElementById('opt-popup-layout');
   const optPopupPlacementEl = document.getElementById('opt-popup-placement');
   const optPopupFontSizeEl = document.getElementById('opt-popup-font-size');
@@ -1087,6 +1088,8 @@
       themeRadios[i].checked = themeRadios[i].value === currentSettings.theme;
     }
     optPopupLayoutEl.value = currentSettings.popupLayout;
+    optGhostDisplayEl.value = currentSettings.ghostDisplay;
+    optGhostDisplayEl.disabled = currentSettings.popupLayout !== 'ghost';
     optPopupPlacementEl.value = currentSettings.popupPlacement;
     optPopupFontSizeEl.value = String(currentSettings.popupFontSize);
     valPopupFontSizeEl.textContent = `${currentSettings.popupFontSize} px`;
@@ -2820,6 +2823,9 @@
   }
   optPopupLayoutEl.addEventListener('change', () =>
     savePatch({ popupLayout: optPopupLayoutEl.value })
+  );
+  optGhostDisplayEl.addEventListener('change', () =>
+    savePatch({ ghostDisplay: optGhostDisplayEl.value })
   );
   optPopupPlacementEl.addEventListener('change', () =>
     savePatch({ popupPlacement: optPopupPlacementEl.value })
