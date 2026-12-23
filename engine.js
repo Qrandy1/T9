@@ -2040,6 +2040,27 @@
     return false;
   }
 
+  // The keyboard geometry is fixed per registry layout. Quantize once,
+  // outside the word-pair DP. Never cache query text or personal discounts.
+  const keyCostTables = new WeakMap();
+  function getKeyCostTable(lang) {
+    const positions = lang.keyPositions;
+    if (!positions) return null;
+    let table = keyCostTables.get(positions);
+    if (table) return table;
+    table = Object.create(null);
+    const keys = Object.keys(positions);
+    for (const a of keys) {
+      const row = table[a] = Object.create(null);
+      for (const b of keys) {
+        const d = getKeyDistance(a, b, lang);
+        row[b] = d <= 1.45 ? 0.35 : d <= 2.35 ? 0.75 : 1.20;
+      }
+    }
+    keyCostTables.set(positions, table);
+    return table;
+  }
+
   function computeWeightedDamerauLevenshtein(query, target, lang, keyboardProximity, maxEdits, personalKeyDiscounts) {
     const m = query.length;
     const n = target.length;
@@ -2048,6 +2069,8 @@
     }
 
     const isRu = Boolean(lang && lang.id === 'ru');
+    const keyCosts = keyboardProximity && lang ? getKeyCostTable(lang) : null;
+    const fallbackCost = keyboardProximity && lang ? 1.20 : 0.75;
     const personalOmitRow = personalKeyDiscounts ? personalKeyDiscounts._omit : null;
     const costBuf = DP_COST_BUF;
     const editBuf = DP_EDIT_BUF;
@@ -2083,6 +2106,7 @@
       const qChar = query[i - 1];
       const qPrev = i >= 2 ? query[i - 2] : '';
       const qNext = i < m ? query[i] : '';
+      const keyRow = keyCosts && keyCosts[qChar];
       const personalRow = personalKeyDiscounts ? personalKeyDiscounts[qChar] : null;
       const rowOff = i * stride;
       const prevRowOff = (i - 1) * stride;
@@ -2092,10 +2116,8 @@
         delCost = 0.42;
       } else if (isRu && (qChar === 'ь' || qChar === 'ъ') && qPrev === 'т') {
         delCost = 0.32;
-      } else if (keyboardProximity && lang) {
-        const adjPrev = qPrev && getKeyDistance(qChar, qPrev, lang) <= 1.45;
-        const adjNext = qNext && getKeyDistance(qChar, qNext, lang) <= 1.45;
-        if (adjPrev || adjNext) delCost = 0.60;
+      } else if (keyRow && (keyRow[qPrev] === 0.35 || keyRow[qNext] === 0.35)) {
+        delCost = 0.60;
       }
 
       for (let j = 1; j <= n; j += 1) {
@@ -2104,13 +2126,7 @@
         let subEdits = 0;
         if (qChar !== tChar) {
           subEdits = 1;
-          let keyCost = 0.75;
-          if (keyboardProximity && lang) {
-            const dist = getKeyDistance(qChar, tChar, lang);
-            if (dist <= 1.45) keyCost = 0.35;
-            else if (dist <= 2.35) keyCost = 0.75;
-            else keyCost = 1.20;
-          }
+          const keyCost = keyRow?.[tChar] ?? fallbackCost;
           if (isRu) {
             const subRow = RU_SUB_COST_MAP[qChar];
             const phonCost = (subRow && subRow[tChar]) || 99;
