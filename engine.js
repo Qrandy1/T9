@@ -707,6 +707,10 @@
     FUZZY_SCORE_COST_SLOPE: 2.45, // Вес штрафа adjCost в итоговом fuzzy-скоре
     FUZZY_EDGE_EDIT_BONUS: 0.55, // Бонус уверенности для 1-замены в первой/последней букве при точном остальном совпадении
     FUZZY_OOV_PREFIX_DOM_FACTOR: 1.0, // Фактор доминирования префикса для уверенной 1-edit правки OOV-слова
+    FUZZY_RU_PAIR_MIN_FREQ: 2000, // Две раздельные замены внутри слова с одной соседней клавишей
+    FUZZY_RU_PAIR_FAR_MIN_FREQ: 5000, // Дополнительный запас для далёкой клавиши
+    FUZZY_RU_PAIR_SCORE_GAP: 1, // Отрыв от следующей отличающейся цели
+    FUZZY_RU_PAIR_MIN_SCORE: 0.5, // Минимум даже при единственном кандидате
     FUZZY_VALID_FORM_LEMMA_MIN_FREQ: 10, // Мин. частота леммы для защиты корректной редкой словоформы из словаря
     FUZZY_GUARD_DISTANT_SAME_COST: 1.15, // Анти-FP: мин. стоимость дальней замены той же длины (4..6)
     FUZZY_GUARD_DISTANT_SAME_MAX_FREQ: 250000, // Анти-FP: макс. частота блокируемой дальней замены той же длины
@@ -13955,6 +13959,35 @@
     }
   }
 
+  // Recover two isolated interior substitutions only when the winner also
+  // repairs an unusual consonant cluster. A distant key needs more evidence.
+  function confidentRuKeyPair(state, best) {
+    const source = state.normQuery;
+    const target = best.candNorm;
+    if (!state.keyboardProximity || state.isTitleCaseWord || best.edits !== 2 ||
+        source.length < 6 || source.length !== target.length || source[0] !== target[0] ||
+        source.at(-1) !== target.at(-1) || best.score < T9_WEIGHTS.FUZZY_RU_PAIR_MIN_SCORE ||
+        best.freq < T9_WEIGHTS.FUZZY_RU_PAIR_MIN_FREQ || state.bestPrefixFreq ||
+        !/[^аеёиоуыэюя]{4}/.test(source) || /[^аеёиоуыэюя]{4}/.test(target)) return false;
+    let first = -1, second = -1;
+    for (let i = 1; i < source.length - 1; i++) {
+      if (source[i] === target[i]) continue;
+      if (first < 0) first = i;
+      else if (second < 0) second = i;
+      else return false;
+    }
+    if (first < 0 || second <= first + 1) return false;
+    const d1 = getKeyDistance(source[first], target[first], state.activeMatch);
+    const d2 = getKeyDistance(source[second], target[second], state.activeMatch);
+    if (Math.min(d1, d2) > 1.45 ||
+        (Math.max(d1, d2) > 2.35 && best.freq < T9_WEIGHTS.FUZZY_RU_PAIR_FAR_MIN_FREQ)) return false;
+    for (const other of state.fuzzyCandidates) {
+      if (other.candNorm === target) continue;
+      if (other.edits === 1 || best.score - other.score < T9_WEIGHTS.FUZZY_RU_PAIR_SCORE_GAP) return false;
+    }
+    return !isKnownValidRuWordForm(state, state.lowerQuery, source);
+  }
+
   // Check only the winner, after split and prefix competition. Rejecting a
   // weak rewrite must not promote a weaker candidate. 0.80 covers two swaps.
   function uncertainRuRewrite(state, best) {
@@ -13972,6 +14005,7 @@
         source.replace(/(?:чик|ик|шк)(?=(?:а|у|е|и|ом|ой|ам|ах|ами)?$)/, '') === target) return true;
     if (best.edits * 4 < source.length) return false;
     if (/(.)\1\1/u.test(source) || ruPhoneticKey(target) === state.queryPhonKey) return false;
+    if (confidentRuKeyPair(state, best)) return false;
     // An intact stem with only the ending mistyped is stronger evidence.
     const stemLength = Math.max(4, Math.ceil(source.length * 2 / 3));
     return target.length <= stemLength || !target.startsWith(source.slice(0, stemLength));

@@ -1783,6 +1783,35 @@
     }
   }
 
+  // Recover two isolated interior substitutions only when the winner also
+  // repairs an unusual consonant cluster. A distant key needs more evidence.
+  function confidentRuKeyPair(state, best) {
+    const source = state.normQuery;
+    const target = best.candNorm;
+    if (!state.keyboardProximity || state.isTitleCaseWord || best.edits !== 2 ||
+        source.length < 6 || source.length !== target.length || source[0] !== target[0] ||
+        source.at(-1) !== target.at(-1) || best.score < T9_WEIGHTS.FUZZY_RU_PAIR_MIN_SCORE ||
+        best.freq < T9_WEIGHTS.FUZZY_RU_PAIR_MIN_FREQ || state.bestPrefixFreq ||
+        !/[^аеёиоуыэюя]{4}/.test(source) || /[^аеёиоуыэюя]{4}/.test(target)) return false;
+    let first = -1, second = -1;
+    for (let i = 1; i < source.length - 1; i++) {
+      if (source[i] === target[i]) continue;
+      if (first < 0) first = i;
+      else if (second < 0) second = i;
+      else return false;
+    }
+    if (first < 0 || second <= first + 1) return false;
+    const d1 = getKeyDistance(source[first], target[first], state.activeMatch);
+    const d2 = getKeyDistance(source[second], target[second], state.activeMatch);
+    if (Math.min(d1, d2) > 1.45 ||
+        (Math.max(d1, d2) > 2.35 && best.freq < T9_WEIGHTS.FUZZY_RU_PAIR_FAR_MIN_FREQ)) return false;
+    for (const other of state.fuzzyCandidates) {
+      if (other.candNorm === target) continue;
+      if (other.edits === 1 || best.score - other.score < T9_WEIGHTS.FUZZY_RU_PAIR_SCORE_GAP) return false;
+    }
+    return !isKnownValidRuWordForm(state, state.lowerQuery, source);
+  }
+
   // Check only the winner, after split and prefix competition. Rejecting a
   // weak rewrite must not promote a weaker candidate. 0.80 covers two swaps.
   function uncertainRuRewrite(state, best) {
@@ -1800,6 +1829,7 @@
         source.replace(/(?:чик|ик|шк)(?=(?:а|у|е|и|ом|ой|ам|ах|ами)?$)/, '') === target) return true;
     if (best.edits * 4 < source.length) return false;
     if (/(.)\1\1/u.test(source) || ruPhoneticKey(target) === state.queryPhonKey) return false;
+    if (confidentRuKeyPair(state, best)) return false;
     // An intact stem with only the ending mistyped is stronger evidence.
     const stemLength = Math.max(4, Math.ceil(source.length * 2 / 3));
     return target.length <= stemLength || !target.startsWith(source.slice(0, stemLength));
