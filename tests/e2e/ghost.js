@@ -26,9 +26,10 @@ async function geometry(page, baseUrl, kind, shadow) {
   const editor = page.locator('#editor');
   const ghost = page.locator(inline);
   await page.waitForTimeout(400);
-  async function show() {
-    await editor.evaluate(el => {
-      const text = 'длинная строка с переносом '.repeat(10) + '\nпро';
+  async function show(softWrap = false) {
+    await editor.evaluate((el, softWrap) => {
+      const text = softWrap ? ('я'.repeat(24) + ' ').repeat(9) + 'про'
+        : 'длинная строка с переносом '.repeat(10) + '\nпро';
       if (el.isContentEditable) {
         el.textContent = text;
         getSelection().collapse(el.firstChild, text.length);
@@ -37,7 +38,7 @@ async function geometry(page, baseUrl, kind, shadow) {
         el.setSelectionRange(text.length, text.length);
       }
       el.scrollTop = el.scrollHeight;
-    });
+    }, softWrap);
     await page.keyboard.insertText('гр');
     await editor.evaluate(el => { el.scrollTop = el.scrollHeight; });
     await ghost.waitFor({state:'visible', timeout:15000}).catch(async error => {
@@ -63,7 +64,7 @@ async function geometry(page, baseUrl, kind, shadow) {
       const scale = r.height / 96;
       const ctx = document.createElement('canvas').getContext('2d');
       ctx.font = '16px monospace';
-      // The final line is after a hard break, scrolled flush to the bottom.
+      // Both fixtures end with a five-letter line flush to the bottom.
       const x = r.left + (9 + ctx.measureText('прогр').width) * scale;
       const y = r.bottom - (9 + 12) * scale;
       return {mode:popup.dataset.ghostMode, dx:w.left - x, dy:(w.top + w.bottom) / 2 - y,
@@ -72,15 +73,23 @@ async function geometry(page, baseUrl, kind, shadow) {
     assert.ok(info && info.mode === 'inline' && info.width > 0 && info.overflow > 100 &&
       Math.abs(info.dx) < 3 && Math.abs(info.dy) < 3, label + ' ' + stage + ' ' + JSON.stringify(info));
   }
+  await show(true);
+  await aligned('soft wrap');
   await show();
-  await aligned('wrap');
+  await aligned('hard break');
   await page.locator('section').evaluate(el => { el.scrollTop = 25; });
   await aligned('nested scroll');
   await page.setViewportSize({width:920, height:620});
   await aligned('resize');
   await editor.evaluate(el => {
     el.style.width = '34ch';
+    el.scrollTop = el.scrollHeight;
+  });
+  await aligned('field resize');
+  await editor.evaluate(el => {
     el.parentElement.style.zoom = '1.25';
+    // Firefox rescales scrollTop independently of scrollHeight on CSS zoom.
+    // Keep the last line visible for the alignment check.
     el.scrollTop = el.scrollHeight;
   });
   await aligned('125%');
@@ -94,15 +103,25 @@ async function geometry(page, baseUrl, kind, shadow) {
   await page.keyboard.press('Tab');
   assert.equal(await value(), before);
   await editor.focus();
-  await show();
   // Simulate an acceptance before the queued scroll event or rAF can run.
-  const intercepted = await editor.evaluate(el => {
-    el.scrollTop = 0;
-    return ['Tab','ArrowRight','Control+ArrowRight'].map(k => !el.dispatchEvent(new KeyboardEvent(
-      'keydown', {key:k.split('+').pop(), ctrlKey:k.includes('+'), bubbles:true, composed:true, cancelable:true})));
-  });
-  assert.deepEqual(intercepted, [false,false,false]);
-  assert.equal(await value(), before);
+  for (const key of ['Tab','ArrowRight','Control+ArrowRight','click','opacity']) {
+    await show();
+    const intercepted = await editor.evaluate((el, k) => {
+      const host = document.getElementById('ru-t9-extension-host');
+      if (k === 'opacity') host.style.setProperty('opacity', '0', 'important');
+      else el.scrollTop = 0;
+      try {
+        if (k === 'click') {
+          host.shadowRoot.querySelector('.is-active .t9-word').click();
+          return false;
+        }
+        return !el.dispatchEvent(new KeyboardEvent('keydown', {key:k === 'opacity' ? 'Tab' : k.split('+').pop(),
+          ctrlKey:k.includes('+'), bubbles:true, composed:true, cancelable:true}));
+      } finally { host.style.removeProperty('opacity'); }
+    }, key);
+    assert.equal(intercepted, false, label + ' invisible ' + key);
+    assert.equal(await value(), before);
+  }
   await show();
   await page.locator('section').evaluate(el => { el.scrollTop = el.scrollHeight; });
   await frames(page);
@@ -189,13 +208,18 @@ async function layoutBurst(page, baseUrl, kind) {
 async function ghostCases(baseUrl, {context, serviceWorker, firefoxDir}) {
   const settings = {popupLayout:'ghost', ghostDisplay:'inline', learningEnabled:false, autoCapitalize:false};
   const run = async profile => {
+    if (firefoxDir) await require('./frames').resizedFrameCases(profile, baseUrl);
     const page = await profile.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     try {
       for (const kind of ['textarea', 'contenteditable']) await geometry(page, baseUrl, kind, false);
       await geometry(page, baseUrl, 'textarea', true);
+      await require('./frames').shadowKeys(page, baseUrl);
       for (const kind of ['textarea', 'contenteditable']) await layoutBurst(page, baseUrl, kind);
+      for (const kind of ['textarea', 'contenteditable']) {
+        await require('./ghost_typing').typingCases(page, baseUrl, kind, readPlainEditor);
+      }
       assert.deepEqual(errors, []);
     } finally { await page.close(); }
   };

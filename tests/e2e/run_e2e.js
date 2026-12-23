@@ -458,8 +458,8 @@ async function main() {
     const {editorMatrix} = require('./editor_models');
     const framesOnly = process.argv.includes('--frames-only');
     if (firefox && framesOnly) {
-      context = await require('./firefox').launchFirefox(path.join(ROOT, 'dist', 'firefox'));
-      await require('./frames').resizedFrameCases(context, baseUrl);
+      await require('./firefox').withFirefoxSettings(path.join(ROOT, 'dist', 'firefox'),
+        {learningEnabled:false}, profile => require('./frames').resizedFrameCases(profile, baseUrl));
       return;
     }
     if (firefox && process.argv.includes('--ghost-bench')) {
@@ -514,6 +514,7 @@ async function main() {
     }
     await waitForExtensionReady(serviceWorker);
     if (framesOnly) {
+      await serviceWorker.evaluate(() => chrome.storage.local.set({learningEnabled:false}));
       await require('./frames').resizedFrameCases(context, baseUrl);
       return;
     }
