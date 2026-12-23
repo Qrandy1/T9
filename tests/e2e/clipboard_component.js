@@ -9,6 +9,47 @@ const {chromium} = require('playwright');
 const {createRuntimeHarness} = require('../helpers/mock_env');
 const {clipboardCases} = require('./layout');
 
+async function checkExistingDocument(context, origin, snapshot) {
+  for (const kind of ['textarea', 'contenteditable']) {
+    const page = await context.newPage();
+    try {
+      await page.goto(origin + '/' + kind + '.html');
+      const el = page.locator('#editor');
+      const old = 'а'.repeat(500);
+      await el.evaluate((e, value) => {
+        if (e.setSelectionRange) e.value = value;
+        else e.textContent = value;
+      }, old);
+      await el.focus();
+      await page.waitForTimeout(300);
+      const before = await snapshot();
+      const kb = page.keyboard;
+      await kb.press('Control+End');
+      await kb.type('abc');
+      await el.evaluate(e => {
+        if (e.setSelectionRange) return e.setSelectionRange(0, 500);
+        getSelection().setBaseAndExtent(e.firstChild, 0, e.firstChild, 500);
+      });
+      await kb.press('Backspace');
+      for (const [command, value, count] of [
+        [null, 'abc', 3], ['Control+z', old + 'abc', 3], ['Control+z', old, 0],
+        ['Control+Shift+z', old + 'abc', 3], ['Control+Shift+z', 'abc', 3],
+        ['Backspace', 'ab', 2]
+      ]) {
+        if (command) await kb.press(command);
+        assert.equal(await el.evaluate(e => e.value ?? e.textContent), value);
+        await el.blur();
+        await page.waitForTimeout(200);
+        const speed = await snapshot();
+        assert.deepEqual([speed.manual - before.manual, speed.output - before.output], [3, count], kind);
+        await el.focus();
+        await kb.press('Control+End');
+      }
+      console.log('[PASS] Existing document and native history', kind);
+    } finally { await page.close(); }
+  }
+}
+
 async function run() {
   const root = path.resolve(__dirname, '../..');
   const settings = {showSuggestions: false, autoCapitalize: false};
@@ -47,6 +88,8 @@ async function run() {
     await clipboardCases(context, origin, {
       evaluate: async () => (await sendBgMessage({type: 'T9_STATS'})).typingStats.today.speed
     });
+    await checkExistingDocument(context, origin,
+      async () => (await sendBgMessage({type: 'T9_STATS'})).typingStats.today.speed);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

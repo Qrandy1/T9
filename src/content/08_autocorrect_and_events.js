@@ -1788,8 +1788,7 @@
     const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
     if (!target || !isExtensionActiveOnSite(target.el)) return;
     if (session && session.el === target.el && event.data) {
-      const n = countChars(event.data);
-      recordManualEdit(target, session.start, session.selected, n);
+      recordManualEdit(target, session.start, session.selected, event.data);
     }
     updateForTarget(target, { ignoreDismissed: true });
   }
