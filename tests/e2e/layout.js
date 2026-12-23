@@ -182,19 +182,28 @@ async function viewCases(context, baseUrl, worker, read) {
         assert.deepEqual(await read(page, kind), {text: 'доб', caretStart: 3, caretEnd: 3});
         console.log('[PASS] Ghost acceptance, focus, caret and Backspace', kind, key);
       }
-      await page.goto(baseUrl + '/' + kind + '.html');
-      await page.click('#editor');
-      await page.waitForTimeout(450);
-      await kb.insertText('я текст');
-      await kb.press('Home');
-      await kb.press('ArrowRight');
-      await kb.insertText(' доб');
-      await page.locator('#ru-t9-extension-host .t9-popup.is-open').waitFor({state: 'visible', timeout: 5000});
-      const text = 'я доб текст';
-      assert.deepEqual(await read(page, kind), {text, caretStart: 5, caretEnd: 5});
-      await kb.press('Control+ArrowRight');
-      assert.deepEqual(await read(page, kind), {text, caretStart: 6, caretEnd: 6});
-      console.log('[PASS] Ctrl+Right moves to the next existing word without accepting', kind);
+      for (const key of ['Control+ArrowRight', 'Control+Shift+ArrowRight']) {
+        await page.goto(baseUrl + '/' + kind + '.html');
+        await page.click('#editor');
+        await page.waitForTimeout(450);
+        await kb.insertText('я текст');
+        await kb.press('Home');
+        await kb.press('ArrowRight');
+        await kb.insertText(' доб');
+        await page.locator('#ru-t9-extension-host .t9-popup.is-open').waitFor({state: 'visible', timeout: 5000});
+        const text = 'я доб текст';
+        assert.deepEqual(await read(page, kind), {text, caretStart: 5, caretEnd: 5});
+        await kb.press(key);
+        const state = await read(page, kind);
+        assert.equal(state.text, text);
+        assert.equal(state.caretEnd, 6);
+        // The contenteditable reader reports only the focus endpoint.
+        const selected = await page.locator('#editor').evaluate(el => el.isContentEditable
+          ? window.getSelection().toString()
+          : el.value.slice(el.selectionStart, el.selectionEnd));
+        assert.equal(selected, key.includes('Shift') ? ' ' : '');
+        console.log('[PASS] Native navigation and selection with an open suggestion', kind, key);
+      }
     }
   } finally {
     await page.close();
