@@ -271,15 +271,25 @@ async function runTests() {
     assert(result.suggestions.every(s => s.action === 'suggest' && s.reason && Number.isInteger(s.start)),
       'Подсказка должна содержать действие, диапазон и основание');
   }
-  const boundaryEdit = punctuationRules.findAtBoundary('Я думаю что');
+  const boundary = (text, punctuationMode) => punctuationRules.findAtBoundary(text, { punctuationMode });
+  assert.strictEqual(boundary('Я думаю что'), null);
+  assert.strictEqual(boundary('Я думаю что угодно'), null);
+  assert.strictEqual(boundary('Конечно мы придём', 'off'), null);
+  assert.strictEqual(boundary('Конечно мы придём', 'careful').category, 'intro');
+  assert.strictEqual(boundary('Я думаю что завтра', 'careful'), null);
+  assert.strictEqual(boundary('Привет ,как дела ?', 'smart'), null);
+  assert.strictEqual(boundary('Привет ,как дела ?', 'extended').category, 'typography');
+  const boundaryEdit = boundary('Я думаю что завтра', 'smart');
   assert(boundaryEdit && boundaryEdit.action === 'apply');
-  assert.strictEqual(boundaryEdit.replacement, ', что');
-  assert.strictEqual(boundaryEdit.originalSlice, ' что');
+  assert.strictEqual(boundaryEdit.replacement, ', что завтра');
+  assert.strictEqual(boundaryEdit.originalSlice, ' что завтра');
   assert(Number.isInteger(boundaryEdit.start) && Number.isInteger(boundaryEdit.end));
   assert(boundaryEdit.reason && boundaryEdit.category === 'subordinate');
 
   const liveEnv = await bench.createEnv();
   const typingRunner = bench.createTypingRunner(liveEnv);
+  assert.strictEqual((await typingRunner.typeThrough('Я думаю что ')).output, 'Я думаю что ');
+  assert.strictEqual((await typingRunner.typeThrough('Я думаю что завтра ')).output, 'Я думаю, что завтра ');
   assert.strictEqual((await typingRunner.typeThrough('Я думаю что ты прав')).output, 'Я думаю, что ты прав');
   assert.strictEqual((await typingRunner.typeThrough('Он как будто устал')).output, 'Он как будто устал');
   assert.strictEqual((await typingRunner.typeThrough('Значит ты придёшь')).output, 'Значит ты придёшь');

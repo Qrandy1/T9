@@ -92,7 +92,7 @@
     savePatch({ autoCapitalize: optAutoCapEl.checked })
   );
   optSmartRuCommasEl.addEventListener('change', () =>
-    savePatch({ smartRussianCommas: optSmartRuCommasEl.checked })
+    savePatch({ smartRussianCommas: optSmartRuCommasEl.value !== 'off', punctuationMode: optSmartRuCommasEl.value })
   );
   optTypographySpacesEl.addEventListener('change', () =>
     savePatch({ typographySpaces: optTypographySpacesEl.checked })

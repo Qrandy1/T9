@@ -57,6 +57,7 @@ function applyCaseForSelection(replacement, source) {
 function buildPunctuationRuleOptions(opts) {
   const o = opts || {};
   return {
+    punctuationMode: bgSettings.punctuationMode,
     typographySpaces: o.typographySpaces !== undefined ? Boolean(o.typographySpaces) : bgSettings.typographySpaces !== false,
     typographyQuotes: o.typographyQuotes !== undefined ? Boolean(o.typographyQuotes) : bgSettings.typographyQuotes !== false,
     typographyEllipsis: o.typographyEllipsis !== undefined ? Boolean(o.typographyEllipsis) : bgSettings.typographyEllipsis !== false,

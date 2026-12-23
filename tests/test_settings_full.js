@@ -62,6 +62,12 @@ assert.deepStrictEqual(unusedInOptions, [], 'Settings missing in options.js: ' +
 console.log(`✓ Static audit passed: all ${SETTING_KEYS.length} DEFAULT_SETTINGS keys are wired in runtime & options.js, all ${optJsIds.length} HTML IDs verified`);
 
 // 2. Unit tests for mergeSettings migrations, clamping, presets, wildcards
+assert.strictEqual(S.mergeSettings({ smartRussianCommas: false }).punctuationMode, 'off');
+assert.strictEqual(S.mergeSettings({ smartRussianCommas: true }).punctuationMode, 'extended');
+assert.strictEqual(S.mergeSettings({ punctuationMode: 'off' }).smartRussianCommas, false);
+for (const punctuationMode of ['careful', 'smart', 'extended']) {
+  assert.strictEqual(S.mergeSettings({ punctuationMode }).punctuationMode, punctuationMode);
+}
 const migrated = S.mergeSettings({
   autoYo: false,
   acceptWithTab: true,

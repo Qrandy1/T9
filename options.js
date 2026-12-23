@@ -1021,7 +1021,7 @@
     optHyphenSupportEl.checked = currentSettings.hyphenSupport;
     optDoubleSpaceEl.checked = currentSettings.doubleSpaceDot;
     optAutoCapEl.checked = currentSettings.autoCapitalize;
-    optSmartRuCommasEl.checked = currentSettings.smartRussianCommas;
+    optSmartRuCommasEl.value = currentSettings.punctuationMode;
     optTypographySpacesEl.checked = currentSettings.typographySpaces !== false;
     optTypographyQuotesEl.checked = currentSettings.typographyQuotes !== false;
     optTypographyEllipsisEl.checked = currentSettings.typographyEllipsis !== false;
@@ -2611,7 +2611,7 @@
     savePatch({ autoCapitalize: optAutoCapEl.checked })
   );
   optSmartRuCommasEl.addEventListener('change', () =>
-    savePatch({ smartRussianCommas: optSmartRuCommasEl.checked })
+    savePatch({ smartRussianCommas: optSmartRuCommasEl.value !== 'off', punctuationMode: optSmartRuCommasEl.value })
   );
   optTypographySpacesEl.addEventListener('change', () =>
     savePatch({ typographySpaces: optTypographySpacesEl.checked })

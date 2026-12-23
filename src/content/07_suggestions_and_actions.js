@@ -1238,6 +1238,7 @@
   function computeSmartRussianCommaEdit(rawBeforeCaret) {
     if (!rawBeforeCaret || !globalThis.T9_PUNCTUATION_RULES) return null;
     return globalThis.T9_PUNCTUATION_RULES.findAtBoundary(rawBeforeCaret.replace(/\u00A0/g, ' '), {
+      punctuationMode: settings.punctuationMode,
       typographySpaces: settings.typographySpaces !== false,
       typographyQuotes: settings.typographyQuotes !== false,
       typographyEllipsis: settings.typographyEllipsis !== false,
@@ -1273,6 +1274,8 @@
       if (undonePunctuationEl === el && undonePunctuationSignature === commaSig) return false;
       if (undoneSignature === commaSig) return false;
 
+      if (composing || !isTargetFocused(target) || el.value !== val ||
+          el.selectionStart !== caret || el.selectionEnd !== caret) return false;
       if (!replaceInputFieldText(el, `${edit.replacement} `, editStart, caret)) return false;
       const punctId = `punct-${Date.now()}-${++autocorrectLogSeq}`;
       sendBackgroundMessage(
@@ -1310,6 +1313,8 @@
     const caretRange = sel.getRangeAt(0);
     if (!target.el.contains(caretRange.startContainer)) return false;
 
+    const anchor = caretRange.startContainer;
+    const offset = caretRange.startOffset;
     const segments = collectBackwardSegments(target.el, caretRange, 140);
     if (segments.length === 0) return false;
     const before = segments.map((s) => s.text).join('');
@@ -1326,6 +1331,11 @@
     if (undonePunctuationEl === target.el && undonePunctuationSignature === commaSig) return false;
     if (undoneSignature === commaSig) return false;
 
+    const live = getSelectionForNode(target.el);
+    if (composing || !isTargetFocused(target) || !live || !live.isCollapsed ||
+        !live.rangeCount || live.getRangeAt(0).startContainer !== anchor ||
+        live.getRangeAt(0).startOffset !== offset ||
+        collectBackwardSegments(target.el, caretRange, 140).map(s => s.text).join('') !== before) return false;
     const targetRange = buildRangeForSuffix(segments, caretRange, edit.replaceLen);
     if (!targetRange) return false;
     if (!replaceContentEditableText(target.el, targetRange, `${edit.replacement} `)) return false;

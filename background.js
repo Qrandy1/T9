@@ -306,7 +306,7 @@
   function analyze(text, options) {
     const opts = options || {};
     const source = String(text || '');
-    if (!source || !safeText(source)) return { edits: [], suggestions: [] };
+    if (opts.punctuationMode === 'off' || !source || !safeText(source)) return { edits: [], suggestions: [] };
     const list = words(source);
     const edits = [];
     const suggestions = [];
@@ -468,8 +468,10 @@
           current.lower.startsWith('котор') && ['уже', 'это', 'вот', 'тут', 'там'].includes(previous.lower);
         const fixedPurpose = current.lower === 'чтобы' && ['только', 'лишь'].includes(previous.lower);
         const hasBoundaryContext = opts.atBoundary && i === list.length - 1 &&
-          (!WAIT_FOR_RIGHT.has(current.lower) ||
-           current.lower === 'что' && /^(?:думаю|думаем|полагаю|полагаем)$/u.test(previous.lower));
+          !WAIT_FOR_RIGHT.has(current.lower);
+        const thoughtClause = opts.atBoundary && current.lower === 'что' && end > i + 1 &&
+          /^(?:думаю|думаем|полагаю|полагаем)$/u.test(previous.lower) &&
+          /^(?:сегодня|завтра|вчера|скоро|уже|теперь)$/u.test(next.lower);
         const relativeForm = current.lower.startsWith('котор') &&
           !NO_COMMA_BEFORE_RELATIVE.has(previous.lower);
         const relativeAtBoundary = relativeForm &&
@@ -477,7 +479,7 @@
           !RELATIVE_PREPOSITIONS.has(previous.lower);
         const relativeWithRightContext = relativeForm && followingVerb;
         if (
-            (priorVerb && clearHowClause && (followingVerb || hasBoundaryContext) || relativeAtBoundary || relativeWithRightContext) &&
+            (priorVerb && clearHowClause && (followingVerb || thoughtClause || hasBoundaryContext) || relativeAtBoundary || relativeWithRightContext) &&
             !fixedComplement && !fixedPurpose && !(current.lower === 'что' && previous.lower === 'если')) {
           const commaPos = current.lower.startsWith('котор') && RELATIVE_PREPOSITIONS.has(previous.lower)
             ? previous.start
@@ -591,7 +593,8 @@
       addHint(source.length, source.trim(), 'Вопросительная интонация не определяется надёжно по тексту', 'question');
     }
 
-    if (!isCodeLikeText(source)) {
+    const extended = !opts.punctuationMode || opts.punctuationMode === 'extended';
+    if (extended && !isCodeLikeText(source)) {
       appendTypographyEdits(source, edits, opts, typographyFlags(opts));
     }
 
@@ -599,11 +602,12 @@
     const unique = [];
     let last = -1;
     for (const edit of edits) {
+      if (opts.punctuationMode === 'careful' && !['intro', 'contrast'].includes(edit.category)) continue;
       if (edit.start === last) continue;
       unique.push(edit);
       last = edit.start;
     }
-    return { edits: unique, suggestions };
+    return { edits: unique, suggestions: extended ? suggestions : [] };
   }
 
   function apply(text, options) {
@@ -695,7 +699,7 @@
     const hint = result.suggestions.find((item) => item.end === source.length);
     if (hint) return Object.assign({}, hint, { replaceLen: 0 });
     // A comma before the last token is still applicable at the user's current
-    // word boundary (e.g. «думаю что »).
+    // word boundary (e.g. «думаю что завтра »).
     const prior = result.edits.filter((item) => item.start < source.length).pop();
     if (prior && !hasSentenceBoundary(source, prior.end, source.length)) {
       return {
@@ -4247,6 +4251,7 @@ function applyCaseForSelection(replacement, source) {
 function buildPunctuationRuleOptions(opts) {
   const o = opts || {};
   return {
+    punctuationMode: bgSettings.punctuationMode,
     typographySpaces: o.typographySpaces !== undefined ? Boolean(o.typographySpaces) : bgSettings.typographySpaces !== false,
     typographyQuotes: o.typographyQuotes !== undefined ? Boolean(o.typographyQuotes) : bgSettings.typographyQuotes !== false,
     typographyEllipsis: o.typographyEllipsis !== undefined ? Boolean(o.typographyEllipsis) : bgSettings.typographyEllipsis !== false,

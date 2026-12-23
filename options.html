@@ -203,10 +203,15 @@
 
               <label class="toggle-row" for="opt-smart-ru-commas">
                 <span class="toggle-text">
-                  <span class="toggle-title">Умные запятые (RU)</span>
-                  <span class="toggle-sub">Запятая перед союзами («а, но, чтобы, потому что, который») и после вводных («к сожалению, во-первых, честно говоря»)</span>
+                  <span class="toggle-title">Пунктуация (RU)</span>
+                <span class="toggle-sub">Осторожный — вводные слова и противопоставления. Умный учитывает контекст. Расширенный добавляет типографику и стилистические подсказки в анализе.</span>
                 </span>
-                <span class="switch"><input type="checkbox" id="opt-smart-ru-commas" checked><span class="slider"></span></span>
+                <select id="opt-smart-ru-commas">
+                  <option value="off">Выключено</option>
+                  <option value="careful">Осторожный</option>
+                  <option value="smart">Умный</option>
+                  <option value="extended">Расширенный</option>
+                </select>
               </label>
 
               <label class="toggle-row" for="opt-typography-spaces">
