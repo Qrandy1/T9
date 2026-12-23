@@ -43,7 +43,7 @@ function readModel(kind) {
     selection: focused ? [start, end] : null, ...(history ? {history} : {})};
 }
 
-async function editorCase(page, baseUrl, kind, key) {
+async function openEditor(page, baseUrl, kind) {
   await page.goto(baseUrl + '/' + kind + '.html');
   await page.waitForFunction(() => document.getElementById('editor'));
   await page.bringToFront();
@@ -52,6 +52,10 @@ async function editorCase(page, baseUrl, kind, key) {
   if (kind === 'prosemirror') await page.evaluate(() => window.__pmView.focus());
   else await page.focus('#editor');
   await wait(400);
+}
+
+async function editorCase(page, baseUrl, kind, key) {
+  await openEditor(page, baseUrl, kind);
   const kb = page.keyboard;
   const prefix = key === 'Tab' ? 'прогр' : 'првиет';
   await kb.type(prefix, {delay: 50});
@@ -111,15 +115,59 @@ async function editorCase(page, baseUrl, kind, key) {
   console.log('[PASS] DOM, model, serialization and history', kind, key);
 }
 
+async function navigationCase(page, baseUrl, kind) {
+  const kb = page.keyboard;
+  const hint = page.locator('#ru-t9-extension-host .is-open[data-ghost-mode="inline"] .is-active .t9-word');
+  async function verify(text, selection = [text.length, text.length]) {
+    await wait(150);
+    const state = await page.evaluate(readModel, kind);
+    assert.deepEqual([state.dom, state.model, state.submitted, state.focused, state.selection?.sort((a,b) => a-b)],
+      [text, text, text, true, selection], kind + ' ' + JSON.stringify(state));
+  }
+  const preview = kind === 'slate';
+  await openEditor(page, baseUrl, kind);
+  await kb.insertText('прогр');
+  await hint.waitFor({state:'visible', timeout:6000});
+  await kb.press('Escape');
+  await hint.waitFor({state:'hidden', timeout:2000});
+  await verify('прогр');
+  await kb.press('Backspace');
+  await verify('прог');
+  await kb.insertText('р');
+  await hint.waitFor({state:'visible', timeout:6000});
+  await kb.press('Shift+ArrowLeft');
+  await verify('прогр', [4,5]);
+  assert.equal(await hint.count(), 0, kind + ' selection must close Ghost');
+  await kb.press('End');
+  await verify('прогр');
+  await hint.waitFor({state:'visible', timeout:6000});
+  if (!preview) {
+    const word = await hint.textContent();
+    await kb.press('Tab');
+    await verify(word + ' ');
+    await kb.press('Backspace');
+    await verify('прогр');
+  }
+  await openEditor(page, baseUrl, kind);
+  await kb.insertText('доброго ');
+  await hint.waitFor({state:'visible', timeout:6000});
+  assert.equal(await hint.textContent(), 'времени суток');
+  await verify('доброго ');
+  await kb.press('Control+ArrowRight');
+  await verify(preview ? 'доброго ' : 'доброго времени ');
+  console.log('[PASS] Escape, selection, prefix undo and Ctrl+Right', kind);
+}
+
 async function editorMatrix(baseUrl, {context, serviceWorker, firefoxDir}) {
   const settings = {learningEnabled: false, autoCapitalize: false, popupLayout: 'ghost'};
-  for (const kind of ['react', 'quill', 'prosemirror', 'slate']) {
+  for (const kind of ['prosemirror', 'slate', 'react', 'quill']) {
     const run = async profile => {
       const page = await profile.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       try {
         for (const key of ['Tab', 'Space']) await editorCase(page, baseUrl, kind, key);
+        await navigationCase(page, baseUrl, kind);
         assert.deepEqual(errors, []);
       } finally { await page.close(); }
     };

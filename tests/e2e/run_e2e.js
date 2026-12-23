@@ -453,11 +453,13 @@ async function main() {
     ];
 
     const editorsOnly = process.argv.includes('--editors-only');
+    const ghostOnly = process.argv.includes('--ghost-only');
+    const {ghostCases} = require('./ghost');
     const {editorMatrix} = require('./editor_models');
     const framesOnly = process.argv.includes('--frames-only');
     if (firefox && framesOnly) {
-      context = await require('./firefox').launchFirefox(path.join(ROOT, 'dist', 'firefox'));
-      await require('./frames').resizedFrameCases(context, baseUrl);
+      await require('./firefox').withFirefoxSettings(path.join(ROOT, 'dist', 'firefox'),
+        {learningEnabled:false}, profile => require('./frames').resizedFrameCases(profile, baseUrl));
       return;
     }
     if (firefox && process.argv.includes('--ghost-bench')) {
@@ -471,6 +473,10 @@ async function main() {
       return;
     }
     if (firefox) {
+      if (!editorsOnly) {
+        await ghostCases(baseUrl, {firefoxDir: path.join(ROOT, 'dist', 'firefox')});
+        if (ghostOnly) return;
+      }
       await editorMatrix(baseUrl, {firefoxDir: path.join(ROOT, 'dist', 'firefox')});
       if (editorsOnly) return;
       // Each accepted next word changes the next prediction in this profile.
@@ -508,6 +514,7 @@ async function main() {
     }
     await waitForExtensionReady(serviceWorker);
     if (framesOnly) {
+      await serviceWorker.evaluate(() => chrome.storage.local.set({learningEnabled:false}));
       await require('./frames').resizedFrameCases(context, baseUrl);
       return;
     }
@@ -516,6 +523,10 @@ async function main() {
       return;
     }
     if (!profileOnly) {
+      if (!editorsOnly) {
+        await ghostCases(baseUrl, {context, serviceWorker});
+        if (ghostOnly) return;
+      }
       await editorMatrix(baseUrl, {context, serviceWorker});
       if (editorsOnly) return;
       await require('./cache').cacheCases(context, serviceWorker);
