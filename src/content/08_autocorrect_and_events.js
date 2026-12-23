@@ -153,7 +153,9 @@
       if (!replaceContentEditableText(target.el, wordInfo.wordRange, textWithTrigger)) return false;
     }
 
-    if (!isSnippet) {
+    if (isSnippet) {
+      excludeSpeedEdit(target, countChars(textWithTrigger) - countChars(wordInfo.prefix));
+    } else {
       const manual = countChars(triggerChar);
       recordSpeed(target, manual, manual + countChars(replacement) - countChars(wordInfo.prefix));
     }
@@ -524,10 +526,7 @@
       if (!replaceContentEditableText(target.el, undoRange, rec.originalPrefix)) return false;
     }
 
-    if (rec.speedGain && speedSuggestion && speedSuggestion.el === target.el) {
-      recordSpeed(target, 0, -rec.speedGain, -rec.speedGain);
-      speedSuggestion = null;
-    }
+    reverseSuggestionSpeed(target, rec.speedGain);
     latestRequestId += 1;
     lastAcceptedSuggestion = null;
     lastAutoInsertedSpace = null;
@@ -689,7 +688,9 @@
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
-      if (!wasSnippet) recordSpeed(target, 0, countChars(originalWord) - countChars(replacedWord));
+      const delta = countChars(originalWord) - countChars(replacedWord);
+      if (wasSnippet) excludeSpeedEdit(target, delta);
+      else recordSpeed(target, 0, delta);
       if (isComma) rememberPunctuationUndo(lastAutocorrect);
       undoneSignature =
         isComma && commaUndoSig
@@ -783,7 +784,9 @@
       if (isComma && undoRange.startContainer !== undoRange.endContainer) return false;
       const restore = () => replaceContentEditableText(target.el, undoRange, restored + rawTypedAfter);
       if (!(isComma ? withPunctuationScroll(target.el, restore) : restore())) return false;
-      if (!wasSnippet) recordSpeed(target, 0, countChars(originalWord) - countChars(replacedWord));
+      const delta = countChars(originalWord) - countChars(replacedWord);
+      if (wasSnippet) excludeSpeedEdit(target, delta);
+      else recordSpeed(target, 0, delta);
       if (isComma) rememberPunctuationUndo(lastAutocorrect);
 
       const ceToken = !isComma ? getContentEditableTokenBeforeCursor(target.el) : null;

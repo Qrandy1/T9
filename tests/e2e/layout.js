@@ -1,5 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
 
 async function layoutCases(context, baseUrl, read, worker) {
   const phrases = [
@@ -65,6 +67,7 @@ async function layoutCases(context, baseUrl, read, worker) {
     assert.equal(metrics.lookback.undone, 2);
     console.log('Direct layout', metrics.layout.applied, 'lookback', metrics.lookback.applied);
     await speedCases(context, baseUrl, worker);
+    await clipboardCases(context, baseUrl, worker);
     await viewCases(context, baseUrl, worker, read);
   }
   assert.deepEqual(failures, []);
@@ -97,10 +100,58 @@ async function speedCases(context, baseUrl, worker) {
       assert.equal(undone.manual - before.manual, 5);
       assert.equal(undone.output - before.output, 5);
       assert.equal(undone.suggested, before.suggested);
+      assert.equal(undone.activeOutput - before.activeOutput, 5);
       console.log('[PASS] Speed: Tab and Backspace', kind);
     } finally { await page.close(); }
   }
 }
+async function clipboardCases(context, baseUrl, worker) {
+  const snapshot = () => worker.evaluate(() => computeTypingStatsSummary().today.speed);
+  await context.grantPermissions(['clipboard-write'], {origin: baseUrl});
+  const paste = 'x'.repeat(500);
+  try {
+    for (const kind of ['textarea', 'contenteditable']) {
+      const page = await context.newPage();
+      try {
+        await page.goto(baseUrl + '/' + kind + '.html');
+        const el = page.locator('#editor');
+        await el.click();
+        await page.waitForTimeout(450);
+        await page.evaluate(value => navigator.clipboard.writeText(value), paste);
+        const before = await snapshot();
+        const kb = page.keyboard;
+        await kb.insertText('abc');
+        const check = async (text, output, manual = 3) => {
+          assert.equal(await el.evaluate(e => e.value ?? e.textContent), text);
+          // Focus loss flushes the content batch. Wait for the worker even for zero deltas.
+          await el.blur();
+          await page.waitForTimeout(200);
+          const speed = await snapshot();
+          assert.deepEqual([speed.manual - before.manual, speed.output - before.output,
+            speed.suggested - before.suggested], [manual, output, 0]);
+          await el.focus();
+          await kb.press('End');
+        };
+        await kb.press('Control+v');
+        await check('abc' + paste, 3);
+        for (const [command, text, count] of [
+          ['Control+z', 'abc', 3], ['Control+z', '', 0],
+          ['Control+Shift+z', 'abc', 3], ['Control+Shift+z', 'abc' + paste, 3],
+          ['Control+z', 'abc', 3]
+        ]) {
+          await kb.press(command);
+          await check(text, count);
+        }
+        await kb.insertText('🙂');
+        await check('abc🙂', 4, 4);
+        await kb.press('Backspace');
+        await check('abc', 3, 4);
+        console.log('[PASS] Clipboard, grouped undo/redo and emoji', kind);
+      } finally { await page.close(); }
+    }
+  } finally { await context.clearPermissions(); }
+}
+
 async function viewCases(context, baseUrl, worker, read) {
   const page = await context.newPage();
   const views = () => worker.evaluate(() => computeUsageMetricsSummary().views);
@@ -182,28 +233,7 @@ async function viewCases(context, baseUrl, worker, read) {
         assert.deepEqual(await read(page, kind), {text: 'доб', caretStart: 3, caretEnd: 3});
         console.log('[PASS] Ghost acceptance, focus, caret and Backspace', kind, key);
       }
-      for (const key of ['Control+ArrowRight', 'Control+Shift+ArrowRight']) {
-        await page.goto(baseUrl + '/' + kind + '.html');
-        await page.click('#editor');
-        await page.waitForTimeout(450);
-        await kb.insertText('я текст');
-        await kb.press('Home');
-        await kb.press('ArrowRight');
-        await kb.insertText(' доб');
-        await page.locator('#ru-t9-extension-host .t9-popup.is-open').waitFor({state: 'visible', timeout: 5000});
-        const text = 'я доб текст';
-        assert.deepEqual(await read(page, kind), {text, caretStart: 5, caretEnd: 5});
-        await kb.press(key);
-        const state = await read(page, kind);
-        assert.equal(state.text, text);
-        assert.equal(state.caretEnd, 6);
-        // The contenteditable reader reports only the focus endpoint.
-        const selected = await page.locator('#editor').evaluate(el => el.isContentEditable
-          ? window.getSelection().toString()
-          : el.value.slice(el.selectionStart, el.selectionEnd));
-        assert.equal(selected, key.includes('Shift') ? ' ' : '');
-        console.log('[PASS] Native navigation and selection with an open suggestion', kind, key);
-      }
+      await navigationCases(page, baseUrl, kind);
     }
   } finally {
     await page.close();
@@ -214,4 +244,62 @@ async function viewCases(context, baseUrl, worker, read) {
     });
   }
 }
-module.exports = {layoutCases};
+async function navigationCases(page, baseUrl, kind) {
+  const kb = page.keyboard;
+  const editor = page.locator('#editor');
+  const snapshot = () => editor.evaluate(el => {
+    const focused = document.activeElement === el;
+    if (!el.isContentEditable) {
+      return {text: el.value, start: el.selectionStart, end: el.selectionEnd,
+        selected: el.value.slice(el.selectionStart, el.selectionEnd), focused};
+    }
+    const sel = getSelection();
+    const range = sel.getRangeAt(0);
+    const offset = (node, pos) => {
+      if (!el.contains(node)) return -1;
+      const prefix = document.createRange();
+      prefix.selectNodeContents(el);
+      prefix.setEnd(node, pos);
+      return prefix.toString().length;
+    };
+    return {text: el.textContent, start: offset(range.startContainer, range.startOffset),
+      end: offset(range.endContainer, range.endOffset), selected: sel.toString(), focused};
+  });
+  const text = 'я доб текст';
+  for (const key of ['Control+ArrowRight', 'Control+Shift+ArrowRight']) {
+    // about:blank has the identical fixture markup but no extension content script.
+    await page.goto('about:blank');
+    await page.setContent(await fs.readFile(path.join(__dirname, 'fixtures', kind + '.html'), 'utf8'));
+    let native;
+    for (const enabled of [false, true]) {
+      if (enabled) {
+        await page.goto(baseUrl + '/' + kind + '.html');
+        await page.waitForTimeout(450);
+      }
+      await editor.click();
+      await kb.insertText('я текст');
+      await kb.press('Home');
+      await kb.press('ArrowRight');
+      await kb.insertText(' доб');
+      if (enabled) {
+        await page.locator('#ru-t9-extension-host .t9-popup.is-open').waitFor({state: 'visible', timeout: 5000});
+      } else {
+        assert.equal(await page.locator('#ru-t9-extension-host').count(), 0);
+      }
+      assert.deepEqual(await snapshot(), {text, start: 5, end: 5, selected: '', focused: true});
+      await kb.press(key);
+      const actual = await snapshot();
+      if (enabled) {
+        assert.deepEqual(actual, native, kind + ' ' + key);
+      } else {
+        assert.equal(actual.text, text);
+        assert.ok(actual.focused && actual.end > 5);
+        assert.equal(actual.start, key.includes('Shift') ? 5 : actual.end);
+        assert.equal(actual.selected, text.slice(actual.start, actual.end));
+        native = actual;
+      }
+    }
+    console.log('[PASS] Native navigation and selection with an open suggestion', kind, key, native.end);
+  }
+}
+module.exports = {layoutCases, navigationCases, clipboardCases, speedCases};

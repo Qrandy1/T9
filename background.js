@@ -1996,6 +1996,9 @@ function cleanSpeed(raw = {}) {
   const integer = value => Number.isSafeInteger(value) ? value : 0;
   return {
     activeMs: Math.max(0, integer(raw.activeMs)),
+    // Older daily buckets included all edits in both rates.
+    activeManual: Math.max(0, integer(raw.activeManual ?? raw.manual)),
+    activeOutput: integer(raw.activeOutput ?? raw.output),
     manual: Math.max(0, integer(raw.manual)),
     output: integer(raw.output),
     suggested: integer(raw.suggested)
@@ -2022,9 +2025,9 @@ function recordTypingSpeed(batch) {
 function speedSummary(values) {
   const speed = cleanSpeed(values);
   const rate = n => speed.activeMs ? Math.max(0, n) * 60000 / speed.activeMs : 0;
-  for (const key of ['manual', 'output']) {
-    speed[key + 'Cpm'] = Math.round(rate(speed[key]));
-    speed[key + 'Wpm'] = Math.round(rate(speed[key]) * 2) / 10;
+  for (const [key, count] of [['manual', speed.activeManual], ['output', speed.activeOutput]]) {
+    speed[key + 'Cpm'] = Math.round(rate(count));
+    speed[key + 'Wpm'] = Math.round(rate(count) * 2) / 10;
   }
   return speed;
 }
