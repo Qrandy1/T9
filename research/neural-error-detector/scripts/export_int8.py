@@ -23,7 +23,13 @@ from ned.export import (
     make_probe_tokens,
     predict_logits,
 )
-from ned.features import FEATURE_NAMES, EngineFeatureExtractor, apply_standardizer, extract_matrix
+from ned.features import (
+    FEATURE_NAMES,
+    EngineFeatureExtractor,
+    apply_standardizer,
+    extract_selected_matrix,
+    resolve_feature_selection,
+)
 from ned.models import FEATURE_ARCHS, HYBRID_ARCHS, build_model, count_parameters, estimate_int8_size_bytes
 from ned.splits import load_and_verify_dataset
 from ned.train import (
@@ -70,6 +76,12 @@ def main() -> int:
     test_labels = np.asarray([int(r["label"]) for r in splits["test"]], dtype=np.int64)
 
     needs_features = arch in FEATURE_ARCHS or arch in HYBRID_ARCHS
+    selected_names = list(FEATURE_NAMES)
+    if arch == "hybrid_cnn_mlp":
+        selection = model_cfg.get("feature_selection", ckpt.get("feature_selection", "all"))
+        selected_names = resolve_feature_selection(selection)
+        if selected_names != list(FEATURE_NAMES):
+            raise SystemExit("T9ED v2 export requires the full 36-feature selection")
     extractor = EngineFeatureExtractor() if needs_features else None
     standardizer = ckpt.get("feature_standardizer") if needs_features else None
     feature_tensors: dict[str, torch.Tensor] = {}
@@ -79,11 +91,13 @@ def main() -> int:
             raise RuntimeError("checkpoint is missing feature_standardizer")
         means, stds = standardizer["means"], standardizer["stds"]
         for split in ("val", "test"):
-            raw = extract_matrix([r["token"] for r in splits[split]], extractor)
+            raw = extract_selected_matrix(
+                [r["token"] for r in splits[split]], extractor, selected_names
+            )
             raw_features[split] = raw
             feature_tensors[split] = torch.tensor(apply_standardizer(raw, means, stds), dtype=torch.float32)
 
-    model = build_model(arch, model_cfg, feature_dim=len(FEATURE_NAMES) if needs_features else 0, vocab_size=VOCAB_SIZE)
+    model = build_model(arch, model_cfg, feature_dim=len(selected_names) if needs_features else 0, vocab_size=VOCAB_SIZE)
     model.load_state_dict(ckpt["model_state"])
     model.eval()
 
@@ -119,7 +133,7 @@ def main() -> int:
     }
     if arch == "hybrid_cnn_mlp":
         assert extractor is not None and standardizer is not None
-        raw_probe = extract_matrix(probe_tokens, extractor)
+        raw_probe = extract_selected_matrix(probe_tokens, extractor, selected_names)
         rep = export_hybrid_t9ed(
             model,
             out_path,

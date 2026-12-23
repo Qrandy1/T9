@@ -24,7 +24,13 @@ from ned.calibration import (
 )
 from ned.common import ensure_dir, write_json
 from ned.export import predict_logits, standardize_np
-from ned.features import FEATURE_NAMES, EngineFeatureExtractor, extract_matrix
+from ned.features import (
+    FEATURE_NAMES,
+    EngineFeatureExtractor,
+    extract_matrix,
+    feature_indices,
+    resolve_feature_selection,
+)
 from ned.models import FEATURE_ARCHS, HYBRID_ARCHS, build_model
 from ned.splits import load_and_verify_dataset
 from ned.train import dataset_manifest_hash, slice_metrics, validate_checkpoint
@@ -43,7 +49,14 @@ def _logits_for_run(
     config = ckpt.get("config") or {}
     max_len = int(config.get("max_len", 36))
     needs_features = arch in FEATURE_ARCHS or arch in HYBRID_ARCHS
-    feature_dim = len(FEATURE_NAMES) if needs_features else 0
+    selected_names = (
+        resolve_feature_selection(
+            model_cfg.get("feature_selection", ckpt.get("feature_selection", "all"))
+        )
+        if needs_features
+        else []
+    )
+    feature_dim = len(selected_names) if needs_features else 0
     model = build_model(arch, model_cfg, feature_dim=feature_dim, vocab_size=VOCAB_SIZE)
     model.load_state_dict(ckpt["model_state"])
     model.eval()
@@ -51,8 +64,11 @@ def _logits_for_run(
         assert raw_features is not None
         std = ckpt.get("feature_standardizer") or {}
         means, stds = std["means"], std["stds"]
+        cols = feature_indices(selected_names)
         feats = {
-            split: torch.tensor(standardize_np(raw_features[split], means, stds), dtype=torch.float32)
+            split: torch.tensor(
+                standardize_np(raw_features[split][:, cols], means, stds), dtype=torch.float32
+            )
             for split in ("val", "test")
         }
     else:
@@ -81,6 +97,7 @@ def analyze_runs(runs_root: str, data_dir: str) -> dict[str, Any]:
     mhash = dataset_manifest_hash(manifest)
     extractor = EngineFeatureExtractor() if (ROOT.parents[1] / "data" / "ru_dict.txt.gz").exists() else None
     raw_features = None
+    known_whole_val = None
     known_whole_test = None
     if extractor is not None:
         raw_features = {
@@ -88,6 +105,7 @@ def analyze_runs(runs_root: str, data_dir: str) -> dict[str, Any]:
             for split in ("val", "test")
         }
         ki = FEATURE_NAMES.index("known_whole")
+        known_whole_val = raw_features["val"][:, ki]
         known_whole_test = raw_features["test"][:, ki]
     results = []
     for run_dir in sorted(Path(runs_root).iterdir()):
@@ -133,6 +151,8 @@ def analyze_runs(runs_root: str, data_dir: str) -> dict[str, Any]:
         primary = cal["test"]
         entry: dict[str, Any] = {
             "arch": arch,
+            "feature_selection": model_cfg.get("feature_selection", "all") if needs_features else None,
+            "feature_dim": len(selected_names) if needs_features else None,
             "best_epoch": int(ckpt.get("best_epoch", -1)),
             "temperature": t,
             "primary_target_fpr": primary_target,

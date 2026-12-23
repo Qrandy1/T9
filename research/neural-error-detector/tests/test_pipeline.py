@@ -39,6 +39,14 @@ from ned.features import FEATURE_NAMES, FEATURE_NAMES_HASH, EngineFeatureExtract
 from ned.generator import ERROR_TYPES, generate_splits
 from ned.lexicon import build_lexicon
 from ned.models import ARCHITECTURES, HYBRID_ARCHS, build_model
+from ned.features import (
+    DICTIONARY_FEATURES,
+    FEATURE_SELECTIONS,
+    STRUCTURAL_FEATURES,
+    feature_names_hash,
+    resolve_feature_selection,
+)
+from ned.contextual import audit_contextual_records, generate_contextual_records
 from ned.splits import (
     load_and_verify_dataset,
     read_jsonl,
@@ -380,6 +388,87 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(data["feature_mismatches_over_1e-4"], 0)
                 self.assertLess(data["max_abs_feature_diff_js_vs_python"], 1e-4)
                 self.assertLess(data["max_abs_logit_diff_js_vs_python"], 1e-3)
+
+    def test_contextual_real_word_typos_are_isolated(self) -> None:
+        ctx = generate_contextual_records(seed=1337)
+        self.assertGreaterEqual(len(ctx), 60)
+        audit = audit_contextual_records(ctx)
+        self.assertEqual(audit["records"], len(ctx))
+        self.assertEqual(audit["unique_contexts"], len(ctx))
+        self.assertGreater(audit["ambiguous_tokens_by_design"], 0)
+        self.assertIn("contextual_typos", self.manifest)
+        self.assertGreater(self.manifest["contextual_typos"]["records"], 0)
+        # Contextual records live only in the separate slice: main token-only splits
+        # contain no context field and no conflicting labels.
+        for split in ("train", "val", "test"):
+            for r in self.splits[split]:
+                self.assertNotIn("context", r)
+            labels_by_token: dict[str, set[int]] = {}
+            for r in self.splits[split]:
+                labels_by_token.setdefault(r["token"].casefold(), set()).add(int(r["label"]))
+            self.assertFalse(any(len(v) > 1 for v in labels_by_token.values()))
+
+    def test_feature_selections_and_checkpoint_hashes(self) -> None:
+        all_names = resolve_feature_selection("all")
+        self.assertEqual(len(all_names), 36)
+        self.assertEqual(len(resolve_feature_selection("no_known_whole")), 35)
+        self.assertEqual(resolve_feature_selection("no_dictionary"), STRUCTURAL_FEATURES)
+        self.assertEqual(resolve_feature_selection("dictionary_only"), DICTIONARY_FEATURES)
+        self.assertEqual(len(STRUCTURAL_FEATURES), 16)
+        self.assertEqual(len(DICTIONARY_FEATURES), 20)
+        self.assertNotIn("known_whole", resolve_feature_selection("no_known_whole"))
+        self.assertIn("known_whole", resolve_feature_selection("dictionary_only"))
+        self.assertNotEqual(
+            feature_names_hash(resolve_feature_selection("no_known_whole")),
+            feature_names_hash(all_names),
+        )
+        manifest_hash = dataset_manifest_hash(self.manifest)
+        ckpt = {
+            "checkpoint_version": CHECKPOINT_VERSION,
+            "protocol_version": PROTOCOL_VERSION,
+            "arch": "hybrid_cnn_mlp",
+            "model_cfg": {"char_dim": 12, "feature_selection": "no_known_whole"},
+            "feature_names": resolve_feature_selection("no_known_whole"),
+            "feature_order_sha256": feature_names_hash(resolve_feature_selection("no_known_whole")),
+            "feature_standardizer": {
+                "feature_names": resolve_feature_selection("no_known_whole"),
+                "means": [0.0] * 35,
+                "stds": [1.0] * 35,
+            },
+            "dataset_manifest_hash": manifest_hash,
+            "vocab_order_sha256": VOCAB_HASH,
+        }
+        validate_checkpoint(
+            ckpt,
+            arch="hybrid_cnn_mlp",
+            model_cfg={"char_dim": 12, "feature_selection": "no_known_whole"},
+            manifest_hash=manifest_hash,
+        )
+        bad = copy.deepcopy(ckpt)
+        bad["feature_order_sha256"] = feature_names_hash(all_names)
+        with self.assertRaises(RuntimeError):
+            validate_checkpoint(
+                bad,
+                arch="hybrid_cnn_mlp",
+                model_cfg={"char_dim": 12, "feature_selection": "no_known_whole"},
+                manifest_hash=manifest_hash,
+            )
+
+    def test_notebook_utf8_integrity_and_corruption_detection(self) -> None:
+        from scripts.check_notebook_encoding import check_notebook
+
+        nb_path = ROOT / "colab" / "colab_train_neural_error_detector.ipynb"
+        report = check_notebook(nb_path)
+        self.assertTrue(report["ok"], report["errors"])
+        self.assertGreaterEqual(report["russian_cells"], 10)
+        with tempfile.TemporaryDirectory() as td:
+            broken = Path(td) / "broken.ipynb"
+            nb = json.loads(nb_path.read_text(encoding="utf-8"))
+            nb["cells"][0]["source"] = ["# Neural Error Detector\n", "???? ???????? ??????????\n"]
+            broken.write_text(json.dumps(nb, ensure_ascii=False), encoding="utf-8")
+            bad_report = check_notebook(broken)
+            self.assertFalse(bad_report["ok"])
+            self.assertTrue(any("?" in e for e in bad_report["errors"]))
 
     def test_checkpoint_validation_rejects_mismatch(self) -> None:
         manifest_hash = dataset_manifest_hash(self.manifest)

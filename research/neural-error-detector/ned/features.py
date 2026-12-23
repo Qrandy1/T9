@@ -74,6 +74,72 @@ FEATURE_NAMES = [
 FEATURES_VERSION = "ned-features-v1"
 FEATURE_NAMES_HASH = sha256_text("\n".join([FEATURES_VERSION] + FEATURE_NAMES))
 
+# Features that depend on the engine dictionaries / edit-distance dictionary
+# lookup.  Used for the v3 ablation «hybrid without dictionary group» and the
+# simple dictionary-only baseline.  Features 0-14, 17 are purely structural
+# (length/script/casing/separators/vowel/run/segment count) and stay in the
+# no-dictionary ablation.
+DICTIONARY_FEATURES = [
+    "known_whole",
+    "known_ratio_segments",
+    "unknown_segment_count",
+    "in_ru_dict",
+    "in_en_dict",
+    "in_modern_or_slang",
+    "whole_freq_log",
+    "max_seg_freq_log",
+    "layout_fix_valid",
+    "layout_fix_best_freq_log",
+    "edit1_possible",
+    "edit1_best_freq_log",
+    "edit1_candidate_count_log",
+    "deletion_fix_valid",
+    "deletion_fix_best_freq_log",
+    "transposition_fix_valid",
+    "transposition_fix_best_freq_log",
+    "neighbor_fix_valid",
+    "neighbor_fix_best_freq_log",
+    "neighbor_fix_count_log",
+]
+STRUCTURAL_FEATURES = [name for name in FEATURE_NAMES if name not in set(DICTIONARY_FEATURES)]
+
+FEATURE_SELECTIONS: dict[str, list[str]] = {
+    "all": list(FEATURE_NAMES),
+    "no_known_whole": [name for name in FEATURE_NAMES if name != "known_whole"],
+    "no_dictionary": list(STRUCTURAL_FEATURES),
+    "dictionary_only": list(DICTIONARY_FEATURES),
+}
+
+
+def resolve_feature_selection(selection: str | list[str] | None) -> list[str]:
+    """Resolve a named feature selection or explicit list preserving canonical order."""
+    if selection is None or selection == "all":
+        return list(FEATURE_NAMES)
+    if isinstance(selection, str):
+        if selection not in FEATURE_SELECTIONS:
+            raise ValueError(
+                f"unknown feature selection {selection!r}; choose from {sorted(FEATURE_SELECTIONS)}"
+            )
+        return list(FEATURE_SELECTIONS[selection])
+    if isinstance(selection, (list, tuple)):
+        wanted = set(str(x) for x in selection)
+        unknown = wanted - set(FEATURE_NAMES)
+        if unknown:
+            raise ValueError(f"unknown feature names in selection: {sorted(unknown)}")
+        if not wanted:
+            raise ValueError("feature selection must not be empty")
+        return [name for name in FEATURE_NAMES if name in wanted]
+    raise TypeError(f"invalid feature selection: {selection!r}")
+
+
+def feature_names_hash(feature_names: list[str]) -> str:
+    return sha256_text("\n".join([FEATURES_VERSION] + list(feature_names)))
+
+
+def feature_indices(feature_names: list[str]) -> list[int]:
+    index = {name: i for i, name in enumerate(FEATURE_NAMES)}
+    return [index[name] for name in feature_names]
+
 _SEG_RE = re.compile(r"[A-Za-zА-Яа-яЁё]+")
 _VOWELS = set("аеёиоуыэюяaeiouy")
 
@@ -398,11 +464,21 @@ def extract_matrix(tokens: list[str], extractor: EngineFeatureExtractor) -> list
     return [extractor.extract(t) for t in tokens]
 
 
+def extract_selected_matrix(
+    tokens: list[str],
+    extractor: EngineFeatureExtractor,
+    feature_names: list[str],
+) -> list[list[float]]:
+    cols = feature_indices(feature_names)
+    return [[row[j] for j in cols] for row in extract_matrix(tokens, extractor)]
+
+
 def fit_standardizer(features: list[list[float]]) -> tuple[list[float], list[float]]:
     n = len(features)
-    d = len(FEATURE_NAMES)
     if n == 0:
+        d = len(FEATURE_NAMES)
         return [0.0] * d, [1.0] * d
+    d = len(features[0])
     means = [0.0] * d
     for row in features:
         for j in range(d):

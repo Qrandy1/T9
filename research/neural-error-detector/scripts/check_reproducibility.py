@@ -40,6 +40,7 @@ def main() -> int:
     ap.add_argument("--out-dir", type=str, default=str(ROOT / "artifacts" / "reproducibility"))
     ap.add_argument("--arch", type=str, default="char_cnn")
     ap.add_argument("--seed", type=int, default=2026)
+    ap.add_argument("--scheduler", type=str, default="none")
     args = ap.parse_args()
     out = Path(args.out_dir)
     if out.exists():
@@ -67,6 +68,8 @@ def main() -> int:
     base_cfg["name"] = "repro_tiny"
     base_cfg["training"]["epochs"] = 2
     base_cfg["training"]["patience"] = 5
+    base_cfg["training"]["scheduler"] = args.scheduler
+    base_cfg["training"]["scheduler_t_max"] = base_cfg["training"]["epochs"]
 
     run_a = out / "run_a"
     run_b = out / "run_b"
@@ -85,6 +88,7 @@ def main() -> int:
     m_cont = train_from_config(base_cfg, arch=args.arch, data_dir=str(data_a), out_dir=str(run_cont), seed_override=args.seed, verbose=False)
     cfg1 = copy.deepcopy(base_cfg)
     cfg1["training"]["epochs"] = 1
+    cfg1["training"]["scheduler_t_max"] = base_cfg["training"]["scheduler_t_max"]
     train_from_config(cfg1, arch=args.arch, data_dir=str(data_a), out_dir=str(run_res), seed_override=args.seed, verbose=False)
     m_res = train_from_config(base_cfg, arch=args.arch, data_dir=str(data_a), out_dir=str(run_res), seed_override=args.seed, resume=True, verbose=False)
     cont_core, res_core = _metrics_core(m_cont), _metrics_core(m_res)
@@ -110,6 +114,7 @@ def main() -> int:
     report = {
         "arch": args.arch,
         "seed": args.seed,
+        "scheduler": args.scheduler,
         "data_determinism": data_report,
         "fresh_training_determinism": fresh_report,
         "resume_equivalence": resume_report,

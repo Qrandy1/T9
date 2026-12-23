@@ -19,7 +19,14 @@ if str(ROOT) not in sys.path:
 
 from ned.common import read_json, write_json
 from ned.export import predict_logits
-from ned.features import FEATURE_NAMES, EngineFeatureExtractor, apply_standardizer, extract_matrix
+from ned.features import (
+    FEATURE_NAMES,
+    EngineFeatureExtractor,
+    apply_standardizer,
+    extract_matrix,
+    feature_indices,
+    resolve_feature_selection,
+)
 from ned.models import FEATURE_ARCHS, HYBRID_ARCHS, build_model
 from ned.splits import load_and_verify_dataset, read_jsonl
 from ned.vocab import VOCAB_SIZE, encode
@@ -47,11 +54,14 @@ def measure_run(run_dir: Path, data_dir: Path, iters: int = 200) -> dict:
 
     needs_features = arch in FEATURE_ARCHS or arch in HYBRID_ARCHS
     if needs_features:
+        selection = model_cfg.get("feature_selection", ckpt.get("feature_selection", "all"))
+        selected_names = resolve_feature_selection(selection)
+        cols = feature_indices(selected_names)
         extractor = EngineFeatureExtractor()
         model = build_model(
             arch,
             model_cfg,
-            feature_dim=len(FEATURE_NAMES),
+            feature_dim=len(selected_names),
             vocab_size=VOCAB_SIZE,
         )
         model.load_state_dict(ckpt["model_state"])
@@ -61,7 +71,8 @@ def measure_run(run_dir: Path, data_dir: Path, iters: int = 200) -> dict:
         # warmup
         for i in range(10):
             tok = tokens[i % len(tokens)]
-            raw = [extractor.extract(tok)]
+            full = extractor.extract(tok)
+            raw = [[full[j] for j in cols]]
             xf = torch.tensor(apply_standardizer(raw, means, stds), dtype=torch.float32)
             with torch.no_grad():
                 if arch in HYBRID_ARCHS:
@@ -75,7 +86,8 @@ def measure_run(run_dir: Path, data_dir: Path, iters: int = 200) -> dict:
         for i in range(iters):
             tok = tokens[i % len(tokens)]
             t0 = time.perf_counter()
-            raw = [extractor.extract(tok)]
+            full = extractor.extract(tok)
+            raw = [[full[j] for j in cols]]
             t1 = time.perf_counter()
             xf = torch.tensor(apply_standardizer(raw, means, stds), dtype=torch.float32)
             with torch.no_grad():

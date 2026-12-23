@@ -18,7 +18,13 @@ if str(ROOT) not in sys.path:
 from ned.calibration import calibration_report
 from ned.common import write_json
 from ned.export import predict_logits
-from ned.features import FEATURE_NAMES, EngineFeatureExtractor, apply_standardizer, extract_matrix
+from ned.features import (
+    FEATURE_NAMES,
+    EngineFeatureExtractor,
+    apply_standardizer,
+    extract_selected_matrix,
+    resolve_feature_selection,
+)
 from ned.models import FEATURE_ARCHS, HYBRID_ARCHS, build_model
 from ned.splits import load_and_verify_dataset
 from ned.train import dataset_manifest_hash, slice_metrics, validate_checkpoint
@@ -46,7 +52,10 @@ def main() -> int:
 
     needs_features = arch in FEATURE_ARCHS or arch in HYBRID_ARCHS
     feats: dict[str, torch.Tensor] = {}
+    selected_names = list(FEATURE_NAMES)
     if needs_features:
+        selection = model_cfg.get("feature_selection", ckpt.get("feature_selection", "all"))
+        selected_names = resolve_feature_selection(selection)
         extractor = EngineFeatureExtractor()
         std = ckpt.get("feature_standardizer") or {}
         means = std.get("means")
@@ -54,17 +63,17 @@ def main() -> int:
         if means is None or stds is None:
             raise RuntimeError("checkpoint is missing feature_standardizer")
         for split in ("val", "test"):
-            raw = extract_matrix([r["token"] for r in splits[split]], extractor)
+            raw = extract_selected_matrix([r["token"] for r in splits[split]], extractor, selected_names)
             feats[split] = torch.tensor(apply_standardizer(raw, means, stds), dtype=torch.float32)
     if arch in FEATURE_ARCHS:
-        model = build_model(arch, model_cfg, feature_dim=len(FEATURE_NAMES), vocab_size=VOCAB_SIZE)
+        model = build_model(arch, model_cfg, feature_dim=len(selected_names), vocab_size=VOCAB_SIZE)
         model.load_state_dict(ckpt["model_state"])
         model.eval()
         with torch.no_grad():
             val_logits = model(feats["val"]).cpu().numpy().astype(np.float64)
             test_logits = model(feats["test"]).cpu().numpy().astype(np.float64)
     elif arch in HYBRID_ARCHS:
-        model = build_model(arch, model_cfg, feature_dim=len(FEATURE_NAMES), vocab_size=VOCAB_SIZE)
+        model = build_model(arch, model_cfg, feature_dim=len(selected_names), vocab_size=VOCAB_SIZE)
         model.load_state_dict(ckpt["model_state"])
         model.eval()
         val_logits = predict_logits(

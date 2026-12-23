@@ -43,7 +43,10 @@ from .features import (
     EngineFeatureExtractor,
     apply_standardizer,
     extract_matrix,
+    feature_indices,
+    feature_names_hash,
     fit_standardizer,
+    resolve_feature_selection,
 )
 from .generator import generate_and_save
 from .models import (
@@ -58,7 +61,7 @@ from .models import (
 from .splits import load_and_verify_dataset
 from .vocab import PAD_ID, VOCAB_HASH, VOCAB_SIZE, encode
 
-CHECKPOINT_VERSION = 2
+CHECKPOINT_VERSION = 3
 
 
 def dataset_manifest_hash(manifest: dict[str, Any]) -> str:
@@ -101,7 +104,10 @@ def _labels_tensor(records: list[dict[str, Any]], indices: np.ndarray) -> torch.
 def _prepare_feature_matrices(
     splits: dict[str, list[dict[str, Any]]],
     extractor: EngineFeatureExtractor,
+    feature_names: list[str] | None = None,
 ) -> tuple[dict[str, torch.Tensor], dict[str, Any]]:
+    selected = list(feature_names or FEATURE_NAMES)
+    cols = feature_indices(selected)
     raw: dict[str, list[list[float]]] = {}
     cache: dict[str, list[float]] = {}
     for split in ("train", "val", "test"):
@@ -110,7 +116,8 @@ def _prepare_feature_matrices(
             tok = rec["token"]
             f = cache.get(tok)
             if f is None:
-                f = extractor.extract(tok)
+                full = extractor.extract(tok)
+                f = [full[j] for j in cols]
                 cache[tok] = f
             rows.append(f)
         raw[split] = rows
@@ -119,7 +126,7 @@ def _prepare_feature_matrices(
     for split in ("train", "val", "test"):
         scaled = apply_standardizer(raw[split], means, stds)
         tensors[split] = torch.tensor(scaled, dtype=torch.float32)
-    standardizer = {"feature_names": list(FEATURE_NAMES), "means": means, "stds": stds}
+    standardizer = {"feature_names": selected, "means": means, "stds": stds}
     return tensors, standardizer
 
 
@@ -137,7 +144,9 @@ def _evaluate_model(
     encoded: list[list[int]] | None = None,
     feature_x: torch.Tensor | None = None,
     batch_size: int = 512,
+    device: torch.device | None = None,
 ) -> tuple[np.ndarray, float]:
+    device = device or torch.device("cpu")
     model.eval()
     logits_out: list[np.ndarray] = []
     total_loss = 0.0
@@ -146,10 +155,10 @@ def _evaluate_model(
     with torch.no_grad():
         for start in range(0, len(records), batch_size):
             batch_recs = records[start : start + batch_size]
-            y = torch.tensor([float(r["label"]) for r in batch_recs], dtype=torch.float32)
+            y = torch.tensor([float(r["label"]) for r in batch_recs], dtype=torch.float32).to(device)
             if arch in FEATURE_ARCHS:
                 assert feature_x is not None
-                x = feature_x[start : start + batch_size]
+                x = feature_x[start : start + batch_size].to(device)
                 logits = model(x)
             else:
                 assert encoded is not None
@@ -158,15 +167,16 @@ def _evaluate_model(
                 x = torch.zeros((len(seqs), t), dtype=torch.long)
                 for i, s in enumerate(seqs):
                     x[i, : len(s)] = torch.tensor(s, dtype=torch.long)
+                x = x.to(device)
                 if arch in HYBRID_ARCHS:
                     assert feature_x is not None
-                    logits = model(x, feature_x[start : start + batch_size])
+                    logits = model(x, feature_x[start : start + batch_size].to(device))
                 else:
                     logits = model(x)
             loss = criterion(logits, y)
             total_loss += float(loss.item())
             total_n += len(batch_recs)
-            logits_out.append(logits.cpu().numpy().astype(np.float64))
+            logits_out.append(logits.detach().cpu().numpy().astype(np.float64))
     logits_np = np.concatenate(logits_out) if logits_out else np.zeros((0,), dtype=np.float64)
     return logits_np, (total_loss / max(1, total_n))
 
@@ -236,14 +246,26 @@ def validate_checkpoint(
             f"Checkpoint vocab order hash mismatch: saved={ckpt.get('vocab_order_sha256')!r}, current={VOCAB_HASH!r}"
         )
     if arch in FEATURE_ARCHS or arch in HYBRID_ARCHS:
-        if ckpt.get("feature_order_sha256") != FEATURE_NAMES_HASH:
+        selection = saved_cfg.get("feature_selection", "all")
+        expected_names = resolve_feature_selection(selection)
+        expected_hash = feature_names_hash(expected_names)
+        if ckpt.get("feature_order_sha256") != expected_hash:
             raise RuntimeError(
                 "Checkpoint feature order hash mismatch: "
-                f"saved={ckpt.get('feature_order_sha256')!r}, current={FEATURE_NAMES_HASH!r}"
+                f"saved={ckpt.get('feature_order_sha256')!r}, current={expected_hash!r}"
+            )
+        saved_names = ckpt.get("feature_names")
+        if saved_names is not None and list(saved_names) != expected_names:
+            raise RuntimeError(
+                f"Checkpoint feature names mismatch: saved={saved_names!r}, expected={expected_names!r}"
             )
         std = ckpt.get("feature_standardizer")
         if not isinstance(std, dict) or not std.get("means") or not std.get("stds"):
             raise RuntimeError("Checkpoint is missing feature_standardizer")
+        if len(std["means"]) != len(expected_names) or len(std["stds"]) != len(expected_names):
+            raise RuntimeError("Checkpoint feature_standardizer dimension mismatch")
+        if std.get("feature_names") is not None and list(std["feature_names"]) != expected_names:
+            raise RuntimeError("Checkpoint feature_standardizer feature_names mismatch")
 
 
 def slice_metrics(
@@ -298,9 +320,16 @@ def train_from_config(
     seed_override: int | None = None,
     verbose: bool = True,
     epoch_callback: Any | None = None,
+    device: str | None = None,
 ) -> dict[str, Any]:
     if arch not in ARCHITECTURES:
         raise ValueError(f"unknown architecture {arch}; choose from {ARCHITECTURES}")
+    if device is None:
+        device = config.get("device") or ("cuda" if torch.cuda.is_available() else "cpu")
+    device_str = str(device).lower()
+    if device_str.startswith("cuda") and not torch.cuda.is_available():
+        raise RuntimeError(f"requested device {device_str!r} but CUDA is not available")
+    torch_device = torch.device(device_str)
     seed = int(seed_override if seed_override is not None else config.get("seed", 1337))
     train_cfg = dict(config.get("training") or {})
     if epochs_override is not None:
@@ -318,6 +347,25 @@ def train_from_config(
     model_cfg = dict((config.get("models") or {}).get(arch) or {})
     if arch == "char_transformer":
         model_cfg.setdefault("max_len", max_len)
+    needs_features = arch in FEATURE_ARCHS or arch in HYBRID_ARCHS
+    selected_feature_names = list(FEATURE_NAMES)
+    feature_order_hash: str | None = None
+    if needs_features:
+        raw_sel = (config.get("features") or {}).get(
+            "selection", model_cfg.get("feature_selection", "all")
+        )
+        selected_feature_names = resolve_feature_selection(raw_sel)
+        model_cfg["feature_selection"] = raw_sel if isinstance(raw_sel, str) else list(raw_sel)
+        feature_order_hash = feature_names_hash(selected_feature_names)
+    scheduler_name = str(train_cfg.get("scheduler", "none")).lower()
+    if scheduler_name not in ("none", "cosine", "plateau"):
+        raise ValueError(f"unknown scheduler {scheduler_name!r}; use none|cosine|plateau")
+    scheduler_min_lr = float(
+        train_cfg.get("min_lr", lr * 0.05 if scheduler_name == "cosine" else 0.0)
+    )
+    scheduler_factor = float(train_cfg.get("lr_factor", 0.5))
+    scheduler_lr_patience = int(train_cfg.get("lr_patience", 1))
+    scheduler_t_max = int(train_cfg.get("scheduler_t_max", epochs))
 
     set_global_seed(seed, deterministic=True)
     out = ensure_dir(out_dir)
@@ -333,16 +381,31 @@ def train_from_config(
     feature_dim = 0
     feature_tensors: dict[str, torch.Tensor] | None = None
     standardizer: dict[str, Any] | None = None
-    needs_features = arch in FEATURE_ARCHS or arch in HYBRID_ARCHS
     extractor: EngineFeatureExtractor | None = None
     if needs_features:
         extractor = EngineFeatureExtractor()
-        feature_tensors, standardizer = _prepare_feature_matrices(splits, extractor)
-        feature_dim = len(FEATURE_NAMES)
+        feature_tensors, standardizer = _prepare_feature_matrices(
+            splits, extractor, feature_names=selected_feature_names
+        )
+        feature_dim = len(selected_feature_names)
 
-    model = build_model(arch, model_cfg, feature_dim=feature_dim, vocab_size=VOCAB_SIZE)
+    model = build_model(arch, model_cfg, feature_dim=feature_dim, vocab_size=VOCAB_SIZE).to(torch_device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     criterion = nn.BCEWithLogitsLoss()
+    scheduler: Any | None = None
+    if scheduler_name == "cosine":
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            optimizer, T_max=max(1, scheduler_t_max), eta_min=scheduler_min_lr
+        )
+    elif scheduler_name == "plateau":
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+            optimizer,
+            mode="min",
+            factor=scheduler_factor,
+            patience=scheduler_lr_patience,
+            min_lr=scheduler_min_lr,
+            threshold=0.0,
+        )
 
     encoded: dict[str, list[list[int]]] = {}
     if arch not in FEATURE_ARCHS:
@@ -363,10 +426,30 @@ def train_from_config(
     resumed = False
 
     if resume and last_path.exists():
-        ckpt = torch.load(last_path, map_location="cpu", weights_only=False)
+        ckpt = torch.load(last_path, map_location=torch_device, weights_only=False)
+        saved_device = str(ckpt.get("device_type", "cpu"))
+        if saved_device != torch_device.type:
+            raise RuntimeError(
+                f"Checkpoint device mismatch: saved={saved_device!r}, requested={torch_device.type!r}; "
+                "resume on the same device type to preserve reproducibility"
+            )
         validate_checkpoint(ckpt, arch=arch, model_cfg=model_cfg, manifest_hash=manifest_hash)
         model.load_state_dict(ckpt["model_state"])
         optimizer.load_state_dict(ckpt["optimizer_state"])
+        saved_scheduler = str(ckpt.get("scheduler_name", "none"))
+        if saved_scheduler != scheduler_name:
+            raise RuntimeError(
+                f"Checkpoint scheduler mismatch: saved={saved_scheduler!r}, requested={scheduler_name!r}"
+            )
+        if scheduler is not None:
+            saved_t_max = ckpt.get("scheduler_t_max")
+            if scheduler_name == "cosine" and saved_t_max is not None and int(saved_t_max) != scheduler_t_max:
+                raise RuntimeError(
+                    f"Checkpoint scheduler_t_max mismatch: saved={saved_t_max}, requested={scheduler_t_max}"
+                )
+            if not ckpt.get("scheduler_state"):
+                raise RuntimeError("Checkpoint is missing scheduler_state for requested scheduler")
+            scheduler.load_state_dict(ckpt["scheduler_state"])
         start_epoch = int(ckpt["epoch"])
         global_step = int(ckpt.get("global_step", 0))
         best_val_loss = float(ckpt.get("best_val_loss", float("inf")))
@@ -387,9 +470,13 @@ def train_from_config(
             "checkpoint_version": CHECKPOINT_VERSION,
             "protocol_version": PROTOCOL_VERSION,
             "arch": arch,
+            "device_type": torch_device.type,
             "model_cfg": model_cfg,
             "model_state": model.state_dict(),
             "optimizer_state": optimizer.state_dict(),
+            "scheduler_name": scheduler_name,
+            "scheduler_t_max": scheduler_t_max,
+            "scheduler_state": scheduler.state_dict() if scheduler is not None else None,
             "epoch": int(completed_epoch),
             "global_step": int(global_step),
             "best_val_loss": float(best_val_loss),
@@ -404,7 +491,9 @@ def train_from_config(
                 "model_cfg": model_cfg,
                 "max_len": max_len,
             },
-            "feature_order_sha256": FEATURE_NAMES_HASH if needs_features else None,
+            "feature_selection": model_cfg.get("feature_selection", "all") if needs_features else None,
+            "feature_names": selected_feature_names if needs_features else None,
+            "feature_order_sha256": feature_order_hash,
             "feature_standardizer": standardizer if needs_features else None,
             "rng_state": _rng_snapshot(),
         }
@@ -427,17 +516,17 @@ def train_from_config(
         total_seen = 0
         for b_idx, idxs in enumerate(batches):
             optimizer.zero_grad(set_to_none=True)
-            y = _labels_tensor(train_records, idxs)
+            y = _labels_tensor(train_records, idxs).to(torch_device)
             if arch in FEATURE_ARCHS:
                 assert train_features is not None
-                x = train_features[torch.from_numpy(idxs)]
+                x = train_features[torch.from_numpy(idxs)].to(torch_device)
                 logits = model(x)
             else:
                 assert train_encoded is not None
-                x = _collate_char(train_encoded, idxs)
+                x = _collate_char(train_encoded, idxs).to(torch_device)
                 if arch in HYBRID_ARCHS:
                     assert train_features is not None
-                    xf = train_features[torch.from_numpy(idxs)]
+                    xf = train_features[torch.from_numpy(idxs)].to(torch_device)
                     logits = model(x, xf)
                 else:
                     logits = model(x)
@@ -457,9 +546,17 @@ def train_from_config(
             splits["val"],
             encoded=encoded.get("val"),
             feature_x=feature_tensors["val"] if feature_tensors is not None else None,
+            device=torch_device,
         )
         probs_val = sigmoid(val_logits)
         val_acc = float(np.mean((probs_val >= 0.5).astype(np.int64) == labels_val)) if len(labels_val) else 0.0
+        epoch_lr = float(optimizer.param_groups[0]["lr"])
+        if scheduler is not None:
+            if scheduler_name == "plateau":
+                scheduler.step(val_loss)
+            else:
+                scheduler.step()
+        next_lr = float(optimizer.param_groups[0]["lr"])
         elapsed = time.time() - t0
 
         improved = val_loss < best_val_loss - min_delta
@@ -475,7 +572,8 @@ def train_from_config(
             "train_loss": train_loss,
             "val_loss": val_loss,
             "val_accuracy_at_0.5": val_acc,
-            "lr": lr,
+            "lr": epoch_lr,
+            "next_lr": next_lr,
             "elapsed_sec": elapsed,
             "improved": improved,
             "global_step": global_step,
@@ -510,7 +608,7 @@ def train_from_config(
             break
 
     if best_path.exists():
-        best_ckpt = torch.load(best_path, map_location="cpu", weights_only=False)
+        best_ckpt = torch.load(best_path, map_location=torch_device, weights_only=False)
         validate_checkpoint(best_ckpt, arch=arch, model_cfg=model_cfg, manifest_hash=manifest_hash)
         model.load_state_dict(best_ckpt["model_state"])
         best_epoch = int(best_ckpt.get("best_epoch", best_epoch))
@@ -527,6 +625,7 @@ def train_from_config(
         splits["val"],
         encoded=encoded.get("val"),
         feature_x=feature_tensors["val"] if feature_tensors is not None else None,
+        device=torch_device,
     )
     test_logits, test_loss = _evaluate_model(
         model,
@@ -534,7 +633,11 @@ def train_from_config(
         splits["test"],
         encoded=encoded.get("test"),
         feature_x=feature_tensors["test"] if feature_tensors is not None else None,
+        device=torch_device,
     )
+    # Calibration, export and metadata operate on CPU copies for portability.
+    if torch_device.type != "cpu":
+        model.to("cpu")
     cal = calibration_report(
         val_logits,
         labels_val,
@@ -553,6 +656,11 @@ def train_from_config(
         if arch not in ("char_cnn", "hybrid_cnn_mlp"):
             raise ValueError(
                 "T9ED INT8 export is implemented for char_cnn and hybrid_cnn_mlp; got " + arch
+            )
+        if arch == "hybrid_cnn_mlp" and selected_feature_names != list(FEATURE_NAMES):
+            raise ValueError(
+                "T9ED v2 INT8 export requires the full 36-feature selection "
+                f"(got {len(selected_feature_names)} features); ablation runs are not exported"
             )
         calibration_payload = {
             "temperature": temperature,
@@ -640,14 +748,18 @@ def train_from_config(
         "config_name": config.get("name", ""),
         "arch": arch,
         "seed": seed,
+        "device_type": torch_device.type,
         "model_cfg": model_cfg,
         "model_metadata": metadata,
         "dataset_manifest_hash": manifest_hash,
         "vocab_order_sha256": VOCAB_HASH,
         "vocab_size": VOCAB_SIZE,
-        "feature_order_sha256": FEATURE_NAMES_HASH if needs_features else None,
+        "feature_order_sha256": feature_order_hash,
+        "feature_selection": (
+            model_cfg.get("feature_selection", "all") if needs_features else None
+        ),
         "feature_dim": feature_dim or None,
-        "feature_names": list(FEATURE_NAMES) if feature_dim else None,
+        "feature_names": list(selected_feature_names) if feature_dim else None,
         "dataset": {
             "sizes": {k: len(v) for k, v in splits.items()},
             "lexicon_hash": manifest.get("lexicon_hash"),
@@ -660,8 +772,10 @@ def train_from_config(
             "completed_epochs": len(history),
             "epochs_requested": epochs,
             "resumed": resumed,
+            "device": torch_device.type,
             "best_epoch": best_epoch,
             "best_val_loss": best_val_loss,
+            "scheduler": scheduler_name,
             "final_train_loss": history[-1]["train_loss"] if history else None,
             "history": history,
             "model_state_sha256": model_state_hash(model),

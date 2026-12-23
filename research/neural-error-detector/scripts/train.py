@@ -29,6 +29,7 @@ def main() -> int:
     ap.add_argument("--export", action="store_true", help="export INT8 T9ED (char_cnn)")
     ap.add_argument("--epochs", type=int, default=None)
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--device", type=str, default=None, help="auto|cpu|cuda")
     args = ap.parse_args()
 
     config = read_json(args.config)
@@ -59,6 +60,7 @@ def main() -> int:
         export=args.export,
         epochs_override=args.epochs,
         seed_override=args.seed,
+        device=(None if args.device in (None, "", "auto") else args.device),
     )
     cal = metrics["final_metrics"]["fp32"]["test"]
     summary = {
