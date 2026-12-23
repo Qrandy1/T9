@@ -1797,7 +1797,14 @@
     const source = state.normQuery;
     const target = best.candNorm;
     if (!/^[a-z]+$/.test(source) || source.length > 7) return false;
-    if (source.length <= 4 && !/[aeiouy]/.test(source)) return true;
+    if (source.length <= 4 && !/[aeiouy]/.test(source)) {
+      // A single interior neighbour restoring a vowel in a very common
+      // four-letter word is stronger evidence than an edge edit in a CLI.
+      const restoresVowel = source.length === 4 && best.edits === 1 && best.adjCost <= 0.35 &&
+        best.freq >= T9_WEIGHTS.FUZZY_HIGH_FREQ_COST_THRESHOLD && target.length === source.length &&
+        target[0] === source[0] && target.at(-1) === source.at(-1) && /[aeiou]/.test(target);
+      return !restoresVowel;
+    }
     if (best.edits >= 2 && best.adjCost > 0.80 && !/(.)\1/.test(source)) return true;
     if (source.slice(1) === target && source[0] !== source[1] && /^[^aeiouy]{2}/.test(source)) return true;
     // A plausible stem with an internal consonant between vowels. Be
