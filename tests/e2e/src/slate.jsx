@@ -7,6 +7,7 @@ import {Slate, Editable, withReact} from 'slate-react';
 const editor = withReact(withHistory(createEditor()));
 const initialValue = [{type: 'paragraph', children: [{text: ''}]}];
 let submitted = JSON.stringify(initialValue);
+window.readSlateSelection = () => editor.selection && [editor.selection.anchor.offset, editor.selection.focus.offset];
 window.readSlate = () => ({
   dom: document.querySelector('#editor').textContent.replace(/\uFEFF/g, ''),
   model: Node.string(editor),

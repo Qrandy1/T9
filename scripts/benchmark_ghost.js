@@ -2,9 +2,7 @@
 
 // node tests/e2e/run_e2e.js --firefox --ghost-bench
 const assert = require('node:assert/strict');
-const fs = require('node:fs/promises');
-const os = require('node:os');
-const path = require('node:path');
+const {withFirefoxSettings} = require('../tests/e2e/firefox');
 const {setTimeout: wait} = require('node:timers/promises');
 
 // A scripted typist recognizes only exact continuations of a fixed target.
@@ -127,14 +125,8 @@ async function runGhostBenchmark(launch, baseUrl, extensionDir) {
   // Seed the two clean, temporary profiles identically except for display policy.
   // Never write to the installed extension or reuse a personal profile.
   for (const ghostDisplay of ['auto', 'long']) {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 't9-ghost-'));
-    let context;
-    try {
-      await fs.cp(extensionDir, dir, {recursive: true});
-      const settings = {autoCapitalize: false, learningEnabled: false, ghostDisplay};
-      await fs.appendFile(path.join(dir, 'background.js'),
-        '\nbrowser.storage.local.set(' + JSON.stringify(settings) + ');\n');
-      context = await launch(dir);
+    const settings = {autoCapitalize: false, learningEnabled: false, ghostDisplay};
+    await withFirefoxSettings(extensionDir, settings, async context => {
       const page = await context.newPage();
       await page.goto(baseUrl + '/textarea.html');
       await wait(500);
@@ -152,10 +144,7 @@ async function runGhostBenchmark(launch, baseUrl, extensionDir) {
         assert.equal(result.undo, 1);
         if (ghostDisplay === 'long') assert.equal(result.chip, 0);
       }
-    } finally {
-      if (context) await context.close();
-      await fs.rm(dir, {recursive: true, force: true});
-    }
+    }, launch);
   }
 }
 

@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Собирает локальные бандлы ProseMirror, React и Slate для E2E-фикстуры в tests/e2e/dist/ (без сети и CDN).
+ * Собирает локальные бандлы ProseMirror, React, Quill и Slate для E2E-фикстуры в tests/e2e/dist/ (без сети и CDN).
  * Запуск: npm run e2e:fixtures
  */
 
@@ -18,7 +18,7 @@ const OUT_FILE = path.join(DIST_DIR, 'prosemirror.bundle.js');
 async function buildFixtures() {
   fs.mkdirSync(DIST_DIR, { recursive: true });
   await esbuild.build({
-    entryPoints: ['react', 'slate'].map(name => path.join(__dirname, 'src', name + '.jsx')),
+    entryPoints: ['react.jsx', 'slate.jsx', 'quill.js'].map(file => path.join(__dirname, 'src', file)),
     outdir: DIST_DIR,
     bundle: true
   });

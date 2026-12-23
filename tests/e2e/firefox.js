@@ -3,6 +3,9 @@
 const {firefox} = require('playwright');
 const {once} = require('node:events');
 const net = require('node:net');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
 
 // Playwright handles native keyboard input. Install the unpacked add-on
 // in the same disposable profile via Firefox's WebDriver BiDi endpoint.
@@ -33,4 +36,22 @@ async function launchFirefox(path) {
     throw error;
   }
 }
-module.exports = {launchFirefox};
+// Firefox lacks Chromium's serviceWorker.evaluate. Seed disposable profiles
+// through the temporary add-on without editing the distribution or manifests.
+async function withFirefoxSettings(extensionDir, settings, run, launch = launchFirefox) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 't9-test-'));
+  let context;
+  try {
+    await fs.cp(extensionDir, dir, {recursive: true});
+    await fs.appendFile(path.join(dir, 'background.js'),
+      '\nbrowser.storage.local.set(' + JSON.stringify(settings) + ');\n');
+    context = await launch(dir);
+    await run(context);
+  } finally {
+    try {
+      if (context) await context.close();
+    } finally { await fs.rm(dir, {recursive: true, force: true}); }
+  }
+}
+
+module.exports = {launchFirefox, withFirefoxSettings};

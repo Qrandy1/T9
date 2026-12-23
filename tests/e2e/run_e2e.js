@@ -452,6 +452,8 @@ async function main() {
       { kind: 'prosemirror', file: 'prosemirror.html', typoInput: 'сегдоня', typoExpected: 'сегодня' }
     ];
 
+    const editorsOnly = process.argv.includes('--editors-only');
+    const {editorMatrix} = require('./editor_models');
     const framesOnly = process.argv.includes('--frames-only');
     if (firefox && framesOnly) {
       context = await require('./firefox').launchFirefox(path.join(ROOT, 'dist', 'firefox'));
@@ -469,6 +471,8 @@ async function main() {
       return;
     }
     if (firefox) {
+      await editorMatrix(baseUrl, {firefoxDir: path.join(ROOT, 'dist', 'firefox')});
+      if (editorsOnly) return;
       // Each accepted next word changes the next prediction in this profile.
       for (const command of ['Control+ArrowRight', 'Alt+ArrowRight', 'Alt+2']) {
         context = await require('./firefox').launchFirefox(path.join(ROOT, 'dist', 'firefox'));
@@ -512,6 +516,8 @@ async function main() {
       return;
     }
     if (!profileOnly) {
+      await editorMatrix(baseUrl, {context, serviceWorker});
+      if (editorsOnly) return;
       await require('./cache').cacheCases(context, serviceWorker);
       await serviceWorker.evaluate(() => chrome.storage.local.set({learningEnabled: false}));
       try {

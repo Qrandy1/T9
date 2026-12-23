@@ -808,6 +808,23 @@
       const beforeNorm = stripZeroWidth(beforeSnapshot);
       const rangeNorm = stripZeroWidth(wordRange.toString());
       const replNorm = stripZeroWidth(replacement);
+      // Quill records the current selection in its own undo stack. Give it
+      // the range directly before selecting any text in the DOM.
+      if (root.classList?.contains('ql-editor') && !wordRange.collapsed &&
+          typeof StaticRange === 'function' && typeof InputEvent === 'function') {
+        const {startContainer, startOffset, endContainer, endOffset} = wordRange;
+        const range = new StaticRange({startContainer, startOffset, endContainer, endOffset});
+        const event = new InputEvent('beforeinput', {
+          bubbles: true, cancelable: true, composed: true, inputType: 'insertReplacementText',
+          data: replacement, targetRanges: [range]
+        });
+        if (event.getTargetRanges?.().length) {
+          const allowed = root.dispatchEvent(event);
+          if (!allowed || root.textContent !== beforeSnapshot) {
+            return root.textContent !== beforeSnapshot;
+          }
+        }
+      }
       sel.removeAllRanges();
       sel.addRange(wordRange);
 
