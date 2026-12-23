@@ -275,7 +275,7 @@ async function runTests() {
 
   // 7. Topic stop-word filtering in content.js
   assert(sources['content.js'].includes('TOPIC_STOP_WORDS'), 'Expected TOPIC_STOP_WORDS in content.js');
-  assert(sources['content.js'].includes("contextKey === ctxKey"), 'Expected contextKey-stabilized topicCacheState');
+  assert(/\bcontextKey\s*===\s*ctxKey\b/.test(sources['content.js']), 'Expected contextKey-stabilized topicCacheState');
 
   // 8. Modern dict layer & livelier RU/EN starter bigrams/trigrams
   assert(stats.totalWords > 570000, `Expected modern_dict overlay to grow totalWords > 570000, got ${stats.totalWords}`);

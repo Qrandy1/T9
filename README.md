@@ -73,6 +73,7 @@ Tab принимает видимое продолжение целиком, Ctr
 ### Chrome / Edge / Яндекс Браузер (Chromium MV3)
 1. Выполните сборку:
    ```bash
+   npm ci
    npm run build:chrome
    ```
 2. Откройте `chrome://extensions` (или `edge://extensions` / `browser://extensions`), включите **Developer mode** и загрузите папку `dist/chrome` через **Load unpacked**.
@@ -81,12 +82,13 @@ Tab принимает видимое продолжение целиком, Ctr
 
 ## Разработка и тестирование
 
-Требуется только **Node.js** (внешних npm-зависимостей нет):
+Для сборки нужны **Node.js** и зависимости разработки из lock-файла. esbuild убирает лишние пробелы в content.js, сохраняя имена. В браузере зависимости сборки не нужны.
 
 ```bash
+npm ci             # Установить зависимости разработки
 npm run assemble   # Собрать engine.js, background.js, content.js, options.js из src/
 npm run check      # Проверить синхронизацию src/ <-> корня, синтаксис JS и правила CSP/VM
-npm test           # Прогнать node build.js check + все 13 автотестов (tests/run_all.js)
+npm test           # Прогнать node build.js check + все наборы тестов (tests/run_all.js)
 npm run bench      # Прогнать бенчмарк точности, FP и потребления памяти (scripts/benchmark.js)
 npm run build      # Собрать модули и дистрибутивы dist/firefox и dist/chrome
 ```
@@ -110,4 +112,4 @@ npm run build      # Собрать модули и дистрибутивы dis
 **RU/EN T9 Autocomplete** is a 100% offline, zero-dependency Vanilla JS/HTML/CSS browser extension (Manifest V3) for **Firefox** and **Chromium-based browsers**:
 - Sub-millisecond prefix autocomplete & Ghost Text backed by ~570k RU/EN forms, modern/slang overlays (`modern_dict.json`, `slang_dict.json`), and corpus n-grams.
 - Context-aware SymSpell + keyboard-proximity autocorrect v2, automatic `QWERTY ↔ ЙЦУКЕН` layout repair, selection toolbar, smart Latin-to-Cyrillic transliteration, inline `=` arithmetic & RU/EN unit converter (CSP-safe recursive descent parser, no `eval`/`new Function`), and local typing stats with a keyboard typo heatmap.
-- Modular sources live under `src/` and compile deterministically via `npm run assemble` / `npm run build`; run `npm test` and `npm run bench` to verify all 13 suites and accuracy benchmarks.
+- Modular sources live under `src/` and compile deterministically after `npm ci` via `npm run assemble` / `npm run build`; run `npm test` and `npm run bench` to verify all suites and accuracy benchmarks.

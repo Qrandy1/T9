@@ -112,7 +112,20 @@ function renderBundle(outFile) {
     }
     return fs.readFileSync(absPath, 'utf8').replace(/\r\n/g, '\n').replace(/\n+$/, '');
   });
-  return `${header}\n${chunks.join('\n')}\n`;
+  const source = chunks.join('\n') + '\n';
+  if (outFile !== 'content.js') return header + '\n' + source;
+
+  // This script is parsed in every matching frame. Preserve names and syntax
+  // for diagnostics, with line breaks for readable browser stack traces.
+  const {code} = require('esbuild').transformSync(source, {
+    sourcefile: outFile,
+    minifyWhitespace: true,
+    treeShaking: false,
+    charset: 'utf8',
+    legalComments: 'inline',
+    lineLimit: 140
+  });
+  return header + '\n' + code;
 }
 
 function assembleAll(options = {}) {

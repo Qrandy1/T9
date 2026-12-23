@@ -46,7 +46,8 @@ const S = schemaCtx.T9_SETTINGS;
 const SETTING_KEYS = [...S.SETTING_KEYS];
 
 // Strip fallback DEFAULT_SETTINGS definitions in content.js/background.js before auditing real usage
-const ctRuntimeOnly = sources['content.js'].replace(/const DEFAULT_SETTINGS =[\s\S]*?\n  \};/, '');
+const ctRuntimeOnly = sources['content.js'].replace(/\bconst\s+DEFAULT_SETTINGS\s*=[^;]*?\}\s*;/, '');
+assert.notEqual(ctRuntimeOnly.length, sources['content.js'].length, 'DEFAULT_SETTINGS fallback must be excluded from usage checks');
 const bgRuntimeOnly = sources['background.js'] + '\n' + sources['engine.js'];
 const unusedInRuntime = [];
 const unusedInOptions = [];
