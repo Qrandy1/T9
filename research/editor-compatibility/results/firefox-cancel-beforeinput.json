@@ -1,0 +1,482 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "mode": "real Firefox BiDi; simulated native execCommand false in disposable bundle only, actual fallback DOM event and native keyboard",
+  "rows": [
+    {
+      "id": "EDC-01-browser-real-handler-control",
+      "outcome": "PASS",
+      "hint": "привет",
+      "before": {
+        "text": "првиет",
+        "raw": "првиет",
+        "caret": 6,
+        "collapsed": true,
+        "trace": [
+          {
+            "event": "beforeinput",
+            "data": "п",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": ""
+          },
+          {
+            "event": "input",
+            "data": "п",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "п"
+          },
+          {
+            "event": "beforeinput",
+            "data": "р",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "п"
+          },
+          {
+            "event": "input",
+            "data": "р",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "пр"
+          },
+          {
+            "event": "beforeinput",
+            "data": "в",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "пр"
+          },
+          {
+            "event": "input",
+            "data": "в",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "прв"
+          },
+          {
+            "event": "beforeinput",
+            "data": "и",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "прв"
+          },
+          {
+            "event": "input",
+            "data": "и",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "први"
+          },
+          {
+            "event": "beforeinput",
+            "data": "е",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "први"
+          },
+          {
+            "event": "input",
+            "data": "е",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првие"
+          },
+          {
+            "event": "beforeinput",
+            "data": "т",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првие"
+          },
+          {
+            "event": "input",
+            "data": "т",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првиет"
+          }
+        ],
+        "forced": false
+      },
+      "after": {
+        "text": "привет ",
+        "raw": "привет ",
+        "caret": 7,
+        "collapsed": true,
+        "trace": [
+          {
+            "event": "beforeinput",
+            "data": "п",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": ""
+          },
+          {
+            "event": "input",
+            "data": "п",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "п"
+          },
+          {
+            "event": "beforeinput",
+            "data": "р",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "п"
+          },
+          {
+            "event": "input",
+            "data": "р",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "пр"
+          },
+          {
+            "event": "beforeinput",
+            "data": "в",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "пр"
+          },
+          {
+            "event": "input",
+            "data": "в",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "прв"
+          },
+          {
+            "event": "beforeinput",
+            "data": "и",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "прв"
+          },
+          {
+            "event": "input",
+            "data": "и",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "први"
+          },
+          {
+            "event": "beforeinput",
+            "data": "е",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "први"
+          },
+          {
+            "event": "input",
+            "data": "е",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првие"
+          },
+          {
+            "event": "beforeinput",
+            "data": "т",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првие"
+          },
+          {
+            "event": "input",
+            "data": "т",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првиет"
+          },
+          {
+            "event": "beforeinput",
+            "data": "привет ",
+            "type": "insertReplacementText",
+            "trusted": false,
+            "cancelled": true,
+            "text": "привет "
+          }
+        ],
+        "forced": true
+      }
+    },
+    {
+      "id": "EDC-01-browser-cancel-no-change",
+      "outcome": "FAIL",
+      "hint": "привет",
+      "before": {
+        "text": "првиет",
+        "raw": "првиет",
+        "caret": 6,
+        "collapsed": true,
+        "trace": [
+          {
+            "event": "beforeinput",
+            "data": "п",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": ""
+          },
+          {
+            "event": "input",
+            "data": "п",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "п"
+          },
+          {
+            "event": "beforeinput",
+            "data": "р",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "п"
+          },
+          {
+            "event": "input",
+            "data": "р",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "пр"
+          },
+          {
+            "event": "beforeinput",
+            "data": "в",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "пр"
+          },
+          {
+            "event": "input",
+            "data": "в",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "прв"
+          },
+          {
+            "event": "beforeinput",
+            "data": "и",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "прв"
+          },
+          {
+            "event": "input",
+            "data": "и",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "први"
+          },
+          {
+            "event": "beforeinput",
+            "data": "е",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "први"
+          },
+          {
+            "event": "input",
+            "data": "е",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првие"
+          },
+          {
+            "event": "beforeinput",
+            "data": "т",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првие"
+          },
+          {
+            "event": "input",
+            "data": "т",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првиет"
+          }
+        ],
+        "forced": false
+      },
+      "after": {
+        "text": "првиет",
+        "raw": "првиет",
+        "caret": 6,
+        "collapsed": true,
+        "trace": [
+          {
+            "event": "beforeinput",
+            "data": "п",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": ""
+          },
+          {
+            "event": "input",
+            "data": "п",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "п"
+          },
+          {
+            "event": "beforeinput",
+            "data": "р",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "п"
+          },
+          {
+            "event": "input",
+            "data": "р",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "пр"
+          },
+          {
+            "event": "beforeinput",
+            "data": "в",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "пр"
+          },
+          {
+            "event": "input",
+            "data": "в",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "прв"
+          },
+          {
+            "event": "beforeinput",
+            "data": "и",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "прв"
+          },
+          {
+            "event": "input",
+            "data": "и",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "први"
+          },
+          {
+            "event": "beforeinput",
+            "data": "е",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "први"
+          },
+          {
+            "event": "input",
+            "data": "е",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првие"
+          },
+          {
+            "event": "beforeinput",
+            "data": "т",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првие"
+          },
+          {
+            "event": "input",
+            "data": "т",
+            "type": "insertText",
+            "trusted": true,
+            "cancelled": false,
+            "text": "првиет"
+          },
+          {
+            "event": "beforeinput",
+            "data": "привет ",
+            "type": "insertReplacementText",
+            "trusted": false,
+            "cancelled": true,
+            "text": "првиет"
+          }
+        ],
+        "forced": true
+      },
+      "error": "cancellation must not swallow original Space\n+ actual - expected\n\n+ 'првиет'\n- 'првиет '\n         ^\n",
+      "actual": "првиет",
+      "expected": "првиет "
+    }
+  ],
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": "ru-t9@dev.local",
+    "settingsReadback": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "activeBackgroundSettings": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "dictionaryWordCount": 571836,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "totals": {
+    "PASS": 1,
+    "FAIL": 1,
+    "BLOCKED": 0
+  }
+}

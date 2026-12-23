@@ -1,0 +1,1247 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "node": "v24.24.0",
+  "started": "2026-12-23T21:27:20.783Z",
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": null,
+    "settingsReadback": null,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "baseline": true,
+  "include": "newline separation|composition lifecycle with exact|preserve formatting|single-line Enter|synthetic composition lifecycle on selection",
+  "rows": [
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "react",
+      "scenario": "newline separation and model serialization",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha\nbeta",
+        "model": "alpha\nbeta",
+        "serialized": "alpha\nbeta",
+        "focused": true,
+        "selection": [
+          10,
+          10
+        ],
+        "domSelection": [
+          10,
+          10
+        ],
+        "blocks": 2
+      },
+      "actual": {
+        "dom": "alpha\nbeta",
+        "model": "alpha\nbeta",
+        "serialized": "alpha\nbeta",
+        "focused": true,
+        "selection": [
+          10,
+          10
+        ],
+        "domSelection": [
+          10,
+          10
+        ],
+        "blocks": 2,
+        "html": null
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "react",
+      "scenario": "synthetic composition lifecycle on selection (event guard only)",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ]
+      },
+      "actual": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "html": null
+      },
+      "trace": [
+        {
+          "event": "compositionstart",
+          "data": "",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        },
+        {
+          "event": "compositionupdate",
+          "data": "прогр",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        },
+        {
+          "event": "beforeinput",
+          "data": "п",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "п",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "р",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "р",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "и",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "и",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "в",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "в",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "е",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "е",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "т",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "т",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "compositionend",
+          "data": "привет",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        }
+      ],
+      "mechanism": "synthetic composition events + browser text input; not native IME"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "react",
+      "scenario": "composition lifecycle with exact Undo/Redo (synthetic events)",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true
+      },
+      "actual": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "html": null
+      },
+      "undo": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "focused": true,
+        "selection": [
+          6,
+          10
+        ],
+        "domSelection": [
+          6,
+          10
+        ],
+        "blocks": 1,
+        "html": null
+      },
+      "mechanism": "synthetic composition lifecycle; editor-native history keys; restored caret recorded (no cross-editor fixed caret oracle)"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "react-input",
+      "scenario": "single-line Enter submits without inserting newline",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha",
+        "model": "alpha",
+        "serialized": "alpha",
+        "focused": true,
+        "selection": [
+          5,
+          5
+        ],
+        "domSelection": [
+          5,
+          5
+        ],
+        "blocks": 1
+      },
+      "actual": {
+        "dom": "alpha",
+        "model": "alpha",
+        "serialized": "alpha",
+        "focused": true,
+        "selection": [
+          5,
+          5
+        ],
+        "domSelection": [
+          5,
+          5
+        ],
+        "blocks": 1,
+        "html": null
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "react-input",
+      "scenario": "synthetic composition lifecycle on selection (event guard only)",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ]
+      },
+      "actual": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "html": null
+      },
+      "trace": [
+        {
+          "event": "compositionstart",
+          "data": "",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        },
+        {
+          "event": "compositionupdate",
+          "data": "прогр",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        },
+        {
+          "event": "beforeinput",
+          "data": "п",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "п",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "р",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "р",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "и",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "и",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "в",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "в",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "е",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "е",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "т",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "т",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "compositionend",
+          "data": "привет",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        }
+      ],
+      "mechanism": "synthetic composition events + browser text input; not native IME"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "react-input",
+      "scenario": "composition lifecycle with exact Undo/Redo (synthetic events)",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true
+      },
+      "actual": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "html": null
+      },
+      "undo": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "focused": true,
+        "selection": [
+          6,
+          10
+        ],
+        "domSelection": [
+          6,
+          10
+        ],
+        "blocks": 1,
+        "html": null
+      },
+      "mechanism": "synthetic composition lifecycle; editor-native history keys; restored caret recorded (no cross-editor fixed caret oracle)"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "quill",
+      "scenario": "newline separation and model serialization",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha\nbeta",
+        "model": "alpha\nbeta",
+        "serialized": "alpha\nbeta",
+        "focused": true,
+        "selection": [
+          10,
+          10
+        ],
+        "domSelection": [
+          9,
+          9
+        ],
+        "blocks": 2
+      },
+      "actual": {
+        "dom": "alpha\nbeta",
+        "model": "alpha\nbeta",
+        "serialized": "alpha\nbeta",
+        "focused": true,
+        "selection": [
+          10,
+          10
+        ],
+        "domSelection": [
+          9,
+          9
+        ],
+        "blocks": 2,
+        "modelData": [
+          {
+            "insert": "alpha\nbeta\n"
+          }
+        ],
+        "html": "<p>alpha</p><p>beta</p>"
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "quill",
+      "scenario": "synthetic composition lifecycle on selection (event guard only)",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ]
+      },
+      "actual": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "modelData": [
+          {
+            "insert": "alpha привет omega\n"
+          }
+        ],
+        "html": "<p>alpha привет omega</p>"
+      },
+      "trace": [
+        {
+          "event": "compositionstart",
+          "data": "",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        },
+        {
+          "event": "compositionupdate",
+          "data": "прогр",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        },
+        {
+          "event": "beforeinput",
+          "data": "п",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "п",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "р",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "р",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "и",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "и",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "в",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "в",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "е",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "е",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "т",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "т",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "compositionend",
+          "data": "привет",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        }
+      ],
+      "mechanism": "synthetic composition events + browser text input; not native IME"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "quill",
+      "scenario": "composition lifecycle with exact Undo/Redo (synthetic events)",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true
+      },
+      "actual": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "modelData": [
+          {
+            "insert": "alpha привет omega\n"
+          }
+        ],
+        "html": "<p>alpha привет omega</p>"
+      },
+      "undo": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "focused": true,
+        "selection": [
+          6,
+          10
+        ],
+        "domSelection": [
+          6,
+          10
+        ],
+        "blocks": 1,
+        "modelData": [
+          {
+            "insert": "alpha beta omega\n"
+          }
+        ],
+        "html": "<p>alpha beta omega</p>"
+      },
+      "mechanism": "synthetic composition lifecycle; editor-native history keys; restored caret recorded (no cross-editor fixed caret oracle)"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "quill",
+      "scenario": "preserve formatting on adjacent middle edit",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha Привет omega",
+        "model": "alpha Привет omega",
+        "serialized": "alpha Привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ]
+      },
+      "actual": {
+        "dom": "alpha Привет omega",
+        "model": "alpha Привет omega",
+        "serialized": "alpha Привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "modelData": [
+          {
+            "attributes": {
+              "bold": true
+            },
+            "insert": "alpha"
+          },
+          {
+            "insert": " Привет omega\n"
+          }
+        ],
+        "html": "<p><strong>alpha</strong> Привет omega</p>"
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "newline separation and model serialization",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha\nbeta",
+        "model": "alpha\nbeta",
+        "serialized": "alpha\nbeta",
+        "focused": true,
+        "selection": [
+          10,
+          10
+        ],
+        "domSelection": [
+          9,
+          9
+        ],
+        "blocks": 2
+      },
+      "actual": {
+        "dom": "alpha\nbeta",
+        "model": "alpha\nbeta",
+        "serialized": "alpha\nbeta",
+        "focused": true,
+        "selection": [
+          10,
+          10
+        ],
+        "domSelection": [
+          9,
+          9
+        ],
+        "blocks": 2,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "beta"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha</p><p>beta</p>"
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "synthetic composition lifecycle on selection (event guard only)",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ]
+      },
+      "actual": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha привет omega"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha привет omega</p>"
+      },
+      "trace": [
+        {
+          "event": "compositionstart",
+          "data": "",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        },
+        {
+          "event": "compositionupdate",
+          "data": "прогр",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        },
+        {
+          "event": "beforeinput",
+          "data": "п",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "п",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "р",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "р",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "и",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "и",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "в",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "в",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "е",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "е",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "beforeinput",
+          "data": "т",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "input",
+          "data": "т",
+          "composing": false,
+          "trusted": true,
+          "inputType": "insertText"
+        },
+        {
+          "event": "compositionend",
+          "data": "привет",
+          "composing": null,
+          "trusted": false,
+          "inputType": null
+        }
+      ],
+      "mechanism": "synthetic composition events + browser text input; not native IME"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "composition lifecycle with exact Undo/Redo (synthetic events)",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true
+      },
+      "actual": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha привет omega"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha привет omega</p>"
+      },
+      "undo": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "focused": true,
+        "selection": [
+          6,
+          10
+        ],
+        "domSelection": [
+          6,
+          10
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha beta omega"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha beta omega</p>"
+      },
+      "mechanism": "synthetic composition lifecycle; editor-native history keys; restored caret recorded (no cross-editor fixed caret oracle)"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "preserve formatting on adjacent middle edit",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha Привет omega",
+        "model": "alpha Привет omega",
+        "serialized": "alpha Привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ]
+      },
+      "actual": {
+        "dom": "alpha Привет omega",
+        "model": "alpha Привет omega",
+        "serialized": "alpha Привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "marks": [
+                    {
+                      "type": "strong"
+                    }
+                  ],
+                  "text": "alpha"
+                },
+                {
+                  "type": "text",
+                  "text": " Привет omega"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p><strong>alpha</strong> Привет omega</p>"
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "slate",
+      "scenario": "newline separation and model serialization",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alphabeta",
+        "model": "alphabeta",
+        "serialized": "alphabeta",
+        "focused": true,
+        "selection": [
+          4,
+          4
+        ],
+        "domSelection": [
+          9,
+          9
+        ],
+        "blocks": 2
+      },
+      "actual": {
+        "dom": "alphabeta",
+        "model": "alphabeta",
+        "serialized": "alphabeta",
+        "focused": true,
+        "selection": [
+          4,
+          4
+        ],
+        "domSelection": [
+          9,
+          9
+        ],
+        "blocks": 2,
+        "modelData": {
+          "undo": 3,
+          "redo": 0
+        },
+        "html": "<div data-slate-node=\"element\" style=\"position: relative;\"><span data-slate-node=\"text\"><span data-slate-leaf=\"true\"><span data-slate-string=\"true\">alpha</span></span></span></div><div data-slate-node=\"element\" style=\"position: relative;\"><span data-slate-node=\"text\"><span data-slate-leaf=\"true\"><span data-slate-string=\"true\">beta</span></span></span></div>"
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "slate",
+      "scenario": "synthetic composition lifecycle on selection (event guard only)",
+      "outcome": "FAIL",
+      "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n+   dom: 'alpha приветпривет omega',\n-   dom: 'alpha привет omega',\n    domSelection: [\n+     18,\n+     18\n-     12,\n-     12\n    ],\n    focused: true,\n+   model: 'alpha приветпривет omega',\n-   model: 'alpha привет omega',\n    selection: [\n+     18,\n+     18\n-     12,\n-     12\n    ],\n+   serialized: 'alpha приветпривет omega'\n-   serialized: 'alpha привет omega'\n  }\n",
+      "expected": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ]
+      },
+      "actual": {
+        "dom": "alpha приветпривет omega",
+        "model": "alpha приветпривет omega",
+        "serialized": "alpha приветпривет omega",
+        "focused": true,
+        "selection": [
+          18,
+          18
+        ],
+        "domSelection": [
+          18,
+          18
+        ]
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "slate",
+      "scenario": "composition lifecycle with exact Undo/Redo (synthetic events)",
+      "outcome": "FAIL",
+      "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n+   dom: 'alpha приветпривет omega',\n-   dom: 'alpha привет omega',\n    domSelection: [\n+     18,\n+     18\n-     12,\n-     12\n    ],\n    focused: true,\n+   model: 'alpha приветпривет omega',\n-   model: 'alpha привет omega',\n    selection: [\n+     18,\n+     18\n-     12,\n-     12\n    ],\n+   serialized: 'alpha приветпривет omega'\n-   serialized: 'alpha привет omega'\n  }\n",
+      "expected": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ]
+      },
+      "actual": {
+        "dom": "alpha приветпривет omega",
+        "model": "alpha приветпривет omega",
+        "serialized": "alpha приветпривет omega",
+        "focused": true,
+        "selection": [
+          18,
+          18
+        ],
+        "domSelection": [
+          18,
+          18
+        ]
+      }
+    }
+  ],
+  "finished": "2026-12-23T21:28:50.341Z",
+  "totals": {
+    "PASS": 15,
+    "FAIL": 2,
+    "SKIP": 0,
+    "BLOCKED": 0
+  }
+}

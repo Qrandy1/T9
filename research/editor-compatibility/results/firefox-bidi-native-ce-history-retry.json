@@ -1,0 +1,94 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "node": "v24.24.0",
+  "started": "2026-12-23T21:35:48.613Z",
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": "ru-t9@dev.local",
+    "settingsReadback": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "activeBackgroundSettings": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "dictionaryWordCount": 571836,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "baseline": false,
+  "include": null,
+  "nativeFilter": {
+    "editor": "contenteditable",
+    "scenario": "ghost-accept-history",
+    "editorRegex": null,
+    "scenarioRegex": null,
+    "warmupMs": 4500
+  },
+  "status": "FINISHED",
+  "rows": [
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/ghost-accept-history",
+      "editor": "contenteditable",
+      "scenario": "ghost-accept-history",
+      "expected": "visible candidate accepted once, prior text preserved, Ctrl+Z and redo exact; allow proven native Firefox rich-token Undo selection",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу для",
+        "accepted": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "rawHTML": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true,
+          "collapsed": true
+        },
+        "undone": {
+          "text": "alpha прогр",
+          "rawText": "alpha прогр",
+          "rawHTML": "alpha прогр",
+          "selection": [
+            6,
+            11
+          ],
+          "focused": true,
+          "collapsed": false
+        },
+        "undoSelectionKind": "native-restored-token-selection",
+        "baseline": "results/firefox-bidi-native-controls.json",
+        "redone": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "rawHTML": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true,
+          "collapsed": true
+        }
+      }
+    }
+  ],
+  "totals": {
+    "PASS": 1,
+    "FAIL": 0,
+    "SKIP": 0,
+    "N/A": 0,
+    "BLOCKED": 0
+  },
+  "finished": "2026-12-23T21:36:15.299Z"
+}

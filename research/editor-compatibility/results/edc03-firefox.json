@@ -1,0 +1,86 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "mode": "real Firefox ESR; unmodified editor/content logic, temporary settings seed",
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": "ru-t9@dev.local",
+    "settingsReadback": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "row": {
+    "browser": "Firefox ESR BiDi",
+    "suite": "native",
+    "case": "input/controlled-formatter-space",
+    "editor": "input",
+    "scenario": "controlled-formatter-space",
+    "expected": "native field formatter observes replacement and uppercases it once; one trigger Space only",
+    "outcome": "FAIL",
+    "actual": {
+      "message": "formatter must not cause a duplicate trigger Space\n+ actual - expected\n\n+ 'ПРИВЕТ  '\n- 'ПРИВЕТ '\n          ^\n",
+      "observed": {
+        "text": "ПРИВЕТ  ",
+        "rawText": "ПРИВЕТ  ",
+        "selection": [
+          8,
+          8
+        ],
+        "focused": true
+      },
+      "events": {
+        "format": [
+          {
+            "value": "п",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "пр",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "прв",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "први",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "првие",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "првиет",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "привет ",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "ПРИВЕТ  ",
+            "type": "insertText",
+            "trusted": true
+          }
+        ]
+      },
+      "assertActual": "ПРИВЕТ  ",
+      "assertExpected": "ПРИВЕТ ",
+      "pageErrors": []
+    }
+  }
+}

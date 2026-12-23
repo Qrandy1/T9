@@ -1,0 +1,100 @@
+{
+  "kind": "mock-contract-regressions",
+  "browserExecuted": false,
+  "summary": {
+    "total": 5,
+    "passed": 2,
+    "violations": 3
+  },
+  "results": [
+    {
+      "id": "EDC-01-cancelled-beforeinput",
+      "severity": "P1 candidate",
+      "evidence": "production function / mock DOM or transport (not browser)",
+      "source": [
+        "src/content/04_caret_and_editing.js:865-891,927-931",
+        "src/content/08_autocorrect_and_events.js:141-196,1381-1391"
+      ],
+      "status": "VIOLATION",
+      "expected": {
+        "applied": false,
+        "text": "првиет"
+      },
+      "actual": {
+        "applied": true,
+        "text": "првиет"
+      },
+      "rationale": "No successful edit if a canceled beforeinput caused no DOM change; otherwise original native trigger may be swallowed."
+    },
+    {
+      "id": "EDC-control-handled-beforeinput",
+      "severity": "control",
+      "evidence": "production function / mock DOM or transport (not browser)",
+      "source": [
+        "src/content/04_caret_and_editing.js:865-891"
+      ],
+      "status": "PASS",
+      "expected": {
+        "applied": true,
+        "text": "привет "
+      },
+      "actual": {
+        "applied": true,
+        "text": "привет "
+      },
+      "rationale": "A genuine canceled-and-handled beforeinput is not a failure."
+    },
+    {
+      "id": "EDC-control-async-same-node",
+      "severity": "control",
+      "evidence": "production function / mock DOM or transport (not browser)",
+      "source": [
+        "src/content/08_autocorrect_and_events.js:407-473"
+      ],
+      "status": "PASS",
+      "expected": {
+        "node": "first",
+        "text": "привет "
+      },
+      "actual": {
+        "node": "first",
+        "text": "привет "
+      },
+      "rationale": "Normal delayed typo result should reach original node."
+    },
+    {
+      "id": "EDC-02-async-caret-moved",
+      "severity": "P1 candidate",
+      "evidence": "production function / mock DOM or transport (not browser)",
+      "source": [
+        "src/content/08_autocorrect_and_events.js:199-205,407-473,1642-1728,1916-1928"
+      ],
+      "status": "VIOLATION",
+      "expected": null,
+      "actual": {
+        "node": "second",
+        "text": "привет "
+      },
+      "rationale": "Never retarget a delayed correction to another matching suffix in a different paragraph of the same editor."
+    },
+    {
+      "id": "EDC-03-controlled-formatter-contract",
+      "severity": "P1 candidate",
+      "evidence": "production function / mock DOM or transport (not browser)",
+      "source": [
+        "src/content/04_caret_and_editing.js:742-768",
+        "src/content/08_autocorrect_and_events.js:1381-1391"
+      ],
+      "status": "VIOLATION",
+      "expected": {
+        "triggerSuppressionRequested": true,
+        "textAfterHelper": "ПРИВЕТ "
+      },
+      "actual": {
+        "triggerSuppressionRequested": false,
+        "textAfterHelper": "ПРИВЕТ "
+      },
+      "rationale": "A managed input can reformat the successful edit; do not allow native trigger a second time when the delimiter is already present."
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "node": "v24.24.0",
+  "started": "2026-12-23T21:33:23.030Z",
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": null,
+    "settingsReadback": null,
+    "activeBackgroundSettings": null,
+    "dictionaryWordCount": null,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "baseline": true,
+  "include": null,
+  "nativeFilter": {
+    "editor": null,
+    "scenario": "normal-mixed"
+  },
+  "status": "FINISHED",
+  "rows": [
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/normal-mixed",
+      "editor": "input",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/normal-mixed",
+      "editor": "textarea",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/normal-mixed",
+      "editor": "contenteditable",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "rawHTML": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true,
+        "collapsed": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/normal-mixed",
+      "editor": "shadow-input",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/normal-mixed",
+      "editor": "iframe-textarea",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true
+      }
+    }
+  ],
+  "totals": {
+    "PASS": 5,
+    "FAIL": 0,
+    "SKIP": 0,
+    "N/A": 0,
+    "BLOCKED": 0
+  },
+  "finished": "2026-12-23T21:34:28.423Z"
+}

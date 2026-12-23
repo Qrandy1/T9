@@ -1,0 +1,83 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "node": "v24.24.0",
+  "mode": "existing Node mock/component controls; no real browser",
+  "total": 7,
+  "rows": [
+    {
+      "suite": "tests/test_autocorrect_safety_i.js",
+      "exitCode": 0,
+      "status": "PASS",
+      "stdout": [
+        "✓ Technical names, inflections, case and genuine typos",
+        "✓ Two isolated substitutions and preservation of valid forms"
+      ]
+    },
+    {
+      "suite": "tests/test_autocorrect_v2_content.js",
+      "exitCode": 0,
+      "status": "PASS",
+      "stdout": [
+        "✓ Key-by-key layout punctuation & shifted-case E2E cases passed",
+        "✓ Non-FP guards (\"dont, [test, example.com, hello,, teh,, ПРивет, PRs, NASA) passed",
+        "✓ Fast-typing async autocorrect resilience (<input> + Toast Undo + cancel + contenteditable) passed"
+      ]
+    },
+    {
+      "suite": "tests/test_editor_ux_hardening.js",
+      "exitCode": 0,
+      "status": "PASS",
+      "stdout": [
+        "✓ Scroll resilience (internal reposition + preserved focused autocorrect) passed",
+        "✓ Modern rich-text hardening (execCommand no-op, beforeinput insertText, ZWSP context, NBSP) passed",
+        "✓ ContentEditable Toast Undo after continued typing passed",
+        "✓ IME compositionend popup trigger passed",
+        "✓ Shadow DOM caret positioning & <h2> ghost typography sync passed",
+        "✓ Inline Ghost ArrowRight accept, mid-line guard & 2/N badge counter passed",
+        "✓ 5-word Alt+R in CE & outside-border mouseup Selection Toolbar passed",
+        "",
+        "ALL EDITOR UX HARDENING TESTS PASSED"
+      ]
+    },
+    {
+      "suite": "tests/test_ghost_display.js",
+      "exitCode": 0,
+      "status": "PASS",
+      "stdout": [
+        "✓ Late layout reply, newer trigger, changed context, selection, deletion and focus",
+        "✓ Ghost display, threshold, chip fallback, native keys, correction and list independence"
+      ]
+    },
+    {
+      "suite": "tests/test_phase2_edit_selection_editors.js",
+      "exitCode": 0,
+      "status": "PASS",
+      "stdout": [
+        "✓ T9_FIX_SELECTION batch fixer verified (typos, layout+punct, case, command/emoji/URL guards)",
+        "✓ Mid-word full-word repair verified (прв|иет -> привет, don|'t preserved)",
+        "✓ Selection Mini-Toolbar (<input> fix/case/layout + Escape + disable/password/code-editor guards) passed",
+        "✓ Complex web editor hardening (CE ZWSP, /commands, :emoji:, <p> block boundaries) passed"
+      ]
+    },
+    {
+      "suite": "tests/test_regressions_and_popup.js",
+      "exitCode": 0,
+      "status": "PASS",
+      "stdout": [
+        "✓ popup.js blacklist + wildcard whitelist checks passed",
+        "✓ Regression checks (mid-word, Slate beforeinput, 30 privacy/editor fields + 4 allowed controls) passed",
+        "✓ Rich-text editors (Gemini Web Quill, ProseMirror, textarea data-gramm=false) allowed; .cm-editor blocked",
+        "✓ Mirror-div style cache, DOM node reuse, Lazy Init & race condition protection passed",
+        "✓ Tiny/hidden iframe early-exit (<50x20, hidden, display:none), deferred sync & SPA input bootstrap verified"
+      ]
+    },
+    {
+      "suite": "tests/test_speed_documents.js",
+      "exitCode": 0,
+      "status": "PASS",
+      "stdout": [
+        "✓ Existing documents, partial history, Unicode, independent fields and mixed edits"
+      ]
+    }
+  ]
+}

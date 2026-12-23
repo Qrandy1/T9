@@ -1,0 +1,112 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "node": "v24.24.0",
+  "started": "2026-12-23T21:32:23.685Z",
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": "ru-t9@dev.local",
+    "settingsReadback": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "activeBackgroundSettings": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "dictionaryWordCount": 571836,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "baseline": false,
+  "include": null,
+  "nativeFilter": {
+    "editor": "input",
+    "scenario": "controlled-formatter-space"
+  },
+  "status": "FINISHED",
+  "rows": [
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/controlled-formatter-space",
+      "editor": "input",
+      "scenario": "controlled-formatter-space",
+      "expected": "native field formatter observes replacement and uppercases it once; one trigger Space only",
+      "outcome": "FAIL",
+      "actual": {
+        "message": "formatter must not cause a duplicate trigger Space\n+ actual - expected\n\n+ 'ПРИВЕТ  '\n- 'ПРИВЕТ '\n          ^\n",
+        "observed": {
+          "text": "ПРИВЕТ  ",
+          "rawText": "ПРИВЕТ  ",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true
+        },
+        "events": {
+          "format": [
+            {
+              "value": "п",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "пр",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "прв",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "први",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "првие",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "првиет",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "привет ",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "ПРИВЕТ  ",
+              "type": "insertText",
+              "trusted": true
+            }
+          ]
+        },
+        "assertActual": "ПРИВЕТ  ",
+        "assertExpected": "ПРИВЕТ ",
+        "pageErrors": []
+      }
+    }
+  ],
+  "totals": {
+    "PASS": 0,
+    "FAIL": 1,
+    "SKIP": 0,
+    "N/A": 0,
+    "BLOCKED": 0
+  },
+  "finished": "2026-12-23T21:32:48.675Z"
+}

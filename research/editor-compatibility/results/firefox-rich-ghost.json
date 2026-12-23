@@ -1,0 +1,95 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "mode": "real Firefox BiDi; synthetic rich DOM fixture only; trusted key actions",
+  "rows": [
+    {
+      "id": "rich-ghost-mark",
+      "outcome": "PASS",
+      "hint": "программу для",
+      "before": {
+        "raw": "alpha прогр",
+        "text": "alpha прогр",
+        "html": "<strong data-keep=\"1\">alpha</strong> <em>прогр</em>",
+        "strong": "<strong data-keep=\"1\">alpha</strong>",
+        "em": "прогр",
+        "focused": true,
+        "caret": 11,
+        "collapsed": true
+      },
+      "after": {
+        "raw": "alpha программу для ",
+        "text": "alpha программу для ",
+        "html": "<strong data-keep=\"1\">alpha</strong> <em>программу для </em>",
+        "strong": "<strong data-keep=\"1\">alpha</strong>",
+        "em": "программу для ",
+        "focused": true,
+        "caret": 20,
+        "collapsed": true
+      },
+      "back": {
+        "raw": "alpha прогр",
+        "text": "alpha прогр",
+        "html": "<strong data-keep=\"1\">alpha</strong> <em>прогр</em>",
+        "strong": "<strong data-keep=\"1\">alpha</strong>",
+        "em": "прогр",
+        "focused": true,
+        "caret": 11,
+        "collapsed": true
+      }
+    },
+    {
+      "id": "rich-autocorrect-mark",
+      "outcome": "PASS",
+      "hint": "привет",
+      "before": {
+        "raw": "alpha првиет",
+        "text": "alpha првиет",
+        "html": "<strong data-keep=\"1\">alpha</strong> <em>првиет</em>",
+        "strong": "<strong data-keep=\"1\">alpha</strong>",
+        "em": "првиет",
+        "focused": true,
+        "caret": 12,
+        "collapsed": true
+      },
+      "after": {
+        "raw": "alpha привет ",
+        "text": "alpha привет ",
+        "html": "<strong data-keep=\"1\">alpha</strong> <em>привет </em>",
+        "strong": "<strong data-keep=\"1\">alpha</strong>",
+        "em": "привет ",
+        "focused": true,
+        "caret": 13,
+        "collapsed": true
+      },
+      "back": {
+        "raw": "alpha првиет ",
+        "text": "alpha првиет ",
+        "html": "<strong data-keep=\"1\">alpha</strong> <em>првиет </em>",
+        "strong": "<strong data-keep=\"1\">alpha</strong>",
+        "em": "првиет ",
+        "focused": true,
+        "caret": 13,
+        "collapsed": true
+      }
+    }
+  ],
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": "ru-t9@dev.local",
+    "settingsReadback": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "totals": {
+    "PASS": 2,
+    "FAIL": 0,
+    "BLOCKED": 0
+  }
+}

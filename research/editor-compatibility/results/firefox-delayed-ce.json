@@ -1,0 +1,94 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "mode": "real Firefox BiDi; disposable content-script transport delays only (T9_QUERY 1500ms, T9_AUTOCORRECT 900ms)",
+  "rows": [
+    {
+      "id": "EDC-02-browser-same-node-control",
+      "outcome": "PASS",
+      "queued": {
+        "word": "првиет",
+        "result": "привет",
+        "reason": "typo"
+      },
+      "before": {
+        "p1": "один првиет ",
+        "p2": "два првиет ",
+        "caretParagraph": "p1",
+        "offset": 12,
+        "collapsed": true,
+        "html": "<p id=\"p1\">один првиет </p><p id=\"p2\">два првиет&nbsp;</p>"
+      },
+      "after": {
+        "p1": "один привет ",
+        "p2": "два првиет ",
+        "caretParagraph": "p1",
+        "offset": 12,
+        "collapsed": true,
+        "html": "<p id=\"p1\">один привет </p><p id=\"p2\">два првиет&nbsp;</p>"
+      }
+    },
+    {
+      "id": "EDC-02-browser-caret-moved",
+      "outcome": "FAIL",
+      "queued": {
+        "word": "првиет",
+        "result": "привет",
+        "reason": "typo"
+      },
+      "before": {
+        "p1": "один првиет ",
+        "p2": "два првиет ",
+        "caretParagraph": "p1",
+        "offset": 12,
+        "collapsed": true,
+        "html": "<p id=\"p1\">один првиет </p><p id=\"p2\">два првиет&nbsp;</p>"
+      },
+      "moved": {
+        "p1": "один првиет ",
+        "p2": "два првиет ",
+        "caretParagraph": "p2",
+        "offset": 11,
+        "collapsed": true,
+        "html": "<p id=\"p1\">один првиет </p><p id=\"p2\">два првиет&nbsp;</p>"
+      },
+      "after": {
+        "p1": "один првиет ",
+        "p2": "два привет ",
+        "caretParagraph": "p2",
+        "offset": 11,
+        "collapsed": true,
+        "html": "<p id=\"p1\">один првиет </p><p id=\"p2\">два привет </p>"
+      },
+      "error": "a delayed response must not change another paragraph\n+ actual - expected\n\n+ 'два привет '\n- 'два првиет '\n         ^\n",
+      "expected": "два првиет ",
+      "actual": "два привет "
+    }
+  ],
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": "ru-t9@dev.local",
+    "settingsReadback": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "activeBackgroundSettings": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "dictionaryWordCount": 571836,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "totals": {
+    "PASS": 1,
+    "FAIL": 1,
+    "BLOCKED": 0
+  }
+}

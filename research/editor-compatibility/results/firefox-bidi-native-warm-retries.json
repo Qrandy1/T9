@@ -1,0 +1,714 @@
+{
+  "kind": "warm retry of cold-run oracle mismatches",
+  "warmupAfterFocusMs": 4500,
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "node": "v24.24.0",
+  "started": "2026-12-23T21:33:22.741Z",
+  "finished": "2026-12-23T21:35:23.398Z",
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": "ru-t9@dev.local",
+    "settingsReadback": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "activeBackgroundSettings": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "dictionaryWordCount": 571836,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "shards": [
+    {
+      "started": "2026-12-23T21:33:23.156Z",
+      "metadata": {
+        "browser": "firefox",
+        "version": "153.8.0",
+        "headless": true,
+        "extension": "ru-t9@dev.local",
+        "settingsReadback": {
+          "learningEnabled": false,
+          "learnOnUndo": false,
+          "adaptiveAutocorrect": false,
+          "autoCapitalize": false,
+          "popupLayout": "ghost"
+        },
+        "activeBackgroundSettings": {
+          "learningEnabled": false,
+          "learnOnUndo": false,
+          "adaptiveAutocorrect": false,
+          "autoCapitalize": false,
+          "popupLayout": "ghost"
+        },
+        "dictionaryWordCount": 571836,
+        "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+      },
+      "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+      "finished": "2026-12-23T21:34:44.918Z",
+      "editor": "input"
+    },
+    {
+      "started": "2026-12-23T21:33:23.046Z",
+      "metadata": {
+        "browser": "firefox",
+        "version": "153.8.0",
+        "headless": true,
+        "extension": "ru-t9@dev.local",
+        "settingsReadback": {
+          "learningEnabled": false,
+          "learnOnUndo": false,
+          "adaptiveAutocorrect": false,
+          "autoCapitalize": false,
+          "popupLayout": "ghost"
+        },
+        "activeBackgroundSettings": {
+          "learningEnabled": false,
+          "learnOnUndo": false,
+          "adaptiveAutocorrect": false,
+          "autoCapitalize": false,
+          "popupLayout": "ghost"
+        },
+        "dictionaryWordCount": 571836,
+        "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+      },
+      "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+      "finished": "2026-12-23T21:35:23.398Z",
+      "editor": "textarea"
+    },
+    {
+      "started": "2026-12-23T21:33:23.028Z",
+      "metadata": {
+        "browser": "firefox",
+        "version": "153.8.0",
+        "headless": true,
+        "extension": "ru-t9@dev.local",
+        "settingsReadback": {
+          "learningEnabled": false,
+          "learnOnUndo": false,
+          "adaptiveAutocorrect": false,
+          "autoCapitalize": false,
+          "popupLayout": "ghost"
+        },
+        "activeBackgroundSettings": {
+          "learningEnabled": false,
+          "learnOnUndo": false,
+          "adaptiveAutocorrect": false,
+          "autoCapitalize": false,
+          "popupLayout": "ghost"
+        },
+        "dictionaryWordCount": 571836,
+        "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+      },
+      "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+      "finished": "2026-12-23T21:35:16.798Z",
+      "editor": "contenteditable"
+    },
+    {
+      "started": "2026-12-23T21:33:22.954Z",
+      "metadata": {
+        "browser": "firefox",
+        "version": "153.8.0",
+        "headless": true,
+        "extension": "ru-t9@dev.local",
+        "settingsReadback": {
+          "learningEnabled": false,
+          "learnOnUndo": false,
+          "adaptiveAutocorrect": false,
+          "autoCapitalize": false,
+          "popupLayout": "ghost"
+        },
+        "activeBackgroundSettings": {
+          "learningEnabled": false,
+          "learnOnUndo": false,
+          "adaptiveAutocorrect": false,
+          "autoCapitalize": false,
+          "popupLayout": "ghost"
+        },
+        "dictionaryWordCount": 571836,
+        "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+      },
+      "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+      "finished": "2026-12-23T21:34:43.991Z",
+      "editor": "shadow-input"
+    },
+    {
+      "started": "2026-12-23T21:33:22.741Z",
+      "metadata": {
+        "browser": "firefox",
+        "version": "153.8.0",
+        "headless": true,
+        "extension": "ru-t9@dev.local",
+        "settingsReadback": {
+          "learningEnabled": false,
+          "learnOnUndo": false,
+          "adaptiveAutocorrect": false,
+          "autoCapitalize": false,
+          "popupLayout": "ghost"
+        },
+        "activeBackgroundSettings": {
+          "learningEnabled": false,
+          "learnOnUndo": false,
+          "adaptiveAutocorrect": false,
+          "autoCapitalize": false,
+          "popupLayout": "ghost"
+        },
+        "dictionaryWordCount": 571836,
+        "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+      },
+      "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+      "finished": "2026-12-23T21:34:29.474Z",
+      "editor": "iframe-textarea"
+    }
+  ],
+  "rows": [
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/rapid-keypress",
+      "editor": "input",
+      "scenario": "rapid-keypress",
+      "expected": "qzx123qzx321 retained after consecutive keypresses, exact caret",
+      "outcome": "PASS",
+      "actual": {
+        "text": "qzx123qzx321",
+        "rawText": "qzx123qzx321",
+        "selection": [
+          12,
+          12
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/rapid-stale",
+      "editor": "input",
+      "scenario": "rapid-stale",
+      "expected": "full typed prefix прогресс is retained, or a fresh compatible candidate accepted; old incompatible candidate cannot overwrite it",
+      "outcome": "PASS",
+      "actual": {
+        "oldHint": "программу",
+        "currentHint": "прогресса",
+        "beforeTab": {
+          "text": "прогресс",
+          "rawText": "прогресс",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true
+        },
+        "classification": "compatible visible candidate accepted",
+        "text": "прогресса ",
+        "rawText": "прогресса ",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/middle-insert",
+      "editor": "input",
+      "scenario": "middle-insert",
+      "expected": "first last → first middle last, no tail loss, cursor after middle space",
+      "outcome": "PASS",
+      "actual": {
+        "text": "first middle last",
+        "rawText": "first middle last",
+        "selection": [
+          13,
+          13
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/activation",
+      "editor": "textarea",
+      "scenario": "activation",
+      "expected": "visible Ghost suggestion beginning прогр; unchanged prefix, correct cursor",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу",
+        "text": "прогр",
+        "rawText": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/normal-mixed",
+      "editor": "textarea",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/rapid-stale",
+      "editor": "textarea",
+      "scenario": "rapid-stale",
+      "expected": "full typed prefix прогресс is retained, or a fresh compatible candidate accepted; old incompatible candidate cannot overwrite it",
+      "outcome": "PASS",
+      "actual": {
+        "oldHint": "программу",
+        "currentHint": "прогресса",
+        "beforeTab": {
+          "text": "прогресс",
+          "rawText": "прогресс",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true
+        },
+        "classification": "compatible visible candidate accepted",
+        "text": "прогресса ",
+        "rawText": "прогресса ",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/ghost-accept-history",
+      "editor": "textarea",
+      "scenario": "ghost-accept-history",
+      "expected": "visible candidate accepted once, prior text preserved, Ctrl+Z and redo exact",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу для",
+        "accepted": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true
+        },
+        "undone": {
+          "text": "alpha прогр",
+          "rawText": "alpha прогр",
+          "selection": [
+            11,
+            11
+          ],
+          "focused": true
+        },
+        "redone": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/replace-selection",
+      "editor": "textarea",
+      "scenario": "replace-selection",
+      "expected": "alpha MIDDLE omega → alpha новый omega, selected fragment only, caret after новый",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha новый omega",
+        "rawText": "alpha новый omega",
+        "selection": [
+          11,
+          11
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/line-break",
+      "editor": "textarea",
+      "scenario": "line-break",
+      "expected": "alpha newline beta, cursor end and no newline loss",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha\nbeta",
+        "rawText": "alpha\nbeta",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/focus-switch-stale",
+      "editor": "textarea",
+      "scenario": "focus-switch-stale",
+      "expected": "first prefix прогр retained; second field begins independently with beta",
+      "outcome": "PASS",
+      "actual": {
+        "first": {
+          "text": "прогр",
+          "rawText": "прогр",
+          "selection": [
+            5,
+            5
+          ],
+          "focused": false
+        },
+        "second": {
+          "text": "beta",
+          "rawText": "beta",
+          "selection": [
+            4,
+            4
+          ],
+          "focused": true
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/activation",
+      "editor": "contenteditable",
+      "scenario": "activation",
+      "expected": "visible Ghost suggestion beginning прогр; unchanged prefix, correct cursor",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу",
+        "text": "прогр",
+        "rawText": "прогр",
+        "rawHTML": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true,
+        "collapsed": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/normal-mixed",
+      "editor": "contenteditable",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "rawHTML": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true,
+        "collapsed": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/rapid-stale",
+      "editor": "contenteditable",
+      "scenario": "rapid-stale",
+      "expected": "full typed prefix прогресс is retained, or a fresh compatible candidate accepted; old incompatible candidate cannot overwrite it",
+      "outcome": "PASS",
+      "actual": {
+        "oldHint": "программу",
+        "currentHint": "прогресса",
+        "beforeTab": {
+          "text": "прогресс",
+          "rawText": "прогресс",
+          "rawHTML": "прогресс",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true,
+          "collapsed": true
+        },
+        "classification": "compatible visible candidate accepted",
+        "text": "прогресса ",
+        "rawText": "прогресса ",
+        "rawHTML": "прогресса ",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true,
+        "collapsed": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/ghost-accept-history",
+      "editor": "contenteditable",
+      "scenario": "ghost-accept-history",
+      "expected": "visible candidate accepted once, prior text preserved, Ctrl+Z and redo exact",
+      "outcome": "FAIL",
+      "actual": {
+        "message": "exact UTF-16 selection offsets\n+ actual - expected\n\n  [\n+   6,\n    11,\n-   11\n  ]\n",
+        "observed": {
+          "text": "alpha прогр",
+          "rawText": "alpha прогр",
+          "rawHTML": "alpha прогр",
+          "selection": [
+            6,
+            11
+          ],
+          "focused": true,
+          "collapsed": false
+        },
+        "events": {},
+        "assertActual": [
+          6,
+          11
+        ],
+        "assertExpected": [
+          11,
+          11
+        ],
+        "pageErrors": []
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/middle-insert",
+      "editor": "contenteditable",
+      "scenario": "middle-insert",
+      "expected": "first last → first middle last, no tail loss, cursor after middle space",
+      "outcome": "PASS",
+      "actual": {
+        "text": "first middle last",
+        "rawText": "first middle last",
+        "rawHTML": "first middle last",
+        "selection": [
+          13,
+          13
+        ],
+        "focused": true,
+        "collapsed": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/focus-switch-stale",
+      "editor": "contenteditable",
+      "scenario": "focus-switch-stale",
+      "expected": "first prefix прогр retained; second field begins independently with beta",
+      "outcome": "PASS",
+      "actual": {
+        "first": {
+          "text": "прогр",
+          "rawText": "прогр",
+          "rawHTML": "прогр",
+          "selection": [
+            null,
+            null
+          ],
+          "focused": false,
+          "collapsed": true
+        },
+        "second": {
+          "text": "beta",
+          "rawText": "beta",
+          "selection": [
+            4,
+            4
+          ],
+          "focused": true
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/activation",
+      "editor": "shadow-input",
+      "scenario": "activation",
+      "expected": "visible Ghost suggestion beginning прогр; unchanged prefix, correct cursor",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу",
+        "text": "прогр",
+        "rawText": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/rapid-stale",
+      "editor": "shadow-input",
+      "scenario": "rapid-stale",
+      "expected": "full typed prefix прогресс is retained, or a fresh compatible candidate accepted; old incompatible candidate cannot overwrite it",
+      "outcome": "PASS",
+      "actual": {
+        "oldHint": "программу",
+        "currentHint": "прогресса",
+        "beforeTab": {
+          "text": "прогресс",
+          "rawText": "прогресс",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true
+        },
+        "classification": "compatible visible candidate accepted",
+        "text": "прогресса ",
+        "rawText": "прогресса ",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/focus-switch-stale",
+      "editor": "shadow-input",
+      "scenario": "focus-switch-stale",
+      "expected": "first prefix прогр retained; second field begins independently with beta",
+      "outcome": "PASS",
+      "actual": {
+        "first": {
+          "text": "прогр",
+          "rawText": "прогр",
+          "selection": [
+            5,
+            5
+          ],
+          "focused": false
+        },
+        "second": {
+          "text": "beta",
+          "rawText": "beta",
+          "selection": [
+            4,
+            4
+          ],
+          "focused": true
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/rapid-stale",
+      "editor": "iframe-textarea",
+      "scenario": "rapid-stale",
+      "expected": "full typed prefix прогресс is retained, or a fresh compatible candidate accepted; old incompatible candidate cannot overwrite it",
+      "outcome": "PASS",
+      "actual": {
+        "oldHint": "программу",
+        "currentHint": "прогресса",
+        "beforeTab": {
+          "text": "прогресс",
+          "rawText": "прогресс",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true
+        },
+        "classification": "compatible visible candidate accepted",
+        "text": "прогресса ",
+        "rawText": "прогресса ",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/focus-switch-stale",
+      "editor": "iframe-textarea",
+      "scenario": "focus-switch-stale",
+      "expected": "first prefix прогр retained; second field begins independently with beta",
+      "outcome": "PASS",
+      "actual": {
+        "first": {
+          "text": "прогр",
+          "rawText": "прогр",
+          "selection": [
+            5,
+            5
+          ],
+          "focused": false
+        },
+        "second": {
+          "text": "beta",
+          "rawText": "beta",
+          "selection": [
+            4,
+            4
+          ],
+          "focused": true
+        }
+      }
+    }
+  ],
+  "totals": {
+    "PASS": 20,
+    "FAIL": 1,
+    "SKIP": 0,
+    "N/A": 0,
+    "BLOCKED": 0
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "kind": "native-browser-no-extension-control",
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": null,
+    "settingsReadback": null,
+    "activeBackgroundSettings": null,
+    "dictionaryWordCount": null,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "rows": [
+    {
+      "name": "EDC-03 baseline: actual native Space with synchronous input formatter",
+      "outcome": "PASS",
+      "actual": {
+        "text": "ПРИВЕТ ",
+        "selection": [
+          7,
+          7
+        ],
+        "trace": [
+          {
+            "value": "п",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "пр",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "при",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "прив",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "приве",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "привет",
+            "type": "insertText",
+            "trusted": true
+          },
+          {
+            "value": "привет ",
+            "type": "insertText",
+            "trusted": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "Contenteditable native execCommand insertion, Undo and Redo selection control",
+      "outcome": "PASS",
+      "actual": {
+        "command": true,
+        "before": {
+          "text": "alpha прогр",
+          "selection": [
+            11,
+            11
+          ],
+          "collapsed": true
+        },
+        "applied": {
+          "text": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "collapsed": true
+        },
+        "undone": {
+          "text": "alpha прогр",
+          "selection": [
+            6,
+            11
+          ],
+          "collapsed": false
+        },
+        "redone": {
+          "text": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "collapsed": true
+        }
+      }
+    }
+  ]
+}

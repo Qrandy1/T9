@@ -1,0 +1,15 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "browser": "Chromium",
+  "version": "156.0.8078.129",
+  "playwright": "1.66.1",
+  "mode": "existing component test with real Chromium process and Node background mock",
+  "command": "node tests/e2e/clipboard_component.js <path-to-distro-chromium>",
+  "exitCode": 1,
+  "outcome": "BLOCKED",
+  "executedAssertions": 0,
+  "evidence": [
+    "FATAL:chrome/browser/process_singleton_posix.cc:297] Check failed: . socket() failed: Operation not permitted (1)"
+  ],
+  "interpretation": "Browser process aborted before test context was created; this is infrastructure failure, not a failed extension compatibility assertion."
+}

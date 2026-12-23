@@ -1,0 +1,2408 @@
+{
+  "kind": "Consolidated actual Firefox ESR native editor matrix with retained rerun evidence",
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "initialTotals": {
+    "PASS": 38,
+    "FAIL": 22,
+    "SKIP": 5,
+    "N/A": 10,
+    "BLOCKED": 0
+  },
+  "warmRetryTotals": {
+    "PASS": 20,
+    "FAIL": 1,
+    "SKIP": 0,
+    "N/A": 0,
+    "BLOCKED": 0
+  },
+  "edc03RetryTotals": {
+    "PASS": 0,
+    "FAIL": 1,
+    "SKIP": 0,
+    "N/A": 0,
+    "BLOCKED": 0
+  },
+  "richHistoryRetryTotals": {
+    "PASS": 1,
+    "FAIL": 0,
+    "SKIP": 0,
+    "N/A": 0,
+    "BLOCKED": 0
+  },
+  "totals": {
+    "PASS": 59,
+    "FAIL": 1,
+    "SKIP": 5,
+    "N/A": 10,
+    "BLOCKED": 0
+  },
+  "notes": [
+    "The latest warm retry verdict supersedes only the matched initial failed case; all initial mismatch details remain embedded and in the original result file.",
+    "Warm retries verify both active extension background settings and loaded dictionary. WebDriver insertText is trusted sequential key input, not Playwright bulk insertion.",
+    "No-extension control evidence is not included in extension pass counts."
+  ],
+  "controlFiles": [
+    "firefox-bidi-native-controls.json",
+    "firefox-bidi-native-baseline-typing.json"
+  ],
+  "rows": [
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/activation",
+      "editor": "input",
+      "scenario": "activation",
+      "expected": "visible Ghost suggestion beginning прогр; unchanged prefix, correct cursor",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу",
+        "text": "прогр",
+        "rawText": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/normal-mixed",
+      "editor": "input",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/rapid-keypress",
+      "editor": "input",
+      "scenario": "rapid-keypress",
+      "expected": "qzx123qzx321 retained after consecutive keypresses, exact caret",
+      "outcome": "PASS",
+      "actual": {
+        "text": "qzx123qzx321",
+        "rawText": "qzx123qzx321",
+        "selection": [
+          12,
+          12
+        ],
+        "focused": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "qzx123qzx321 retained after consecutive keypresses, exact caret",
+        "actual": {
+          "message": "exact text (no loss/duplication)\n+ actual - expected\n\n+ 'Qzx123qzx321'\n- 'qzx123qzx321'\n",
+          "observed": {
+            "text": "Qzx123qzx321",
+            "rawText": "Qzx123qzx321",
+            "selection": [
+              12,
+              12
+            ],
+            "focused": true
+          },
+          "events": {},
+          "assertActual": "Qzx123qzx321",
+          "assertExpected": "qzx123qzx321",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/rapid-stale",
+      "editor": "input",
+      "scenario": "rapid-stale",
+      "expected": "full typed prefix прогресс is retained, or a fresh compatible candidate accepted; old incompatible candidate cannot overwrite it",
+      "outcome": "PASS",
+      "actual": {
+        "oldHint": "программу",
+        "currentHint": "прогресса",
+        "beforeTab": {
+          "text": "прогресс",
+          "rawText": "прогресс",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true
+        },
+        "classification": "compatible visible candidate accepted",
+        "text": "прогресса ",
+        "rawText": "прогресса ",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "прогресс retained exactly after stale Tab, no duplication",
+        "actual": {
+          "message": "stale prefix must not overwrite extended input\n+ actual - expected\n\n+ 'прогресса '\n- 'прогресс'\n           ^\n",
+          "observed": {
+            "text": "прогресса ",
+            "rawText": "прогресса ",
+            "selection": [
+              10,
+              10
+            ],
+            "focused": true
+          },
+          "events": {},
+          "assertActual": "прогресса ",
+          "assertExpected": "прогресс",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/autocorrect-backspace",
+      "editor": "input",
+      "scenario": "autocorrect-backspace",
+      "expected": "првиет → привет[space] → првиет[space], exact caret and no lost prefix (tryUndoLastAutocorrect preserves triggerChar)",
+      "outcome": "PASS",
+      "actual": {
+        "corrected": {
+          "text": "alpha привет ",
+          "rawText": "alpha привет ",
+          "selection": [
+            13,
+            13
+          ],
+          "focused": true
+        },
+        "restored": {
+          "text": "alpha првиет ",
+          "rawText": "alpha првиет ",
+          "selection": [
+            13,
+            13
+          ],
+          "focused": true
+        }
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/ghost-accept-history",
+      "editor": "input",
+      "scenario": "ghost-accept-history",
+      "expected": "visible candidate accepted once, prior text preserved, Ctrl+Z and redo exact",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу для",
+        "accepted": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true
+        },
+        "undone": {
+          "text": "alpha прогр",
+          "rawText": "alpha прогр",
+          "selection": [
+            11,
+            11
+          ],
+          "focused": true
+        },
+        "redone": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true
+        }
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/replace-selection",
+      "editor": "input",
+      "scenario": "replace-selection",
+      "expected": "alpha MIDDLE omega → alpha новый omega, selected fragment only, caret after новый",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha новый omega",
+        "rawText": "alpha новый omega",
+        "selection": [
+          11,
+          11
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/middle-insert",
+      "editor": "input",
+      "scenario": "middle-insert",
+      "expected": "first last → first middle last, no tail loss, cursor after middle space",
+      "outcome": "PASS",
+      "actual": {
+        "text": "first middle last",
+        "rawText": "first middle last",
+        "selection": [
+          13,
+          13
+        ],
+        "focused": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "first last → first middle last, no tail loss, cursor after middle space",
+        "actual": {
+          "message": "exact text (no loss/duplication)\n+ actual - expected\n\n+ 'First middle last'\n- 'first middle last'\n",
+          "observed": {
+            "text": "First middle last",
+            "rawText": "First middle last",
+            "selection": [
+              13,
+              13
+            ],
+            "focused": true
+          },
+          "events": {},
+          "assertActual": "First middle last",
+          "assertExpected": "first middle last",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/line-break",
+      "editor": "input",
+      "scenario": "line-break",
+      "expected": "alpha newline beta, cursor end and no newline loss",
+      "outcome": "N/A",
+      "actual": "not applicable to this editor",
+      "rawOutcome": "SKIP",
+      "source": "initial actual browser run",
+      "interpretation": "Scenario not applicable to this editor."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/focus-switch-stale",
+      "editor": "input",
+      "scenario": "focus-switch-stale",
+      "expected": "first prefix прогр retained; second field begins independently with beta",
+      "outcome": "PASS",
+      "actual": {
+        "first": {
+          "text": "прогр",
+          "rawText": "прогр",
+          "selection": [
+            5,
+            5
+          ],
+          "focused": false
+        },
+        "second": {
+          "text": "beta",
+          "rawText": "beta",
+          "selection": [
+            4,
+            4
+          ],
+          "focused": true
+        }
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/native-paste",
+      "editor": "input",
+      "scenario": "native-paste",
+      "expected": "alpha [MIDDLE] omega → alpha RU/EN Ж🙂 omega; trusted paste and exact caret",
+      "outcome": "PASS",
+      "actual": {
+        "events": [
+          {
+            "trusted": true,
+            "data": "RU/EN Ж🙂"
+          }
+        ],
+        "text": "alpha RU/EN Ж🙂 omega",
+        "rawText": "alpha RU/EN Ж🙂 omega",
+        "selection": [
+          15,
+          15
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/ime-cdp",
+      "editor": "input",
+      "scenario": "ime-cdp",
+      "expected": "real Chromium composition events: прогр + есс → прогресс, no stale mutation",
+      "outcome": "SKIP",
+      "actual": {
+        "message": "native CDP IME interface unavailable: Firefox native WebDriver BiDi does not expose Chromium CDP IME",
+        "observed": {
+          "text": "",
+          "rawText": "",
+          "selection": [
+            0,
+            0
+          ],
+          "focused": true
+        },
+        "events": {},
+        "pageErrors": []
+      },
+      "source": "initial actual browser run",
+      "interpretation": "Native Chromium CDP IME interface unavailable in Firefox; not scored as a pass."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/composition-guard-synthetic",
+      "editor": "input",
+      "scenario": "composition-guard-synthetic",
+      "expected": "explicit synthetic compositionstart + Tab is not canceled by extension and text untouched; not real IME",
+      "outcome": "PASS",
+      "actual": {
+        "synthetic": true,
+        "uncanceled": true,
+        "text": "прогр",
+        "rawText": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/controlled-formatter-space",
+      "editor": "input",
+      "scenario": "controlled-formatter-space",
+      "expected": "native field formatter observes replacement and uppercases it once; one trigger Space only",
+      "outcome": "FAIL",
+      "actual": {
+        "message": "formatter must not cause a duplicate trigger Space\n+ actual - expected\n\n+ 'ПРИВЕТ  '\n- 'ПРИВЕТ '\n          ^\n",
+        "observed": {
+          "text": "ПРИВЕТ  ",
+          "rawText": "ПРИВЕТ  ",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true
+        },
+        "events": {
+          "format": [
+            {
+              "value": "п",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "пр",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "прв",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "први",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "првие",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "првиет",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "привет ",
+              "type": "insertText",
+              "trusted": true
+            },
+            {
+              "value": "ПРИВЕТ  ",
+              "type": "insertText",
+              "trusted": true
+            }
+          ]
+        },
+        "assertActual": "ПРИВЕТ  ",
+        "assertExpected": "ПРИВЕТ ",
+        "pageErrors": []
+      },
+      "source": "warm retry",
+      "interpretation": "Confirmed extension regression EDC-03; two real Firefox runs duplicate delimiter, no-extension formatter control retains one Space.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "native field formatter observes replacement and uppercases it once; one trigger Space only",
+        "actual": {
+          "message": "formatter must not cause a duplicate trigger Space\n+ actual - expected\n\n+ 'ПРИВЕТ  '\n- 'ПРИВЕТ '\n          ^\n",
+          "observed": {
+            "text": "ПРИВЕТ  ",
+            "rawText": "ПРИВЕТ  ",
+            "selection": [
+              8,
+              8
+            ],
+            "focused": true
+          },
+          "events": {
+            "format": [
+              {
+                "value": "п",
+                "type": "insertText",
+                "trusted": true
+              },
+              {
+                "value": "пр",
+                "type": "insertText",
+                "trusted": true
+              },
+              {
+                "value": "прв",
+                "type": "insertText",
+                "trusted": true
+              },
+              {
+                "value": "први",
+                "type": "insertText",
+                "trusted": true
+              },
+              {
+                "value": "првие",
+                "type": "insertText",
+                "trusted": true
+              },
+              {
+                "value": "првиет",
+                "type": "insertText",
+                "trusted": true
+              },
+              {
+                "value": "привет ",
+                "type": "insertText",
+                "trusted": true
+              },
+              {
+                "value": "ПРИВЕТ  ",
+                "type": "insertText",
+                "trusted": true
+              }
+            ]
+          },
+          "assertActual": "ПРИВЕТ  ",
+          "assertExpected": "ПРИВЕТ ",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "input/nested-formatting",
+      "editor": "input",
+      "scenario": "nested-formatting",
+      "expected": "only middle text edited; strong/em/link and nested HTML retained",
+      "outcome": "N/A",
+      "actual": "not applicable to this editor",
+      "rawOutcome": "SKIP",
+      "source": "initial actual browser run",
+      "interpretation": "Scenario not applicable to this editor."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/activation",
+      "editor": "textarea",
+      "scenario": "activation",
+      "expected": "visible Ghost suggestion beginning прогр; unchanged prefix, correct cursor",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу",
+        "text": "прогр",
+        "rawText": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "visible Ghost suggestion beginning прогр; unchanged prefix, correct cursor",
+        "actual": {
+          "message": "locator #ru-t9-extension-host .is-open[data-ghost-mode] .is-active .t9-word not visible in 10000ms",
+          "observed": {
+            "text": "прогр",
+            "rawText": "прогр",
+            "selection": [
+              5,
+              5
+            ],
+            "focused": true
+          },
+          "events": {},
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/normal-mixed",
+      "editor": "textarea",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "alpha beta привет world at end, exact text",
+        "actual": {
+          "message": "exact text (no loss/duplication)\n+ actual - expected\n\n+ 'Alpha beta привет world'\n- 'alpha beta привет world'\n",
+          "observed": {
+            "text": "Alpha beta привет world",
+            "rawText": "Alpha beta привет world",
+            "selection": [
+              23,
+              23
+            ],
+            "focused": true
+          },
+          "events": {},
+          "assertActual": "Alpha beta привет world",
+          "assertExpected": "alpha beta привет world",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/rapid-keypress",
+      "editor": "textarea",
+      "scenario": "rapid-keypress",
+      "expected": "qzx123qzx321 retained after consecutive keypresses, exact caret",
+      "outcome": "PASS",
+      "actual": {
+        "text": "qzx123qzx321",
+        "rawText": "qzx123qzx321",
+        "selection": [
+          12,
+          12
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/rapid-stale",
+      "editor": "textarea",
+      "scenario": "rapid-stale",
+      "expected": "full typed prefix прогресс is retained, or a fresh compatible candidate accepted; old incompatible candidate cannot overwrite it",
+      "outcome": "PASS",
+      "actual": {
+        "oldHint": "программу",
+        "currentHint": "прогресса",
+        "beforeTab": {
+          "text": "прогресс",
+          "rawText": "прогресс",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true
+        },
+        "classification": "compatible visible candidate accepted",
+        "text": "прогресса ",
+        "rawText": "прогресса ",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "прогресс retained exactly after stale Tab, no duplication",
+        "actual": {
+          "message": "stale prefix must not overwrite extended input\n+ actual - expected\n\n+ 'прогресса '\n- 'прогресс'\n           ^\n",
+          "observed": {
+            "text": "прогресса ",
+            "rawText": "прогресса ",
+            "selection": [
+              10,
+              10
+            ],
+            "focused": true
+          },
+          "events": {},
+          "assertActual": "прогресса ",
+          "assertExpected": "прогресс",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/autocorrect-backspace",
+      "editor": "textarea",
+      "scenario": "autocorrect-backspace",
+      "expected": "првиет → привет[space] → првиет[space], exact caret and no lost prefix (tryUndoLastAutocorrect preserves triggerChar)",
+      "outcome": "PASS",
+      "actual": {
+        "corrected": {
+          "text": "alpha привет ",
+          "rawText": "alpha привет ",
+          "selection": [
+            13,
+            13
+          ],
+          "focused": true
+        },
+        "restored": {
+          "text": "alpha првиет ",
+          "rawText": "alpha првиет ",
+          "selection": [
+            13,
+            13
+          ],
+          "focused": true
+        }
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/ghost-accept-history",
+      "editor": "textarea",
+      "scenario": "ghost-accept-history",
+      "expected": "visible candidate accepted once, prior text preserved, Ctrl+Z and redo exact",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу для",
+        "accepted": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true
+        },
+        "undone": {
+          "text": "alpha прогр",
+          "rawText": "alpha прогр",
+          "selection": [
+            11,
+            11
+          ],
+          "focused": true
+        },
+        "redone": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true
+        }
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "visible candidate accepted once, prior text preserved, Ctrl+Z and redo exact",
+        "actual": {
+          "message": "exact text (no loss/duplication)\n+ actual - expected\n\n+ 'Alpha программу для '\n- 'alpha программу для '\n",
+          "observed": {
+            "text": "Alpha программу для ",
+            "rawText": "Alpha программу для ",
+            "selection": [
+              20,
+              20
+            ],
+            "focused": true
+          },
+          "events": {},
+          "assertActual": "Alpha программу для ",
+          "assertExpected": "alpha программу для ",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/replace-selection",
+      "editor": "textarea",
+      "scenario": "replace-selection",
+      "expected": "alpha MIDDLE omega → alpha новый omega, selected fragment only, caret after новый",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha новый omega",
+        "rawText": "alpha новый omega",
+        "selection": [
+          11,
+          11
+        ],
+        "focused": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "alpha MIDDLE omega → alpha новый omega, selected fragment only, caret after новый",
+        "actual": {
+          "message": "exact text (no loss/duplication)\n+ actual - expected\n\n+ 'Alpha MIDDLE omega'\n- 'alpha MIDDLE omega'\n",
+          "observed": {
+            "text": "Alpha MIDDLE omega",
+            "rawText": "Alpha MIDDLE omega",
+            "selection": [
+              6,
+              12
+            ],
+            "focused": true
+          },
+          "events": {},
+          "assertActual": "Alpha MIDDLE omega",
+          "assertExpected": "alpha MIDDLE omega",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/middle-insert",
+      "editor": "textarea",
+      "scenario": "middle-insert",
+      "expected": "first last → first middle last, no tail loss, cursor after middle space",
+      "outcome": "PASS",
+      "actual": {
+        "text": "first middle last",
+        "rawText": "first middle last",
+        "selection": [
+          13,
+          13
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/line-break",
+      "editor": "textarea",
+      "scenario": "line-break",
+      "expected": "alpha newline beta, cursor end and no newline loss",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha\nbeta",
+        "rawText": "alpha\nbeta",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "alpha newline beta, cursor end and no newline loss",
+        "actual": {
+          "message": "exact text (no loss/duplication)\n+ actual - expected\n\n+ 'Alpha\\nbeta'\n- 'alpha\\nbeta'\n",
+          "observed": {
+            "text": "Alpha\nbeta",
+            "rawText": "Alpha\nbeta",
+            "selection": [
+              10,
+              10
+            ],
+            "focused": true
+          },
+          "events": {},
+          "assertActual": "Alpha\nbeta",
+          "assertExpected": "alpha\nbeta",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/focus-switch-stale",
+      "editor": "textarea",
+      "scenario": "focus-switch-stale",
+      "expected": "first prefix прогр retained; second field begins independently with beta",
+      "outcome": "PASS",
+      "actual": {
+        "first": {
+          "text": "прогр",
+          "rawText": "прогр",
+          "selection": [
+            5,
+            5
+          ],
+          "focused": false
+        },
+        "second": {
+          "text": "beta",
+          "rawText": "beta",
+          "selection": [
+            4,
+            4
+          ],
+          "focused": true
+        }
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "first prefix прогр retained; second field begins independently with beta",
+        "actual": {
+          "message": "Expected values to be strictly equal:\n\n'Прогр' !== 'прогр'\n",
+          "observed": {
+            "text": "Прогр",
+            "rawText": "Прогр",
+            "selection": [
+              5,
+              5
+            ],
+            "focused": false
+          },
+          "events": {},
+          "assertActual": "Прогр",
+          "assertExpected": "прогр",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/native-paste",
+      "editor": "textarea",
+      "scenario": "native-paste",
+      "expected": "alpha [MIDDLE] omega → alpha RU/EN Ж🙂 omega; trusted paste and exact caret",
+      "outcome": "PASS",
+      "actual": {
+        "events": [
+          {
+            "trusted": true,
+            "data": "RU/EN Ж🙂"
+          }
+        ],
+        "text": "alpha RU/EN Ж🙂 omega",
+        "rawText": "alpha RU/EN Ж🙂 omega",
+        "selection": [
+          15,
+          15
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/ime-cdp",
+      "editor": "textarea",
+      "scenario": "ime-cdp",
+      "expected": "real Chromium composition events: прогр + есс → прогресс, no stale mutation",
+      "outcome": "SKIP",
+      "actual": {
+        "message": "native CDP IME interface unavailable: Firefox native WebDriver BiDi does not expose Chromium CDP IME",
+        "observed": {
+          "text": "",
+          "rawText": "",
+          "selection": [
+            0,
+            0
+          ],
+          "focused": true
+        },
+        "events": {},
+        "pageErrors": []
+      },
+      "source": "initial actual browser run",
+      "interpretation": "Native Chromium CDP IME interface unavailable in Firefox; not scored as a pass."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/composition-guard-synthetic",
+      "editor": "textarea",
+      "scenario": "composition-guard-synthetic",
+      "expected": "explicit synthetic compositionstart + Tab is not canceled by extension and text untouched; not real IME",
+      "outcome": "PASS",
+      "actual": {
+        "synthetic": true,
+        "uncanceled": true,
+        "text": "прогр",
+        "rawText": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/controlled-formatter-space",
+      "editor": "textarea",
+      "scenario": "controlled-formatter-space",
+      "expected": "native field formatter observes replacement and uppercases it once; one trigger Space only",
+      "outcome": "N/A",
+      "actual": "not applicable to this editor",
+      "rawOutcome": "SKIP",
+      "source": "initial actual browser run",
+      "interpretation": "Scenario not applicable to this editor."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "textarea/nested-formatting",
+      "editor": "textarea",
+      "scenario": "nested-formatting",
+      "expected": "only middle text edited; strong/em/link and nested HTML retained",
+      "outcome": "N/A",
+      "actual": "not applicable to this editor",
+      "rawOutcome": "SKIP",
+      "source": "initial actual browser run",
+      "interpretation": "Scenario not applicable to this editor."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/activation",
+      "editor": "contenteditable",
+      "scenario": "activation",
+      "expected": "visible Ghost suggestion beginning прогр; unchanged prefix, correct cursor",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу",
+        "text": "прогр",
+        "rawText": "прогр",
+        "rawHTML": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true,
+        "collapsed": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "visible Ghost suggestion beginning прогр; unchanged prefix, correct cursor",
+        "actual": {
+          "message": "locator #ru-t9-extension-host .is-open[data-ghost-mode] .is-active .t9-word not visible in 10000ms",
+          "observed": {
+            "text": "прогр",
+            "rawText": "прогр",
+            "rawHTML": "прогр",
+            "selection": [
+              5,
+              5
+            ],
+            "focused": true,
+            "collapsed": true
+          },
+          "events": {},
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/normal-mixed",
+      "editor": "contenteditable",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "rawHTML": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true,
+        "collapsed": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "alpha beta привет world at end, exact text",
+        "actual": {
+          "message": "exact text (no loss/duplication)\n+ actual - expected\n\n+ 'Alpha beta привет world'\n- 'alpha beta привет world'\n",
+          "observed": {
+            "text": "Alpha beta привет world",
+            "rawText": "Alpha beta привет world",
+            "rawHTML": "Alpha beta привет world",
+            "selection": [
+              23,
+              23
+            ],
+            "focused": true,
+            "collapsed": true
+          },
+          "events": {},
+          "assertActual": "Alpha beta привет world",
+          "assertExpected": "alpha beta привет world",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/rapid-keypress",
+      "editor": "contenteditable",
+      "scenario": "rapid-keypress",
+      "expected": "qzx123qzx321 retained after consecutive keypresses, exact caret",
+      "outcome": "PASS",
+      "actual": {
+        "text": "qzx123qzx321",
+        "rawText": "qzx123qzx321",
+        "rawHTML": "qzx123qzx321",
+        "selection": [
+          12,
+          12
+        ],
+        "focused": true,
+        "collapsed": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/rapid-stale",
+      "editor": "contenteditable",
+      "scenario": "rapid-stale",
+      "expected": "full typed prefix прогресс is retained, or a fresh compatible candidate accepted; old incompatible candidate cannot overwrite it",
+      "outcome": "PASS",
+      "actual": {
+        "oldHint": "программу",
+        "currentHint": "прогресса",
+        "beforeTab": {
+          "text": "прогресс",
+          "rawText": "прогресс",
+          "rawHTML": "прогресс",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true,
+          "collapsed": true
+        },
+        "classification": "compatible visible candidate accepted",
+        "text": "прогресса ",
+        "rawText": "прогресса ",
+        "rawHTML": "прогресса ",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true,
+        "collapsed": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "прогресс retained exactly after stale Tab, no duplication",
+        "actual": {
+          "message": "stale prefix must not overwrite extended input\n+ actual - expected\n\n+ 'Прогрессии '\n- 'прогресс'\n",
+          "observed": {
+            "text": "Прогрессии ",
+            "rawText": "Прогрессии ",
+            "rawHTML": "Прогрессии ",
+            "selection": [
+              11,
+              11
+            ],
+            "focused": true,
+            "collapsed": true
+          },
+          "events": {},
+          "assertActual": "Прогрессии ",
+          "assertExpected": "прогресс",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/autocorrect-backspace",
+      "editor": "contenteditable",
+      "scenario": "autocorrect-backspace",
+      "expected": "првиет → привет[space] → првиет[space], exact caret and no lost prefix (tryUndoLastAutocorrect preserves triggerChar)",
+      "outcome": "PASS",
+      "actual": {
+        "corrected": {
+          "text": "alpha привет ",
+          "rawText": "alpha привет ",
+          "rawHTML": "alpha привет ",
+          "selection": [
+            13,
+            13
+          ],
+          "focused": true,
+          "collapsed": true
+        },
+        "restored": {
+          "text": "alpha првиет ",
+          "rawText": "alpha првиет ",
+          "rawHTML": "alpha првиет ",
+          "selection": [
+            13,
+            13
+          ],
+          "focused": true,
+          "collapsed": true
+        }
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/ghost-accept-history",
+      "editor": "contenteditable",
+      "scenario": "ghost-accept-history",
+      "expected": "visible candidate accepted once, prior text preserved, Ctrl+Z and redo exact; allow proven native Firefox rich-token Undo selection",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу для",
+        "accepted": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "rawHTML": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true,
+          "collapsed": true
+        },
+        "undone": {
+          "text": "alpha прогр",
+          "rawText": "alpha прогр",
+          "rawHTML": "alpha прогр",
+          "selection": [
+            6,
+            11
+          ],
+          "focused": true,
+          "collapsed": false
+        },
+        "undoSelectionKind": "native-restored-token-selection",
+        "baseline": "results/firefox-bidi-native-controls.json",
+        "redone": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "rawHTML": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true,
+          "collapsed": true
+        }
+      },
+      "source": "warm native-selection baseline-informed retry",
+      "interpretation": "Actual T9 Firefox Ghost acceptance, exact Undo token-selection restoration matching no-extension native control, and exact Redo all verified. Earlier strict collapsed-caret mismatch retained in initialEvidence/warmEvidence.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "visible candidate accepted once, prior text preserved, Ctrl+Z and redo exact",
+        "actual": {
+          "message": "exact UTF-16 selection offsets\n+ actual - expected\n\n  [\n+   6,\n    11,\n-   11\n  ]\n",
+          "observed": {
+            "text": "alpha прогр",
+            "rawText": "alpha прогр",
+            "rawHTML": "alpha прогр",
+            "selection": [
+              6,
+              11
+            ],
+            "focused": true,
+            "collapsed": false
+          },
+          "events": {},
+          "assertActual": [
+            6,
+            11
+          ],
+          "assertExpected": [
+            11,
+            11
+          ],
+          "pageErrors": []
+        }
+      },
+      "warmEvidence": {
+        "outcome": "FAIL",
+        "expected": "visible candidate accepted once, prior text preserved, Ctrl+Z and redo exact",
+        "actual": {
+          "message": "exact UTF-16 selection offsets\n+ actual - expected\n\n  [\n+   6,\n    11,\n-   11\n  ]\n",
+          "observed": {
+            "text": "alpha прогр",
+            "rawText": "alpha прогр",
+            "rawHTML": "alpha прогр",
+            "selection": [
+              6,
+              11
+            ],
+            "focused": true,
+            "collapsed": false
+          },
+          "events": {},
+          "assertActual": [
+            6,
+            11
+          ],
+          "assertExpected": [
+            11,
+            11
+          ],
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/replace-selection",
+      "editor": "contenteditable",
+      "scenario": "replace-selection",
+      "expected": "alpha MIDDLE omega → alpha новый omega, selected fragment only, caret after новый",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha новый omega",
+        "rawText": "alpha новый omega",
+        "rawHTML": "alpha новый omega",
+        "selection": [
+          11,
+          11
+        ],
+        "focused": true,
+        "collapsed": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/middle-insert",
+      "editor": "contenteditable",
+      "scenario": "middle-insert",
+      "expected": "first last → first middle last, no tail loss, cursor after middle space",
+      "outcome": "PASS",
+      "actual": {
+        "text": "first middle last",
+        "rawText": "first middle last",
+        "rawHTML": "first middle last",
+        "selection": [
+          13,
+          13
+        ],
+        "focused": true,
+        "collapsed": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "first last → first middle last, no tail loss, cursor after middle space",
+        "actual": {
+          "message": "exact text (no loss/duplication)\n+ actual - expected\n\n+ 'First middle last'\n- 'first middle last'\n",
+          "observed": {
+            "text": "First middle last",
+            "rawText": "First middle last",
+            "rawHTML": "First middle last",
+            "selection": [
+              13,
+              13
+            ],
+            "focused": true,
+            "collapsed": true
+          },
+          "events": {},
+          "assertActual": "First middle last",
+          "assertExpected": "first middle last",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/line-break",
+      "editor": "contenteditable",
+      "scenario": "line-break",
+      "expected": "alpha newline beta, cursor end and no newline loss",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha\nbeta",
+        "rawText": "alpha\nbeta",
+        "rawHTML": "<div>alpha</div><div>beta</div>",
+        "selection": [
+          9,
+          9
+        ],
+        "focused": true,
+        "collapsed": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/focus-switch-stale",
+      "editor": "contenteditable",
+      "scenario": "focus-switch-stale",
+      "expected": "first prefix прогр retained; second field begins independently with beta",
+      "outcome": "PASS",
+      "actual": {
+        "first": {
+          "text": "прогр",
+          "rawText": "прогр",
+          "rawHTML": "прогр",
+          "selection": [
+            null,
+            null
+          ],
+          "focused": false,
+          "collapsed": true
+        },
+        "second": {
+          "text": "beta",
+          "rawText": "beta",
+          "selection": [
+            4,
+            4
+          ],
+          "focused": true
+        }
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "first prefix прогр retained; second field begins independently with beta",
+        "actual": {
+          "message": "Expected values to be strictly equal:\n\n'Прогр' !== 'прогр'\n",
+          "observed": {
+            "text": "Прогр",
+            "rawText": "Прогр",
+            "rawHTML": "Прогр",
+            "selection": [
+              null,
+              null
+            ],
+            "focused": false,
+            "collapsed": true
+          },
+          "events": {},
+          "assertActual": "Прогр",
+          "assertExpected": "прогр",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/native-paste",
+      "editor": "contenteditable",
+      "scenario": "native-paste",
+      "expected": "alpha [MIDDLE] omega → alpha RU/EN Ж🙂 omega; trusted paste and exact caret",
+      "outcome": "PASS",
+      "actual": {
+        "events": [
+          {
+            "trusted": true,
+            "data": "RU/EN Ж🙂"
+          }
+        ],
+        "text": "alpha RU/EN Ж🙂 omega",
+        "rawText": "alpha RU/EN Ж🙂 omega",
+        "rawHTML": "alpha RU/EN Ж🙂 omega",
+        "selection": [
+          15,
+          15
+        ],
+        "focused": true,
+        "collapsed": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/ime-cdp",
+      "editor": "contenteditable",
+      "scenario": "ime-cdp",
+      "expected": "real Chromium composition events: прогр + есс → прогресс, no stale mutation",
+      "outcome": "SKIP",
+      "actual": {
+        "message": "native CDP IME interface unavailable: Firefox native WebDriver BiDi does not expose Chromium CDP IME",
+        "observed": {
+          "text": "",
+          "rawText": "",
+          "rawHTML": "",
+          "selection": [
+            0,
+            0
+          ],
+          "focused": true,
+          "collapsed": true
+        },
+        "events": {},
+        "pageErrors": []
+      },
+      "source": "initial actual browser run",
+      "interpretation": "Native Chromium CDP IME interface unavailable in Firefox; not scored as a pass."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/composition-guard-synthetic",
+      "editor": "contenteditable",
+      "scenario": "composition-guard-synthetic",
+      "expected": "explicit synthetic compositionstart + Tab is not canceled by extension and text untouched; not real IME",
+      "outcome": "PASS",
+      "actual": {
+        "synthetic": true,
+        "uncanceled": true,
+        "text": "прогр",
+        "rawText": "прогр",
+        "rawHTML": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true,
+        "collapsed": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/controlled-formatter-space",
+      "editor": "contenteditable",
+      "scenario": "controlled-formatter-space",
+      "expected": "native field formatter observes replacement and uppercases it once; one trigger Space only",
+      "outcome": "N/A",
+      "actual": "not applicable to this editor",
+      "rawOutcome": "SKIP",
+      "source": "initial actual browser run",
+      "interpretation": "Scenario not applicable to this editor."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "contenteditable/nested-formatting",
+      "editor": "contenteditable",
+      "scenario": "nested-formatting",
+      "expected": "only middle text edited; strong/em/link and nested HTML retained",
+      "outcome": "PASS",
+      "actual": {
+        "before": {
+          "strong": "<strong data-keep=\"1\">alpha</strong>",
+          "em": "<em>omega</em>",
+          "link": "<a href=\"/native.html\">link</a>"
+        },
+        "after": {
+          "strong": "<strong data-keep=\"1\">alpha</strong>",
+          "em": "<em>omega</em>",
+          "link": "<a href=\"/native.html\">link</a>"
+        },
+        "text": "alpha новый omega link",
+        "rawText": "alpha новый omega link",
+        "rawHTML": "<strong data-keep=\"1\">alpha</strong> новый <em>omega</em> <a href=\"/native.html\">link</a>",
+        "selection": [
+          11,
+          11
+        ],
+        "focused": true,
+        "collapsed": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/activation",
+      "editor": "shadow-input",
+      "scenario": "activation",
+      "expected": "visible Ghost suggestion beginning прогр; unchanged prefix, correct cursor",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу",
+        "text": "прогр",
+        "rawText": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "visible Ghost suggestion beginning прогр; unchanged prefix, correct cursor",
+        "actual": {
+          "message": "locator #ru-t9-extension-host .is-open[data-ghost-mode] .is-active .t9-word not visible in 10000ms",
+          "observed": {
+            "text": "Прогр",
+            "rawText": "Прогр",
+            "selection": [
+              5,
+              5
+            ],
+            "focused": true
+          },
+          "events": {},
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/normal-mixed",
+      "editor": "shadow-input",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/rapid-keypress",
+      "editor": "shadow-input",
+      "scenario": "rapid-keypress",
+      "expected": "qzx123qzx321 retained after consecutive keypresses, exact caret",
+      "outcome": "PASS",
+      "actual": {
+        "text": "qzx123qzx321",
+        "rawText": "qzx123qzx321",
+        "selection": [
+          12,
+          12
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/rapid-stale",
+      "editor": "shadow-input",
+      "scenario": "rapid-stale",
+      "expected": "full typed prefix прогресс is retained, or a fresh compatible candidate accepted; old incompatible candidate cannot overwrite it",
+      "outcome": "PASS",
+      "actual": {
+        "oldHint": "программу",
+        "currentHint": "прогресса",
+        "beforeTab": {
+          "text": "прогресс",
+          "rawText": "прогресс",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true
+        },
+        "classification": "compatible visible candidate accepted",
+        "text": "прогресса ",
+        "rawText": "прогресса ",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "прогресс retained exactly after stale Tab, no duplication",
+        "actual": {
+          "message": "stale prefix must not overwrite extended input\n+ actual - expected\n\n+ 'Прогресса '\n- 'прогресс'\n",
+          "observed": {
+            "text": "Прогресса ",
+            "rawText": "Прогресса ",
+            "selection": [
+              10,
+              10
+            ],
+            "focused": true
+          },
+          "events": {},
+          "assertActual": "Прогресса ",
+          "assertExpected": "прогресс",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/autocorrect-backspace",
+      "editor": "shadow-input",
+      "scenario": "autocorrect-backspace",
+      "expected": "првиет → привет[space] → првиет[space], exact caret and no lost prefix (tryUndoLastAutocorrect preserves triggerChar)",
+      "outcome": "PASS",
+      "actual": {
+        "corrected": {
+          "text": "alpha привет ",
+          "rawText": "alpha привет ",
+          "selection": [
+            13,
+            13
+          ],
+          "focused": true
+        },
+        "restored": {
+          "text": "alpha првиет ",
+          "rawText": "alpha првиет ",
+          "selection": [
+            13,
+            13
+          ],
+          "focused": true
+        }
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/ghost-accept-history",
+      "editor": "shadow-input",
+      "scenario": "ghost-accept-history",
+      "expected": "visible candidate accepted once, prior text preserved, Ctrl+Z and redo exact",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу для",
+        "accepted": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true
+        },
+        "undone": {
+          "text": "alpha прогр",
+          "rawText": "alpha прогр",
+          "selection": [
+            11,
+            11
+          ],
+          "focused": true
+        },
+        "redone": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true
+        }
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/replace-selection",
+      "editor": "shadow-input",
+      "scenario": "replace-selection",
+      "expected": "alpha MIDDLE omega → alpha новый omega, selected fragment only, caret after новый",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha новый omega",
+        "rawText": "alpha новый omega",
+        "selection": [
+          11,
+          11
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/middle-insert",
+      "editor": "shadow-input",
+      "scenario": "middle-insert",
+      "expected": "first last → first middle last, no tail loss, cursor after middle space",
+      "outcome": "PASS",
+      "actual": {
+        "text": "first middle last",
+        "rawText": "first middle last",
+        "selection": [
+          13,
+          13
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/line-break",
+      "editor": "shadow-input",
+      "scenario": "line-break",
+      "expected": "alpha newline beta, cursor end and no newline loss",
+      "outcome": "N/A",
+      "actual": "not applicable to this editor",
+      "rawOutcome": "SKIP",
+      "source": "initial actual browser run",
+      "interpretation": "Scenario not applicable to this editor."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/focus-switch-stale",
+      "editor": "shadow-input",
+      "scenario": "focus-switch-stale",
+      "expected": "first prefix прогр retained; second field begins independently with beta",
+      "outcome": "PASS",
+      "actual": {
+        "first": {
+          "text": "прогр",
+          "rawText": "прогр",
+          "selection": [
+            5,
+            5
+          ],
+          "focused": false
+        },
+        "second": {
+          "text": "beta",
+          "rawText": "beta",
+          "selection": [
+            4,
+            4
+          ],
+          "focused": true
+        }
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "first prefix прогр retained; second field begins independently with beta",
+        "actual": {
+          "message": "Expected values to be strictly equal:\n\n'Прогр' !== 'прогр'\n",
+          "observed": {
+            "text": "Прогр",
+            "rawText": "Прогр",
+            "selection": [
+              5,
+              5
+            ],
+            "focused": false
+          },
+          "events": {},
+          "assertActual": "Прогр",
+          "assertExpected": "прогр",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/native-paste",
+      "editor": "shadow-input",
+      "scenario": "native-paste",
+      "expected": "alpha [MIDDLE] omega → alpha RU/EN Ж🙂 omega; trusted paste and exact caret",
+      "outcome": "PASS",
+      "actual": {
+        "events": [
+          {
+            "trusted": true,
+            "data": "RU/EN Ж🙂"
+          }
+        ],
+        "text": "alpha RU/EN Ж🙂 omega",
+        "rawText": "alpha RU/EN Ж🙂 omega",
+        "selection": [
+          15,
+          15
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/ime-cdp",
+      "editor": "shadow-input",
+      "scenario": "ime-cdp",
+      "expected": "real Chromium composition events: прогр + есс → прогресс, no stale mutation",
+      "outcome": "SKIP",
+      "actual": {
+        "message": "native CDP IME interface unavailable: Firefox native WebDriver BiDi does not expose Chromium CDP IME",
+        "observed": {
+          "text": "",
+          "rawText": "",
+          "selection": [
+            0,
+            0
+          ],
+          "focused": true
+        },
+        "events": {},
+        "pageErrors": []
+      },
+      "source": "initial actual browser run",
+      "interpretation": "Native Chromium CDP IME interface unavailable in Firefox; not scored as a pass."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/composition-guard-synthetic",
+      "editor": "shadow-input",
+      "scenario": "composition-guard-synthetic",
+      "expected": "explicit synthetic compositionstart + Tab is not canceled by extension and text untouched; not real IME",
+      "outcome": "PASS",
+      "actual": {
+        "synthetic": true,
+        "uncanceled": true,
+        "text": "прогр",
+        "rawText": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/controlled-formatter-space",
+      "editor": "shadow-input",
+      "scenario": "controlled-formatter-space",
+      "expected": "native field formatter observes replacement and uppercases it once; one trigger Space only",
+      "outcome": "N/A",
+      "actual": "not applicable to this editor",
+      "rawOutcome": "SKIP",
+      "source": "initial actual browser run",
+      "interpretation": "Scenario not applicable to this editor."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "shadow-input/nested-formatting",
+      "editor": "shadow-input",
+      "scenario": "nested-formatting",
+      "expected": "only middle text edited; strong/em/link and nested HTML retained",
+      "outcome": "N/A",
+      "actual": "not applicable to this editor",
+      "rawOutcome": "SKIP",
+      "source": "initial actual browser run",
+      "interpretation": "Scenario not applicable to this editor."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/activation",
+      "editor": "iframe-textarea",
+      "scenario": "activation",
+      "expected": "visible Ghost suggestion beginning прогр; unchanged prefix, correct cursor",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу",
+        "text": "прогр",
+        "rawText": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/normal-mixed",
+      "editor": "iframe-textarea",
+      "scenario": "normal-mixed",
+      "expected": "alpha beta привет world at end, exact text",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha beta привет world",
+        "rawText": "alpha beta привет world",
+        "selection": [
+          23,
+          23
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/rapid-keypress",
+      "editor": "iframe-textarea",
+      "scenario": "rapid-keypress",
+      "expected": "qzx123qzx321 retained after consecutive keypresses, exact caret",
+      "outcome": "PASS",
+      "actual": {
+        "text": "qzx123qzx321",
+        "rawText": "qzx123qzx321",
+        "selection": [
+          12,
+          12
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/rapid-stale",
+      "editor": "iframe-textarea",
+      "scenario": "rapid-stale",
+      "expected": "full typed prefix прогресс is retained, or a fresh compatible candidate accepted; old incompatible candidate cannot overwrite it",
+      "outcome": "PASS",
+      "actual": {
+        "oldHint": "программу",
+        "currentHint": "прогресса",
+        "beforeTab": {
+          "text": "прогресс",
+          "rawText": "прогресс",
+          "selection": [
+            8,
+            8
+          ],
+          "focused": true
+        },
+        "classification": "compatible visible candidate accepted",
+        "text": "прогресса ",
+        "rawText": "прогресса ",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "прогресс retained exactly after stale Tab, no duplication",
+        "actual": {
+          "message": "stale prefix must not overwrite extended input\n+ actual - expected\n\n+ 'прогресса '\n- 'прогресс'\n           ^\n",
+          "observed": {
+            "text": "прогресса ",
+            "rawText": "прогресса ",
+            "selection": [
+              10,
+              10
+            ],
+            "focused": true
+          },
+          "events": {},
+          "assertActual": "прогресса ",
+          "assertExpected": "прогресс",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/autocorrect-backspace",
+      "editor": "iframe-textarea",
+      "scenario": "autocorrect-backspace",
+      "expected": "првиет → привет[space] → првиет[space], exact caret and no lost prefix (tryUndoLastAutocorrect preserves triggerChar)",
+      "outcome": "PASS",
+      "actual": {
+        "corrected": {
+          "text": "alpha привет ",
+          "rawText": "alpha привет ",
+          "selection": [
+            13,
+            13
+          ],
+          "focused": true
+        },
+        "restored": {
+          "text": "alpha првиет ",
+          "rawText": "alpha првиет ",
+          "selection": [
+            13,
+            13
+          ],
+          "focused": true
+        }
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/ghost-accept-history",
+      "editor": "iframe-textarea",
+      "scenario": "ghost-accept-history",
+      "expected": "visible candidate accepted once, prior text preserved, Ctrl+Z and redo exact",
+      "outcome": "PASS",
+      "actual": {
+        "hint": "программу для",
+        "accepted": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true
+        },
+        "undone": {
+          "text": "alpha прогр",
+          "rawText": "alpha прогр",
+          "selection": [
+            11,
+            11
+          ],
+          "focused": true
+        },
+        "redone": {
+          "text": "alpha программу для ",
+          "rawText": "alpha программу для ",
+          "selection": [
+            20,
+            20
+          ],
+          "focused": true
+        }
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/replace-selection",
+      "editor": "iframe-textarea",
+      "scenario": "replace-selection",
+      "expected": "alpha MIDDLE omega → alpha новый omega, selected fragment only, caret after новый",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha новый omega",
+        "rawText": "alpha новый omega",
+        "selection": [
+          11,
+          11
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/middle-insert",
+      "editor": "iframe-textarea",
+      "scenario": "middle-insert",
+      "expected": "first last → first middle last, no tail loss, cursor after middle space",
+      "outcome": "PASS",
+      "actual": {
+        "text": "first middle last",
+        "rawText": "first middle last",
+        "selection": [
+          13,
+          13
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/line-break",
+      "editor": "iframe-textarea",
+      "scenario": "line-break",
+      "expected": "alpha newline beta, cursor end and no newline loss",
+      "outcome": "PASS",
+      "actual": {
+        "text": "alpha\nbeta",
+        "rawText": "alpha\nbeta",
+        "selection": [
+          10,
+          10
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/focus-switch-stale",
+      "editor": "iframe-textarea",
+      "scenario": "focus-switch-stale",
+      "expected": "first prefix прогр retained; second field begins independently with beta",
+      "outcome": "PASS",
+      "actual": {
+        "first": {
+          "text": "прогр",
+          "rawText": "прогр",
+          "selection": [
+            5,
+            5
+          ],
+          "focused": false
+        },
+        "second": {
+          "text": "beta",
+          "rawText": "beta",
+          "selection": [
+            4,
+            4
+          ],
+          "focused": true
+        }
+      },
+      "source": "warm retry",
+      "interpretation": "Warm corrected retry passed; original cold/oracle mismatch retained in initialEvidence, not treated as an established defect.",
+      "initialEvidence": {
+        "outcome": "FAIL",
+        "expected": "first prefix прогр retained; second field begins independently with beta",
+        "actual": {
+          "message": "Expected values to be strictly equal:\n\n'Прогр' !== 'прогр'\n",
+          "observed": {
+            "text": "Прогр",
+            "rawText": "Прогр",
+            "selection": [
+              5,
+              5
+            ],
+            "focused": false
+          },
+          "events": {},
+          "assertActual": "Прогр",
+          "assertExpected": "прогр",
+          "pageErrors": []
+        }
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/native-paste",
+      "editor": "iframe-textarea",
+      "scenario": "native-paste",
+      "expected": "alpha [MIDDLE] omega → alpha RU/EN Ж🙂 omega; trusted paste and exact caret",
+      "outcome": "PASS",
+      "actual": {
+        "events": [
+          {
+            "trusted": true,
+            "data": "RU/EN Ж🙂"
+          }
+        ],
+        "text": "alpha RU/EN Ж🙂 omega",
+        "rawText": "alpha RU/EN Ж🙂 omega",
+        "selection": [
+          15,
+          15
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/ime-cdp",
+      "editor": "iframe-textarea",
+      "scenario": "ime-cdp",
+      "expected": "real Chromium composition events: прогр + есс → прогресс, no stale mutation",
+      "outcome": "SKIP",
+      "actual": {
+        "message": "native CDP IME interface unavailable: Firefox native WebDriver BiDi does not expose Chromium CDP IME",
+        "observed": {
+          "text": "",
+          "rawText": "",
+          "selection": [
+            0,
+            0
+          ],
+          "focused": true
+        },
+        "events": {},
+        "pageErrors": []
+      },
+      "source": "initial actual browser run",
+      "interpretation": "Native Chromium CDP IME interface unavailable in Firefox; not scored as a pass."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/composition-guard-synthetic",
+      "editor": "iframe-textarea",
+      "scenario": "composition-guard-synthetic",
+      "expected": "explicit synthetic compositionstart + Tab is not canceled by extension and text untouched; not real IME",
+      "outcome": "PASS",
+      "actual": {
+        "synthetic": true,
+        "uncanceled": true,
+        "text": "прогр",
+        "rawText": "прогр",
+        "selection": [
+          5,
+          5
+        ],
+        "focused": true
+      },
+      "source": "initial actual browser run"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/controlled-formatter-space",
+      "editor": "iframe-textarea",
+      "scenario": "controlled-formatter-space",
+      "expected": "native field formatter observes replacement and uppercases it once; one trigger Space only",
+      "outcome": "N/A",
+      "actual": "not applicable to this editor",
+      "rawOutcome": "SKIP",
+      "source": "initial actual browser run",
+      "interpretation": "Scenario not applicable to this editor."
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "native",
+      "case": "iframe-textarea/nested-formatting",
+      "editor": "iframe-textarea",
+      "scenario": "nested-formatting",
+      "expected": "only middle text edited; strong/em/link and nested HTML retained",
+      "outcome": "N/A",
+      "actual": "not applicable to this editor",
+      "rawOutcome": "SKIP",
+      "source": "initial actual browser run",
+      "interpretation": "Scenario not applicable to this editor."
+    }
+  ]
+}

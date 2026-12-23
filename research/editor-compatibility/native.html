@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>T9 synthetic native editor compatibility</title>
+<style>
+  body { font: 16px/1.5 sans-serif; padding: 18px; }
+  input, textarea, [contenteditable], iframe { font: inherit; width: 560px; min-height: 34px; display:block; margin:8px; border: 1px solid #777; }
+  textarea, [contenteditable] { min-height: 72px; white-space: pre-wrap; }
+  .frame { height: 190px; width: 650px; }
+</style>
+<input id="input" aria-label="single-line text">
+<textarea id="textarea" aria-label="multiline text"></textarea>
+<div id="rich" contenteditable="true" role="textbox" aria-label="rich-text"></div>
+<div id="shadow"></div>
+<iframe class="frame" id="iframe" src="/native-frame.html" title="Local editor"></iframe>
+<input id="peer" aria-label="second field">
+<button id="after">After input</button>
+<script>
+  const shadow = document.querySelector('#shadow').attachShadow({mode:'open'});
+  shadow.innerHTML = '<style>input{font: inherit; width:560px;min-height:34px;margin:8px; border:1px solid #777}</style><input id="shadow-input" aria-label="shadow editor">';
+</script>

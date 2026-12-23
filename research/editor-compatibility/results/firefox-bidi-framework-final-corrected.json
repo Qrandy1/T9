@@ -1,0 +1,180 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "node": "v24.24.0",
+  "started": "2026-12-23T21:37:57.058Z",
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": "ru-t9@dev.local",
+    "settingsReadback": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "activeBackgroundSettings": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "dictionaryWordCount": 571836,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "baseline": false,
+  "include": "^((prosemirror/real Ctrl\\+V after)|(slate/Ghost/editor Undo))",
+  "nativeFilter": {
+    "editor": null,
+    "scenario": null,
+    "editorRegex": null,
+    "scenarioRegex": null,
+    "warmupMs": 1200
+  },
+  "status": "FINISHED",
+  "rows": [
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "real Ctrl+V after dismissing Ghost and stable selection",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha Привет + EN omega",
+        "model": "alpha Привет + EN omega",
+        "serialized": "alpha Привет + EN omega",
+        "focused": true,
+        "selection": [
+          17,
+          17
+        ],
+        "domSelection": [
+          17,
+          17
+        ]
+      },
+      "actual": {
+        "dom": "alpha Привет + EN omega",
+        "model": "alpha Привет + EN omega",
+        "serialized": "alpha Привет + EN omega",
+        "raw": {
+          "dom": "alpha Привет + EN omega",
+          "model": "alpha Привет + EN omega",
+          "serialized": "alpha Привет + EN omega"
+        },
+        "focused": true,
+        "selection": [
+          17,
+          17
+        ],
+        "domSelection": [
+          17,
+          17
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha Привет + EN omega"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha Привет + EN omega</p>"
+      },
+      "trace": {
+        "trusted": true,
+        "text": "Привет + EN"
+      },
+      "mechanism": "trusted native Ctrl+V after programmatic ProseMirror model selection setup; keyboard navigation not claimed"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "slate",
+      "scenario": "Ghost/editor Undo and Redo with adjacent text",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha прогр ",
+        "model": "alpha прогр ",
+        "serialized": "alpha прогр ",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ]
+      },
+      "actual": {
+        "dom": "alpha прогр ",
+        "model": "alpha прогр ",
+        "serialized": "alpha прогр ",
+        "raw": {
+          "dom": "alpha прогр ",
+          "model": "alpha прогр ",
+          "serialized": "alpha прогр "
+        },
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "modelData": {
+          "undo": 1,
+          "redo": 0
+        },
+        "html": "<div data-slate-node=\"element\" style=\"position: relative;\"><span data-slate-node=\"text\"><span data-slate-leaf=\"true\"><span data-slate-string=\"true\">alpha прогр </span></span></span></div>"
+      },
+      "undo": {
+        "dom": "",
+        "model": "",
+        "serialized": "",
+        "raw": {
+          "dom": "﻿",
+          "model": "",
+          "serialized": ""
+        },
+        "focused": true,
+        "selection": [
+          0,
+          0
+        ],
+        "domSelection": [
+          0,
+          0
+        ],
+        "blocks": 1,
+        "modelData": {
+          "undo": 0,
+          "redo": 1
+        },
+        "html": "<div data-slate-node=\"element\" style=\"position: relative;\"><span data-slate-node=\"text\"><span data-slate-leaf=\"true\"><span data-slate-zero-width=\"n\" data-slate-length=\"0\">﻿<br></span></span></span></div>"
+      },
+      "mechanism": "native Slate history group; no-extension control has identical undo boundary"
+    }
+  ],
+  "totals": {
+    "PASS": 2,
+    "FAIL": 0,
+    "SKIP": 0,
+    "N/A": 0,
+    "BLOCKED": 0
+  },
+  "finished": "2026-12-23T21:38:19.430Z"
+}

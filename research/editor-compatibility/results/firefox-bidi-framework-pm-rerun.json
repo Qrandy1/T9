@@ -1,0 +1,161 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "node": "v24.24.0",
+  "started": "2026-12-23T21:33:58.883Z",
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": "ru-t9@dev.local",
+    "settingsReadback": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "activeBackgroundSettings": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "dictionaryWordCount": 571836,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "baseline": false,
+  "include": "^prosemirror/(autocorrect Space|real Ctrl\\+V)",
+  "nativeFilter": {
+    "editor": null,
+    "scenario": null,
+    "editorRegex": null,
+    "scenarioRegex": null,
+    "warmupMs": 1200
+  },
+  "status": "FINISHED",
+  "rows": [
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "autocorrect Space + Backspace restoration",
+      "outcome": "FAIL",
+      "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n+   dom: 'привет',\n-   dom: 'првиет ',\n    domSelection: [\n+     6,\n+     6\n-     7,\n-     7\n    ],\n    focused: true,\n+   model: 'привет',\n-   model: 'првиет ',\n    selection: [\n+     6,\n+     6\n-     7,\n-     7\n    ],\n+   serialized: 'привет'\n-   serialized: 'првиет '\n  }\n",
+      "expected": {
+        "dom": "првиет ",
+        "model": "првиет ",
+        "serialized": "првиет ",
+        "focused": true,
+        "selection": [
+          7,
+          7
+        ],
+        "domSelection": [
+          7,
+          7
+        ]
+      },
+      "actual": {
+        "dom": "привет",
+        "model": "привет",
+        "serialized": "привет",
+        "raw": {
+          "dom": "привет",
+          "model": "привет",
+          "serialized": "привет"
+        },
+        "focused": true,
+        "selection": [
+          6,
+          6
+        ],
+        "domSelection": [
+          6,
+          6
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "привет"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>привет</p>"
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "real Ctrl+V clipboard selection replacement",
+      "outcome": "FAIL",
+      "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n+   dom: 'alpha beta omegas ',\n-   dom: 'alpha beta omega',\n    domSelection: [\n+     18,\n+     18\n-     6,\n-     10\n    ],\n    focused: true,\n+   model: 'alpha beta omegas ',\n-   model: 'alpha beta omega',\n    selection: [\n+     18,\n+     18\n-     6,\n-     10\n    ],\n+   serialized: 'alpha beta omegas '\n-   serialized: 'alpha beta omega'\n  }\n",
+      "expected": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "focused": true,
+        "selection": [
+          6,
+          10
+        ],
+        "domSelection": [
+          6,
+          10
+        ]
+      },
+      "actual": {
+        "dom": "alpha beta omegas ",
+        "model": "alpha beta omegas ",
+        "serialized": "alpha beta omegas ",
+        "raw": {
+          "dom": "alpha beta omegas ",
+          "model": "alpha beta omegas ",
+          "serialized": "alpha beta omegas "
+        },
+        "focused": true,
+        "selection": [
+          18,
+          18
+        ],
+        "domSelection": [
+          18,
+          18
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha beta omegas "
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha beta omegas </p>"
+      }
+    }
+  ],
+  "totals": {
+    "PASS": 0,
+    "FAIL": 2,
+    "SKIP": 0,
+    "N/A": 0,
+    "BLOCKED": 0
+  },
+  "finished": "2026-12-23T21:34:48.677Z"
+}

@@ -1,0 +1,98 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "mode": "real Firefox BiDi; disposable content settings callback application delayed 1200ms",
+  "rows": [
+    {
+      "id": "hydrated-settings-control",
+      "outcome": "PASS",
+      "before": {
+        "value": "",
+        "selection": [
+          0,
+          0
+        ],
+        "pending": "false",
+        "hydrated": "false"
+      },
+      "after": {
+        "value": "alpha",
+        "selection": [
+          5,
+          5
+        ],
+        "pending": "false",
+        "hydrated": "false"
+      },
+      "final": {
+        "value": "alpha",
+        "selection": [
+          5,
+          5
+        ],
+        "pending": "false",
+        "hydrated": "false"
+      }
+    },
+    {
+      "id": "type-before-settings-ready",
+      "outcome": "FAIL",
+      "before": {
+        "value": "",
+        "selection": [
+          0,
+          0
+        ],
+        "pending": "false",
+        "hydrated": null
+      },
+      "after": {
+        "value": "Alpha",
+        "selection": [
+          5,
+          5
+        ],
+        "pending": "false",
+        "hydrated": null
+      },
+      "final": {
+        "value": "Alpha",
+        "selection": [
+          5,
+          5
+        ],
+        "pending": "false",
+        "hydrated": "false"
+      },
+      "error": "explicit autoCapitalize:false must not capitalize user input\n\n'Alpha' !== 'alpha'\n",
+      "actual": "Alpha",
+      "expected": "alpha"
+    }
+  ],
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": "ru-t9@dev.local",
+    "settingsReadback": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "activeBackgroundSettings": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "dictionaryWordCount": 571836,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "totals": {
+    "PASS": 1,
+    "FAIL": 1,
+    "BLOCKED": 0
+  }
+}

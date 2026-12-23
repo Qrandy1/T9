@@ -1,0 +1,26 @@
+{
+  "mode": "playwright-extension",
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "node": "v24.24.0",
+  "playwright": "1.66.1",
+  "started": "2026-12-23T21:25:58.549Z",
+  "rows": [
+    {
+      "browser": "Chromium",
+      "editor": "*",
+      "scenario": "launch/readiness",
+      "outcome": "BLOCKED",
+      "error": "FATAL:chrome/browser/process_singleton_posix.cc:297] Check failed: . socket() failed: Operation not permitted (1)"
+    }
+  ],
+  "finished": "2026-12-23T21:25:58.786Z",
+  "totals": {
+    "PASS": 0,
+    "FAIL": 0,
+    "SKIP": 0,
+    "BLOCKED": 1,
+    "N/A": 0
+  },
+  "binaryVersion": "156.0.8078.129",
+  "note": "Runtime paths and command-line boilerplate omitted; browser fatal line preserved. No editor assertions executed."
+}

@@ -1,0 +1,1773 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "node": "v24.24.0",
+  "started": "2026-12-23T21:36:40.484Z",
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": "ru-t9@dev.local",
+    "settingsReadback": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "activeBackgroundSettings": {
+      "learningEnabled": false,
+      "learnOnUndo": false,
+      "adaptiveAutocorrect": false,
+      "autoCapitalize": false,
+      "popupLayout": "ghost"
+    },
+    "dictionaryWordCount": 571836,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "baseline": false,
+  "include": "^((prosemirror/(real Ctrl\\+V clipboard|real Ctrl\\+V after|autocorrect observable))|(slate/Slate native history))",
+  "nativeFilter": {
+    "editor": null,
+    "scenario": null,
+    "editorRegex": null,
+    "scenarioRegex": null,
+    "warmupMs": 1200
+  },
+  "status": "FINISHED",
+  "rows": [
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "real Ctrl+V clipboard selection replacement",
+      "outcome": "FAIL",
+      "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n+   dom: 'alpha beta omegas ',\n-   dom: 'alpha beta omega',\n    domSelection: [\n+     18,\n+     18\n-     6,\n-     10\n    ],\n    focused: true,\n+   model: 'alpha beta omegas ',\n-   model: 'alpha beta omega',\n    selection: [\n+     18,\n+     18\n-     6,\n-     10\n    ],\n+   serialized: 'alpha beta omegas '\n-   serialized: 'alpha beta omega'\n  }\n",
+      "expected": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "focused": true,
+        "selection": [
+          6,
+          10
+        ],
+        "domSelection": [
+          6,
+          10
+        ]
+      },
+      "actual": {
+        "dom": "alpha beta omegas ",
+        "model": "alpha beta omegas ",
+        "serialized": "alpha beta omegas ",
+        "raw": {
+          "dom": "alpha beta omegas ",
+          "model": "alpha beta omegas ",
+          "serialized": "alpha beta omegas "
+        },
+        "focused": true,
+        "selection": [
+          18,
+          18
+        ],
+        "domSelection": [
+          18,
+          18
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha beta omegas "
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha beta omegas </p>",
+        "trace": [
+          {
+            "event": "focusout",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "focusin",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "clipboard-seed",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "focusout",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "focusin",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "End",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "End",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "omegas",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keydown",
+            "key": "Home",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "omegas",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "selectionchange",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 0,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 0,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "Home",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "selectionchange",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "omegas",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "beforeinput",
+            "key": null,
+            "inputType": "insertText",
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 11,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "omegas",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "input",
+            "key": null,
+            "inputType": "insertText",
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "omegas",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": true,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "selectionchange",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keyup",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keydown",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keyup",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keydown",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keyup",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keydown",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          },
+          {
+            "event": "keyup",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omegas ",
+            "model": "alpha beta omegas ",
+            "modelSelection": [
+              18,
+              18
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 18,
+              "text": "alpha beta omegas ",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": "fiber",
+            "ghostMode": "inline"
+          }
+        ],
+        "pasteExecuted": false
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "real Ctrl+V after dismissing Ghost and stable selection",
+      "outcome": "FAIL",
+      "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n    dom: 'alpha beta omega',\n    domSelection: [\n+     16,\n+     16\n-     0,\n-     0\n    ],\n    focused: true,\n    model: 'alpha beta omega',\n    selection: [\n+     16,\n+     16\n-     0,\n-     0\n    ],\n    serialized: 'alpha beta omega'\n  }\n",
+      "expected": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "focused": true,
+        "selection": [
+          0,
+          0
+        ],
+        "domSelection": [
+          0,
+          0
+        ]
+      },
+      "actual": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "raw": {
+          "dom": "alpha beta omega",
+          "model": "alpha beta omega",
+          "serialized": "alpha beta omega"
+        },
+        "focused": true,
+        "selection": [
+          16,
+          16
+        ],
+        "domSelection": [
+          16,
+          16
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha beta omega"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha beta omega</p>"
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "autocorrect observable commit followed by immediate Backspace trace",
+      "outcome": "FAIL",
+      "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n+   dom: 'привет',\n-   dom: 'првиет ',\n    domSelection: [\n+     6,\n+     6\n-     7,\n-     7\n    ],\n    focused: true,\n+   model: 'привет',\n-   model: 'првиет ',\n    selection: [\n+     6,\n+     6\n-     7,\n-     7\n    ],\n+   serialized: 'привет'\n-   serialized: 'првиет '\n  }\n",
+      "expected": {
+        "dom": "првиет ",
+        "model": "првиет ",
+        "serialized": "првиет ",
+        "focused": true,
+        "selection": [
+          7,
+          7
+        ],
+        "domSelection": [
+          7,
+          7
+        ]
+      },
+      "actual": {
+        "dom": "привет",
+        "model": "привет",
+        "serialized": "привет",
+        "raw": {
+          "dom": "привет",
+          "model": "привет",
+          "serialized": "привет"
+        },
+        "focused": true,
+        "selection": [
+          6,
+          6
+        ],
+        "domSelection": [
+          6,
+          6
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "привет"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>привет</p>",
+        "trace": [
+          {
+            "event": "beforeinput",
+            "key": null,
+            "inputType": "insertText",
+            "prevented": false,
+            "dom": "првиет",
+            "model": "првиет",
+            "selection": [
+              6,
+              6
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 0,
+              "text": "првиет",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 6,
+              "text": "првиет",
+              "previous": null
+            }
+          },
+          {
+            "event": "input",
+            "key": null,
+            "inputType": "insertText",
+            "prevented": false,
+            "dom": "привет ",
+            "model": "првиет",
+            "selection": [
+              6,
+              6
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 7,
+              "text": "привет ",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 7,
+              "text": "привет ",
+              "previous": null
+            }
+          },
+          {
+            "event": "keydown",
+            "key": " ",
+            "inputType": null,
+            "prevented": true,
+            "dom": "привет ",
+            "model": "привет ",
+            "selection": [
+              7,
+              7
+            ],
+            "anchor": {
+              "type": 1,
+              "name": "P",
+              "offset": 1,
+              "text": "привет ",
+              "previous": {
+                "type": 3,
+                "text": "привет "
+              }
+            },
+            "focus": {
+              "type": 1,
+              "name": "P",
+              "offset": 1,
+              "text": "привет ",
+              "previous": {
+                "type": 3,
+                "text": "привет "
+              }
+            }
+          },
+          {
+            "event": "selectionchange",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "dom": "привет ",
+            "model": "привет ",
+            "selection": [
+              7,
+              7
+            ],
+            "anchor": {
+              "type": 1,
+              "name": "P",
+              "offset": 1,
+              "text": "привет ",
+              "previous": {
+                "type": 3,
+                "text": "привет "
+              }
+            },
+            "focus": {
+              "type": 1,
+              "name": "P",
+              "offset": 1,
+              "text": "привет ",
+              "previous": {
+                "type": 3,
+                "text": "привет "
+              }
+            }
+          },
+          {
+            "event": "keyup",
+            "key": " ",
+            "inputType": null,
+            "prevented": false,
+            "dom": "привет ",
+            "model": "привет ",
+            "selection": [
+              7,
+              7
+            ],
+            "anchor": {
+              "type": 1,
+              "name": "P",
+              "offset": 1,
+              "text": "привет ",
+              "previous": {
+                "type": 3,
+                "text": "привет "
+              }
+            },
+            "focus": {
+              "type": 1,
+              "name": "P",
+              "offset": 1,
+              "text": "привет ",
+              "previous": {
+                "type": 3,
+                "text": "привет "
+              }
+            }
+          },
+          {
+            "event": "keydown",
+            "key": "Backspace",
+            "inputType": null,
+            "prevented": false,
+            "dom": "привет ",
+            "model": "привет ",
+            "selection": [
+              7,
+              7
+            ],
+            "anchor": {
+              "type": 1,
+              "name": "P",
+              "offset": 1,
+              "text": "привет ",
+              "previous": {
+                "type": 3,
+                "text": "привет "
+              }
+            },
+            "focus": {
+              "type": 1,
+              "name": "P",
+              "offset": 1,
+              "text": "привет ",
+              "previous": {
+                "type": 3,
+                "text": "привет "
+              }
+            }
+          },
+          {
+            "event": "beforeinput",
+            "key": null,
+            "inputType": "deleteContentBackward",
+            "prevented": false,
+            "dom": "привет ",
+            "model": "привет ",
+            "selection": [
+              7,
+              7
+            ],
+            "anchor": {
+              "type": 1,
+              "name": "P",
+              "offset": 1,
+              "text": "привет ",
+              "previous": {
+                "type": 3,
+                "text": "привет "
+              }
+            },
+            "focus": {
+              "type": 1,
+              "name": "P",
+              "offset": 1,
+              "text": "привет ",
+              "previous": {
+                "type": 3,
+                "text": "привет "
+              }
+            }
+          },
+          {
+            "event": "input",
+            "key": null,
+            "inputType": "deleteContentBackward",
+            "prevented": false,
+            "dom": "привет",
+            "model": "привет ",
+            "selection": [
+              7,
+              7
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 6,
+              "text": "привет",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 6,
+              "text": "привет",
+              "previous": null
+            }
+          },
+          {
+            "event": "selectionchange",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "dom": "привет",
+            "model": "привет",
+            "selection": [
+              6,
+              6
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 6,
+              "text": "привет",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 6,
+              "text": "привет",
+              "previous": null
+            }
+          },
+          {
+            "event": "keyup",
+            "key": "Backspace",
+            "inputType": null,
+            "prevented": false,
+            "dom": "привет",
+            "model": "привет",
+            "selection": [
+              6,
+              6
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 6,
+              "text": "привет",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 6,
+              "text": "привет",
+              "previous": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "slate",
+      "scenario": "Slate native history grouping control (no Ghost required)",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha прогр ",
+        "model": "alpha прогр ",
+        "serialized": "alpha прогр ",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ]
+      },
+      "actual": {
+        "dom": "alpha прогр ",
+        "model": "alpha прогр ",
+        "serialized": "alpha прогр ",
+        "raw": {
+          "dom": "alpha прогр ",
+          "model": "alpha прогр ",
+          "serialized": "alpha прогр "
+        },
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "modelData": {
+          "undo": 1,
+          "redo": 0
+        },
+        "html": "<div data-slate-node=\"element\" style=\"position: relative;\"><span data-slate-node=\"text\"><span data-slate-leaf=\"true\"><span data-slate-string=\"true\">alpha прогр </span></span></span></div>"
+      },
+      "undo": {
+        "dom": "",
+        "model": "",
+        "serialized": "",
+        "raw": {
+          "dom": "﻿",
+          "model": "",
+          "serialized": ""
+        },
+        "focused": true,
+        "selection": [
+          0,
+          0
+        ],
+        "domSelection": [
+          0,
+          0
+        ],
+        "blocks": 1,
+        "modelData": {
+          "undo": 0,
+          "redo": 1
+        },
+        "html": "<div data-slate-node=\"element\" style=\"position: relative;\"><span data-slate-node=\"text\"><span data-slate-leaf=\"true\"><span data-slate-zero-width=\"n\" data-slate-length=\"0\">﻿<br></span></span></span></div>"
+      }
+    }
+  ],
+  "totals": {
+    "PASS": 1,
+    "FAIL": 3,
+    "SKIP": 0,
+    "N/A": 0,
+    "BLOCKED": 0
+  },
+  "finished": "2026-12-23T21:37:14.993Z"
+}

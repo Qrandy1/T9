@@ -1,0 +1,2059 @@
+{
+  "baseCommit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "node": "v24.24.0",
+  "started": "2026-12-23T21:36:33.029Z",
+  "metadata": {
+    "browser": "firefox",
+    "version": "153.8.0",
+    "headless": true,
+    "extension": null,
+    "settingsReadback": null,
+    "activeBackgroundSettings": null,
+    "dictionaryWordCount": null,
+    "input": "native WebDriver BiDi key/pointer actions; insertText modeled by consecutive keystrokes, not native paste/IME"
+  },
+  "baseline": true,
+  "include": "^((prosemirror/(real Ctrl\\+V clipboard|refocus End|composition lifecycle with exact))|(slate/Slate native history))",
+  "nativeFilter": {
+    "editor": null,
+    "scenario": null,
+    "editorRegex": null,
+    "scenarioRegex": null,
+    "warmupMs": 1200
+  },
+  "status": "FINISHED",
+  "rows": [
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "real Ctrl+V clipboard selection replacement",
+      "outcome": "FAIL",
+      "error": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n  {\n    dom: 'alpha beta omega',\n    domSelection: [\n+     16,\n+     16\n-     6,\n-     10\n    ],\n    focused: true,\n    model: 'alpha beta omega',\n    selection: [\n+     16,\n+     16\n-     6,\n-     10\n    ],\n    serialized: 'alpha beta omega'\n  }\n",
+      "expected": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "focused": true,
+        "selection": [
+          6,
+          10
+        ],
+        "domSelection": [
+          6,
+          10
+        ]
+      },
+      "actual": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "raw": {
+          "dom": "alpha beta omega",
+          "model": "alpha beta omega",
+          "serialized": "alpha beta omega"
+        },
+        "focused": true,
+        "selection": [
+          16,
+          16
+        ],
+        "domSelection": [
+          16,
+          16
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha beta omega"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha beta omega</p>",
+        "trace": [
+          {
+            "event": "focusout",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "focusin",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "clipboard-seed",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "focusout",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "focusin",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "End",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "End",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "Home",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "selectionchange",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 0,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 0,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "selectionchange",
+            "key": null,
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "Home",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keydown",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "ArrowRight",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          },
+          {
+            "event": "keyup",
+            "key": "Shift",
+            "inputType": null,
+            "prevented": false,
+            "text": "alpha beta omega",
+            "model": "alpha beta omega",
+            "modelSelection": [
+              16,
+              16
+            ],
+            "anchor": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "focus": {
+              "type": 3,
+              "name": "#text",
+              "offset": 16,
+              "text": "alpha beta omega",
+              "previous": null
+            },
+            "active": "editor",
+            "suggestion": null,
+            "ghostMode": null
+          }
+        ],
+        "pasteExecuted": false
+      }
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "refocus End then Home/right navigation must not accept stale Ghost",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "focused": true,
+        "selection": [
+          6,
+          10
+        ],
+        "domSelection": [
+          6,
+          10
+        ]
+      },
+      "actual": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "raw": {
+          "dom": "alpha beta omega",
+          "model": "alpha beta omega",
+          "serialized": "alpha beta omega"
+        },
+        "focused": true,
+        "selection": [
+          6,
+          10
+        ],
+        "domSelection": [
+          6,
+          10
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha beta omega"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha beta omega</p>"
+      },
+      "preNavigation": {
+        "suggestion": null,
+        "ghostMode": null
+      },
+      "trace": [
+        {
+          "event": "keydown",
+          "key": "End",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            16,
+            16
+          ],
+          "domCaret": 16,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "End",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            16,
+            16
+          ],
+          "domCaret": 16,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "Home",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            16,
+            16
+          ],
+          "domCaret": 16,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "selectionchange",
+          "key": null,
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            16,
+            16
+          ],
+          "domCaret": 0,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "Home",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            0,
+            0
+          ],
+          "domCaret": 0,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            0,
+            0
+          ],
+          "domCaret": 0,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "selectionchange",
+          "key": null,
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            0,
+            0
+          ],
+          "domCaret": 1,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            1,
+            1
+          ],
+          "domCaret": 1,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            1,
+            1
+          ],
+          "domCaret": 1,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "selectionchange",
+          "key": null,
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            1,
+            1
+          ],
+          "domCaret": 2,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            2,
+            2
+          ],
+          "domCaret": 2,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            2,
+            2
+          ],
+          "domCaret": 2,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "selectionchange",
+          "key": null,
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            2,
+            2
+          ],
+          "domCaret": 3,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            3,
+            3
+          ],
+          "domCaret": 3,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            3,
+            3
+          ],
+          "domCaret": 3,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "selectionchange",
+          "key": null,
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            3,
+            3
+          ],
+          "domCaret": 4,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            4,
+            4
+          ],
+          "domCaret": 4,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            4,
+            4
+          ],
+          "domCaret": 4,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "selectionchange",
+          "key": null,
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            4,
+            4
+          ],
+          "domCaret": 5,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            5,
+            5
+          ],
+          "domCaret": 5,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            5,
+            5
+          ],
+          "domCaret": 5,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "selectionchange",
+          "key": null,
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            5,
+            5
+          ],
+          "domCaret": 6,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            6
+          ],
+          "domCaret": 6,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "Shift",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            6
+          ],
+          "domCaret": 6,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            6
+          ],
+          "domCaret": 6,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "selectionchange",
+          "key": null,
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            6
+          ],
+          "domCaret": 7,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            7
+          ],
+          "domCaret": 7,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "Shift",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            7
+          ],
+          "domCaret": 7,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "Shift",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            7
+          ],
+          "domCaret": 7,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            7
+          ],
+          "domCaret": 7,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "selectionchange",
+          "key": null,
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            7
+          ],
+          "domCaret": 8,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            8
+          ],
+          "domCaret": 8,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "Shift",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            8
+          ],
+          "domCaret": 8,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "Shift",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            8
+          ],
+          "domCaret": 8,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            8
+          ],
+          "domCaret": 8,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "selectionchange",
+          "key": null,
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            8
+          ],
+          "domCaret": 9,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            9
+          ],
+          "domCaret": 9,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "Shift",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            9
+          ],
+          "domCaret": 9,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "Shift",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            9
+          ],
+          "domCaret": 9,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keydown",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            9
+          ],
+          "domCaret": 9,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "selectionchange",
+          "key": null,
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            9
+          ],
+          "domCaret": 10,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "ArrowRight",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            10
+          ],
+          "domCaret": 10,
+          "suggestion": null,
+          "ghostMode": null
+        },
+        {
+          "event": "keyup",
+          "key": "Shift",
+          "inputType": null,
+          "prevented": false,
+          "text": "alpha beta omega",
+          "model": "alpha beta omega",
+          "modelSelection": [
+            6,
+            10
+          ],
+          "domCaret": 10,
+          "suggestion": null,
+          "ghostMode": null
+        }
+      ]
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "prosemirror",
+      "scenario": "composition lifecycle with exact Undo/Redo (synthetic events)",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "focused": true
+      },
+      "actual": {
+        "dom": "alpha привет omega",
+        "model": "alpha привет omega",
+        "serialized": "alpha привет omega",
+        "raw": {
+          "dom": "alpha привет omega",
+          "model": "alpha привет omega",
+          "serialized": "alpha привет omega"
+        },
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha привет omega"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha привет omega</p>"
+      },
+      "undo": {
+        "dom": "alpha beta omega",
+        "model": "alpha beta omega",
+        "serialized": "alpha beta omega",
+        "raw": {
+          "dom": "alpha beta omega",
+          "model": "alpha beta omega",
+          "serialized": "alpha beta omega"
+        },
+        "focused": true,
+        "selection": [
+          6,
+          10
+        ],
+        "domSelection": [
+          6,
+          10
+        ],
+        "blocks": 1,
+        "modelData": {
+          "type": "doc",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "alpha beta omega"
+                }
+              ]
+            }
+          ]
+        },
+        "html": "<p>alpha beta omega</p>"
+      },
+      "mechanism": "synthetic composition lifecycle; editor-native history keys; restored caret recorded (no cross-editor fixed caret oracle)"
+    },
+    {
+      "browser": "Firefox ESR BiDi",
+      "suite": "framework",
+      "editor": "slate",
+      "scenario": "Slate native history grouping control (no Ghost required)",
+      "outcome": "PASS",
+      "expected": {
+        "dom": "alpha прогр ",
+        "model": "alpha прогр ",
+        "serialized": "alpha прогр ",
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ]
+      },
+      "actual": {
+        "dom": "alpha прогр ",
+        "model": "alpha прогр ",
+        "serialized": "alpha прогр ",
+        "raw": {
+          "dom": "alpha прогр ",
+          "model": "alpha прогр ",
+          "serialized": "alpha прогр "
+        },
+        "focused": true,
+        "selection": [
+          12,
+          12
+        ],
+        "domSelection": [
+          12,
+          12
+        ],
+        "blocks": 1,
+        "modelData": {
+          "undo": 1,
+          "redo": 0
+        },
+        "html": "<div data-slate-node=\"element\" style=\"position: relative;\"><span data-slate-node=\"text\"><span data-slate-leaf=\"true\"><span data-slate-string=\"true\">alpha прогр </span></span></span></div>"
+      },
+      "undo": {
+        "dom": "",
+        "model": "",
+        "serialized": "",
+        "raw": {
+          "dom": "﻿",
+          "model": "",
+          "serialized": ""
+        },
+        "focused": true,
+        "selection": [
+          0,
+          0
+        ],
+        "domSelection": [
+          0,
+          0
+        ],
+        "blocks": 1,
+        "modelData": {
+          "undo": 0,
+          "redo": 1
+        },
+        "html": "<div data-slate-node=\"element\" style=\"position: relative;\"><span data-slate-node=\"text\"><span data-slate-leaf=\"true\"><span data-slate-zero-width=\"n\" data-slate-length=\"0\">﻿<br></span></span></span></div>"
+      }
+    }
+  ],
+  "totals": {
+    "PASS": 3,
+    "FAIL": 1,
+    "SKIP": 0,
+    "N/A": 0,
+    "BLOCKED": 0
+  },
+  "finished": "2026-12-23T21:36:59.120Z"
+}
