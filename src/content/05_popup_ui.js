@@ -138,11 +138,11 @@
         min-width: 0;
         max-width: none;
         transform: none;
-        transition: opacity 70ms ease, visibility 0s linear 70ms;
+        transition: none;
       }
       .t9-popup[data-layout="ghost"].is-open {
         transform: none;
-        transition: opacity 70ms ease, visibility 0s linear 0s;
+        transition: none;
       }
       .t9-popup[data-layout="ghost"] .t9-footer,
       .t9-popup[data-layout="ghost"] .t9-item:not(.is-active),
@@ -1411,8 +1411,11 @@
       return fieldRect;
     }
 
-    const w = fieldRect.width;
-    const h = fieldRect.height;
+    // Mirror in layout pixels. Scroll offsets are unscaled, DOMRects are not.
+    const w = el.offsetWidth || fieldRect.width;
+    const h = el.offsetHeight || fieldRect.height;
+    const sx = fieldRect.width / w || 1;
+    const sy = fieldRect.height / h || 1;
     const tag = (el.tagName || '').toUpperCase();
     const isTextarea = tag === 'TEXTAREA';
 
@@ -1420,6 +1423,7 @@
       !mirrorStyleCache ||
       mirrorStyleCache.el !== el ||
       mirrorStyleCache.width !== w ||
+      mirrorStyleCache.clientWidth !== el.clientWidth ||
       mirrorStyleCache.height !== h ||
       mirrorStyleCache.tag !== tag
     ) {
@@ -1430,15 +1434,18 @@
       }
 
       mirrorEl.style.boxSizing = 'border-box';
-      mirrorEl.style.width = `${w}px`;
+      // clientWidth excludes the vertical scrollbar, including a reserved gutter.
+      const borders = (parseFloat(computed.borderLeftWidth) || 0) + (parseFloat(computed.borderRightWidth) || 0);
+      mirrorEl.style.width = `${el.clientWidth ? el.clientWidth + borders : w}px`;
       mirrorEl.style.height = isTextarea ? 'auto' : `${h}px`;
-      mirrorEl.style.whiteSpace = isTextarea ? 'pre-wrap' : 'pre';
-      mirrorEl.style.overflowWrap = isTextarea ? 'break-word' : 'normal';
-      mirrorEl.style.wordWrap = isTextarea ? 'break-word' : 'normal';
+      mirrorEl.style.whiteSpace = isTextarea ? computed.whiteSpace || 'pre-wrap' : 'pre';
+      mirrorEl.style.overflowWrap = isTextarea ? computed.overflowWrap || 'break-word' : 'normal';
+      mirrorEl.style.wordBreak = computed.wordBreak || 'normal';
 
       mirrorStyleCache = {
         el,
         width: w,
+        clientWidth: el.clientWidth,
         height: h,
         tag,
         fontFamily: computed.fontFamily || '',
@@ -1469,35 +1476,32 @@
 
     if (mirrorTextNode && mirrorMarkerEl && mirrorMarkerEl.parentNode === mirrorEl) {
       mirrorTextNode.nodeValue = val.slice(0, caretPos);
-      mirrorMarkerEl.textContent = val.slice(caretPos, caretPos + 1) || '.';
+      mirrorMarkerEl.textContent = '\u200b';
     } else {
       mirrorEl.textContent = val.slice(0, caretPos);
       const marker = document.createElement('span');
-      marker.textContent = val.slice(caretPos, caretPos + 1) || '.';
+      marker.textContent = '\u200b';
       mirrorEl.appendChild(marker);
       mirrorMarkerEl = marker;
     }
 
-    const lineH = mirrorMarkerEl.offsetHeight || mirrorStyleCache.lineHeightNum;
-    const rawX = fieldRect.left + (mirrorMarkerEl.offsetLeft || 0) - (el.scrollLeft || 0);
+    const lineH = (mirrorMarkerEl.offsetHeight || mirrorStyleCache.lineHeightNum) * sy;
+    const rawX = fieldRect.left + ((mirrorMarkerEl.offsetLeft || 0) - (el.scrollLeft || 0)) * sx;
     let rawY;
     if (isTextarea) {
-      rawY = fieldRect.top + (mirrorMarkerEl.offsetTop || 0) - (el.scrollTop || 0);
+      rawY = fieldRect.top + ((mirrorMarkerEl.offsetTop || 0) - (el.scrollTop || 0)) * sy;
     } else {
-      const contentTop = fieldRect.top + mirrorStyleCache.borderTopNum + mirrorStyleCache.paddingTopNum;
-      const contentBottom = fieldRect.bottom - mirrorStyleCache.borderBottomNum - mirrorStyleCache.paddingBottomNum;
+      const contentTop = fieldRect.top + (mirrorStyleCache.borderTopNum + mirrorStyleCache.paddingTopNum) * sy;
+      const contentBottom = fieldRect.bottom - (mirrorStyleCache.borderBottomNum + mirrorStyleCache.paddingBottomNum) * sy;
       const contentH = Math.max(lineH, contentBottom - contentTop);
       rawY = contentTop + (contentH - lineH) / 2;
     }
 
-    const clampedX = Math.min(Math.max(rawX, fieldRect.left), fieldRect.right);
-    const clampedY = Math.min(Math.max(rawY, fieldRect.top), Math.max(fieldRect.top, fieldRect.bottom - lineH));
-
     return {
-      left: clampedX,
-      right: clampedX,
-      top: clampedY,
-      bottom: Math.min(clampedY + lineH, fieldRect.bottom + 4),
+      left: rawX,
+      right: rawX,
+      top: rawY,
+      bottom: rawY + lineH,
       width: 0,
       height: lineH
     };
@@ -1676,6 +1680,69 @@
     return false;
   }
 
+  function ghostParent(el) {
+    return el.assignedSlot || el.parentElement || el.getRootNode?.().host;
+  }
+
+  function ghostVisible(el) {
+    return el && el.isConnected !== false && (!el.checkVisibility ||
+      el.checkVisibility({checkOpacity:true, checkVisibilityCSS:true, contentVisibilityAuto:true}));
+  }
+
+  // Intersect each clipping axis separately, across open shadow boundaries.
+  // Keep the actual caret position even when it is outside the scrollport.
+  function ghostRoom(el, field, caret) {
+    if (document.hidden || !ghostVisible(el) || caret === field || !caret.height) return -1;
+    const vv = window.visualViewport;
+    let left = vv?.offsetLeft || 0;
+    let top = vv?.offsetTop || 0;
+    let right = left + (vv?.width || window.innerWidth);
+    let bottom = top + (vv?.height || window.innerHeight);
+    const focus = el.isContentEditable && getSelectionForNode(el)?.focusNode;
+    const start = focus && el.contains(focus) ? (focus.nodeType === 3 ? focus.parentElement : focus) : el;
+    for (let node = start; node && node !== document.documentElement; node = ghostParent(node)) {
+      if (node.clientWidth == null || node.clientHeight == null) continue;
+      const style = node === el ? null : window.getComputedStyle(node);
+      const clipX = !style || style.overflowX !== 'visible';
+      const clipY = !style || style.overflowY !== 'visible';
+      if (!clipX && !clipY) continue;
+      const box = node === el ? field : node.getBoundingClientRect();
+      const sx = node.offsetWidth ? box.width / node.offsetWidth : 1;
+      const sy = node.offsetHeight ? box.height / node.offsetHeight : 1;
+      const x = box.left + (node.clientLeft || 0) * sx;
+      const y = box.top + (node.clientTop || 0) * sy;
+      if (clipX) {
+        left = Math.max(left, x);
+        right = Math.min(right, x + node.clientWidth * sx);
+      }
+      if (clipY) {
+        top = Math.max(top, y);
+        bottom = Math.min(bottom, y + node.clientHeight * sy);
+      }
+    }
+    if (caret.left < left - 1 || caret.top < top - 1 || caret.bottom > bottom + 1) return -1;
+    return right - caret.left;
+  }
+
+  // A key or a click can beat both the scroll event and ResizeObserver.
+  function ghostStillVisible(target) {
+    if (!isOpen || !ghostVisible(popupEl) || !popupEl.classList.contains('is-open')) return false;
+    const field = target.el.getBoundingClientRect();
+    const caret = getCaretRectForTarget(target, field, null);
+    const room = ghostRoom(target.el, field, caret);
+    if (room < 0) return false;
+    const inline = popupEl.getAttribute('data-ghost-mode') === 'inline';
+    if (inline && room < 44) return false;
+    const word = popupEl.querySelector('.is-active .t9-word');
+    if (word) {
+      const box = word.getBoundingClientRect();
+      if (!ghostVisible(word) || !box.width || !box.height) return false;
+      if (inline && (Math.abs(box.left - caret.left) > 3 ||
+          Math.abs(box.top + box.height / 2 - caret.top - caret.height / 2) > 3)) return false;
+    }
+    return true;
+  }
+
   // Count only the completion itself. The automatic trailing space is optional.
   const MIN_LONG_GHOST_CHARS = 4;
   function positionPopup(target, wordRange) {
@@ -1688,8 +1755,8 @@
     const fieldRect = target.el.getBoundingClientRect();
     if (
       (fieldRect.width === 0 && fieldRect.height === 0) ||
-      fieldRect.bottom < 0 ||
-      fieldRect.top > viewportH
+      fieldRect.bottom < (vv?.offsetTop || 0) ||
+      fieldRect.top > viewportH + (vv?.offsetTop || 0)
     ) {
       hidePopup(true);
       return;
@@ -1713,7 +1780,12 @@
         activeWord.toLowerCase().startsWith(lastRenderedPrefix.toLowerCase()) &&
         activeWord.length > lastRenderedPrefix.length;
       const isNextMode = currentMode === 'next' && activeWord.length > 0;
-      const roomRight = Math.min(fieldRect.right > 0 ? fieldRect.right : viewportW - margin, viewportW - margin) - caretRect.left;
+      const roomRight = ghostRoom(target.el, fieldRect, caretRect);
+      if (roomRight < 0) {
+        hidePopup(true);
+        return;
+      }
+      watchGhostGeometry(target.el);
       const useInline =
         !isAutoRow &&
         !isNonPrefixReplacement &&
@@ -1736,12 +1808,15 @@
       if (useInline) {
         popupEl.setAttribute('data-ghost-mode', 'inline');
         syncGhostTypography(target);
-        popupEl.style.maxWidth = `${Math.max(60, Math.round(roomRight))}px`;
+        const scale = target.el.offsetHeight ? fieldRect.height / target.el.offsetHeight : 1;
+        popupEl.style.transformOrigin = 'top left';
+        popupEl.style.transform = `scale(${scale})`;
+        popupEl.style.maxWidth = `${Math.floor(roomRight / scale)}px`;
         popupEl.setAttribute('data-placement', 'inline');
-        const inlineTop = Math.min(Math.max(caretRect.top, margin), Math.max(margin, viewportH - 28));
-        const inlineLeft = Math.min(Math.max(caretRect.left, margin), Math.max(margin, viewportW - 60));
-        popupEl.style.top = `${Math.round(inlineTop)}px`;
-        popupEl.style.left = `${Math.round(inlineLeft)}px`;
+        const word = popupEl.querySelector('.is-active .t9-word');
+        const lineHeight = word?.offsetHeight * scale || caretRect.height;
+        popupEl.style.top = `${caretRect.top + (caretRect.height - lineHeight) / 2}px`;
+        popupEl.style.left = `${caretRect.left}px`;
         popupEl.classList.remove('is-measuring');
         if (!wasOpen) {
           void popupEl.offsetWidth;
@@ -1756,6 +1831,8 @@
       popupEl.removeAttribute('data-ghost-mode');
     }
 
+    popupEl.style.transform = '';
+    popupEl.style.transformOrigin = '';
     popupEl.style.maxWidth = `${Math.max(180, viewportW - margin * 2)}px`;
     popupEl.classList.add('is-measuring');
     const popupRect = popupEl.getBoundingClientRect();
@@ -1900,6 +1977,7 @@
   }
 
   function hidePopup(immediate, keepCorrection = false) {
+    stopWatchingGhostGeometry();
     suggestionContext = null;
     if (popupDelayTimer) {
       clearTimeout(popupDelayTimer);

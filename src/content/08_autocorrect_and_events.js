@@ -523,7 +523,7 @@
 
       const undoRange = buildRangeForSuffix(segments, caretRange, len);
       if (!undoRange) return false;
-      if (!replaceContentEditableText(target.el, undoRange, rec.originalPrefix)) return false;
+      if (!replaceCompletionRange(target.el, undoRange, rec.originalPrefix)) return false;
     }
 
     reverseSuggestionSpeed(target, rec.speedGain);
@@ -1737,30 +1737,59 @@
     );
   }
 
-  function handleScrollEvent(event) {
-    if (performance.now() < ignoreScrollUntil) return;
-    const scrollTarget = event ? getEventTarget(event) || event.target : null;
-    if (isInternalTargetScroll(scrollTarget)) {
-      if (scrollRepositionRaf && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(scrollRepositionRaf);
-        scrollRepositionRaf = 0;
-      }
-      if (typeof requestAnimationFrame === 'function') {
-        let ran = false;
-        const id = requestAnimationFrame(() => {
-          ran = true;
-          scrollRepositionRaf = 0;
-          if (isOpen && activeTarget && isTargetFocused(activeTarget)) {
-            positionPopup(activeTarget, null);
-          }
-          if (selToolbarOpen && selToolbarTarget && isTargetFocused(selToolbarTarget)) {
-            updateSelectionToolbar(selToolbarTarget);
-          }
-        });
-        if (!ran) {
-          scrollRepositionRaf = id || 0;
+  let ghostObserver = null;
+  let ghostField = null;
+  const ghostRoots = [];
+
+  function stopWatchingGhostGeometry() {
+    ghostObserver?.disconnect();
+    ghostObserver = null;
+    ghostField = null;
+    for (const root of ghostRoots) root.removeEventListener?.('scroll', handleScrollEvent, true);
+    ghostRoots.length = 0;
+  }
+
+  function watchGhostGeometry(el) {
+    if (ghostField === el) return;
+    stopWatchingGhostGeometry();
+    ghostField = el;
+    if (typeof ResizeObserver === 'function') {
+      ghostObserver = new ResizeObserver(() => {
+        if (ghostField === el && isOpen) {
+          mirrorStyleCache = null;
+          scheduleReposition();
         }
+      });
+      ghostObserver.observe(el);
+    }
+    // Element scroll events do not cross a shadow boundary.
+    for (let root = el.getRootNode?.(); root?.host; root = root.host.getRootNode()) {
+      root.addEventListener('scroll', handleScrollEvent, {capture:true, passive:true});
+      ghostRoots.push(root);
+    }
+  }
+
+  function scheduleReposition() {
+    if (scrollRepositionRaf || typeof requestAnimationFrame !== 'function') return;
+    let ran = false;
+    const id = requestAnimationFrame(() => {
+      ran = true;
+      scrollRepositionRaf = 0;
+      if (isOpen && activeTarget && isTargetFocused(activeTarget)) {
+        positionPopup(activeTarget, null);
       }
+      if (selToolbarOpen && selToolbarTarget && isTargetFocused(selToolbarTarget)) {
+        updateSelectionToolbar(selToolbarTarget);
+      }
+    });
+    if (!ran) scrollRepositionRaf = id || 0;
+  }
+
+  function handleScrollEvent(event) {
+    if (!ghostField && performance.now() < ignoreScrollUntil) return;
+    const scrollTarget = event ? getEventTarget(event) || event.target : null;
+    if (isInternalTargetScroll(scrollTarget) || (ghostField && scrollTarget?.nodeType === 1)) {
+      scheduleReposition();
       return;
     }
 
@@ -1860,8 +1889,11 @@
     window.addEventListener('scroll', handleScrollEvent, { capture: true, passive: true });
     window.addEventListener('resize', () => {
       mirrorStyleCache = null;
-      handleImmediateDismiss();
+      if (ghostField) scheduleReposition();
+      else handleImmediateDismiss();
     }, { passive: true });
+    window.visualViewport?.addEventListener?.('resize', scheduleReposition, {passive:true});
+    window.visualViewport?.addEventListener?.('scroll', scheduleReposition, {passive:true});
     debugLog('Ленивая инициализация: настройки и обработчики ввода активированы при первом фокусе');
   }
 

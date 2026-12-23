@@ -1,0 +1,165 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+
+const inline = '#ru-t9-extension-host .is-open[data-ghost-mode="inline"] .is-active .t9-word';
+const frames = page => page.evaluate(() => new Promise(resolve =>
+  requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
+
+async function geometry(page, baseUrl, kind, shadow) {
+  const label = kind + (shadow ? ' (open shadow root)' : '');
+  await page.goto(baseUrl + '/' + kind + '.html');
+  await page.waitForTimeout(300);
+  await page.evaluate(shadow => {
+    const el = document.getElementById('editor');
+    const outer = document.createElement('section');
+    outer.style.cssText = 'height:190px;width:620px;overflow:auto;padding:0 12px';
+    document.body.append(outer);
+    const inner = document.createElement('div');
+    inner.style.cssText = 'padding:45px 0 300px;transform-origin:top left';
+    (shadow ? outer.attachShadow({mode:'open'}) : outer).append(inner);
+    inner.append(el);
+    el.style.cssText = 'display:block;box-sizing:border-box;width:30ch;height:96px;min-height:0;' +
+      'overflow:auto;font:16px/24px monospace;padding:7px;border:2px solid;white-space:pre-wrap';
+    el.focus();
+  }, shadow);
+  const editor = page.locator('#editor');
+  const ghost = page.locator(inline);
+  await page.waitForTimeout(400);
+  async function show() {
+    await editor.evaluate(el => {
+      const text = 'длинная строка с переносом '.repeat(10) + '\nпро';
+      if (el.isContentEditable) {
+        el.textContent = text;
+        getSelection().collapse(el.firstChild, text.length);
+      } else {
+        el.value = text;
+        el.setSelectionRange(text.length, text.length);
+      }
+      el.scrollTop = el.scrollHeight;
+    });
+    await page.keyboard.insertText('гр');
+    await editor.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await ghost.waitFor({state:'visible', timeout:15000}).catch(async error => {
+      console.log(label, await editor.evaluate(el => ({
+        text:(el.value ?? el.textContent).slice(-24), scroll:el.scrollTop,
+        field:el.getBoundingClientRect().toJSON(), caret:getSelection()?.rangeCount &&
+          getSelection().getRangeAt(0).getBoundingClientRect().toJSON(),
+        hint:document.getElementById('ru-t9-extension-host')?.shadowRoot.querySelector('.t9-popup')?.outerHTML.slice(0,600)
+      })));
+      throw error;
+    });
+    await frames(page);
+    assert.match(await ghost.textContent(), /^прогр.+/);
+  }
+  async function aligned(stage) {
+    await frames(page);
+    const info = await editor.evaluate(el => {
+      const popup = document.getElementById('ru-t9-extension-host').shadowRoot.querySelector('.t9-popup.is-open');
+      const word = popup?.querySelector('.is-active .t9-word');
+      if (!word) return null;
+      const r = el.getBoundingClientRect();
+      const w = word.getBoundingClientRect();
+      const scale = r.height / 96;
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.font = '16px monospace';
+      // The final line is after a hard break, scrolled flush to the bottom.
+      const x = r.left + (9 + ctx.measureText('прогр').width) * scale;
+      const y = r.bottom - (9 + 12) * scale;
+      return {mode:popup.dataset.ghostMode, dx:w.left - x, dy:(w.top + w.bottom) / 2 - y,
+        width:w.width, overflow:el.scrollHeight - el.clientHeight};
+    });
+    assert.ok(info && info.mode === 'inline' && info.width > 0 && info.overflow > 100 &&
+      Math.abs(info.dx) < 3 && Math.abs(info.dy) < 3, label + ' ' + stage + ' ' + JSON.stringify(info));
+  }
+  await show();
+  await aligned('wrap');
+  await page.locator('section').evaluate(el => { el.scrollTop = 25; });
+  await aligned('nested scroll');
+  await page.setViewportSize({width:920, height:620});
+  await aligned('resize');
+  await editor.evaluate(el => {
+    el.style.width = '34ch';
+    el.parentElement.style.zoom = '1.25';
+    el.scrollTop = el.scrollHeight;
+  });
+  await aligned('125%');
+  await editor.evaluate(el => { el.scrollTop = 0; });
+  await frames(page);
+  assert.equal(await ghost.count(), 0, label + ' offscreen');
+  // Firefox may normalize literal newlines to <br> during a native CE edit.
+  const value = () => editor.evaluate(el => el.value ?? el.innerText);
+  const before = await value();
+  assert.equal(before, 'длинная строка с переносом '.repeat(10) + '\nпрогр');
+  await page.keyboard.press('Tab');
+  assert.equal(await value(), before);
+  await editor.focus();
+  await show();
+  // Simulate an acceptance before the queued scroll event or rAF can run.
+  const intercepted = await editor.evaluate(el => {
+    el.scrollTop = 0;
+    return ['Tab','ArrowRight','Control+ArrowRight'].map(k => !el.dispatchEvent(new KeyboardEvent(
+      'keydown', {key:k.split('+').pop(), ctrlKey:k.includes('+'), bubbles:true, composed:true, cancelable:true})));
+  });
+  assert.deepEqual(intercepted, [false,false,false]);
+  assert.equal(await value(), before);
+  await show();
+  await page.locator('section').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await frames(page);
+  assert.equal(await ghost.count(), 0, label + ' clipped by ancestor');
+  assert.equal(await value(), before);
+  await page.locator('section').evaluate(el => { el.scrollTop = 0; });
+  await show();
+  assert.equal(await value(), before);
+  const word = await ghost.textContent();
+  await page.keyboard.press('Tab');
+  assert.equal((await value()).replace(/\u00a0/g, ' '), before.slice(0,-5) + word + ' ');
+  assert.ok(await editor.evaluate(el => el.getRootNode().activeElement === el));
+  await page.keyboard.press('Backspace');
+  assert.equal(await value(), before);
+  await editor.evaluate(el => {
+    el.style.whiteSpace = 'pre';
+    if (!el.isContentEditable) el.wrap = 'off';
+    const text = 'длиннаястрока'.repeat(8) + '\nпро';
+    if (el.isContentEditable) {
+      el.textContent = text;
+      getSelection().collapse(el.firstChild, text.length);
+    } else {
+      el.value = text;
+      el.setSelectionRange(text.length, text.length);
+    }
+    el.scrollLeft = 0;
+  });
+  await page.keyboard.insertText('гр');
+  await ghost.waitFor({state:'visible', timeout:5000});
+  const horizontal = await value();
+  assert.ok(await editor.evaluate(el => {
+    el.scrollLeft = el.scrollWidth;
+    return el.scrollLeft > 100;
+  }));
+  await frames(page);
+  assert.equal(await ghost.count(), 0, label + ' horizontal clipping');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await value(), horizontal);
+  console.log('[PASS] Ghost wrapping, nested scroll, resize, zoom and hidden keys', label);
+}
+
+async function ghostCases(baseUrl, {context, serviceWorker, firefoxDir}) {
+  const settings = {popupLayout:'ghost', ghostDisplay:'inline', learningEnabled:false, autoCapitalize:false};
+  const run = async profile => {
+    const page = await profile.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    try {
+      for (const kind of ['textarea', 'contenteditable']) await geometry(page, baseUrl, kind, false);
+      await geometry(page, baseUrl, 'textarea', true);
+      assert.deepEqual(errors, []);
+    } finally { await page.close(); }
+  };
+  if (firefoxDir) return require('./firefox').withFirefoxSettings(firefoxDir, settings, run);
+  await serviceWorker.evaluate(patch => chrome.storage.local.set(patch), settings);
+  try { await run(context); }
+  finally { await serviceWorker.evaluate(() => performFullReset()); }
+}
+
+module.exports = {ghostCases};

@@ -400,9 +400,12 @@
     if (!activeAttrObserver) {
       activeAttrObserver = new MutationObserver(() => {
         if (!observedTargetEl) return;
+        mirrorStyleCache = null;
         const stillEligible = resolveEditableTarget(observedTargetEl);
         if (!stillEligible || !isExtensionActiveOnSite(observedTargetEl)) {
           resetRuntimeState();
+        } else if (isOpen && activeTarget?.el === observedTargetEl) {
+          scheduleReposition();
         }
       });
     }
@@ -410,7 +413,7 @@
       activeAttrObserver.observe(el, {
         attributes: true,
         attributeFilter: [
-          'type', 'autocomplete', 'inputmode', 'name', 'id',
+            'type', 'autocomplete', 'inputmode', 'name', 'id', 'style', 'class', 'wrap',
           'readonly', 'disabled', 'contenteditable', 'data-t9-ignore',
           'spellcheck', 'autocorrect', 'data-gramm', 'aria-disabled', 'aria-readonly'
         ]

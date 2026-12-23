@@ -851,6 +851,11 @@ async function run() {
       }
     });
 
+    // Without a measurable caret, the editor's own box isn't a safe anchor.
+    ceLex.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'в' }));
+    await tick(100);
+    assert(!isPopupOpen(), 'Do not render Ghost at the field origin without a caret rectangle');
+    lexTn._clientRect = {left: 80, right: 80, top: 34, bottom: 54, width: 0, height: 20};
     ceLex.dispatchEvent(new UxEvent('input', { bubbles: true, inputType: 'insertText', data: 'в' }));
     await waitUntil(() => isPopupOpen() && getWords().some((w) => w.startsWith('прив')), 800);
     assert(getPopup().classList.contains('is-open'), 'Popup must open in Lexical CE');

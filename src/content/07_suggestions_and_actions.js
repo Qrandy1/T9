@@ -190,7 +190,8 @@
   let suggestionContext = null;
   function canAcceptSuggestion(target) {
     return target && activeTarget && activeTarget.el === target.el && !previewOnly(target.el) &&
-      suggestionContext && suggestionContext();
+      suggestionContext && suggestionContext() &&
+      (settings.popupLayout !== 'ghost' || ghostStillVisible(target));
   }
 
   function updateForTarget(target, { ignoreDismissed = false } = {}) {
@@ -971,6 +972,22 @@
     return cleanText.trim() === '' && wholeClean.trim() === '';
   }
 
+  function replaceCompletionRange(el, range, replacement) {
+    // Firefox's native insertText can delete a literal newline just before
+    // a replacement. Keep the first shared letter in place on accept and undo.
+    const node = range?.startContainer;
+    const offset = range?.startOffset;
+    if (node?.nodeType === 3 && node === range.endContainer && node.data[offset - 1] === '\n') {
+      const first = Array.from(range.toString())[0];
+      if (first && replacement.startsWith(first)) {
+        range = range.cloneRange();
+        range.setStart(node, offset + first.length);
+        replacement = replacement.slice(first.length);
+      }
+    }
+    return replaceContentEditableText(el, range, replacement);
+  }
+
   function applySuggestion(index, options = {}) {
     if (!canAcceptSuggestion(activeTarget) || index < 0 || index >= suggestions.length) {
       hidePopup();
@@ -1026,7 +1043,7 @@
     if (!canAcceptSuggestion(acceptedTarget)) return false;
     const applied = acceptedTarget.kind === 'input'
       ? replaceInputFieldText(acceptedTarget.el, insertText, wordInfo.start, wordInfo.end)
-      : replaceContentEditableText(acceptedTarget.el, wordInfo.wordRange, insertText);
+      : replaceCompletionRange(acceptedTarget.el, wordInfo.wordRange, insertText);
     if (!applied) return false;
     const speedGain = isCalc ? 0 : countChars(insertText) - countChars(wordInfo.fullWord || originalPrefix);
     if (!isCalc) {
