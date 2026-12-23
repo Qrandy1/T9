@@ -815,7 +815,11 @@ async function runTests() {
   optDoc.querySelector('[data-tab="data"]').click();
   await tick(50);
   assert(optDoc.getElementById('diag-load-time').textContent.includes('мс'), 'diag-load-time must show ms');
-  assert(optDoc.getElementById('diag-db-size').textContent.includes('570'), 'diag-db-size must include 570k word count');
+  {
+    const dbSizeText = optDoc.getElementById('diag-db-size').textContent.replace(/\u00a0/g, ' ');
+    const wordCount = Number((dbSizeText.match(/(\d[\d ]{4,})\s+слов/) || [])[1]?.replace(/\s/g, '') || 0);
+    assert(wordCount >= 570000, 'diag-db-size must include at least 570k word count');
+  }
   assert(optDoc.getElementById('diag-symspell').textContent.includes('ключей'), 'diag-symspell must show delKeys count');
   assert.strictEqual(optDoc.getElementById('autocorrect-log-body').childNodes.length, 2, 'Autocorrect log table must display both entries');
   optDoc.getElementById('filter-undone-only').checked = true;

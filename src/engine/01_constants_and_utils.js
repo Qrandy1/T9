@@ -238,7 +238,29 @@
   }
 
   function isMixedCaseToken(token) {
-    return /[a-zа-яё][A-ZА-ЯЁ]/.test(token);
+    if (!token || isAccidentalDoubleCaps(token)) return false;
+    if (!/[a-zа-яё]/.test(token) || !/[A-ZА-ЯЁ]/.test(token)) return false;
+    // Внутренние заглавные (VSCode, YouTube, iPhone, MacBook) отличают mixed-case
+    // от обычного TitleCase и от заглавной буквы в токене с пунктуацией.
+    return /[A-ZА-ЯЁ]/.test(token.slice(1));
+  }
+
+  function isTitleCaseToken(token) {
+    return Boolean(token && /^[A-ZА-ЯЁ][a-zа-яё]{2,}$/.test(token));
+  }
+
+  function isProtectedTechnicalToken(token) {
+    if (!token) return false;
+    // Идентификаторы, версии, API-имена, e-mail/URL-фрагменты, апострофы и цифры.
+    if (/[0-9_+#&@\\/:'’]/.test(token)) return true;
+    // Точка внутри/в начале технического имени (Node.js, .NET), но не одиночная
+    // завершающая пунктуация вроде "gtycb." при смене раскладки.
+    if (/(?:^|[A-Za-zА-Яа-я0-9])\.[A-Za-zА-Яа-я0-9]/.test(token)) return true;
+    // Смешанная кириллица+латиница внутри одного токена (DevOps-инженер, web-разработка).
+    if (/[A-Za-z]/.test(token) && /[А-Яа-яЁё]/.test(token)) return true;
+    // Латиница/цифры с дефисом (usb-c, wi-fi, e-mail) — технические обозначения.
+    if (/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+$/.test(token)) return true;
+    return false;
   }
 
   function isProtectedUppercaseToken(token) {

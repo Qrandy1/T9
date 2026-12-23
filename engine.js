@@ -239,7 +239,29 @@
   }
 
   function isMixedCaseToken(token) {
-    return /[a-zа-яё][A-ZА-ЯЁ]/.test(token);
+    if (!token || isAccidentalDoubleCaps(token)) return false;
+    if (!/[a-zа-яё]/.test(token) || !/[A-ZА-ЯЁ]/.test(token)) return false;
+    // Внутренние заглавные (VSCode, YouTube, iPhone, MacBook) отличают mixed-case
+    // от обычного TitleCase и от заглавной буквы в токене с пунктуацией.
+    return /[A-ZА-ЯЁ]/.test(token.slice(1));
+  }
+
+  function isTitleCaseToken(token) {
+    return Boolean(token && /^[A-ZА-ЯЁ][a-zа-яё]{2,}$/.test(token));
+  }
+
+  function isProtectedTechnicalToken(token) {
+    if (!token) return false;
+    // Идентификаторы, версии, API-имена, e-mail/URL-фрагменты, апострофы и цифры.
+    if (/[0-9_+#&@\\/:'’]/.test(token)) return true;
+    // Точка внутри/в начале технического имени (Node.js, .NET), но не одиночная
+    // завершающая пунктуация вроде "gtycb." при смене раскладки.
+    if (/(?:^|[A-Za-zА-Яа-я0-9])\.[A-Za-zА-Яа-я0-9]/.test(token)) return true;
+    // Смешанная кириллица+латиница внутри одного токена (DevOps-инженер, web-разработка).
+    if (/[A-Za-z]/.test(token) && /[А-Яа-яЁё]/.test(token)) return true;
+    // Латиница/цифры с дефисом (usb-c, wi-fi, e-mail) — технические обозначения.
+    if (/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+$/.test(token)) return true;
+    return false;
   }
 
   function isProtectedUppercaseToken(token) {
@@ -12447,7 +12469,8 @@
       rawToken,
       isDoubleCapsToken: allowTypos && isAccidentalDoubleCaps(rawToken),
       isMidSentenceCapitalized: isMidSentenceProperNoun(rawToken, prevLower),
-      isTitleCaseWord: Boolean(rawToken && /^[А-ЯЁA-Z][а-яёa-z]{2,}$/.test(rawToken)),
+      isTitleCaseWord: isTitleCaseToken(rawToken),
+      isTechnicalToken: isProtectedTechnicalToken(rawToken),
       sessionWordsList: Array.isArray(opts.sessionWords) ? opts.sessionWords : [],
       nowMs: Number.isFinite(context.nowMs) ? context.nowMs : (Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now()),
       disabledScorers: normalizeDisabledScorers(opts.disabledScorers || context.disabledScorers),
@@ -13735,6 +13758,14 @@
     if (!state.anyMatch) return { autocorrect: null, extras: [] };
 
     const { layoutWord, layoutPrefixWords } = findFuzzyLayoutCandidate(state);
+    // Имена собственные/бренды в TitleCase и технические идентификаторы не
+    // переписываем эвристической опечаткой; точная смена раскладки остаётся.
+    // Кириллические заглавные неизвестные слова (например «Првиет») по-прежнему
+    // исправляются, если это не известное имя/бренд.
+    const protectTitleCase = state.isTitleCaseWord && (state.knownFreq > 0 || /^[A-Z]/.test(state.rawToken));
+    if (state.isTechnicalToken || protectTitleCase) {
+      return finalizeFuzzyAutocorrect(state, layoutWord, layoutPrefixWords);
+    }
 
     if (state.allowTypos && Boolean(state.activeMatch) && normQuery.length <= MAX_DP_LEN) {
       state.queryPhonKey = state.activeMatch.id === 'ru' && normQuery.length >= 3 ? ruPhoneticKey(normQuery) : '';

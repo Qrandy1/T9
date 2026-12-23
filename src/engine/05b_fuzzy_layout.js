@@ -426,7 +426,8 @@
       rawToken,
       isDoubleCapsToken: allowTypos && isAccidentalDoubleCaps(rawToken),
       isMidSentenceCapitalized: isMidSentenceProperNoun(rawToken, prevLower),
-      isTitleCaseWord: Boolean(rawToken && /^[А-ЯЁA-Z][а-яёa-z]{2,}$/.test(rawToken)),
+      isTitleCaseWord: isTitleCaseToken(rawToken),
+      isTechnicalToken: isProtectedTechnicalToken(rawToken),
       sessionWordsList: Array.isArray(opts.sessionWords) ? opts.sessionWords : [],
       nowMs: Number.isFinite(context.nowMs) ? context.nowMs : (Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now()),
       disabledScorers: normalizeDisabledScorers(opts.disabledScorers || context.disabledScorers),
@@ -1714,6 +1715,14 @@
     if (!state.anyMatch) return { autocorrect: null, extras: [] };
 
     const { layoutWord, layoutPrefixWords } = findFuzzyLayoutCandidate(state);
+    // Имена собственные/бренды в TitleCase и технические идентификаторы не
+    // переписываем эвристической опечаткой; точная смена раскладки остаётся.
+    // Кириллические заглавные неизвестные слова (например «Првиет») по-прежнему
+    // исправляются, если это не известное имя/бренд.
+    const protectTitleCase = state.isTitleCaseWord && (state.knownFreq > 0 || /^[A-Z]/.test(state.rawToken));
+    if (state.isTechnicalToken || protectTitleCase) {
+      return finalizeFuzzyAutocorrect(state, layoutWord, layoutPrefixWords);
+    }
 
     if (state.allowTypos && Boolean(state.activeMatch) && normQuery.length <= MAX_DP_LEN) {
       state.queryPhonKey = state.activeMatch.id === 'ru' && normQuery.length >= 3 ? ruPhoneticKey(normQuery) : '';
