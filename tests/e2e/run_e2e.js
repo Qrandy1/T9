@@ -186,13 +186,13 @@ async function waitForVisibleT9Ui(page, timeoutMs = 6000, textPredicate = null) 
         const rect = el.getBoundingClientRect();
         if (!(rect.width > 0 && rect.height > 0)) return null;
         const activeEl = el.querySelector('.t9-item.is-active') || el.querySelector('.t9-item');
-        const wordEl = activeEl ? activeEl.querySelector('.t9-word') : null;
+        const wordEl = activeEl ? activeEl.querySelector('.t9-word, .t9-autocorrect-word, .t9-replace-word') : null;
         return {
           kind,
           layout: el.dataset ? (el.dataset.layout || '') : '',
           ghostMode: el.getAttribute ? (el.getAttribute('data-ghost-mode') || '') : '',
-          text: parts(el.getAttribute('data-ghost-mode') === 'inline' ? (wordEl || activeEl || el) : el),
-          activeText: parts(el.getAttribute('data-ghost-mode') === 'inline' ? (wordEl || activeEl || el) : (activeEl || el)),
+          text: parts(el.dataset.layout === 'ghost' ? (wordEl || activeEl || el) : el),
+          activeText: parts(el.dataset.layout === 'ghost' ? (wordEl || activeEl || el) : (activeEl || el)),
           activeWord: parts(wordEl),
           rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height },
           vw: window.innerWidth,
