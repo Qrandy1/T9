@@ -2,10 +2,57 @@
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const vm = require('node:vm');
+const fs = require('node:fs');
 const {createRuntimeHarness, MockEvent, tick} = require('./helpers/mock_env');
 
+// Exercise the WPM code in isolation with a length-only field. Reading a
+// prefix or walking the value fails deterministically, regardless of CPU load.
+function checkLargeDocument(root) {
+  const target = {kind: 'input', el: {value: {length: 10000000}}};
+  const reports = [];
+  const sandbox = {
+    target, isProgrammaticEdit: false, composing: false, document: {hidden: false},
+    settings: {typingSpeedEnabled: true}, getEventTarget: () => target.el,
+    isExtensionActiveOnSite: () => true, resolveEditableTarget: () => target,
+    isTargetFocused: () => true, isSensitiveField: () => false,
+    setTimeout: () => 1, clearTimeout() {}, sendBackgroundMessage: msg => reports.push(msg)
+  };
+  const src = fs.readFileSync(path.join(root, 'src/content/06b_typing_speed.js'), 'utf8');
+  const speed = vm.runInNewContext(src + `
+    ({captureSpeedBefore, recordTypingBurstActivity, flushTypingStats, ledger: () => speedEdits.get(target.el)})
+  `, sandbox);
+  function edit(inputType, data, start, end) {
+    const {el} = target;
+    el.selectionStart = start;
+    el.selectionEnd = end;
+    const event = {inputType, data, isTrusted: true};
+    speed.captureSpeedBefore(event);
+    el.value.length += data.length - (end - start);
+    el.selectionStart = el.selectionEnd = start + data.length;
+    speed.recordTypingBurstActivity(target, event);
+  }
+  for (let i = 0; i < 10000; i++) {
+    edit('insertText', 'ж', 2000000, 2000000);
+    edit('deleteContentBackward', '', 2000000, 2000001);
+  }
+  edit('insertFromPaste', 'ab cd ef', 500, 500);
+  edit('insertText', '🤖', 10, 10);
+  edit('deleteContentForward', '', 12, 10000010);
+  speed.flushTypingStats();
+  function checkMetadata(value) {
+    if (value && typeof value === 'object') Object.values(value).forEach(checkMetadata);
+    else assert.ok(value === null || typeof value === 'number' || typeof value === 'boolean');
+  }
+  checkMetadata(speed.ledger());
+  assert.equal(speed.ledger().undo.length, 128);
+  assert.equal(reports[0].speed.output, 1);
+  assert.equal(reports[0].speed.manual, 10001);
+}
+
 async function run() {
-  const {doc, ctCtx, bgCtx, sendBgMessage: send} = createRuntimeHarness(process.argv[2] || path.resolve(__dirname, '..'),
+  const root = process.argv[2] || path.resolve(__dirname, '..');
+  const {doc, ctCtx, bgCtx, sendBgMessage: send} = createRuntimeHarness(root,
     {initialStorage: {showSuggestions: false, autoCapitalize: false}});
   await send({type: 'T9_STATS', waitSymSpell: true});
   function open(value) {
@@ -112,6 +159,7 @@ async function run() {
   ctCtx.Date = bgCtx.Date = class extends Date { static now() { return tomorrow.getTime(); } };
   edit(c, 0, c.value.length, '');
   await check(0, 0, 'yesterday’s remaining runs are pre-existing text today');
+  checkLargeDocument(root);
   console.log('✓ Existing documents, partial history, Unicode, independent fields and mixed edits');
 }
 run().catch(err => { console.error(err); process.exitCode = 1; });
