@@ -1465,6 +1465,10 @@
         return;
       }
 
+      // Space dismisses the suggestion on keydown, before handleInput can classify it.
+      if (event.key === ' ' && !event.defaultPrevented && visibleView?.el === target.el) {
+        finishSuggestionView('continued');
+      }
       hidePopup();
       return;
     }

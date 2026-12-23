@@ -125,6 +125,27 @@ async function viewCases(context, baseUrl, worker) {
     await kb.press('Tab');
     await page.waitForTimeout(170);
     assert.equal(sum(await views(), 'accepted') - sum(before, 'accepted'), 1);
+    // Finish a shorter word by hand. Space must leave the Ghost completion unused.
+    const editor = page.locator('#editor');
+    await kb.press('Control+a');
+    await kb.insertText('программа');
+    await page.waitForFunction(() => {
+      const ghost = document.getElementById('ru-t9-extension-host')?.shadowRoot?.querySelector('.is-open[data-ghost-mode]');
+      return ghost?.getBoundingClientRect().width > 0;
+    }, null, {timeout: 3000});
+    await page.waitForTimeout(100);
+    const manual = await views();
+    assert.equal(sum(manual, 'shown') - sum(before, 'shown'), 2);
+    await kb.press('Space');
+    await page.waitForTimeout(650);
+    assert.equal(await editor.inputValue(), 'программа ');
+    assert.deepEqual(await editor.evaluate(el => [el.selectionStart, el.selectionEnd]), [10, 10]);
+    const continued = await views();
+    assert.equal(sum(continued, 'continued') - sum(manual, 'continued'), 1);
+    for (const key of ['accepted', 'closed', 'shown']) {
+      assert.equal(sum(continued, key), sum(manual, key), key);
+    }
+    console.log('[PASS] Space preserves manual word and caret, one continuation');
     await worker.evaluate(() => chrome.storage.local.set({popupLayout: 'horizontal'}));
     await page.waitForTimeout(150);
     await kb.insertText('прог');
