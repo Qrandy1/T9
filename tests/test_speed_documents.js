@@ -5,7 +5,7 @@ const path = require('node:path');
 const {createRuntimeHarness, MockEvent, tick} = require('./helpers/mock_env');
 
 async function run() {
-  const {doc, sendBgMessage: send} = createRuntimeHarness(process.argv[2] || path.resolve(__dirname, '..'),
+  const {doc, ctCtx, bgCtx, sendBgMessage: send} = createRuntimeHarness(process.argv[2] || path.resolve(__dirname, '..'),
     {initialStorage: {showSuggestions: false, autoCapitalize: false}});
   await send({type: 'T9_STATS', waitSymSpell: true});
   function open(value) {
@@ -59,6 +59,25 @@ async function run() {
   b.value = old;
   edit(b, 0, 500, '');
   await check(6, 3, 'field reused after external reload');
+  // A browser can undo the initial selection replacement and subsequent
+  // typing together, even though their individual DOM deltas differ in sign.
+  const d = open(old);
+  for (const ch of 'abc') edit(d, ch === 'a' ? 0 : d.value.length, d.value.length, ch);
+  await check(9, 6, 'start typing over old selection');
+  edit(d, 0, 3, old, 'historyUndo');
+  await check(9, 3, 'grouped undo of shortening replacement');
+  edit(d, 0, old.length, 'abc', 'historyRedo');
+  await check(9, 6, 'grouped redo of shortening replacement');
+  edit(d, 0, 3, '');
+  await check(9, 3, 'delete redone replacement');
+  const sameSize = open('old');
+  edit(sameSize, 0, 3, 'a');
+  edit(sameSize, 1, 1, 'bc');
+  edit(sameSize, 0, 3, 'old', 'historyUndo');
+  await check(12, 3, 'grouped zero-delta undo');
+  edit(sameSize, 0, 3, 'abc', 'historyRedo');
+  await check(12, 6, 'grouped zero-delta redo');
+  edit(sameSize, 0, 3, '');
   // Reference model for edits at arbitrary offsets. Includes a large initial
   // document and deliberately fragments the tracked runs with excluded text.
   const c = open('x'.repeat(200000));
@@ -87,6 +106,12 @@ async function run() {
   await tick(30);
   const speed = (await send({type: 'T9_STATS'})).typingStats.today.speed;
   assert.equal(speed.output, 3 + neutralReplacements + credit.size, 'interval arithmetic vs reference');
+  doc.hidden = false;
+  const tomorrow = new Date();
+  tomorrow.setHours(25, 0, 0, 0);
+  ctCtx.Date = bgCtx.Date = class extends Date { static now() { return tomorrow.getTime(); } };
+  edit(c, 0, c.value.length, '');
+  await check(0, 0, 'yesterday’s remaining runs are pre-existing text today');
   console.log('✓ Existing documents, partial history, Unicode, independent fields and mixed edits');
 }
 run().catch(err => { console.error(err); process.exitCode = 1; });

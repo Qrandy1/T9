@@ -82,11 +82,21 @@
     }
     for (const [left, right, width] of before) add(Math.max(left, end) + delta, right + delta, width);
     if (after.length > SPEED_EDIT_LIMIT) after.splice(0, after.length - SPEED_EDIT_LIMIT);
-    return {before, after, overlap, start};
+    return {before, after, overlap, start, removed, inserted};
+  }
+
+  function currentSpeedEdits(el) {
+    const edits = speedEdits.get(el);
+    if (!edits || Date.now() < edits.expires) return edits;
+    // The text left in an open field overnight belongs to yesterday's
+    // volume. Today's deletions must not debit yesterday's typing again.
+    speedEdits.delete(el);
+    if (speedSuggestion?.el === el) speedSuggestion = null;
+    return null;
   }
 
   function speedRanges(target) {
-    return speedEdits.get(target.el)?.ranges || [];
+    return currentSpeedEdits(target.el)?.ranges || [];
   }
 
   // Cache only the numeric base of the active text node during a typing run.
@@ -116,6 +126,7 @@
       prev.delta += edit.delta;
       prev.output += edit.output;
       prev.change.after = edit.change.after;
+      prev.change.inserted += edit.delta;
       return;
     }
     stack.push(edit);
@@ -123,8 +134,12 @@
   }
 
   function rememberSpeedEdit(el, delta, output, suggested, series, merge = false, change = null) {
-    let edits = speedEdits.get(el);
-    if (!edits) speedEdits.set(el, edits = {undo: [], redo: []});
+    let edits = currentSpeedEdits(el);
+    if (!edits) {
+      const midnight = new Date(Date.now());
+      const expires = midnight.setHours(24, 0, 0, 0);
+      speedEdits.set(el, edits = {undo: [], redo: [], expires});
+    }
     edits.redo.length = 0;
     if (typeof el.selectionStart === 'number') edits.length = el.value.length;
     if (change) edits.ranges = change.after;
@@ -138,33 +153,46 @@
   }
 
   function applySpeedHistory(target, delta, undo) {
-    const edits = speedEdits.get(target.el);
+    const edits = currentSpeedEdits(target.el);
     if (!edits) return;
     if (target.kind === 'input') edits.length = target.el.value.length;
     const from = undo ? edits.undo : edits.redo;
-    if (!delta && from.at(-1)?.delta !== 0) return;
     const to = undo ? edits.redo : edits.undo;
     const sign = undo ? -1 : 1;
+    // Find a complete suffix before moving any history. A replacement
+    // followed by typing may have a negative or zero combined length delta.
     let remaining = sign * delta;
-    let output = 0, suggested = 0, activeOutput = 0;
-    do {
-      const edit = from.at(-1);
-      if (!edit || (edit.delta !== remaining && edit.delta * remaining <= 0)) {
-        // Unknown browser history (e.g. after reset). Never charge a raw DOM delta.
-        speedEdits.delete(target.el);
-        return;
+    let first = from.length, partial = false;
+    while (first > 0) {
+      const edit = from[--first];
+      if (edit.merge && remaining > 0 && remaining < edit.delta) {
+        partial = true;
+        break;
       }
+      remaining -= edit.delta;
+      if (!remaining) break;
+      if (first === 0) break;
+      const earlier = undo ? from[first - 1] : edit;
+      const later = undo ? edit : from[first - 1];
+      if (earlier.delta * later.delta <= 0 &&
+          !(earlier.change?.removed && earlier.change.inserted && later.change?.removed === 0 &&
+            later.change.start === earlier.change.start + earlier.change.inserted)) break;
+    }
+    if (!from.length || (remaining && !partial)) {
+      // Unknown browser history. Never charge a raw DOM delta.
+      speedEdits.delete(target.el);
+      return;
+    }
+    let output = 0, suggested = 0, activeOutput = 0;
+    for (let i = from.length - 1; i >= first; i--) {
+      const edit = from[i];
       let part = edit;
-      if (Math.abs(edit.delta) > Math.abs(remaining)) {
-        if (!edit.merge) {
-          speedEdits.delete(target.el);
-          return;
-        }
+      if (partial && i === first) {
         const {before, after, start} = edit.change;
         const split = undo ? edit.delta - remaining : remaining;
         const middle = speedRangeChange(after, start + split, edit.delta - split, 0).after;
-        const left = {before, after: middle, start};
-        const right = {before: middle, after, start: start + split};
+        const left = {before, after: middle, start, removed: 0, inserted: split};
+        const right = {before: middle, after, start: start + split, removed: 0, inserted: edit.delta - split};
         part = {...edit, delta: remaining, output: remaining, change: undo ? right : left};
         edit.change = undo ? left : right;
         edit.delta -= remaining;
@@ -174,11 +202,10 @@
       }
       if (part.change) edits.ranges = undo ? part.change.before : part.change.after;
       appendSpeedEdit(to, part);
-      remaining -= part.delta;
       output += sign * part.output;
       if (part.series?.active) activeOutput += sign * part.output;
       suggested += sign * part.suggested;
-    } while (remaining);
+    }
     if (output || suggested) recordSpeed(target, 0, output, suggested, false, {activeOutput});
   }
 
@@ -234,7 +261,7 @@
         series.output += output;
       }
       rememberSpeedEdit(target.el, delta, output, suggested, series,
-        !suggested && change && manual === delta && delta > 0 && output === delta, change);
+        !suggested && change?.removed === 0 && manual === delta && delta > 0 && output === delta, change);
     }
     speedBatch.manual += manual;
     speedBatch.output += output;
@@ -254,6 +281,7 @@
 
   function reverseSuggestionSpeed(target, gain) {
     if (!gain || speedSuggestion?.el !== target.el || !canMeasureSpeed(target)) return;
+    if (!currentSpeedEdits(target.el)) return;
     const {series, edit} = speedSuggestion;
     speedSuggestion = speedLast = null;
     const suggested = -Math.max(0, gain);
@@ -273,7 +301,7 @@
     const bulk = /^(insertFromPaste|insertFromDrop|insertReplacementText)/.test(type) ||
       (type === 'insertText' && !manualChars(event.data));
     const el = target.el;
-    const edits = speedEdits.get(el);
+    const edits = currentSpeedEdits(el);
     if (edits && target.kind === 'input' && edits.length !== el.value.length) {
       // The app replaced the document outside the input stream.
       speedEdits.delete(el);
