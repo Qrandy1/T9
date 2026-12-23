@@ -1789,7 +1789,7 @@
     if (!target || !isExtensionActiveOnSite(target.el)) return;
     if (session && session.el === target.el && event.data) {
       const n = countChars(event.data);
-      recordSpeed(target, n, n - session.selected);
+      recordManualEdit(target, session.start, session.selected, n);
     }
     updateForTarget(target, { ignoreDismissed: true });
   }

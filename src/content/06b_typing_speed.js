@@ -50,11 +50,48 @@
       !isSensitiveField(target.el) && isTargetFocused(target);
   }
 
+  // Immutable, sorted half-open intervals in Unicode code points. Only
+  // numbers survive the input event. History can share unchanged intervals.
+  function speedRangeChange(target, start, removed, inserted, excluded = false) {
+    if (!Number.isFinite(start) || start < 0) return null;
+    const before = speedEdits.get(target.el)?.ranges || [];
+    if (!excluded && (!before.length || before.at(-1)[1] <= start)) return null;
+    const end = start + removed;
+    const delta = inserted - removed;
+    let overlap = 0;
+    const after = [];
+    function add(left, right) {
+      if (right <= left) return;
+      const last = after.at(-1);
+      if (last && last[1] === left) last[1] = right;
+      else after.push([left, right]);
+    }
+    for (const [left, right] of before) {
+      add(left, Math.min(start, right));
+      overlap += Math.max(0, Math.min(end, right) - Math.max(start, left));
+    }
+    if (excluded) add(start, start + inserted);
+    for (const [left, right] of before) add(Math.max(left, end) + delta, right + delta);
+    // Keep per-editor storage bounded even for many disjoint paste fragments.
+    if (after.length > SPEED_EDIT_LIMIT) after.splice(0, after.length - SPEED_EDIT_LIMIT);
+    return {before, after, overlap};
+  }
+
+  function speedSelectionStart(target) {
+    const el = target.el;
+    if (target.kind === 'input') return countChars(el.value.slice(0, el.selectionStart));
+    const selection = getSelectionForNode(el);
+    if (!selection?.rangeCount) return null;
+    const range = selection.getRangeAt(0);
+    const offset = contentEditableBoundaryOffset(el, range.startContainer, range.startOffset);
+    return offset < 0 ? null : countChars(el.textContent.slice(0, offset));
+  }
+
   // Keep only bounded numeric runs per live editor. Never persist edit history.
   // Native undo may combine many insertText events or split one typing run.
   function appendSpeedEdit(stack, edit) {
     const prev = stack.at(-1);
-    if (edit.merge && prev?.merge && prev.series === edit.series && prev.delta * edit.delta > 0) {
+    if (edit.merge && prev?.merge && !edit.change && !prev.change && prev.series === edit.series && prev.delta * edit.delta > 0) {
       prev.delta += edit.delta;
       prev.output += edit.output;
       return;
@@ -63,17 +100,18 @@
     if (stack.length > SPEED_EDIT_LIMIT) stack.shift();
   }
 
-  function rememberSpeedEdit(el, delta, output, suggested, series, merge = false) {
+  function rememberSpeedEdit(el, delta, output, suggested, series, merge = false, change = null) {
     let edits = speedEdits.get(el);
     if (!edits) speedEdits.set(el, edits = {undo: [], redo: []});
     edits.redo.length = 0;
-    appendSpeedEdit(edits.undo, {delta, output, suggested, series, merge});
+    if (change) edits.ranges = change.after;
+    appendSpeedEdit(edits.undo, {delta, output, suggested, series, merge, change});
   }
 
-  function excludeSpeedEdit(target, delta) {
+  function excludeSpeedEdit(target, delta, change = null) {
     if (!canMeasureSpeed(target)) return;
     speedLast = speedSuggestion = null;
-    rememberSpeedEdit(target.el, delta, 0, 0, null);
+    rememberSpeedEdit(target.el, delta, 0, 0, null, false, change);
   }
 
   function applySpeedHistory(target, delta, undo) {
@@ -94,12 +132,19 @@
       }
       let part = edit;
       if (Math.abs(edit.delta) > Math.abs(remaining)) {
+        // Only homogeneous typing runs can be split by length alone.
+        // Interval changes are atomic, even for zero-output deletions.
+        if (edit.change) {
+          speedEdits.delete(target.el);
+          return;
+        }
         part = {...edit, delta: remaining, output: remaining};
         edit.delta -= remaining;
         edit.output -= remaining;
       } else {
         from.pop();
       }
+      if (part.change) edits.ranges = undo ? part.change.before : part.change.after;
       appendSpeedEdit(to, part);
       remaining -= part.delta;
       output += sign * part.output;
@@ -109,8 +154,17 @@
     if (output || suggested) recordSpeed(target, 0, output, suggested, false, {activeOutput});
   }
 
-  function recordSpeed(target, manual, output, suggested = 0, activity = true, history = null) {
+  function recordManualEdit(target, start, removed, inserted) {
+    const change = speedRangeChange(target, start, removed, inserted);
+    recordSpeed(target, inserted, inserted - removed, 0, true, null, change);
+  }
+
+  function recordSpeed(target, manual, output, suggested = 0, activity = true, history = null, change = null) {
     if (!canMeasureSpeed(target)) return;
+    // The browser reports physical length changes on Undo/Redo. Only the
+    // counted portion of a replaced selection contributes to net output.
+    const delta = output;
+    if (change) output += change.overlap;
     const now = Date.now();
     const date = new Date(now);
     const day = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
@@ -145,8 +199,8 @@
         series.manual += manual;
         series.output += output;
       }
-      rememberSpeedEdit(target.el, output, output, suggested, series,
-        !suggested && (manual === output || !manual && output < 0));
+      rememberSpeedEdit(target.el, delta, output, suggested, series,
+        !suggested && (manual === delta || !manual && delta < 0), change);
     }
     speedBatch.manual += manual;
     speedBatch.output += output;
@@ -181,11 +235,9 @@
     const target = resolveEditableTarget(node);
     if (!canMeasureSpeed(target)) return;
     const type = event.inputType;
-    if (/^(delete|history|insertFromPaste|insertFromDrop|insertReplacementText)/.test(type) ||
-        (type === 'insertText' && !manualChars(event.data))) {
-      speedBefore = {el: target.el, type, length: speedLength(target)};
-      return;
-    }
+    const bulk = /^(insertFromPaste|insertFromDrop|insertReplacementText)/.test(type) ||
+      (type === 'insertText' && !manualChars(event.data));
+    const measureLength = bulk || /^(delete|history)/.test(type);
     let selected = 0;
     if (target.kind === 'input') {
       const el = target.el;
@@ -195,6 +247,13 @@
       if (sel && !sel.isCollapsed) selected = countChars(sel.toString());
     }
     speedBefore = {el: target.el, selected, type};
+    if (measureLength) speedBefore.length = speedLength(target);
+    if (bulk || (speedEdits.get(target.el)?.ranges?.length && !/^history/.test(type))) {
+      // Appending typed text after the last interval never shifts a range.
+      if (measureLength || target.kind !== 'input' || target.el.selectionStart !== target.el.value.length) {
+        speedBefore.start = speedSelectionStart(target);
+      }
+    }
     // Firefox/WebDriver may deliver a surrogate pair in two trusted events.
     if (type === 'insertText' && /^[\uDC00-\uDFFF]/u.test(event.data)) {
       speedBefore.splitLength = speedLength(target);
@@ -219,13 +278,21 @@
       const selected = matching ? before.selected || 0 : 0;
       const delta = matching && before.splitLength != null
         ? speedLength(target) - before.splitLength : chars - selected;
-      if (delta || selected) recordSpeed(target, Math.max(0, delta + selected), delta);
+      if (delta || selected) {
+        recordManualEdit(target, matching ? before.start : null, selected, Math.max(0, delta + selected));
+      }
     } else if (type === 'insertLineBreak' || type === 'insertParagraph') {
-      recordSpeed(target, 1, 1 - (matching ? before.selected : 0));
+      recordManualEdit(target, matching ? before.start : null, matching ? before.selected : 0, 1);
     } else if (matching && /^delete(Content|Word|SoftLine|HardLine)/.test(type)) {
-      recordSpeed(target, 0, Math.min(0, speedLength(target) - before.length));
+      const removed = Math.max(0, before.length - speedLength(target));
+      const start = before.start != null && !before.selected && type.endsWith('Backward')
+        ? before.start - removed : before.start;
+      recordManualEdit(target, start, removed, 0);
     } else if (matching && before.length != null) {
-      excludeSpeedEdit(target, speedLength(target) - before.length);
+      const delta = speedLength(target) - before.length;
+      const removed = type.startsWith('delete') ? -delta : before.selected;
+      const change = speedRangeChange(target, before.start, removed, delta + removed, true);
+      excludeSpeedEdit(target, delta, change);
     } else if (type !== 'insertFromComposition') {
       speedLast = null;
       speedEdits.delete(target.el);

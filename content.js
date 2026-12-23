@@ -1892,69 +1892,84 @@ iterator]();parts.next();return parts.next().done?length:0}function resetSpeedTr
 speedBatch=speedLast=speedBefore=speedComposition=speedSuggestion=null}function flushTypingStats(stop=false){clearTimeout(speedTimer);speedTimer=
 null;if(stop)speedLast=speedBefore=speedComposition=null;const speed=speedBatch;speedBatch=null;if(speed&&settings.typingSpeedEnabled){sendBackgroundMessage(
 {type:"T9_REPORT_TYPING_STATS",speed},()=>{})}}function canMeasureSpeed(target){return settings.typingSpeedEnabled&&target&&!document.hidden&&
-!isSensitiveField(target.el)&&isTargetFocused(target)}function appendSpeedEdit(stack,edit){const prev=stack.at(-1);if(edit.merge&&prev?.merge&&
-prev.series===edit.series&&prev.delta*edit.delta>0){prev.delta+=edit.delta;prev.output+=edit.output;return}stack.push(edit);if(stack.length>
-SPEED_EDIT_LIMIT)stack.shift()}function rememberSpeedEdit(el,delta,output,suggested,series,merge=false){let edits=speedEdits.get(el);if(!edits)
-speedEdits.set(el,edits={undo:[],redo:[]});edits.redo.length=0;appendSpeedEdit(edits.undo,{delta,output,suggested,series,merge})}function excludeSpeedEdit(target,delta){
-if(!canMeasureSpeed(target))return;speedLast=speedSuggestion=null;rememberSpeedEdit(target.el,delta,0,0,null)}function applySpeedHistory(target,delta,undo){
-const edits=speedEdits.get(target.el);if(!edits)return;const from=undo?edits.undo:edits.redo;if(!delta&&from.at(-1)?.delta!==0)return;const to=undo?
-edits.redo:edits.undo;const sign=undo?-1:1;let remaining=sign*delta;let output=0,suggested=0,activeOutput=0;do{const edit=from.at(-1);if(!edit||
-edit.delta!==remaining&&(!edit.merge||edit.delta*remaining<=0)){speedEdits.delete(target.el);return}let part=edit;if(Math.abs(edit.delta)>Math.
-abs(remaining)){part={...edit,delta:remaining,output:remaining};edit.delta-=remaining;edit.output-=remaining}else{from.pop()}appendSpeedEdit(
-to,part);remaining-=part.delta;output+=sign*part.output;if(part.series?.active)activeOutput+=sign*part.output;suggested+=sign*part.suggested}while(remaining);
-if(output||suggested)recordSpeed(target,0,output,suggested,false,{activeOutput})}function recordSpeed(target,manual,output,suggested=0,activity=true,history=null){
-if(!canMeasureSpeed(target))return;const now=Date.now();const date=new Date(now);const day=[date.getFullYear(),String(date.getMonth()+1).padStart(
-2,"0"),String(date.getDate()).padStart(2,"0")].join("-");if(speedBatch&&speedBatch.day!==day)flushTypingStats(true);if(!speedBatch)speedBatch=
-{day,manual:0,output:0,suggested:0,activeMs:0,activeManual:0,activeOutput:0};if(history){speedBatch.activeOutput+=history.activeOutput}else{
-const last=speedLast?.el===target.el&&speedLast.day===day?speedLast:null;const gap=last?now-last.at:Infinity;const series=last&&(!activity||
-gap>=0&&gap<=SPEED_IDLE_MS)?last.series:{active:false,manual:0,output:0};if(activity){if(last&&last.series===series&&gap>0){speedBatch.activeMs+=
-gap;if(!series.active){series.active=true;speedBatch.activeManual+=series.manual;speedBatch.activeOutput+=series.output}}speedLast={el:target.
-el,at:now,day,series}}if(series.active){speedBatch.activeManual+=manual;speedBatch.activeOutput+=output}else{series.manual+=manual;series.output+=
-output}rememberSpeedEdit(target.el,output,output,suggested,series,!suggested&&(manual===output||!manual&&output<0))}speedBatch.manual+=manual;
-speedBatch.output+=output;speedBatch.suggested+=suggested;if(!speedTimer)speedTimer=setTimeout(flushTypingStats,2800)}function speedLength(target){
-return countChars(target.kind==="input"?target.el.value:target.el.textContent)}function recordSuggestionSpeed(target,gain){if(!canMeasureSpeed(
-target))return;recordSpeed(target,0,gain,Math.max(0,gain));speedSuggestion={el:target.el,series:speedLast.series}}function reverseSuggestionSpeed(target,gain){
+!isSensitiveField(target.el)&&isTargetFocused(target)}function speedRangeChange(target,start,removed,inserted,excluded=false){if(!Number.isFinite(
+start)||start<0)return null;const before=speedEdits.get(target.el)?.ranges||[];if(!excluded&&(!before.length||before.at(-1)[1]<=start))return null;
+const end=start+removed;const delta=inserted-removed;let overlap=0;const after=[];function add(left,right){if(right<=left)return;const last=after.
+at(-1);if(last&&last[1]===left)last[1]=right;else after.push([left,right])}for(const[left,right]of before){add(left,Math.min(start,right));overlap+=
+Math.max(0,Math.min(end,right)-Math.max(start,left))}if(excluded)add(start,start+inserted);for(const[left,right]of before)add(Math.max(left,
+end)+delta,right+delta);if(after.length>SPEED_EDIT_LIMIT)after.splice(0,after.length-SPEED_EDIT_LIMIT);return{before,after,overlap}}function speedSelectionStart(target){
+const el=target.el;if(target.kind==="input")return countChars(el.value.slice(0,el.selectionStart));const selection=getSelectionForNode(el);if(!selection?.
+rangeCount)return null;const range=selection.getRangeAt(0);const offset=contentEditableBoundaryOffset(el,range.startContainer,range.startOffset);
+return offset<0?null:countChars(el.textContent.slice(0,offset))}function appendSpeedEdit(stack,edit){const prev=stack.at(-1);if(edit.merge&&
+prev?.merge&&!edit.change&&!prev.change&&prev.series===edit.series&&prev.delta*edit.delta>0){prev.delta+=edit.delta;prev.output+=edit.output;
+return}stack.push(edit);if(stack.length>SPEED_EDIT_LIMIT)stack.shift()}function rememberSpeedEdit(el,delta,output,suggested,series,merge=false,change=null){
+let edits=speedEdits.get(el);if(!edits)speedEdits.set(el,edits={undo:[],redo:[]});edits.redo.length=0;if(change)edits.ranges=change.after;appendSpeedEdit(
+edits.undo,{delta,output,suggested,series,merge,change})}function excludeSpeedEdit(target,delta,change=null){if(!canMeasureSpeed(target))return;
+speedLast=speedSuggestion=null;rememberSpeedEdit(target.el,delta,0,0,null,false,change)}function applySpeedHistory(target,delta,undo){const edits=speedEdits.
+get(target.el);if(!edits)return;const from=undo?edits.undo:edits.redo;if(!delta&&from.at(-1)?.delta!==0)return;const to=undo?edits.redo:edits.
+undo;const sign=undo?-1:1;let remaining=sign*delta;let output=0,suggested=0,activeOutput=0;do{const edit=from.at(-1);if(!edit||edit.delta!==
+remaining&&(!edit.merge||edit.delta*remaining<=0)){speedEdits.delete(target.el);return}let part=edit;if(Math.abs(edit.delta)>Math.abs(remaining)){
+if(edit.change){speedEdits.delete(target.el);return}part={...edit,delta:remaining,output:remaining};edit.delta-=remaining;edit.output-=remaining}else{
+from.pop()}if(part.change)edits.ranges=undo?part.change.before:part.change.after;appendSpeedEdit(to,part);remaining-=part.delta;output+=sign*
+part.output;if(part.series?.active)activeOutput+=sign*part.output;suggested+=sign*part.suggested}while(remaining);if(output||suggested)recordSpeed(
+target,0,output,suggested,false,{activeOutput})}function recordManualEdit(target,start,removed,inserted){const change=speedRangeChange(target,
+start,removed,inserted);recordSpeed(target,inserted,inserted-removed,0,true,null,change)}function recordSpeed(target,manual,output,suggested=0,activity=true,history=null,change=null){
+if(!canMeasureSpeed(target))return;const delta=output;if(change)output+=change.overlap;const now=Date.now();const date=new Date(now);const day=[
+date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");if(speedBatch&&speedBatch.day!==
+day)flushTypingStats(true);if(!speedBatch)speedBatch={day,manual:0,output:0,suggested:0,activeMs:0,activeManual:0,activeOutput:0};if(history){
+speedBatch.activeOutput+=history.activeOutput}else{const last=speedLast?.el===target.el&&speedLast.day===day?speedLast:null;const gap=last?now-
+last.at:Infinity;const series=last&&(!activity||gap>=0&&gap<=SPEED_IDLE_MS)?last.series:{active:false,manual:0,output:0};if(activity){if(last&&
+last.series===series&&gap>0){speedBatch.activeMs+=gap;if(!series.active){series.active=true;speedBatch.activeManual+=series.manual;speedBatch.
+activeOutput+=series.output}}speedLast={el:target.el,at:now,day,series}}if(series.active){speedBatch.activeManual+=manual;speedBatch.activeOutput+=
+output}else{series.manual+=manual;series.output+=output}rememberSpeedEdit(target.el,delta,output,suggested,series,!suggested&&(manual===delta||
+!manual&&delta<0),change)}speedBatch.manual+=manual;speedBatch.output+=output;speedBatch.suggested+=suggested;if(!speedTimer)speedTimer=setTimeout(
+flushTypingStats,2800)}function speedLength(target){return countChars(target.kind==="input"?target.el.value:target.el.textContent)}function recordSuggestionSpeed(target,gain){
+if(!canMeasureSpeed(target))return;recordSpeed(target,0,gain,Math.max(0,gain));speedSuggestion={el:target.el,series:speedLast.series}}function reverseSuggestionSpeed(target,gain){
 if(!gain||speedSuggestion?.el!==target.el||!canMeasureSpeed(target))return;const{series}=speedSuggestion;speedSuggestion=speedLast=null;const suggested=-Math.
 max(0,gain);rememberSpeedEdit(target.el,-gain,-gain,suggested,series);recordSpeed(target,0,-gain,suggested,false,{activeOutput:series.active?
 -gain:0})}function captureSpeedBefore(event){if(isProgrammaticEdit||composing||event.isComposing||!settings.typingSpeedEnabled)return;speedBefore=
 null;const node=getEventTarget(event);if(event.isTrusted===false||!isExtensionActiveOnSite(node))return;const target=resolveEditableTarget(node);
-if(!canMeasureSpeed(target))return;const type=event.inputType;if(/^(delete|history|insertFromPaste|insertFromDrop|insertReplacementText)/.test(
-type)||type==="insertText"&&!manualChars(event.data)){speedBefore={el:target.el,type,length:speedLength(target)};return}let selected=0;if(target.
-kind==="input"){const el=target.el;if(el.selectionStart!==el.selectionEnd)selected=countChars(el.value.slice(el.selectionStart,el.selectionEnd))}else{
-const sel=getSelectionForNode(target.el);if(sel&&!sel.isCollapsed)selected=countChars(sel.toString())}speedBefore={el:target.el,selected,type};
-if(type==="insertText"&&/^[\uDC00-\uDFFF]/u.test(event.data)){speedBefore.splitLength=speedLength(target)}}function recordTypingBurstActivity(target,event){
-const type=event.inputType;const before=speedBefore;speedBefore=null;if(!canMeasureSpeed(target)||event.isTrusted===false||event.isComposing||
-composing)return;const matching=before&&before.el===target.el&&before.type===type;speedSuggestion=null;if(type==="historyUndo"||type==="hist\
-oryRedo"){speedLast=null;if(matching)applySpeedHistory(target,speedLength(target)-before.length,type==="historyUndo");else speedEdits.delete(
-target.el);return}const chars=type==="insertText"?manualChars(event.data):0;if(chars){const selected=matching?before.selected||0:0;const delta=matching&&
-before.splitLength!=null?speedLength(target)-before.splitLength:chars-selected;if(delta||selected)recordSpeed(target,Math.max(0,delta+selected),
-delta)}else if(type==="insertLineBreak"||type==="insertParagraph"){recordSpeed(target,1,1-(matching?before.selected:0))}else if(matching&&/^delete(Content|Word|SoftLine|HardLine)/.
-test(type)){recordSpeed(target,0,Math.min(0,speedLength(target)-before.length))}else if(matching&&before.length!=null){excludeSpeedEdit(target,
-speedLength(target)-before.length)}else if(type!=="insertFromComposition"){speedLast=null;speedEdits.delete(target.el)}}function sendBackgroundMessage(payload,callback){
-if(typeof chrome==="undefined"||!chrome.runtime||!chrome.runtime.sendMessage){callback(null);return}try{chrome.runtime.sendMessage(payload,response=>{
-if(chrome.runtime.lastError){callback(null);return}callback(response||null)})}catch(_){callback(null)}}function flushClientLatency(){if(latencyFlushTimer){
-clearTimeout(latencyFlushTimer);latencyFlushTimer=null}if(pendingLatencySamples.length===0){pendingLatencySumMs=0;pendingLatencyCount=0;return}
-const entries=pendingLatencySamples.slice();pendingLatencySamples=[];pendingLatencySumMs=0;pendingLatencyCount=0;sendBackgroundMessage({type:"\
-T9_REPORT_LATENCY",entries},()=>{})}function reportClientLatency(ms,msgType,stage="client"){if(!Number.isFinite(ms)||ms<0||ms>6e4)return;if(stage===
-"client"){pendingLatencySumMs+=ms;pendingLatencyCount+=1}pendingLatencySamples.push({stage:stage==="render"?"render":"client",ms,msgType:msgType||
-""});if(pendingLatencySamples.length>=8){flushClientLatency();return}if(!latencyFlushTimer){latencyFlushTimer=setTimeout(()=>{latencyFlushTimer=
-null;flushClientLatency()},1500)}}function reportRenderLatency(renderStartMs,msgType){if(!Number.isFinite(renderStartMs))return;if(typeof requestAnimationFrame===
-"function"){requestAnimationFrame(()=>{const dt=performance.now()-renderStartMs;if(Number.isFinite(dt)&&dt>=0&&dt<6e4){reportClientLatency(dt,
-msgType,"render")}})}else{const dt=performance.now()-renderStartMs;if(Number.isFinite(dt)&&dt>=0&&dt<6e4){reportClientLatency(dt,msgType,"re\
-nder")}}}let visibleView=null;let viewTimer=null;function reportView(surface,event){sendBackgroundMessage({type:"T9_RECORD_USAGE_EVENT",kind:"\
-suggestion_view",surface,event},()=>{})}function finishSuggestionView(event){if(!visibleView)return;clearTimeout(viewTimer);const cur=visibleView;
-visibleView=null;reportView(cur.surface,cur.typing?"continued":event)}function continueSuggestionView(){if(!visibleView)return;visibleView.typing=
-true;clearTimeout(viewTimer);viewTimer=setTimeout(()=>finishSuggestionView("continued"),450)}function observeSuggestionView(target,info){const first=suggestions[0];
-const request=activeUsagePopup;if(!first||!request||!popupEl||!isOpen)return;requestAnimationFrame(()=>{if(request!==activeUsagePopup||!isOpen||
-!isTargetFocused(target)||document.hidden||!popupEl||!popupEl.classList.contains("is-open"))return;const rect=popupEl.getBoundingClientRect();
-if(!rect.width||!rect.height||rect.right<=0||rect.bottom<=0||rect.left>=window.innerWidth||rect.top>=window.innerHeight)return;const surface=popupEl.
-getAttribute("data-ghost-mode")||"popup";if(visibleView&&visibleView.el===target.el&&visibleView.start===info.start&&visibleView.first===first&&
-visibleView.surface===surface){clearTimeout(viewTimer);visibleView.typing=false;return}finishSuggestionView("closed");visibleView={el:target.
-el,start:info.start,first,surface,typing:false};reportView(surface,"shown")})}function markUsagePopupShown(target,wordInfo,mode){if(!target||
-!target.el||!wordInfo||isSensitiveField(target.el))return;const sig=mode==="next"?`${target.kind}:${wordInfo.start}:n:${wordInfo.prevWord||wordInfo.
-prevPunct||""}`:`${target.kind}:${wordInfo.start}:p`;if(activeUsagePopup&&activeUsagePopup.el===target.el&&activeUsagePopup.sig===sig){return}
-if(activeUsagePopup&&!activeUsagePopup.accepted&&!activeUsagePopup.dismissed){activeUsagePopup.dismissed=true;sendBackgroundMessage({type:"T\
-9_RECORD_USAGE_EVENT",kind:"suggestion_dismissed"},()=>{})}activeUsagePopup={sig,el:target.el,accepted:false,dismissed:false};sendBackgroundMessage(
+if(!canMeasureSpeed(target))return;const type=event.inputType;const bulk=/^(insertFromPaste|insertFromDrop|insertReplacementText)/.test(type)||
+type==="insertText"&&!manualChars(event.data);const measureLength=bulk||/^(delete|history)/.test(type);let selected=0;if(target.kind==="inpu\
+t"){const el=target.el;if(el.selectionStart!==el.selectionEnd)selected=countChars(el.value.slice(el.selectionStart,el.selectionEnd))}else{const sel=getSelectionForNode(
+target.el);if(sel&&!sel.isCollapsed)selected=countChars(sel.toString())}speedBefore={el:target.el,selected,type};if(measureLength)speedBefore.
+length=speedLength(target);if(bulk||speedEdits.get(target.el)?.ranges?.length&&!/^history/.test(type)){if(measureLength||target.kind!=="inpu\
+t"||target.el.selectionStart!==target.el.value.length){speedBefore.start=speedSelectionStart(target)}}if(type==="insertText"&&/^[\uDC00-\uDFFF]/u.
+test(event.data)){speedBefore.splitLength=speedLength(target)}}function recordTypingBurstActivity(target,event){const type=event.inputType;const before=speedBefore;
+speedBefore=null;if(!canMeasureSpeed(target)||event.isTrusted===false||event.isComposing||composing)return;const matching=before&&before.el===
+target.el&&before.type===type;speedSuggestion=null;if(type==="historyUndo"||type==="historyRedo"){speedLast=null;if(matching)applySpeedHistory(
+target,speedLength(target)-before.length,type==="historyUndo");else speedEdits.delete(target.el);return}const chars=type==="insertText"?manualChars(
+event.data):0;if(chars){const selected=matching?before.selected||0:0;const delta=matching&&before.splitLength!=null?speedLength(target)-before.
+splitLength:chars-selected;if(delta||selected){recordManualEdit(target,matching?before.start:null,selected,Math.max(0,delta+selected))}}else if(type===
+"insertLineBreak"||type==="insertParagraph"){recordManualEdit(target,matching?before.start:null,matching?before.selected:0,1)}else if(matching&&
+/^delete(Content|Word|SoftLine|HardLine)/.test(type)){const removed=Math.max(0,before.length-speedLength(target));const start=before.start!=
+null&&!before.selected&&type.endsWith("Backward")?before.start-removed:before.start;recordManualEdit(target,start,removed,0)}else if(matching&&
+before.length!=null){const delta=speedLength(target)-before.length;const removed=type.startsWith("delete")?-delta:before.selected;const change=speedRangeChange(
+target,before.start,removed,delta+removed,true);excludeSpeedEdit(target,delta,change)}else if(type!=="insertFromComposition"){speedLast=null;
+speedEdits.delete(target.el)}}function sendBackgroundMessage(payload,callback){if(typeof chrome==="undefined"||!chrome.runtime||!chrome.runtime.
+sendMessage){callback(null);return}try{chrome.runtime.sendMessage(payload,response=>{if(chrome.runtime.lastError){callback(null);return}callback(
+response||null)})}catch(_){callback(null)}}function flushClientLatency(){if(latencyFlushTimer){clearTimeout(latencyFlushTimer);latencyFlushTimer=
+null}if(pendingLatencySamples.length===0){pendingLatencySumMs=0;pendingLatencyCount=0;return}const entries=pendingLatencySamples.slice();pendingLatencySamples=
+[];pendingLatencySumMs=0;pendingLatencyCount=0;sendBackgroundMessage({type:"T9_REPORT_LATENCY",entries},()=>{})}function reportClientLatency(ms,msgType,stage="\
+client"){if(!Number.isFinite(ms)||ms<0||ms>6e4)return;if(stage==="client"){pendingLatencySumMs+=ms;pendingLatencyCount+=1}pendingLatencySamples.
+push({stage:stage==="render"?"render":"client",ms,msgType:msgType||""});if(pendingLatencySamples.length>=8){flushClientLatency();return}if(!latencyFlushTimer){
+latencyFlushTimer=setTimeout(()=>{latencyFlushTimer=null;flushClientLatency()},1500)}}function reportRenderLatency(renderStartMs,msgType){if(!Number.
+isFinite(renderStartMs))return;if(typeof requestAnimationFrame==="function"){requestAnimationFrame(()=>{const dt=performance.now()-renderStartMs;
+if(Number.isFinite(dt)&&dt>=0&&dt<6e4){reportClientLatency(dt,msgType,"render")}})}else{const dt=performance.now()-renderStartMs;if(Number.isFinite(
+dt)&&dt>=0&&dt<6e4){reportClientLatency(dt,msgType,"render")}}}let visibleView=null;let viewTimer=null;function reportView(surface,event){sendBackgroundMessage(
+{type:"T9_RECORD_USAGE_EVENT",kind:"suggestion_view",surface,event},()=>{})}function finishSuggestionView(event){if(!visibleView)return;clearTimeout(
+viewTimer);const cur=visibleView;visibleView=null;reportView(cur.surface,cur.typing?"continued":event)}function continueSuggestionView(){if(!visibleView)
+return;visibleView.typing=true;clearTimeout(viewTimer);viewTimer=setTimeout(()=>finishSuggestionView("continued"),450)}function observeSuggestionView(target,info){
+const first=suggestions[0];const request=activeUsagePopup;if(!first||!request||!popupEl||!isOpen)return;requestAnimationFrame(()=>{if(request!==
+activeUsagePopup||!isOpen||!isTargetFocused(target)||document.hidden||!popupEl||!popupEl.classList.contains("is-open"))return;const rect=popupEl.
+getBoundingClientRect();if(!rect.width||!rect.height||rect.right<=0||rect.bottom<=0||rect.left>=window.innerWidth||rect.top>=window.innerHeight)
+return;const surface=popupEl.getAttribute("data-ghost-mode")||"popup";if(visibleView&&visibleView.el===target.el&&visibleView.start===info.start&&
+visibleView.first===first&&visibleView.surface===surface){clearTimeout(viewTimer);visibleView.typing=false;return}finishSuggestionView("clos\
+ed");visibleView={el:target.el,start:info.start,first,surface,typing:false};reportView(surface,"shown")})}function markUsagePopupShown(target,wordInfo,mode){
+if(!target||!target.el||!wordInfo||isSensitiveField(target.el))return;const sig=mode==="next"?`${target.kind}:${wordInfo.start}:n:${wordInfo.
+prevWord||wordInfo.prevPunct||""}`:`${target.kind}:${wordInfo.start}:p`;if(activeUsagePopup&&activeUsagePopup.el===target.el&&activeUsagePopup.
+sig===sig){return}if(activeUsagePopup&&!activeUsagePopup.accepted&&!activeUsagePopup.dismissed){activeUsagePopup.dismissed=true;sendBackgroundMessage(
+{type:"T9_RECORD_USAGE_EVENT",kind:"suggestion_dismissed"},()=>{})}activeUsagePopup={sig,el:target.el,accepted:false,dismissed:false};sendBackgroundMessage(
 {type:"T9_RECORD_USAGE_EVENT",kind:"suggestion_shown"},()=>{})}function markUsagePopupClosed(){if(visibleView&&!visibleView.typing)finishSuggestionView(
 "closed");if(!activeUsagePopup)return;const cur=activeUsagePopup;activeUsagePopup=null;if(!cur.accepted&&!cur.dismissed){cur.dismissed=true;
 sendBackgroundMessage({type:"T9_RECORD_USAGE_EVENT",kind:"suggestion_dismissed"},()=>{})}}function getCursorContextSnapshot(target){if(!target||
@@ -2524,21 +2539,21 @@ if(!ran){scrollRepositionRaf=id||0}}return}latestRequestId+=1;if(!pendingAutoTri
 el})){layoutEpoch+=1;latestAutocorrectRequestId+=1;pendingAutoTrigger=null}hidePopup(true);hideAutocorrectToast(true);hideSelectionToolbar(true)}
 function handleCompositionEnd(event){composing=false;const session=speedComposition;speedComposition=null;if(isProgrammaticEdit)return;if(isFromOwnHost(
 event))return;const rawNode=getEventTarget(event);const target=resolveEditableTarget(rawNode)||resolveEditableTarget(getDeepActiveElement());
-if(!target||!isExtensionActiveOnSite(target.el))return;if(session&&session.el===target.el&&event.data){const n=countChars(event.data);recordSpeed(
-target,n,n-session.selected)}updateForTarget(target,{ignoreDismissed:true})}function activateRuntime(){if(runtimeActivated)return;runtimeActivated=
-true;initSettingsSync();if(typeof document.removeEventListener==="function"){document.removeEventListener("focusin",handleFocusInBootstrap,true);
-document.removeEventListener("input",handleInputBootstrap,true)}document.addEventListener("focusin",event=>{if(isFromOwnHost(event))return;checkSpaNavigation();
-const rawNode=getEventTarget(event);const target=resolveEditableTarget(rawNode)||resolveEditableTarget(getDeepActiveElement());if(target&&isExtensionActiveOnSite(
-target.el)){watchTargetAttributes(target.el)}else{stopWatchingTargetAttributes();if(isOpen||selToolbarOpen)hidePopup(true)}},true);document.
-addEventListener("beforeinput",captureSpeedBefore,true);document.addEventListener("beforeinput",handlePreviewInput,true);document.addEventListener(
-"input",handleInput,true);document.addEventListener("compositionstart",event=>{captureSpeedBefore(event);speedComposition=speedBefore;speedBefore=
-null;composing=true;latestRequestId+=1;latestAutocorrectRequestId+=1;pendingAutoTrigger=null;hidePopup(true)},true);document.addEventListener(
-"selectionchange",()=>{if(!isProgrammaticEdit&&suggestionContext&&!suggestionContext())hidePopup(true)},true);document.addEventListener("com\
-positionend",handleCompositionEnd,true);document.addEventListener("keydown",handleKeyDown,true);document.addEventListener("keyup",handleKeyUp,
-true);document.addEventListener("mouseup",handleMouseUp,true);document.addEventListener("focusout",handleFocusOut,true);document.addEventListener(
-"visibilitychange",()=>{if(document.hidden){lastAutocorrect=null;flushClientLatency();flushTypingStats(true);handleImmediateDismiss()}});window.
-addEventListener("popstate",checkSpaNavigation);window.addEventListener("hashchange",checkSpaNavigation);try{if(typeof navigation!=="undefin\
-ed"&&navigation&&typeof navigation.addEventListener==="function"){navigation.addEventListener("currententrychange",checkSpaNavigation)}}catch(_){}
+if(!target||!isExtensionActiveOnSite(target.el))return;if(session&&session.el===target.el&&event.data){const n=countChars(event.data);recordManualEdit(
+target,session.start,session.selected,n)}updateForTarget(target,{ignoreDismissed:true})}function activateRuntime(){if(runtimeActivated)return;
+runtimeActivated=true;initSettingsSync();if(typeof document.removeEventListener==="function"){document.removeEventListener("focusin",handleFocusInBootstrap,
+true);document.removeEventListener("input",handleInputBootstrap,true)}document.addEventListener("focusin",event=>{if(isFromOwnHost(event))return;
+checkSpaNavigation();const rawNode=getEventTarget(event);const target=resolveEditableTarget(rawNode)||resolveEditableTarget(getDeepActiveElement());
+if(target&&isExtensionActiveOnSite(target.el)){watchTargetAttributes(target.el)}else{stopWatchingTargetAttributes();if(isOpen||selToolbarOpen)
+hidePopup(true)}},true);document.addEventListener("beforeinput",captureSpeedBefore,true);document.addEventListener("beforeinput",handlePreviewInput,
+true);document.addEventListener("input",handleInput,true);document.addEventListener("compositionstart",event=>{captureSpeedBefore(event);speedComposition=
+speedBefore;speedBefore=null;composing=true;latestRequestId+=1;latestAutocorrectRequestId+=1;pendingAutoTrigger=null;hidePopup(true)},true);
+document.addEventListener("selectionchange",()=>{if(!isProgrammaticEdit&&suggestionContext&&!suggestionContext())hidePopup(true)},true);document.
+addEventListener("compositionend",handleCompositionEnd,true);document.addEventListener("keydown",handleKeyDown,true);document.addEventListener(
+"keyup",handleKeyUp,true);document.addEventListener("mouseup",handleMouseUp,true);document.addEventListener("focusout",handleFocusOut,true);
+document.addEventListener("visibilitychange",()=>{if(document.hidden){lastAutocorrect=null;flushClientLatency();flushTypingStats(true);handleImmediateDismiss()}});
+window.addEventListener("popstate",checkSpaNavigation);window.addEventListener("hashchange",checkSpaNavigation);try{if(typeof navigation!=="\
+undefined"&&navigation&&typeof navigation.addEventListener==="function"){navigation.addEventListener("currententrychange",checkSpaNavigation)}}catch(_){}
 window.addEventListener("blur",()=>{lastAutocorrect=null;lastAcceptedSuggestion=null;flushClientLatency();flushTypingStats(true);handleImmediateDismiss()});
 window.addEventListener("scroll",handleScrollEvent,{capture:true,passive:true});window.addEventListener("resize",()=>{mirrorStyleCache=null;
 handleImmediateDismiss()},{passive:true});debugLog("Ленивая инициализация: настройки и обработчики ввода активированы при первом фокусе")}
