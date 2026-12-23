@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <title>T9 E2E Fixture — cross-host iframe & dynamic fields</title>
+  <style>
+    body { margin: 24px; font-family: system-ui, sans-serif; display: grid; gap: 16px; }
+    #editor, #dyn-input {
+      width: 420px;
+      font-size: 15px;
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+    }
+    #editor { height: 70px; }
+    iframe { width: 620px; height: 220px; border: 1px solid #94a3b8; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <textarea id="editor" spellcheck="true" placeholder="Parent textarea"></textarea>
+  <input id="dyn-input" type="text" placeholder="Dynamic field" />
+  <iframe id="child-frame"></iframe>
+  <iframe id="same-frame" src="/textarea.html"></iframe>
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const childUrl = params.get('child');
+      if (childUrl) {
+        document.getElementById('child-frame').src = childUrl;
+      }
+    })();
+  </script>
+</body>
+</html>

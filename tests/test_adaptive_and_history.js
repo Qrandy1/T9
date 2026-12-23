@@ -350,6 +350,10 @@ async function run() {
   assert.strictEqual(storageData.suppressedAutocorrects['кок\tкак'].undoCount, 1);
   assert.strictEqual(storageData.suppressedAutocorrects['кок\tкак'].suppressed, false);
 
+  const firstUndo = storageData.autocorrectLog.at(-1);
+  const replay = {type: 'T9_MARK_AUTOCORRECT_UNDO', id: firstUndo.id, original: 'кок', replaced: 'как'};
+  assert.strictEqual((await clientChrome.runtime.sendMessage(replay)).duplicate, true);
+  assert.strictEqual(storageData.suppressedAutocorrects['кок\tкак'].undoCount, 1);
   await typeAndSpace('привет кок');
   assert.strictEqual(inp.value, 'привет как ', 'After 1 undo, pair is not suppressed yet');
   pressBackspaceSync(inp);
@@ -357,6 +361,7 @@ async function run() {
   assert.strictEqual(storageData.suppressedAutocorrects['кок\tкак'].undoCount, 2);
   assert.strictEqual(storageData.suppressedAutocorrects['кок\tкак'].suppressed, true);
 
+  assert.notStrictEqual(storageData.autocorrectLog.at(-1).id, firstUndo.id);
   const host = doc.getElementById('ru-t9-extension-host');
   const toastText = host.shadowRoot.querySelector('.t9-toast');
   assert(toastText.textContent.includes('отключена'), `Expected adaptive disable toast, got "${toastText.textContent}"`);
@@ -501,6 +506,13 @@ async function run() {
   const diagRowBtns = optDoc.querySelectorAll('.diag-action-btn');
   assert(diagRowBtns.length >= 2 && diagRowBtns[0].cells === undefined);
 
+  const pending = {id: 'adaptive-pending', original: 'затвра', replaced: 'завтра', reason: 'typo'};
+  await clientChrome.runtime.sendMessage({type: 'T9_LOG_AUTOCORRECT', ...pending});
+  await clientChrome.runtime.sendMessage({type: 'T9_MARK_AUTOCORRECT_UNDO', ...pending});
+  await tick(40);
+  assert(optDoc.getElementById('suppressed-rules-count').textContent.includes('пар с одной отменой без запрета — 1'));
+  assert.strictEqual(rulesList.childNodes.length, 2);
+
   // Backup export preserves suppressedAutocorrects, clear clears it, import restores it
   optDoc.getElementById('btn-export-json').click();
   await tick(30);
@@ -510,7 +522,7 @@ async function run() {
   optDoc.getElementById('btn-clear-autocorrect-log').click();
   await tick(30);
   assert.strictEqual(storageData.autocorrectLog.length, 0, 'Clear log button must clear autocorrectLog');
-  assert(Object.keys(storageData.suppressedAutocorrects).length === 2, 'Clearing log must preserve adaptive rules');
+  assert(Object.keys(storageData.suppressedAutocorrects).length === 3, 'Clearing log must preserve adaptive rules');
 
   optDoc.getElementById('btn-clear-suppressed-rules').click();
   await tick(30);
@@ -522,12 +534,26 @@ async function run() {
   await tick(40);
   assert(storageData.suppressedAutocorrects['првиет\t*'], 'JSON import must restore suppressedAutocorrects');
 
+  assert.strictEqual(storageData.suppressedAutocorrects['затвра\tзавтра'].suppressed, false);
+  const restarted = require('./helpers/mock_env').createRuntimeHarness(ROOT, {
+    initialStorage: {suppressedAutocorrects: clone(storageData.suppressedAutocorrects)}
+  });
+  const afterRestart = await restarted.sendBgMessage({type: 'T9_STATS'});
+  assert.strictEqual(afterRestart.suppressedCount, 2);
+  assert.strictEqual(afterRestart.usageMetrics.semanticGate.eligibleApplied, 0);
+  assert.strictEqual(afterRestart.suppressedAutocorrects['кок\tкак'].undoCount, 2);
+  assert.strictEqual(afterRestart.suppressedAutocorrects['затвра\tзавтра'].undoCount, 1);
+  const second = {...pending, id: 'after-restart'};
+  await restarted.sendBgMessage({type: 'T9_LOG_AUTOCORRECT', ...second});
+  await restarted.sendBgMessage({type: 'T9_MARK_AUTOCORRECT_UNDO', ...second});
+  assert.strictEqual((await restarted.sendBgMessage({type: 'T9_STATS'})).suppressedCount, 3);
+
   // Remove one rule via × button in options
   const delRuleBtn = optDoc.getElementById('suppressed-rules-list').querySelector('.row-del');
   assert(delRuleBtn);
   delRuleBtn.click();
   await tick(30);
-  assert.strictEqual(Object.keys(storageData.suppressedAutocorrects).length, 1);
+  assert.strictEqual(Object.keys(storageData.suppressedAutocorrects).length, 2);
   console.log('✓ Options history table actions, rules list, clear buttons, #data hash & backup verified');
 }
 

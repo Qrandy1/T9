@@ -972,16 +972,18 @@ async function main() {
 
   const ksrPayload = {
     schemaVersion: 1,
+    split: 'validation',
     createdAt: '2026-12-19',
-    note: 'Held-out KSR benchmark built strictly from external validation/test corpora. Do NOT tune heuristics on this set.',
+    note: 'Validation KSR benchmark (former holdout, already observed during Stage 16.5 selection; keep for comparison and rule/weight selection). For release acceptance use scripts/release_test/ksr.json.',
     sources,
     decontamination: { minNgram: 5, dev5GramCount: dev5Grams.size, devOverlapCount: 0 },
     sentences: ksrSentences
   };
   const predictPayload = {
     schemaVersion: 1,
+    split: 'validation',
     createdAt: '2026-12-19',
-    note: 'Held-out Predict benchmark built strictly from external validation/test corpora. Do NOT tune heuristics on this set.',
+    note: 'Validation Predict benchmark (former holdout, already observed during Stage 16.5 selection; keep for comparison and rule/weight selection). For release acceptance use scripts/release_test/predict.json.',
     sources,
     decontamination: { minNgram: 5, dev5GramCount: dev5Grams.size, devOverlapCount: 0 },
     cases: predictCases

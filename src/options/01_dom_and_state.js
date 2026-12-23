@@ -29,6 +29,7 @@
   const MAX_BIGRAMS = 2000;
   const MAX_TRIGRAMS = 1500;
   const MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024;
+  const BACKUP_SCHEMA_VERSION = 2;
   const COMBINED_PATTERNS = REGISTRY ? REGISTRY.buildCombinedPatterns(LANGUAGES_LIST) : null;
   const PURE_LEARNABLE_RE = COMBINED_PATTERNS
     ? COMBINED_PATTERNS.learnableWordRe
@@ -74,6 +75,11 @@
   const optDoubleSpaceEl = document.getElementById('opt-double-space');
   const optAutoCapEl = document.getElementById('opt-auto-cap');
   const optSmartRuCommasEl = document.getElementById('opt-smart-ru-commas');
+  const optTypographySpacesEl = document.getElementById('opt-typography-spaces');
+  const optTypographyQuotesEl = document.getElementById('opt-typography-quotes');
+  const optTypographyEllipsisEl = document.getElementById('opt-typography-ellipsis');
+  const optTypographyDashEl = document.getElementById('opt-typography-dash');
+  const optTypographyRangesEl = document.getElementById('opt-typography-ranges');
   const optIgnoreUppercaseEl = document.getElementById('opt-ignore-uppercase');
   const optIgnoreDigitsEl = document.getElementById('opt-ignore-digits');
   const optIgnoreUrlsEl = document.getElementById('opt-ignore-urls');
@@ -113,6 +119,7 @@
 
   // Tab 4 controls + Live Preview
   const themeRadios = Array.from(document.querySelectorAll('input[name="theme"]'));
+  const optGhostDisplayEl = document.getElementById('opt-ghost-display');
   const optPopupLayoutEl = document.getElementById('opt-popup-layout');
   const optPopupPlacementEl = document.getElementById('opt-popup-placement');
   const optPopupFontSizeEl = document.getElementById('opt-popup-font-size');
@@ -206,6 +213,11 @@
   const btnImportJsonEl = document.getElementById('btn-import-json');
   const inputImportJsonEl = document.getElementById('input-import-json');
   const backupFeedbackEl = document.getElementById('backup-feedback');
+  const importConfirmBoxEl = document.getElementById('import-confirm-box');
+  const importConfirmSummaryEl = document.getElementById('import-confirm-summary');
+  const importDroppedListEl = document.getElementById('import-dropped-list');
+  const btnImportConfirmEl = document.getElementById('btn-import-confirm');
+  const btnImportCancelEl = document.getElementById('btn-import-cancel');
   const btnResetSettingsEl = document.getElementById('btn-reset-settings');
   const btnResetAllEl = document.getElementById('btn-reset-all');
   const resetFeedbackEl = document.getElementById('reset-feedback');
@@ -265,5 +277,6 @@
   let editingSnippetKey = null;
   let confirmClearDictArmed = false;
   let confirmResetAllArmed = false;
+  let pendingImportResult = null;
   let recordingTarget = null; // 'layoutHotkey' | 'pauseTabHotkey' | null
 

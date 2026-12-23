@@ -28,13 +28,40 @@ const MAX_SUGGESTION_DISMISSALS = 300;
 const MAX_TYPING_STATS_DAYS = 30;
 const MAX_TYPO_PAIRS = 100;
 const MAX_SPEED_SAMPLES = 30;
-const USAGE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet'];
+const USAGE_METRICS_VERSION = 2;
+const USAGE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet', 'punctuation'];
 const USAGE_AUTOCORRECT_TYPE_SET = new Set(USAGE_AUTOCORRECT_TYPES);
+const USAGE_CORE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph'];
+const USAGE_CORE_AUTOCORRECT_TYPE_SET = new Set(USAGE_CORE_AUTOCORRECT_TYPES);
+const VIEW_TYPES = ['inline', 'chip', 'popup'];
+const VIEW_EVENTS = ['shown', 'accepted', 'closed', 'continued'];
 const USAGE_SUGGESTION_SOURCES = ['neural', 'ngram', 'morph', 'userDict', 'session'];
 const USAGE_SUGGESTION_SOURCE_SET = new Set(USAGE_SUGGESTION_SOURCES);
 const USAGE_LATENCY_BOUNDS_MS = [0.5, 1, 2, 4, 8, 16, 32, 64, 128];
 const USAGE_LATENCY_BUCKET_COUNT = USAGE_LATENCY_BOUNDS_MS.length + 1;
+const USAGE_LATENCY_STAGES = ['ready', 'engine', 'client', 'render'];
+const USAGE_LATENCY_STAGE_SET = new Set(USAGE_LATENCY_STAGES);
+const USAGE_LATENCY_MSG_TYPES = ['T9_QUERY', 'T9_NEXT_WORD', 'T9_AUTOCORRECT'];
+const USAGE_LATENCY_MSG_TYPE_SET = new Set(USAGE_LATENCY_MSG_TYPES);
 const MAX_RECENT_AC_METRIC_IDS = 120;
+const MAX_LEARNING_ACTION_LEDGER = 200;
+const MAX_UNDONE_ACTION_IDS = 300;
+const FULL_RESET_USER_KEYS = [
+  'userDict',
+  'ignoredWords',
+  'suppressedAutocorrects',
+  'userBoosts',
+  'userBoostTimestamps',
+  'userBigrams',
+  'userTrigrams',
+  'unknownCounts',
+  'userSnippets',
+  'autocorrectLog',
+  'punctuationUndoCounts',
+  'suggestionDismissals',
+  'typingStats',
+  'usageMetrics'
+];
 const SYMSPELL_CHUNK_SIZE = 2500;
 const INDEX_CACHE_DB_NAME = 't9-index-cache';
 const INDEX_CACHE_STORE_NAME = 'snapshots';
@@ -196,6 +223,227 @@ let pendingSelfTypingStatsWrites = 0;
 let saveUsageMetricsTimer = null;
 let pendingSelfUsageMetricsWrites = 0;
 
+let storageResetEpoch = 0;
+const pendingStorageWrites = new Set();
+const pendingIdbWrites = new Set();
+const learningActionLedger = new Map(); // actionId -> { rolledBack, mutations }
+const undoneActionIds = new Set();
+const cancelledActionIds = new Set();
+const incognitoIgnoredByScope = new Map(); // scopeKey -> Set<word> (RAM-only)
+const incognitoSuppressedWordsByScope = new Map(); // scopeKey -> Set<orig> (RAM-only)
+const incognitoSuppressedPairsByScope = new Map(); // scopeKey -> Set<orig\trepl> (RAM-only)
+let activeIncognitoOverrides = null;
+
+function cancelAllPendingPersistTimers() {
+  if (saveBoostsTimer) {
+    clearTimeout(saveBoostsTimer);
+    saveBoostsTimer = null;
+  }
+  if (saveBigramsTimer) {
+    clearTimeout(saveBigramsTimer);
+    saveBigramsTimer = null;
+  }
+  if (saveTrigramsTimer) {
+    clearTimeout(saveTrigramsTimer);
+    saveTrigramsTimer = null;
+  }
+  if (saveUnknownTimer) {
+    clearTimeout(saveUnknownTimer);
+    saveUnknownTimer = null;
+  }
+  if (saveDismissalsTimer) {
+    clearTimeout(saveDismissalsTimer);
+    saveDismissalsTimer = null;
+  }
+  if (saveTypingStatsTimer) {
+    clearTimeout(saveTypingStatsTimer);
+    saveTypingStatsTimer = null;
+  }
+  if (saveUsageMetricsTimer) {
+    clearTimeout(saveUsageMetricsTimer);
+    saveUsageMetricsTimer = null;
+  }
+}
+
+function trackIdbWritePromise(promise) {
+  if (!promise || typeof promise.then !== 'function') return promise;
+  pendingIdbWrites.add(promise);
+  const cleanup = () => pendingIdbWrites.delete(promise);
+  promise.then(cleanup, cleanup);
+  return promise;
+}
+
+function storageLocalSetAsync(patch, expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) {
+    return Promise.resolve({ skipped: true });
+  }
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local || typeof chrome.storage.local.set !== 'function') {
+    return Promise.resolve();
+  }
+  const p = new Promise((resolve, reject) => {
+    let settled = false;
+    const ok = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err instanceof Error ? err : new Error(String(err || 'Storage write failed')));
+    };
+    try {
+      const ret = chrome.storage.local.set(patch, () => {
+        const lastErr = typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.lastError;
+        if (lastErr) fail(lastErr.message || lastErr);
+        else ok();
+      });
+      if (ret && typeof ret.then === 'function') {
+        ret.then(ok, fail);
+      }
+    } catch (err) {
+      fail(err);
+    }
+  });
+  pendingStorageWrites.add(p);
+  const cleanup = () => pendingStorageWrites.delete(p);
+  p.then(cleanup, cleanup);
+  return p;
+}
+
+function storageLocalClearAsync() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local || typeof chrome.storage.local.clear !== 'function') {
+    return Promise.resolve();
+  }
+  const p = new Promise((resolve, reject) => {
+    let settled = false;
+    const ok = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err instanceof Error ? err : new Error(String(err || 'Storage clear failed')));
+    };
+    try {
+      const ret = chrome.storage.local.clear(() => {
+        const lastErr = typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.lastError;
+        if (lastErr) fail(lastErr.message || lastErr);
+        else ok();
+      });
+      if (ret && typeof ret.then === 'function') {
+        ret.then(ok, fail);
+      }
+    } catch (err) {
+      fail(err);
+    }
+  });
+  pendingStorageWrites.add(p);
+  const cleanup = () => pendingStorageWrites.delete(p);
+  p.then(cleanup, cleanup);
+  return p;
+}
+
+function getIncognitoScopeKey(sender) {
+  if (sender && sender.tab && typeof sender.tab.id === 'number') {
+    return `tab:${sender.tab.id}`;
+  }
+  return 'incognito:session';
+}
+
+function clearIncognitoScope(scopeKey) {
+  if (!scopeKey) return;
+  incognitoIgnoredByScope.delete(scopeKey);
+  incognitoSuppressedWordsByScope.delete(scopeKey);
+  incognitoSuppressedPairsByScope.delete(scopeKey);
+}
+
+function addIncognitoIgnoredWord(sender, rawWord) {
+  const word = String(rawWord || '').trim().toLowerCase();
+  if (!word || /\s/.test(word)) {
+    return { added: false, reason: 'invalid' };
+  }
+  const scopeKey = getIncognitoScopeKey(sender);
+  let set = incognitoIgnoredByScope.get(scopeKey);
+  if (!set) {
+    set = new Set();
+    incognitoIgnoredByScope.set(scopeKey, set);
+  }
+  const existed = set.has(word);
+  set.add(word);
+  return { added: true, alreadyExisted: existed, temporary: true, persisted: false, scope: 'incognito', word };
+}
+
+function addIncognitoSuppressedAutocorrect(sender, rawOriginal, rawReplaced, mode) {
+  const orig = String(rawOriginal || '').trim().toLowerCase();
+  const repl = String(rawReplaced || '').trim().toLowerCase();
+  if (!orig) return null;
+  const scopeKey = getIncognitoScopeKey(sender);
+  const usePair = mode === 'pair' && repl && repl !== '*' && repl !== orig;
+  if (usePair) {
+    let pairs = incognitoSuppressedPairsByScope.get(scopeKey);
+    if (!pairs) {
+      pairs = new Set();
+      incognitoSuppressedPairsByScope.set(scopeKey, pairs);
+    }
+    const key = `${orig}\t${repl}`;
+    pairs.add(key);
+    return { key, temporary: true, persisted: false, scope: 'incognito' };
+  }
+  let words = incognitoSuppressedWordsByScope.get(scopeKey);
+  if (!words) {
+    words = new Set();
+    incognitoSuppressedWordsByScope.set(scopeKey, words);
+  }
+  words.add(orig);
+  return { key: `${orig}\t*`, temporary: true, persisted: false, scope: 'incognito' };
+}
+
+function getIncognitoOverrides(sender) {
+  if (!sender || !sender.tab || sender.tab.incognito !== true) return null;
+  const scopeKey = getIncognitoScopeKey(sender);
+  const ignoredSet = incognitoIgnoredByScope.get(scopeKey) || null;
+  const suppressedWordsSet = incognitoSuppressedWordsByScope.get(scopeKey) || null;
+  const suppressedPairsSet = incognitoSuppressedPairsByScope.get(scopeKey) || null;
+  if (
+    (!ignoredSet || ignoredSet.size === 0) &&
+    (!suppressedWordsSet || suppressedWordsSet.size === 0) &&
+    (!suppressedPairsSet || suppressedPairsSet.size === 0)
+  ) {
+    return null;
+  }
+  return { ignoredSet, suppressedWordsSet, suppressedPairsSet };
+}
+
+function getEffectiveIgnoredWordsSet(overrides) {
+  const ov = overrides !== undefined ? overrides : activeIncognitoOverrides;
+  if (!ov || !ov.ignoredSet || ov.ignoredSet.size === 0) return ignoredWordsSet;
+  const merged = new Set(ignoredWordsSet);
+  for (const w of ov.ignoredSet) merged.add(w);
+  return merged;
+}
+
+function runWithIncognitoOverrides(overrides, fn) {
+  if (!overrides) return fn();
+  const prev = activeIncognitoOverrides;
+  activeIncognitoOverrides = overrides;
+  try {
+    return fn();
+  } finally {
+    activeIncognitoOverrides = prev;
+  }
+}
+
+const NOOP_QUERY_CACHE = {
+  get: () => undefined,
+  set: () => {},
+  clear: () => {},
+  deleteWhere: () => {},
+  getStats: () => ({ size: 0, capacity: 0, hits: 0, misses: 0, hitRate: 0 })
+};
+
 function rebuildIgnoredWordsCache() {
   const nextSet = new Set();
   const keys = Object.keys(ignoredWords);
@@ -208,8 +456,14 @@ function rebuildIgnoredWordsCache() {
 }
 
 function isIgnoredWord(word) {
-  if (!word || ignoredWordsSet.size === 0) return false;
-  return ignoredWordsSet.has(String(word).trim().toLowerCase());
+  if (!word) return false;
+  const low = String(word).trim().toLowerCase();
+  if (!low) return false;
+  if (ignoredWordsSet.size > 0 && ignoredWordsSet.has(low)) return true;
+  if (activeIncognitoOverrides && activeIncognitoOverrides.ignoredSet && activeIncognitoOverrides.ignoredSet.has(low)) {
+    return true;
+  }
+  return false;
 }
 
 function isLearnableWord(word, allowDigits) {
@@ -219,7 +473,29 @@ function isLearnableWord(word, allowDigits) {
   return PURE_LEARNABLE_RE.test(word);
 }
 
-function getEngineContext(nowMs) {
+function getEngineContext(nowMs, overrides) {
+  const ov = overrides !== undefined ? overrides : activeIncognitoOverrides;
+  let effectiveIgnored = ignoredWordsSet;
+  let effectiveSupWords = suppressedAutocorrectWords;
+  let effectiveSupPairs = suppressedAutocorrectPairs;
+  let effectiveCache = queryCache;
+
+  if (ov) {
+    if (ov.ignoredSet && ov.ignoredSet.size > 0) {
+      effectiveIgnored = new Set(ignoredWordsSet);
+      for (const w of ov.ignoredSet) effectiveIgnored.add(w);
+    }
+    if (ov.suppressedWordsSet && ov.suppressedWordsSet.size > 0) {
+      effectiveSupWords = new Set(suppressedAutocorrectWords);
+      for (const w of ov.suppressedWordsSet) effectiveSupWords.add(w);
+    }
+    if (ov.suppressedPairsSet && ov.suppressedPairsSet.size > 0) {
+      effectiveSupPairs = new Set(suppressedAutocorrectPairs);
+      for (const p of ov.suppressedPairsSet) effectiveSupPairs.add(p);
+    }
+    effectiveCache = NOOP_QUERY_CACHE;
+  }
+
   return {
     registry: REGISTRY,
     foldCfg: FOLD_CFG,
@@ -227,11 +503,11 @@ function getEngineContext(nowMs) {
     userDict,
     userDictEntries,
     userDictByFirstChar,
-    ignoredWordsSet,
+    ignoredWordsSet: effectiveIgnored,
     slangWordsSet,
     slangWordsNormSet,
-    suppressedAutocorrectWords,
-    suppressedAutocorrectPairs,
+    suppressedAutocorrectWords: effectiveSupWords,
+    suppressedAutocorrectPairs: effectiveSupPairs,
     dismissalsByPrefix,
     userBoosts,
     userBoostTimestamps,
@@ -248,7 +524,7 @@ function getEngineContext(nowMs) {
     semanticEmbeddings,
     ruMorph,
     neuralLm,
-    queryCache,
+    queryCache: effectiveCache,
     nowMs: Number.isFinite(nowMs) ? nowMs : undefined
   };
 }
@@ -439,6 +715,7 @@ function normalizeAutocorrectLogList(rawList) {
       replaced,
       prevWord: item.prevWord ? String(item.prevWord) : '',
       undoneByBackspace: Boolean(item.undoneByBackspace),
+      lateEdited: item.lateEdited === true,
       timestamp: Number(item.timestamp) || Date.now()
     });
   }

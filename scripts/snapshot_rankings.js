@@ -171,7 +171,16 @@ function top5(arr) {
 }
 
 function clearCaches(ctx) {
-  vm.runInContext('queryCache.clear(); if (typeof T9_ENGINE.clearNeuralContextCache === "function") T9_ENGINE.clearNeuralContextCache();', ctx);
+  vm.runInContext(
+    `queryCache.clear();
+     if (typeof neuralLm !== "undefined" && neuralLm && typeof T9_ENGINE.clearNeuralContextCache === "function") {
+       T9_ENGINE.clearNeuralContextCache(neuralLm);
+       if ((neuralLm.ctxCache && neuralLm.ctxCache.size !== 0) || (neuralLm.kvCache && neuralLm.kvCache.size !== 0)) {
+         throw new Error("Failed to clear neural context/KV caches");
+       }
+     }`,
+    ctx
+  );
 }
 
 async function snapshotPredictCases(send, ctx, cases) {

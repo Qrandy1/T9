@@ -187,6 +187,38 @@ const VALID_WORDS = [
   'программируемыми', 'достопримечательностями', 'сосредоточенности'
 ];
 
+// Валидные контекстные пары — проверка на 0 ложных замен в контексте (D1)
+const VALID_CONTEXT_PAIRS = [
+  { prevWord: 'привет', word: 'как' },
+  { prevWord: 'как', word: 'дела' },
+  { prevWord: 'спасибо', word: 'большое' },
+  { prevWord: 'доброе', word: 'утро' },
+  { prevWord: 'добрый', word: 'вечер' },
+  { prevWord: 'good', word: 'morning' },
+  { prevWord: 'how', word: 'are' },
+  { prevWord: 'без', word: 'проблем' },
+  { prevWord: 'для', word: 'работы' },
+  { prevWord: 'к', word: 'сожалению' },
+  { prevWord: 'на', word: 'столе' },
+  { prevWord: 'в', word: 'доме' },
+  { prevWord: 'о', word: 'проекте' },
+  { prevWord: 'после', word: 'обеда' },
+  { prevWord: 'looking', word: 'forward' },
+  { prevWord: 'thank', word: 'you' }
+];
+
+// Корректные предложения — пословный прогон T9_AUTOCORRECT с левым контекстом (0 FP)
+const VALID_SENTENCES = [
+  'Привет как дела сегодня',
+  'Спасибо большое за помощь с проектом',
+  'В новом доме на столе лежит книга',
+  'Мы обсудили договор после обеда в офисе',
+  'Please send the final report before Friday',
+  'We need to check the server status today',
+  'Looking forward to seeing you tomorrow morning',
+  'Айнар и Алиса обсудили новый релиз плагина'
+];
+
 function createRuntimeEnv() {
   const storageData = {
     autocorrectAggressiveness: 'normal',
@@ -401,8 +433,18 @@ async function runBenchmark() {
   let typoHits = 0;
   let queryElapsedSumMs = 0;
   let queryCount = 0;
+  let apiErrors = 0;
   const typoFails = [];
   const groupStats = Object.create(null);
+
+  function assertApiOk(res, contextLabel) {
+    if (!res || res.ok !== true) {
+      apiErrors += 1;
+      console.error(`  [API ERROR] ${contextLabel}: ${JSON.stringify(res)}`);
+      return false;
+    }
+    return true;
+  }
 
   for (const tc of TYPO_CASES) {
     if (!groupStats[tc.group]) groupStats[tc.group] = { pass: 0, total: 0 };
@@ -416,8 +458,9 @@ async function runBenchmark() {
     });
     queryElapsedSumMs += performance.now() - t0;
     queryCount += 1;
+    assertApiOk(res, `T9_AUTOCORRECT("${tc.word}")`);
 
-    const actual = res && res.autocorrect ? res.autocorrect : null;
+    const actual = res && res.ok === true && res.autocorrect ? res.autocorrect : null;
     if (actual === tc.expected) {
       typoHits += 1;
       groupStats[tc.group].pass += 1;
@@ -428,6 +471,7 @@ async function runBenchmark() {
         prevWord: tc.prevWord || '',
         limit: 5
       });
+      assertApiOk(qRes, `T9_QUERY("${tc.word}")`);
       typoFails.push({
         group: tc.group,
         word: tc.prevWord ? `${tc.prevWord} + "${tc.word}"` : tc.word,
@@ -441,47 +485,105 @@ async function runBenchmark() {
   let fpCount = 0;
   const fpList = [];
   for (const vw of VALID_WORDS) {
-    // Эмулируем верхний регистр для аббревиатур, как в реальном вводе:
-    const isAllCaps = vw.length >= 2 && vw === vw.toUpperCase() && vw !== vw.toLowerCase();
-    const res = isAllCaps
-      ? { autocorrect: null } // Но проверим также прямой вызов для реальной проверки engine/bg!
-      : null;
-
     const directRes = await send({ type: 'T9_AUTOCORRECT', word: vw });
-    const actual = directRes && directRes.autocorrect ? applyCaseSimple(directRes.autocorrect, vw) : null;
+    assertApiOk(directRes, `VALID_WORDS("${vw}")`);
+    const actual = directRes && directRes.ok === true && directRes.autocorrect ? applyCaseSimple(directRes.autocorrect, vw) : null;
     if (actual && actual !== vw) {
       fpCount += 1;
-      fpList.push({ word: vw, got: actual });
-    } else if (res && res.autocorrect) {
-      // unused
+      fpList.push({ scope: 'word', word: vw, got: actual });
+    }
+  }
+
+  let ctxFpCount = 0;
+  for (const cp of VALID_CONTEXT_PAIRS) {
+    const directRes = await send({ type: 'T9_AUTOCORRECT', word: cp.word, prevWord: cp.prevWord });
+    assertApiOk(directRes, `VALID_CONTEXT_PAIRS("${cp.prevWord} ${cp.word}")`);
+    const actual = directRes && directRes.ok === true && directRes.autocorrect ? applyCaseSimple(directRes.autocorrect, cp.word) : null;
+    if (actual && actual.toLowerCase() !== cp.word.toLowerCase()) {
+      ctxFpCount += 1;
+      fpList.push({ scope: 'context_pair', word: `${cp.prevWord} + ${cp.word}`, got: actual });
+    }
+  }
+
+  let sentFpCount = 0;
+  let sentWordsChecked = 0;
+  for (const sent of VALID_SENTENCES) {
+    const words = sent.split(/\s+/).filter(Boolean);
+    for (let i = 0; i < words.length; i += 1) {
+      const w = words[i];
+      const prevWord = i > 0 ? words[i - 1] : '';
+      const prev2Word = i > 1 ? words[i - 2] : '';
+      const leftContext = words.slice(Math.max(0, i - 8), i);
+      sentWordsChecked += 1;
+      const directRes = await send({
+        type: 'T9_AUTOCORRECT',
+        word: w,
+        prevWord,
+        prev2Word,
+        leftContext
+      });
+      assertApiOk(directRes, `VALID_SENTENCES("${sent}" [${w}])`);
+      const actual = directRes && directRes.ok === true && directRes.autocorrect ? applyCaseSimple(directRes.autocorrect, w) : null;
+      if (actual && actual.toLowerCase() !== w.toLowerCase()) {
+        sentFpCount += 1;
+        fpList.push({ scope: 'sentence', word: `${sent} [${w}]`, got: actual });
+      }
     }
   }
 
   const typoAcc = (typoHits / TYPO_CASES.length) * 100;
   const fpRate = (fpCount / VALID_WORDS.length) * 100;
 
-  // Проверка калибровки режимов агрессивности (soft / normal / strict)
-  const sampleSubset = TYPO_CASES.slice(0, 35);
-  const modeSummary = {};
+  // Раздельная полная матрица режимов агрессивности (soft / normal / strict), включая "Айнар" в strict (D1)
+  const modeMatrix = {};
   for (const mode of ['soft', 'normal', 'strict']) {
     let mHits = 0;
-    for (const tc of sampleSubset) {
+    for (const tc of TYPO_CASES) {
       const mr = await send({
         type: 'T9_AUTOCORRECT',
         word: tc.word,
         prevWord: tc.prevWord || '',
         aggressiveness: mode
       });
-      if (mr && mr.autocorrect === tc.expected) mHits += 1;
+      assertApiOk(mr, `mode=${mode} typo("${tc.word}")`);
+      if (mr && mr.ok === true && mr.autocorrect === tc.expected) mHits += 1;
     }
-    let mFp = 0;
+    const wordFps = [];
     for (const vw of VALID_WORDS) {
       const vr = await send({ type: 'T9_AUTOCORRECT', word: vw, aggressiveness: mode });
-      const act = vr && vr.autocorrect ? applyCaseSimple(vr.autocorrect, vw) : null;
-      if (act && act !== vw) mFp += 1;
+      assertApiOk(vr, `mode=${mode} valid("${vw}")`);
+      const act = vr && vr.ok === true && vr.autocorrect ? applyCaseSimple(vr.autocorrect, vw) : null;
+      if (act && act !== vw) wordFps.push({ word: vw, got: act });
     }
-    modeSummary[mode] = `${mHits}/${sampleSubset.length} опечаток, FP=${mFp}/${VALID_WORDS.length}`;
+    const ctxFps = [];
+    for (const cp of VALID_CONTEXT_PAIRS) {
+      const vr = await send({ type: 'T9_AUTOCORRECT', word: cp.word, prevWord: cp.prevWord, aggressiveness: mode });
+      assertApiOk(vr, `mode=${mode} pair("${cp.prevWord} ${cp.word}")`);
+      const act = vr && vr.ok === true && vr.autocorrect ? applyCaseSimple(vr.autocorrect, cp.word) : null;
+      if (act && act.toLowerCase() !== cp.word.toLowerCase()) {
+        ctxFps.push({ word: `${cp.prevWord} + ${cp.word}`, got: act });
+      }
+    }
+    const aynarRes = await send({ type: 'T9_AUTOCORRECT', word: 'Айнар', aggressiveness: mode });
+    assertApiOk(aynarRes, `mode=${mode} Айнар`);
+    const aynarGot = aynarRes && aynarRes.ok === true && aynarRes.autocorrect
+      ? applyCaseSimple(aynarRes.autocorrect, 'Айнар')
+      : null;
+    modeMatrix[mode] = {
+      hits: mHits,
+      totalTypos: TYPO_CASES.length,
+      wordFps,
+      ctxFps,
+      aynarGot
+    };
   }
+
+  // Строгий контроль "Айнар" в strict: валидные имена собственные не должны заменяться на далёкие слова
+  const strictAynarFailed = Boolean(modeMatrix.strict.aynarGot && modeMatrix.strict.aynarGot !== 'Айнар');
+  if (strictAynarFailed) {
+    console.log(`[FAIL] strict mode falsely replaced "Айнар" -> "${modeMatrix.strict.aynarGot}"`);
+  }
+  const strictUnexpectedFps = modeMatrix.strict.wordFps;
 
   const warmStarted = performance.now();
   for (const tc of TYPO_CASES) {
@@ -529,15 +631,25 @@ async function runBenchmark() {
     console.log(`  ${grp.padEnd(14)}: ${g.pass}/${g.total} (${pct}%)`);
   }
 
-  console.log('\n=== РЕЖИМЫ АГРЕССИВНОСТИ ===');
-  for (const [mode, line] of Object.entries(modeSummary)) {
-    console.log(`  ${mode.padEnd(8)}: ${line}`);
+  console.log('\n=== РЕЖИМЫ АГРЕССИВНОСТИ (полная матрица soft / normal / strict) ===');
+  for (const mode of ['soft', 'normal', 'strict']) {
+    const m = modeMatrix[mode];
+    const fpWordsDesc = m.wordFps.length > 0 ? ` [${m.wordFps.map((x) => `${x.word}->${x.got}`).join(', ')}]` : '';
+    const fpCtxDesc = m.ctxFps.length > 0 ? ` [${m.ctxFps.map((x) => `${x.word}->${x.got}`).join(', ')}]` : '';
+    const aynarStatus = m.aynarGot && m.aynarGot !== 'Айнар' ? `FP->${m.aynarGot}` : 'OK';
+    console.log(
+      `  ${mode.padEnd(8)}: ${m.hits}/${m.totalTypos} опечаток (${((m.hits / m.totalTypos) * 100).toFixed(1)}%), ` +
+        `FP слова=${m.wordFps.length}/${VALID_WORDS.length}${fpWordsDesc}, ` +
+        `FP пары=${m.ctxFps.length}/${VALID_CONTEXT_PAIRS.length}${fpCtxDesc}, ` +
+        `Айнар=${aynarStatus}`
+    );
   }
 
   console.log('\n=== ИТОГОВЫЕ МЕТРИКИ ===');
-  console.log(`Точность на опечатках : ${typoHits}/${TYPO_CASES.length} (${typoAcc.toFixed(1)}%) [цель >= 90.0%]`);
+  console.log(`Точность на опечатках : ${typoHits}/${TYPO_CASES.length} (${typoAcc.toFixed(1)}%) [цель = ${TYPO_CASES.length}/${TYPO_CASES.length}]`);
   console.log(`Контекст-префикс (v98): ${ctxPrefixHits}/${CONTEXT_PREFIX_CASES.length}`);
-  console.log(`Ложные срабатывания  : ${fpCount}/${VALID_WORDS.length} (${fpRate.toFixed(1)}%) [цель <= 5.0%]`);
+  console.log(`Ложные срабатывания  : слова ${fpCount}/${VALID_WORDS.length} (${fpRate.toFixed(1)}%), пары ${ctxFpCount}/${VALID_CONTEXT_PAIRS.length}, предложения ${sentFpCount}/${sentWordsChecked} слов [цель = 0]`);
+  console.log(`Сбои API (ok !== true): ${apiErrors} [цель = 0]`);
   console.log(
     `Производительность   : cold avg ${(queryElapsedSumMs / Math.max(1, queryCount)).toFixed(3)} мс, warm LRU avg ${warmAvgMs.toFixed(3)} мс, SymSpell CPU ${(afterStats.symSpellCpuMs || 0).toFixed(1)} мс (wall ${(afterStats.symSpellWallMs || 0).toFixed(1)} мс), delKeys=${afterStats.del1Keys}, corpusTriKeys=${afterStats.corpusTrigramKeys || 0}, corpusVoKeys=${afterStats.corpusVerbObjKeys || 0}, heap=${heapMb.toFixed(1)} МБ, cacheHitRate=${Number((afterStats.cacheStats && afterStats.cacheStats.hitRate) || 0).toFixed(1)}% (${(afterStats.cacheStats && afterStats.cacheStats.size) || 0}/${(afterStats.cacheStats && afterStats.cacheStats.capacity) || 1500})`
   );
@@ -578,8 +690,16 @@ async function runBenchmark() {
   }
 
   if (
-    typoAcc < 90 ||
-    fpRate > 5 ||
+    apiErrors > 0 ||
+    typoHits < TYPO_CASES.length ||
+    fpCount > 0 ||
+    ctxFpCount > 0 ||
+    sentFpCount > 0 ||
+    modeMatrix.soft.wordFps.length > 0 ||
+    modeMatrix.soft.ctxFps.length > 0 ||
+    strictUnexpectedFps.length > 0 ||
+    strictAynarFailed ||
+    modeMatrix.strict.ctxFps.length > 0 ||
     ctxPrefixHits < CONTEXT_PREFIX_CASES.length ||
     !heapOk ||
     !sizeOk ||
@@ -598,4 +718,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { TYPO_CASES, CONTEXT_PREFIX_CASES, VALID_WORDS };
+module.exports = { TYPO_CASES, CONTEXT_PREFIX_CASES, VALID_WORDS, VALID_CONTEXT_PAIRS, VALID_SENTENCES };

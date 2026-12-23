@@ -26,6 +26,12 @@
     doubleSpaceDot: true,
     autoCapitalize: true,
     smartRussianCommas: true,
+    punctuationMode: 'extended',
+    typographySpaces: true,
+    typographyQuotes: true,
+    typographyEllipsis: true,
+    typographyDash: true,
+    typographyRanges: true,
     ignoreUppercase: true,
     ignoreWordsWithDigits: true,
     ignoreUrlsAndTags: true,
@@ -59,6 +65,7 @@
 
     // 4. Внешний вид
     theme: 'auto', // 'auto' | 'light' | 'dark'
+    ghostDisplay: 'auto', // auto | inline | long
     popupLayout: 'ghost', // 'ghost' | 'horizontal' | 'vertical'
     popupPlacement: 'below', // 'below' | 'above'
     popupFontSize: 13, // 12..18
@@ -72,6 +79,7 @@
     toastDurationMs: 1200, // 500..3000
 
     // 5. Словари и сниппеты
+    typingSpeedEnabled: true,
     learningEnabled: true,
     autoLearnThreshold: 2, // 1..5
     snippetsEnabled: true,
@@ -109,6 +117,12 @@
         doubleSpaceDot: true,
         autoCapitalize: true,
         smartRussianCommas: true,
+        punctuationMode: 'extended',
+        typographySpaces: true,
+        typographyQuotes: true,
+        typographyEllipsis: true,
+        typographyDash: true,
+        typographyRanges: true,
         ignoreUppercase: true,
         ignoreWordsWithDigits: true,
         ignoreUrlsAndTags: true,
@@ -164,6 +178,12 @@
         doubleSpaceDot: true,
         autoCapitalize: true,
         smartRussianCommas: true,
+        punctuationMode: 'extended',
+        typographySpaces: true,
+        typographyQuotes: true,
+        typographyEllipsis: true,
+        typographyDash: true,
+        typographyRanges: true,
         ignoreUppercase: true,
         ignoreWordsWithDigits: true,
         ignoreUrlsAndTags: true,
@@ -230,6 +250,12 @@
         doubleSpaceDot: false,
         autoCapitalize: false,
         smartRussianCommas: false,
+        punctuationMode: 'off',
+        typographySpaces: false,
+        typographyQuotes: false,
+        typographyEllipsis: false,
+        typographyDash: false,
+        typographyRanges: false,
         popupLayout: 'vertical',
         popupPlacement: 'below',
         popupFontSize: 13,
@@ -262,6 +288,12 @@
         doubleSpaceDot: true,
         autoCapitalize: true,
         smartRussianCommas: true,
+        punctuationMode: 'extended',
+        typographySpaces: true,
+        typographyQuotes: true,
+        typographyEllipsis: true,
+        typographyDash: true,
+        typographyRanges: true,
         ignoreUppercase: true,
         ignoreWordsWithDigits: true,
         ignoreUrlsAndTags: true,
@@ -561,7 +593,15 @@
       hyphenSupport: merged.hyphenSupport !== false,
       doubleSpaceDot: merged.doubleSpaceDot !== false,
       autoCapitalize: merged.autoCapitalize !== false,
-      smartRussianCommas: merged.smartRussianCommas !== false,
+      smartRussianCommas: merged.smartRussianCommas !== false && merged.punctuationMode !== 'off',
+      punctuationMode: merged.smartRussianCommas === false ? 'off'
+        : ['off', 'careful', 'smart', 'extended'].includes(merged.punctuationMode)
+          ? merged.punctuationMode : 'extended',
+      typographySpaces: merged.typographySpaces !== false,
+      typographyQuotes: merged.typographyQuotes !== false,
+      typographyEllipsis: merged.typographyEllipsis !== false,
+      typographyDash: merged.typographyDash !== false,
+      typographyRanges: merged.typographyRanges !== false,
       ignoreUppercase: merged.ignoreUppercase !== false,
       ignoreWordsWithDigits: merged.ignoreWordsWithDigits !== false,
       ignoreUrlsAndTags: merged.ignoreUrlsAndTags !== false,
@@ -596,6 +636,7 @@
       // 4. Внешний вид
       theme,
       popupLayout,
+      ghostDisplay: ['inline', 'long'].includes(merged.ghostDisplay) ? merged.ghostDisplay : 'auto',
       popupPlacement,
       popupFontSize: clampInt(merged.popupFontSize, 12, 18, DEFAULT_SETTINGS.popupFontSize),
       popupDensity,
@@ -608,6 +649,7 @@
       toastDurationMs: clampInt(merged.toastDurationMs, 500, 3000, DEFAULT_SETTINGS.toastDurationMs),
 
       // 5. Словари и сниппеты
+      typingSpeedEnabled: merged.typingSpeedEnabled !== false,
       learningEnabled: merged.learningEnabled !== false,
       autoLearnThreshold: clampInt(merged.autoLearnThreshold, 1, 5, DEFAULT_SETTINGS.autoLearnThreshold),
       snippetsEnabled: merged.snippetsEnabled !== false,

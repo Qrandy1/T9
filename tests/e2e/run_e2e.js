@@ -2,10 +2,11 @@
 'use strict';
 
 /**
- * Минимальный E2E-набор в реальном Chromium (встроенный Chromium от Playwright, НЕ channel: 'chrome')
- * с загруженным MV3-расширением из dist/chrome.
+ * E2E с локальным расширением в Chromium и Firefox через Playwright.
+ * Этап 16.6 добавляет регрессии ввода и кэша, а также React и Slate.
+ * В Firefox запускается отдельная серия B1/B2.
  *
- * Покрывает 3 статичные фикстуры без сети и CDN:
+ * Исходная серия покрывает 3 статичные фикстуры без сети и CDN:
  *   1) textarea
  *   2) contenteditable
  *   3) ProseMirror (локальный бандл esbuild в tests/e2e/dist/)
@@ -21,6 +22,7 @@
  * Запуск:
  *   npm run test:e2e
  *   node tests/e2e/run_e2e.js --headed
+ *   node tests/e2e/run_e2e.js --firefox  (B1/B2, Node 22+, playwright install firefox)
  */
 
 const assert = require('assert');
@@ -45,7 +47,7 @@ const MIME_TYPES = {
 
 function startStaticServer() {
   return new Promise((resolve, reject) => {
-    const server = http.createServer((req, res) => {
+    const handler = (req, res) => {
       const urlPath = (req.url || '/').split('?')[0];
       if (urlPath === '/favicon.ico') {
         res.writeHead(204);
@@ -66,11 +68,32 @@ function startStaticServer() {
       const ext = path.extname(filePath).toLowerCase();
       res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
       fs.createReadStream(filePath).pipe(res);
-    });
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      resolve({ server, baseUrl: `http://127.0.0.1:${addr.port}` });
+    };
+    const serverV4 = http.createServer(handler);
+    let serverV6 = null;
+    serverV4.on('error', reject);
+    serverV4.listen(0, '127.0.0.1', () => {
+      const port = serverV4.address().port;
+      const done = () => {
+        const wrapper = {
+          close() {
+            serverV4.close();
+            if (serverV6) serverV6.close();
+          }
+        };
+        resolve({ server: wrapper, baseUrl: `http://127.0.0.1:${port}`, port });
+      };
+      try {
+        serverV6 = http.createServer(handler);
+        serverV6.on('error', () => {
+          serverV6 = null;
+          done();
+        });
+        serverV6.listen({ port, host: '::1', ipv6Only: true }, done);
+      } catch (_) {
+        serverV6 = null;
+        done();
+      }
     });
   });
 }
@@ -101,7 +124,10 @@ async function setPopupLayout(serviceWorker, layout) {
 async function readEditorState(page, kind) {
   return page.evaluate((editorKind) => {
     const normalize = (s) => String(s || '').replace(/\u00A0/g, ' ');
-    if (editorKind === 'textarea') {
+    if (editorKind === 'textarea' || editorKind === 'react') {
+      if (editorKind === 'react' && document.querySelector('output').textContent !== document.querySelector('#editor').value) {
+        throw new Error('React state differs from textarea');
+      }
       const el = document.getElementById('editor');
       return {
         text: normalize(el.value),
@@ -178,16 +204,20 @@ async function waitForVisibleT9Ui(page, timeoutMs = 6000, textPredicate = null) 
         const rect = el.getBoundingClientRect();
         if (!(rect.width > 0 && rect.height > 0)) return null;
         const activeEl = el.querySelector('.t9-item.is-active') || el.querySelector('.t9-item');
+        const wordEl = activeEl ? activeEl.querySelector('.t9-word') : null;
         return {
           kind,
+          layout: el.dataset ? (el.dataset.layout || '') : '',
+          ghostMode: el.getAttribute ? (el.getAttribute('data-ghost-mode') || '') : '',
           text: (el.textContent || '').trim(),
           activeText: activeEl ? (activeEl.textContent || '').trim() : (el.textContent || '').trim(),
+          activeWord: wordEl ? (wordEl.textContent || '').trim() : '',
           rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height },
           vw: window.innerWidth,
           vh: window.innerHeight
         };
       };
-      return inspect(popup, 'popup') || inspect(ghost, 'ghost');
+      return inspect(popup, popup?.dataset.layout === 'ghost' ? 'ghost' : 'popup') || inspect(ghost, 'ghost');
     });
     if (ui && (!textPredicate || textPredicate(ui))) return ui;
     await page.waitForTimeout(60);
@@ -247,30 +277,35 @@ async function runFixtureSuite(context, serviceWorker, baseUrl, fixture) {
     await page.click(editorSel);
     await clearEditor(page, fixture.kind);
 
-    // 1. Popup appears inside viewport & Tab accepts without double insertion + caret at end
+    // 1. Popup appears inside viewport & Tab accepts exact active suggestion without double insertion + collapsed caret at end
     await page.keyboard.type('прогр', { delay: 30 });
     const ui = await waitForVisibleT9Ui(page, 6000, (u) => u.activeText.toLowerCase().includes('прогр'));
     assert(ui, `[${fixture.kind}] Expected T9 suggestion UI to appear for "прогр"`);
+    assert(ui.activeWord && ui.activeWord.toLowerCase().startsWith('прогр'), `[${fixture.kind}] Expected exact activeWord in popup, got ${JSON.stringify(ui)}`);
     assert(
       ui.rect.left >= 0 && ui.rect.top >= 0 && ui.rect.right <= ui.vw + 1 && ui.rect.bottom <= ui.vh + 1,
       `[${fixture.kind}] Popup/UI outside viewport: rect=${JSON.stringify(ui.rect)}, viewport=${ui.vw}x${ui.vh}`
     );
 
+    const expectedHorizontalText = `${ui.activeWord} `;
     await page.keyboard.press('Tab');
     const afterTab = await waitForEditorCondition(
       page,
       fixture.kind,
-      (st) => st.text.trim().length > 5 && st.text.trim().startsWith('прогр'),
-      'Tab suggestion acceptance'
+      (st) => st.text === expectedHorizontalText,
+      `Tab exact suggestion acceptance ("${expectedHorizontalText}")`
     );
-    const tabTrim = afterTab.text.trim();
-    assert(!tabTrim.includes('прогрпрогр'), `[${fixture.kind}] Double insertion detected on Tab: "${afterTab.text}"`);
-    assert(tabTrim.split(/\s+/).length === 1, `[${fixture.kind}] Expected single accepted word, got "${afterTab.text}"`);
+    assert.strictEqual(afterTab.text, expectedHorizontalText, `[${fixture.kind}] Exact Tab text mismatch`);
+    assert.strictEqual(afterTab.caretStart, afterTab.caretEnd, `[${fixture.kind}] Caret must be collapsed after Tab`);
     assert.strictEqual(
       afterTab.caretStart,
       afterTab.text.length,
       `[${fixture.kind}] Caret not at end after Tab accept: caret=${afterTab.caretStart}, len=${afterTab.text.length}, text="${afterTab.text}"`
     );
+    if (fixture.kind === 'prosemirror') {
+      const domText = await page.evaluate(() => (document.getElementById('editor').textContent || '').replace(/\u00A0/g, ' '));
+      assert.strictEqual(domText, afterTab.text, '[prosemirror] DOM text diverged from PM model after Tab');
+    }
 
     // 2. Autocorrect on Space: no double insertion + caret at end
     await clearEditor(page, fixture.kind);
@@ -308,17 +343,58 @@ async function runFixtureSuite(context, serviceWorker, baseUrl, fixture) {
       `[${fixture.kind}] Caret not at end after Backspace undo: caret=${afterUndo.caretStart}, len=${afterUndo.text.length}`
     );
 
-    // 4. Ghost mode also renders cleanly inside viewport
+    // 4. Ghost mode renders cleanly with inline/chip mode, accepts exact text on Tab, and supports Ctrl+Z undo
     await setPopupLayout(serviceWorker, 'ghost');
     await clearEditor(page, fixture.kind);
     await page.waitForTimeout(150);
     await page.keyboard.type('прив', { delay: 30 });
-    const ghostUi = await waitForVisibleT9Ui(page, 6000);
+    const ghostUi = await waitForVisibleT9Ui(page, 6000, (u) => u.layout === 'ghost' && u.activeWord.toLowerCase().startsWith('прив'));
     assert(ghostUi, `[${fixture.kind}] Expected Ghost UI to appear for "прив"`);
+    assert(
+      ghostUi.ghostMode === 'inline' || ghostUi.ghostMode === 'chip',
+      `[${fixture.kind}] Expected Ghost mode "inline" or "chip", got "${ghostUi.ghostMode}"`
+    );
     assert(
       ghostUi.rect.left >= 0 && ghostUi.rect.top >= 0 && ghostUi.rect.right <= ghostUi.vw + 1 && ghostUi.rect.bottom <= ghostUi.vh + 1,
       `[${fixture.kind}] Ghost UI outside viewport: rect=${JSON.stringify(ghostUi.rect)}, viewport=${ghostUi.vw}x${ghostUi.vh}`
     );
+    if (fixture.kind === 'prosemirror') {
+      await page.waitForTimeout(600);
+    }
+    const expectedGhostText = `${ghostUi.activeWord} `;
+    await page.keyboard.press('Tab');
+    const afterGhostTab = await waitForEditorCondition(
+      page,
+      fixture.kind,
+      (st) => st.text === expectedGhostText,
+      `Ghost Tab acceptance ("${expectedGhostText}")`
+    );
+    assert.strictEqual(afterGhostTab.caretStart, afterGhostTab.caretEnd, `[${fixture.kind}] Ghost Tab caret must be collapsed`);
+    assert.strictEqual(afterGhostTab.caretStart, afterGhostTab.text.length, `[${fixture.kind}] Ghost Tab caret must be at end`);
+    await page.keyboard.press('Control+z');
+    const afterGhostUndo = await waitForEditorCondition(
+      page,
+      fixture.kind,
+      (st) => st.text !== expectedGhostText,
+      'Ctrl+Z undo after Ghost Tab acceptance'
+    );
+    assert(
+      afterGhostUndo.text.length < expectedGhostText.length,
+      `[${fixture.kind}] Ctrl+Z failed after Ghost Tab: before="${expectedGhostText}", after="${afterGhostUndo.text}"`
+    );
+
+    // 4b. API health verification: distinguish ok=true vs API error
+    const apiCheck = await serviceWorker.evaluate(async () => {
+      const idx = await ensureReady();
+      const qValid = querySuggestions(idx, 'прив', 5, {});
+      const qEmpty = querySuggestions(idx, 'zzzzxqjvbn', 5, {});
+      return {
+        validOk: Boolean(qValid && qValid.ok === true && Array.isArray(qValid.suggestions) && qValid.suggestions.length > 0),
+        emptyOk: Boolean(qEmpty && qEmpty.ok === true && Array.isArray(qEmpty.suggestions) && qEmpty.suggestions.length === 0)
+      };
+    });
+    assert.strictEqual(apiCheck.validOk, true, `[${fixture.kind}] API must return ok=true with non-empty suggestions for "прив"`);
+    assert.strictEqual(apiCheck.emptyOk, true, `[${fixture.kind}] API must return ok=true with empty suggestions (not error) for unknown token`);
 
     // 5. Native / ProseMirror Ctrl+Z undo is not broken by the extension
     await clearEditor(page, fixture.kind);
@@ -356,18 +432,59 @@ async function runFixtureSuite(context, serviceWorker, baseUrl, fixture) {
 }
 
 async function main() {
+  const firefox = process.argv.includes('--firefox');
   const headed = process.argv.includes('--headed');
+  const profileOnly = process.argv.includes('--profile-only');
   const t0 = performance.now();
 
   // 1. Ensure fresh dist/chrome and offline ProseMirror fixture bundle
-  execFileSync(process.execPath, [path.join(ROOT, 'build.js'), 'chrome'], { stdio: 'pipe' });
+  execFileSync(process.execPath, [path.join(ROOT, 'build.js'), firefox ? 'firefox' : 'chrome'], { stdio: 'pipe' });
   await buildFixtures();
 
-  const { server, baseUrl } = await startStaticServer();
+  const { server, baseUrl, port } = await startStaticServer();
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 't9-e2e-profile-'));
   let context = null;
 
   try {
+    const fixtures = [
+      { kind: 'textarea', file: 'textarea.html', typoInput: 'првиет', typoExpected: 'привет' },
+      { kind: 'contenteditable', file: 'contenteditable.html', typoInput: 'спаисбо', typoExpected: 'спасибо' },
+      { kind: 'prosemirror', file: 'prosemirror.html', typoInput: 'сегдоня', typoExpected: 'сегодня' }
+    ];
+
+    const editorsOnly = process.argv.includes('--editors-only');
+    const {editorMatrix} = require('./editor_models');
+    const framesOnly = process.argv.includes('--frames-only');
+    if (firefox && framesOnly) {
+      context = await require('./firefox').launchFirefox(path.join(ROOT, 'dist', 'firefox'));
+      await require('./frames').resizedFrameCases(context, baseUrl);
+      return;
+    }
+    if (firefox && process.argv.includes('--ghost-bench')) {
+      await require('../../scripts/benchmark_ghost').runGhostBenchmark(
+        require('./firefox').launchFirefox, baseUrl, path.join(ROOT, 'dist', 'firefox'));
+      return;
+    }
+    if (firefox && process.argv.includes('--layout-only')) {
+      context = await require('./firefox').launchFirefox(path.join(ROOT, 'dist', 'firefox'));
+      await require('./layout').layoutCases(context, baseUrl, readEditorState);
+      return;
+    }
+    if (firefox) {
+      await editorMatrix(baseUrl, {firefoxDir: path.join(ROOT, 'dist', 'firefox')});
+      if (editorsOnly) return;
+      // Each accepted next word changes the next prediction in this profile.
+      for (const command of ['Control+ArrowRight', 'Alt+ArrowRight', 'Alt+2']) {
+        context = await require('./firefox').launchFirefox(path.join(ROOT, 'dist', 'firefox'));
+        await require('./reliability').runReliability({
+          context, baseUrl, fixtures: command.startsWith('Control') ? fixtures : [],
+          readEditorState, waitForVisibleT9Ui, commands: [command]
+        });
+        await context.close();
+        context = null;
+      }
+      return;
+    }
     const args = [
       `--disable-extensions-except=${CHROME_EXT_DIR}`,
       `--load-extension=${CHROME_EXT_DIR}`,
@@ -390,19 +507,42 @@ async function main() {
       serviceWorker = await context.waitForEvent('serviceworker', { timeout: 20000 });
     }
     await waitForExtensionReady(serviceWorker);
-
-    const fixtures = [
-      { kind: 'textarea', file: 'textarea.html', typoInput: 'првиет', typoExpected: 'привет' },
-      { kind: 'contenteditable', file: 'contenteditable.html', typoInput: 'спаисбо', typoExpected: 'спасибо' },
-      { kind: 'prosemirror', file: 'prosemirror.html', typoInput: 'сегдоня', typoExpected: 'сегодня' }
-    ];
-
-    for (const fx of fixtures) {
-      await runFixtureSuite(context, serviceWorker, baseUrl, fx);
+    if (framesOnly) {
+      await require('./frames').resizedFrameCases(context, baseUrl);
+      return;
     }
+    if (process.argv.includes('--layout-only')) {
+      await require('./layout').layoutCases(context, baseUrl, readEditorState, serviceWorker);
+      return;
+    }
+    if (!profileOnly) {
+      await editorMatrix(baseUrl, {context, serviceWorker});
+      if (editorsOnly) return;
+      await require('./cache').cacheCases(context, serviceWorker);
+      await serviceWorker.evaluate(() => chrome.storage.local.set({learningEnabled: false}));
+      try {
+        await require('./frames').resizedFrameCases(context, baseUrl);
+      } finally {
+        await serviceWorker.evaluate(() => performFullReset());
+      }
+
+      await require('./reliability').runReliability({
+        context, serviceWorker, baseUrl, fixtures, readEditorState, waitForVisibleT9Ui, setPopupLayout
+      });
+      for (const fx of fixtures) {
+        await runFixtureSuite(context, serviceWorker, baseUrl, fx);
+      }
+    }
+    await require('./profile_privacy').runProfilePrivacyCases({
+      context, serviceWorker, baseUrl, port, chromeExtDir: CHROME_EXT_DIR, headed
+    });
 
     const elapsedSec = ((performance.now() - t0) / 1000).toFixed(2);
-    console.log(`\nALL E2E CHECKS PASSED: ${fixtures.length}/${fixtures.length} fixtures in Chromium (${elapsedSec} s)`);
+    console.log(
+      profileOnly
+        ? `\nALL PROFILE/PRIVACY E2E CHECKS PASSED in Chromium (${elapsedSec} s)`
+        : `\nALL E2E CHECKS PASSED: ${fixtures.length}/${fixtures.length} fixtures + reliability + C1-C5 profile/privacy in Chromium (${elapsedSec} s)`
+    );
   } finally {
     if (context) {
       await context.close().catch(() => {});

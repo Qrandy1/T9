@@ -71,11 +71,17 @@
     pendingLateEditChecks = kept;
   }
 
-  function recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet, reason) {
+  function recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet, reason, presetIds = null) {
     const canTrack = Boolean(target && target.el && !isSensitiveField(target.el));
     const canLog = !isSnippet && canTrack;
     const effectiveReason = isSnippet ? 'snippet' : String(reason || 'typo');
-    const logId = canLog ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
+    const logId =
+      presetIds && presetIds.logId !== undefined
+        ? presetIds.logId
+        : canLog
+          ? `ac-${Date.now()}-${++autocorrectLogSeq}`
+          : null;
+    const actionId = presetIds && presetIds.actionId ? presetIds.actionId : logId;
     const snippetMetricId = isSnippet && canTrack ? `sn-${Date.now()}-${++autocorrectLogSeq}` : null;
     if (logId) {
       sendBackgroundMessage(
@@ -101,6 +107,7 @@
     if (target.kind === 'input') {
       lastAutocorrect = {
         logId,
+        actionId,
         snippetMetricId,
         reason: effectiveReason,
         kind: 'input',
@@ -118,6 +125,7 @@
 
     lastAutocorrect = {
       logId,
+      actionId,
       snippetMetricId,
       reason: effectiveReason,
       kind: 'contenteditable',
@@ -132,6 +140,7 @@
 
   function applyAutocorrectNow(target, wordInfo, replacement, triggerChar, isSnippet, reason) {
     latestRequestId += 1;
+    if (reason !== 'layout') layoutEpoch += 1;
     latestAutocorrectRequestId += 1;
     pendingAutoTrigger = null;
     lastAcceptedSuggestion = null;
@@ -139,20 +148,30 @@
     const textWithTrigger = replacement + triggerChar;
 
     if (target.kind === 'input') {
-      target.el.focus({ preventScroll: true });
-      replaceInputFieldText(target.el, textWithTrigger, wordInfo.start, wordInfo.end);
+      if (!replaceInputFieldText(target.el, textWithTrigger, wordInfo.start, wordInfo.end)) return false;
     } else {
-      replaceContentEditableText(target.el, wordInfo.wordRange, textWithTrigger);
+      if (!replaceContentEditableText(target.el, wordInfo.wordRange, textWithTrigger)) return false;
     }
 
+    if (isSnippet) {
+      excludeSpeedEdit(target, countChars(textWithTrigger) - countChars(wordInfo.prefix));
+    } else {
+      const manual = countChars(triggerChar);
+      recordSpeed(target, manual, manual + countChars(replacement) - countChars(wordInfo.prefix));
+    }
     if (!isSnippet && !isSensitiveField(target.el)) {
       recordSessionTopicWord(replacement);
     }
+
+    const canTrack = Boolean(target && target.el && !isSensitiveField(target.el));
+    const logId = !isSnippet && canTrack ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
+    const actionId = logId || (!isSnippet ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null);
 
     if (!isSnippet && settings.learningEnabled) {
       sendBackgroundMessage(
         {
           type: 'T9_COMMIT_WORD',
+          actionId,
           word: replacement,
           prevWord: wordInfo.prevWord || null,
           prev2Word: wordInfo.prev2Word || null,
@@ -164,7 +183,7 @@
     }
 
     debugLog(isSnippet ? 'Раскрыт сниппет:' : 'Автозамена:', wordInfo.prefix, '→', replacement);
-    recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet, reason);
+    recordLastAutocorrect(target, wordInfo, replacement, triggerChar, isSnippet, reason, { logId, actionId });
     dismissedSignature = null;
     undoneSignature = null;
     hidePopup(true);
@@ -174,25 +193,39 @@
     if (!isSnippet && triggerChar === ' ' && settings.showSuggestions && settings.bigramSuggestions) {
       updateForTarget(target, { ignoreDismissed: true });
     }
+    return true;
   }
 
   function tryAsyncAutocorrectAfterTrigger(target, wordInfo, triggerChar, commitOpts = null) {
     const expectedSignature = getFieldSignature(target, wordInfo);
     const wantYo = settings.yoMode === 'force';
     const autoReqId = ++latestAutocorrectRequestId;
+    const epoch = layoutEpoch;
     const expectedContextPrefix =
       target.kind === 'input'
         ? (target.el.value || '').slice(Math.max(0, wordInfo.start - 48), wordInfo.start)
         : null;
 
+    function sameContext(actual, expected, layout) {
+      if (actual === expected) return true;
+      // A preceding layout answer may already have converted Latin letters in place.
+      if (!layout || epoch !== layoutEpoch || actual.length !== expected.length) return false;
+      for (let i = 0; i < actual.length; i++) {
+        if (actual[i] !== expected[i] && (!/[a-z]/i.test(expected[i]) ||
+            FALLBACK_EN_TO_RU[expected[i]] !== actual[i])) return false;
+      }
+      return true;
+    }
+
     let committedWord = false;
-    function commitFinalWord(wordToCommit, isReplacement) {
+    function commitFinalWord(wordToCommit, isReplacement, actionId) {
       if (committedWord || !commitOpts || !settings.learningEnabled || !wordToCommit) return;
       if (isReplacement ? !commitOpts.shouldCommit : !commitOpts.commitRawIfNoFix) return;
       committedWord = true;
       sendBackgroundMessage(
         {
           type: 'T9_COMMIT_WORD',
+          actionId: actionId || undefined,
           word: wordToCommit,
           prevWord: wordInfo.prevWord || null,
           prev2Word: wordInfo.prev2Word || null,
@@ -216,6 +249,7 @@
       createdAt: Date.now()
     };
 
+    const autoStartedAt = performance.now();
     sendBackgroundMessage(
       {
         type: 'T9_AUTOCORRECT',
@@ -244,10 +278,20 @@
         layoutDirection: settings.layoutDirection
       },
       (response) => {
+        if (response && response.ok === true) {
+          reportClientLatency(performance.now() - autoStartedAt, 'T9_AUTOCORRECT', 'client');
+        }
         if (pendingAutoTrigger && pendingAutoTrigger.id === autoReqId) {
           pendingAutoTrigger = null;
         }
-        if (autoReqId !== latestAutocorrectRequestId) return;
+        // A following word can start another request before this one completes.
+        // Only a verified layout change may catch up across an append-only burst.
+        const layout = response && (response.autocorrectReason === 'layout' ||
+          (response.prevReplacement && /^[a-z]{1,2}$/.test(wordInfo.prevWord || '') &&
+           /^[а-яё]+$/iu.test(response.prevReplacement)));
+        const delayed = autoReqId !== latestAutocorrectRequestId;
+        if (delayed && (!layout || epoch !== layoutEpoch || composing ||
+            !settings.autocorrectLayout || performance.now() - autoStartedAt > 1500)) return;
         if (!isExtensionActiveOnSite(target.el)) return;
         if (!settings.autocorrectTypos && !settings.autocorrectLayout && !wantYo) {
           commitFinalWord(wordInfo.prefix, false);
@@ -287,15 +331,14 @@
             caretNow < expectedEnd ||
             caretNow > expectedEnd + FAST_TYPING_ASYNC_MAX_AFTER ||
             val.slice(wordInfo.start, expectedEnd) !== expectedSlice ||
-            (!replacePrevWord &&
-              expectedContextPrefix !== null &&
-              val.slice(Math.max(0, wordInfo.start - 48), wordInfo.start) !== expectedContextPrefix)
+            (!replacePrevWord && expectedContextPrefix !== null &&
+             !sameContext(val.slice(Math.max(0, wordInfo.start - 48), wordInfo.start), expectedContextPrefix, layout))
           ) {
             return;
           }
 
           const typedAfter = val.slice(expectedEnd, caretNow);
-          if (/[\r\n]/.test(typedAfter)) {
+          if ((delayed && !typedAfter.length) || /[\r\n]/.test(typedAfter)) {
             return;
           }
 
@@ -330,18 +373,23 @@
           const typedAfterLen = caretNow - expectedEnd;
           const preservedCaret = caretNow + (finalReplacement.length - originalSpan.length);
 
-          replaceInputFieldText(el, finalReplacement + triggerChar, replaceStart, expectedEnd, preservedCaret);
+          if (!replaceInputFieldText(el, finalReplacement + triggerChar, replaceStart, expectedEnd, preservedCaret)) return false;
           if (!isSensitiveField(target.el)) {
+            recordSpeed(target, 0, countChars(finalReplacement) - countChars(originalSpan), 0, false);
             recordSessionTopicWord(finalReplacement);
           }
-          commitFinalWord(finalReplacement, true);
+          const canTrackIn = Boolean(target && target.el && !isSensitiveField(target.el));
+          const inLogId = canTrackIn ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
+          const inActionId = inLogId || `ac-${Date.now()}-${++autocorrectLogSeq}`;
+          commitFinalWord(finalReplacement, true, inActionId);
           recordLastAutocorrect(
             target,
             replacePrevWord ? { ...wordInfo, start: replaceStart, prefix: originalSpan } : wordInfo,
             finalReplacement,
             triggerChar,
             false,
-            response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo')
+            response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo'),
+            { logId: inLogId, actionId: inActionId }
           );
           showAutocorrectToast(target, originalSpan, finalReplacement);
           if (typedAfterLen === 0) {
@@ -375,9 +423,13 @@
           ? normBack.length - baseSuffix.length
           : normBack.lastIndexOf(baseSuffix);
         if (baseIdx < 0) return;
+        if (delayed && wordInfo.blockSignatureText) {
+          const left = wordInfo.blockSignatureText.slice(0, -wordInfo.prefix.length);
+          if (!sameContext(normBack.slice(Math.max(0, baseIdx - left.length), baseIdx), left, layout)) return;
+        }
 
         const afterLen = normBack.length - (baseIdx + baseSuffix.length);
-        if (afterLen < 0 || afterLen > FAST_TYPING_ASYNC_MAX_AFTER) return;
+        if ((delayed && !afterLen) || afterLen < 0 || afterLen > FAST_TYPING_ASYNC_MAX_AFTER) return;
         if (afterLen > 0 && /[\r\n]/.test(normBack.slice(baseIdx + baseSuffix.length))) return;
 
         let spanStartIdx = baseIdx;
@@ -414,11 +466,15 @@
         if (!range || range.toString().replace(/\u00A0/g, ' ') !== expectedSpanWithAfter) return;
 
         const rawTypedAfter = afterLen > 0 ? rawBack.slice(rawBack.length - afterLen) : '';
-        replaceContentEditableText(target.el, range, finalReplacement + triggerChar + rawTypedAfter);
+        if (!replaceContentEditableText(target.el, range, finalReplacement + triggerChar + rawTypedAfter)) return false;
         if (!isSensitiveField(target.el)) {
+          recordSpeed(target, 0, countChars(finalReplacement) - countChars(originalSpan), 0, false);
           recordSessionTopicWord(finalReplacement);
         }
-        commitFinalWord(finalReplacement, true);
+        const canTrackCe = Boolean(target && target.el && !isSensitiveField(target.el));
+        const ceLogId = canTrackCe ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
+        const ceActionId = ceLogId || `ac-${Date.now()}-${++autocorrectLogSeq}`;
+        commitFinalWord(finalReplacement, true, ceActionId);
         if (afterLen === 0) {
           recordLastAutocorrect(
             target,
@@ -426,7 +482,8 @@
             finalReplacement,
             triggerChar,
             false,
-            response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo')
+            response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo'),
+            { logId: ceLogId, actionId: ceActionId }
           );
           hidePopup(true);
         } else if (settings.showSuggestions) {
@@ -452,7 +509,7 @@
       if (typeof el.selectionStart !== 'number' || el.selectionStart !== el.selectionEnd) return false;
       if (el.selectionStart !== rec.endWithSpace) return false;
       if ((el.value || '').slice(rec.start, rec.endWithSpace) !== rec.insertedText) return false;
-      replaceInputFieldText(el, rec.originalPrefix, rec.start, rec.endWithSpace);
+      if (!replaceInputFieldText(el, rec.originalPrefix, rec.start, rec.endWithSpace)) return false;
     } else {
       const sel = getSelectionForNode(target.el);
       if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
@@ -466,9 +523,10 @@
 
       const undoRange = buildRangeForSuffix(segments, caretRange, len);
       if (!undoRange) return false;
-      replaceContentEditableText(target.el, undoRange, rec.originalPrefix);
+      if (!replaceContentEditableText(target.el, undoRange, rec.originalPrefix)) return false;
     }
 
+    reverseSuggestionSpeed(target, rec.speedGain);
     latestRequestId += 1;
     lastAcceptedSuggestion = null;
     lastAutoInsertedSpace = null;
@@ -482,6 +540,7 @@
       sendBackgroundMessage(
         {
           type: 'T9_ROLLBACK_SELECTION',
+          actionId: rec.actionId || undefined,
           word: rec.word,
           prevWord: rec.prevWord || null,
           prev2Word: rec.prev2Word || null
@@ -495,10 +554,12 @@
         sessionTopicWords = sessionTopicWords.filter((w) => !undoneTokens.has(w));
         topicCacheState.at = 0;
       }
-      sendBackgroundMessage(
-        { type: 'T9_RECORD_DISMISSAL', prefix: rec.originalPrefix, word: rec.word },
-        () => {}
-      );
+      if (settings.learningEnabled) {
+        sendBackgroundMessage(
+          { type: 'T9_RECORD_DISMISSAL', afterUndo: true, prefix: rec.originalPrefix, word: rec.word },
+          () => {}
+        );
+      }
     }
     debugLog('One-Backspace Undo подсказки:', rec.word, '→', rec.originalPrefix);
     return true;
@@ -534,6 +595,7 @@
     sendBackgroundMessage(
       {
         type: 'T9_ROLLBACK_SELECTION',
+        actionId: rec.actionId || undefined,
         word: rec.word,
         prevWord: rec.prevWord || null,
         prev2Word: rec.prev2Word || null
@@ -542,6 +604,47 @@
     );
     debugLog('Откат обучения принятой подсказки (Backspace):', rec.word);
     return true;
+  }
+
+  function rememberPunctuationUndo(edit) {
+    const previous = punctuationExceptions.get(edit.el) || [];
+    punctuationExceptions.set(edit.el, previous.concat(edit.punctuationSignatures).slice(-32));
+    cancelPendingLateEdit(edit.punctuationMetricId);
+    sendBackgroundMessage({
+      type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone',
+      id: edit.punctuationMetricId, rule: edit.punctuationRule
+    }, () => {});
+  }
+
+  // Observe native history after the browser has restored the text. Do not
+  // issue a replacement here: that would discard the browser's redo stack.
+  const punctuationHistory = new WeakMap();
+  function observePunctuationUndo(target) {
+    if (!target) return;
+    const edit = lastAutocorrect || punctuationHistory.get(target.el);
+    if (!edit || !edit.isComma || target.el !== edit.el) return;
+    if (target.kind === 'input') {
+      const unit = inputHistory.get(target.el);
+      if (!unit || target.el.value !== unit.before || unit.start !== edit.start + edit.originalWord.length) return;
+    } else {
+      const sel = getSelectionForNode(edit.el);
+      if (!sel || !sel.rangeCount) return;
+      const range = sel.getRangeAt(0);
+      if (!edit.el.contains(range.endContainer)) return;
+      const end = range.cloneRange();
+      end.collapse(false);
+      const restored = collectBackwardSegments(edit.el, end, 140)
+        .map(s => s.text).join('').replace(/\u00A0/g, ' ');
+      if (restored.slice(-140) !== edit.beforeCaret) return;
+      if (!sel.isCollapsed) sel.collapseToEnd();
+    }
+    // A redo followed by another undo restores the same temporary selection.
+    // Restore the caret each time but count this transaction only once.
+    if (punctuationHistory.get(edit.el) !== edit) {
+      punctuationHistory.set(edit.el, edit);
+      rememberPunctuationUndo(edit);
+    }
+    hideAutocorrectToast(true);
   }
 
   function tryUndoLastAutocorrect(target, options = {}) {
@@ -567,27 +670,34 @@
       const preservedCaret = fromToastClick
         ? el.selectionStart + (restored.length - expectedSlice.length)
         : undefined;
-      replaceInputFieldText(
+      const restore = () => replaceInputFieldText(
         el,
         restored,
         lastAutocorrect.start,
         lastAutocorrect.endWithTrigger,
         preservedCaret
       );
+      if (!(lastAutocorrect.isComma ? withPunctuationScroll(el, restore) : restore())) return false;
 
       const originalWord = lastAutocorrect.originalWord;
       const replacedWord = lastAutocorrect.replacedWord;
       const undoLogId = lastAutocorrect.logId;
+      const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
+      const delta = countChars(originalWord) - countChars(replacedWord);
+      if (wasSnippet) excludeSpeedEdit(target, delta);
+      else recordSpeed(target, 0, delta);
+      if (isComma) rememberPunctuationUndo(lastAutocorrect);
       undoneSignature =
         isComma && commaUndoSig
           ? commaUndoSig
           : `in:${lastAutocorrect.start}:${lastAutocorrect.start + originalWord.length}:${originalWord}`;
       lastAutocorrect = null;
+      layoutEpoch += 1;
       latestAutocorrectRequestId += 1;
       pendingAutoTrigger = null;
       cancelPendingLateEdit(undoLogId);
@@ -602,7 +712,7 @@
         );
       } else if (!wasSnippet && !isComma) {
         sendBackgroundMessage(
-          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord, reason: undoReason },
+          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, actionId: undoActionId, original: originalWord, replaced: replacedWord, reason: undoReason },
           (res) => {
             if (
               !options.skipAdaptiveToast &&
@@ -665,16 +775,24 @@
       const originalWord = lastAutocorrect.originalWord;
       const replacedWord = lastAutocorrect.replacedWord;
       const undoLogId = lastAutocorrect.logId;
+      const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
-      replaceContentEditableText(target.el, undoRange, restored + rawTypedAfter);
+      if (isComma && undoRange.startContainer !== undoRange.endContainer) return false;
+      const restore = () => replaceContentEditableText(target.el, undoRange, restored + rawTypedAfter);
+      if (!(isComma ? withPunctuationScroll(target.el, restore) : restore())) return false;
+      const delta = countChars(originalWord) - countChars(replacedWord);
+      if (wasSnippet) excludeSpeedEdit(target, delta);
+      else recordSpeed(target, 0, delta);
+      if (isComma) rememberPunctuationUndo(lastAutocorrect);
 
       const ceToken = !isComma ? getContentEditableTokenBeforeCursor(target.el) : null;
       undoneSignature = isComma && commaUndoSig ? commaUndoSig : ceToken ? getFieldSignature(target, ceToken) : null;
       lastAutocorrect = null;
+      layoutEpoch += 1;
       latestAutocorrectRequestId += 1;
       pendingAutoTrigger = null;
       cancelPendingLateEdit(undoLogId);
@@ -689,7 +807,7 @@
         );
       } else if (!wasSnippet && !isComma) {
         sendBackgroundMessage(
-          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, original: originalWord, replaced: replacedWord, reason: undoReason },
+          { type: 'T9_MARK_AUTOCORRECT_UNDO', id: undoLogId, actionId: undoActionId, original: originalWord, replaced: replacedWord, reason: undoReason },
           (res) => {
             if (
               !options.skipAdaptiveToast &&
@@ -717,28 +835,61 @@
     return false;
   }
 
+  function refreshAfterRender(target) {
+    const generation = ++latestRequestId;
+    requestAnimationFrame(() => {
+      if (generation === latestRequestId && !composing && isTargetFocused(target)) {
+        updateForTarget(target, { ignoreDismissed: true });
+      }
+    });
+  }
+
+  // Slate may cancel beforeinput and commit through React without a DOM input.
+  function handlePreviewInput(event) {
+    if (isProgrammaticEdit || composing || event.isComposing) return;
+    const node = getEventTarget(event);
+    if (!previewOnly(node) || !isExtensionActiveOnSite(node)) return;
+    const target = resolveEditableTarget(node);
+    if (!target) return;
+    hidePopup(true);
+    refreshAfterRender(target);
+  }
+
   function handleInput(event) {
     if (isProgrammaticEdit) return;
-    if (isFromOwnHost(event) || event.isComposing) return;
+    if (isFromOwnHost(event)) return;
+    if (!['insertText', 'insertCompositionText', 'insertFromComposition'].includes(event.inputType)) layoutEpoch += 1;
+    checkSpaNavigation();
+    if (suggestionContext && event.inputType === 'insertText' && !event.isComposing) continueSuggestionView();
+    if (suggestionContext) hidePopup(true);
+    if (event.isComposing || composing) return;
     if (selToolbarOpen) hideSelectionToolbar(true);
 
     const rawNode = getEventTarget(event);
     const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
     if (!isExtensionActiveOnSite(rawNode || (target && target.el))) {
-      latestRequestId += 1;
-      latestAutocorrectRequestId += 1;
-      pendingAutoTrigger = null;
-      hidePopup(true);
+      resetRuntimeState();
       return;
     }
 
+    recordTypingBurstActivity(target, event);
+    if (target && event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') {
+      punctuationHistory.delete(target.el);
+      if (punctuationExceptions.has(target.el) &&
+          !(target.kind === 'input' ? target.el.value : target.el.textContent)) {
+        punctuationExceptions.delete(target.el);
+      }
+    }
+    if (target && target.kind === 'input') restoreInputSelection(target.el, event.inputType);
     if (
       event.inputType === 'historyUndo' ||
       event.inputType === 'historyRedo' ||
       event.inputType === 'insertFromPaste'
     ) {
+      if (event.inputType === 'historyUndo') observePunctuationUndo(target);
       checkPendingLateEdits(target);
       latestRequestId += 1;
+      layoutEpoch += 1;
       latestAutocorrectRequestId += 1;
       pendingAutoTrigger = null;
       lastAutocorrect = null;
@@ -747,12 +898,10 @@
     }
 
     if (!target) {
-      latestRequestId += 1;
-      latestAutocorrectRequestId += 1;
-      pendingAutoTrigger = null;
-      hidePopup();
+      resetRuntimeState();
       return;
     }
+    watchTargetAttributes(target.el);
 
     if (pendingAutoTrigger) {
       let matchesExpectedTrigger = false;
@@ -823,17 +972,25 @@
     lastCommittedTokenSig = null;
     lastCompletedByT9Sig = null;
     checkPendingLateEdits(target);
-    recordTypingBurstActivity(target, event);
+    // Managed editors reconcile their text nodes after the native input event.
+    if (target.kind === 'contenteditable' && target.el.closest &&
+        target.el.closest('.ProseMirror, [data-slate-editor="true"]')) {
+      refreshAfterRender(target);
+      return;
+    }
     updateForTarget(target, { ignoreDismissed: true });
   }
 
+  let composing = false;
   function handleKeyDown(event) {
     if (isProgrammaticEdit) return;
     if (isFromOwnHost(event) || event.isComposing) return;
+    checkSpaNavigation();
 
     const rawNode = getEventTarget(event);
     const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
     const targetNode = rawNode || (target && target.el);
+    if (target) watchTargetAttributes(target.el);
 
     // Глобальная пауза на текущей вкладке (срабатывает даже когда пауза уже включена, чтобы можно было снять).
     if (
@@ -859,6 +1016,11 @@
 
     if (!isExtensionActiveOnSite(targetNode)) return;
 
+    if (composing || previewOnly(targetNode) || event.key === 'AltGraph' ||
+        (event.getModifierState && event.getModifierState('AltGraph'))) return;
+    if (suggestionContext && !suggestionContext()) hidePopup(true);
+    if (event.key === 'Control' || event.key === 'Alt' || event.key === 'Shift' || event.key === 'Meta') return;
+
     // Горячая клавиша перевода раскладки (по умолчанию Alt+R или Pause).
     if (settings.layoutHotkey && target) {
       const matchedCustom = SETTINGS_MOD
@@ -872,6 +1034,10 @@
         event.key === 'Pause';
 
       if (matchedCustom || isDefaultPauseFallback) {
+        if (target.kind === 'contenteditable') {
+          const sel = getSelectionForNode(target.el);
+          if (sel && sel.rangeCount && !sel.isCollapsed && !canReplaceRange(target.el, sel.getRangeAt(0))) return;
+        }
         event.preventDefault();
         event.stopPropagation();
         convertLayoutByHotkey(target);
@@ -920,9 +1086,10 @@
       if (digitNum >= 1 && digitNum <= maxDigits) {
         const digitIdx = digitNum - 1;
         if (digitIdx < suggestions.length) {
-          event.preventDefault();
-          event.stopPropagation();
-          applySuggestion(digitIdx);
+          if (applySuggestion(digitIdx)) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
           return;
         }
       }
@@ -931,7 +1098,7 @@
     // Пословное принятие многословной подсказки по Ctrl+ArrowRight / Alt+ArrowRight (1-е слово + пробел).
     if (
       event.key === 'ArrowRight' &&
-      (event.ctrlKey || event.altKey) &&
+      (Boolean(event.ctrlKey) !== Boolean(event.altKey)) &&
       !event.shiftKey &&
       !event.metaKey &&
       isOpen &&
@@ -943,9 +1110,10 @@
       String(suggestions[selectedIndex]).indexOf(' ') > 0 &&
       !hasTextAfterCaretOnLine(activeTarget)
     ) {
-      event.preventDefault();
-      event.stopPropagation();
-      applySuggestion(selectedIndex, { firstWordOnly: true });
+      if (applySuggestion(selectedIndex, { firstWordOnly: true })) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       return;
     }
 
@@ -956,7 +1124,11 @@
     }
 
     if (!target) {
-      hideSelectionToolbar();
+      if (isOpen || selToolbarOpen || lastAutocorrect || lastAcceptedSuggestion || pendingAutoTrigger) {
+        resetRuntimeState();
+      } else {
+        hideSelectionToolbar();
+      }
       return;
     }
 
@@ -1000,6 +1172,7 @@
     // съедаем лишний пробел перед знаком ("привет |" + "," -> "привет, |").
     if (lastAutoInsertedSpace && (SMART_PUNCT_WITH_SPACE.has(event.key) || SMART_PUNCT_NO_SPACE.has(event.key))) {
       if (trySmartPunctuation(target, event.key)) {
+        recordSpeed(target, 1, SMART_PUNCT_WITH_SPACE.has(event.key) ? 1 : 0);
         event.preventDefault();
         event.stopPropagation();
         lastAutocorrect = null;
@@ -1011,6 +1184,7 @@
     // Двойной пробел после слова -> ". "
     if (event.key === ' ' && !event.shiftKey) {
       if (tryDoubleSpaceToDot(target)) {
+        recordSpeed(target, 1, 1);
         event.preventDefault();
         event.stopPropagation();
         lastAutocorrect = null;
@@ -1023,20 +1197,21 @@
     // Автозаглавная буква в начале предложения или пустого поля.
     if (!event.shiftKey && LOWERCASE_LETTER_RE.test(event.key || '')) {
       if (shouldAutoCapitalize(target)) {
-        event.preventDefault();
-        event.stopPropagation();
         const upper = event.key.toUpperCase();
         if (target.kind === 'input') {
           const caret = target.el.selectionStart;
-          replaceInputFieldText(target.el, upper, caret, caret);
+          if (!replaceInputFieldText(target.el, upper, caret, caret)) return;
         } else {
           const sel = getSelectionForNode(target.el);
           if (sel && sel.rangeCount > 0) {
             const caretRange = sel.getRangeAt(0).cloneRange();
             caretRange.collapse(true);
-            replaceContentEditableText(target.el, caretRange, upper);
-          }
+            if (!replaceContentEditableText(target.el, caretRange, upper)) return;
+          } else return;
         }
+        recordSpeed(target, 1, 1);
+        event.preventDefault();
+        event.stopPropagation();
         updateForTarget(target, { ignoreDismissed: true });
         return;
       }
@@ -1056,19 +1231,12 @@
           wordInfo.snippet.rawTrigger,
           wordInfo.snippet.caseSensitive
         );
-        const snipSig =
-          wordInfo.mode === 'snippet'
-            ? getFieldSignature(target, wordInfo)
-            : `snip:${wordInfo.start}:${wordInfo.end}:${wordInfo.snippet.rawTrigger}`;
+        const snipSig = getFieldSignature(target, wordInfo);
         if (undoneSignature !== snipSig) {
-          event.preventDefault();
-          event.stopPropagation();
-          const snipTargetInfo = {
-            ...wordInfo,
-            prefix: wordInfo.snippet.rawTrigger,
-            start: wordInfo.end - wordInfo.snippet.triggerStartOffsetFromEnd
-          };
-          applyAutocorrectNow(target, snipTargetInfo, snipExpanded, '', true);
+          if (applyAutocorrectNow(target, wordInfo, snipExpanded, '', true)) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
           return;
         }
       }
@@ -1088,9 +1256,10 @@
       target.el === activeTarget.el;
 
     if (isEnterAccept) {
-      event.preventDefault();
-      event.stopPropagation();
-      applySuggestion(selectedIndex);
+      if (applySuggestion(selectedIndex)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       return;
     }
 
@@ -1109,6 +1278,7 @@
           settings.enabledLanguages.length === 0 ||
           settings.enabledLanguages.includes('ru')) &&
         EN_TO_RU_LAYOUT_PUNCT_TRIGGERS.has(event.key) &&
+        !(wordInfo && /[bt]i$/i.test(wordInfo.prefix) && /[.,]/.test(event.key)) &&
         wordInfo &&
         wordInfo.mode === 'prefix' &&
         !wordInfo.isMidWord &&
@@ -1137,20 +1307,13 @@
           wordInfo.snippet.rawTrigger,
           wordInfo.snippet.caseSensitive
         );
-        const snipSig =
-          wordInfo.mode === 'snippet'
-            ? getFieldSignature(target, wordInfo)
-            : `snip:${wordInfo.start}:${wordInfo.end}:${wordInfo.snippet.rawTrigger}`;
+        const snipSig = getFieldSignature(target, wordInfo);
 
         if (undoneSignature !== snipSig) {
-          event.preventDefault();
-          event.stopPropagation();
-          const snipTargetInfo = {
-            ...wordInfo,
-            prefix: wordInfo.snippet.rawTrigger,
-            start: wordInfo.end - wordInfo.snippet.triggerStartOffsetFromEnd
-          };
-          applyAutocorrectNow(target, snipTargetInfo, snipExpanded, event.key, true);
+          if (applyAutocorrectNow(target, wordInfo, snipExpanded, event.key, true)) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
           return;
         }
       }
@@ -1173,16 +1336,17 @@
           currentAutocorrect.word !== wordInfo.prefix &&
           !ignoredWordsSet.has(currentAutocorrect.word.toLowerCase())
         ) {
-          event.preventDefault();
-          event.stopPropagation();
-          applyAutocorrectNow(
+          if (applyAutocorrectNow(
             target,
             wordInfo,
             currentAutocorrect.word,
             event.key,
             currentAutocorrect.reason === 'snippet',
             currentAutocorrect.reason
-          );
+          )) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
           return;
         }
 
@@ -1304,6 +1468,10 @@
         return;
       }
 
+      // Space dismisses the suggestion on keydown, before handleInput can classify it.
+      if (event.key === ' ' && !event.defaultPrevented && visibleView?.el === target.el) {
+        finishSuggestionView('continued');
+      }
       hidePopup();
       return;
     }
@@ -1314,9 +1482,10 @@
     }
 
     if (event.key === 'Tab' && !event.shiftKey && wantTabAccept) {
-      event.preventDefault();
-      event.stopPropagation();
-      applySuggestion(selectedIndex);
+      if (applySuggestion(selectedIndex)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       return;
     }
 
@@ -1331,9 +1500,10 @@
       popupEl.getAttribute('data-ghost-mode') === 'inline' &&
       !hasTextAfterCaretOnLine(activeTarget)
     ) {
-      event.preventDefault();
-      event.stopPropagation();
-      applySuggestion(selectedIndex);
+      if (applySuggestion(selectedIndex)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       return;
     }
 
@@ -1356,9 +1526,10 @@
       ) {
         const digitIdx = Number(event.key) - 1;
         if (digitIdx >= 0 && digitIdx < suggestions.length) {
-          event.preventDefault();
-          event.stopPropagation();
-          applySuggestion(digitIdx);
+          if (applySuggestion(digitIdx)) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
           return;
         }
       }
@@ -1407,10 +1578,17 @@
         const dismissedWord = suggestions[selectedIndex] || suggestions[0];
         if (dismissedWord) {
           if (activeUsagePopup) activeUsagePopup.dismissed = true;
-          sendBackgroundMessage(
-            { type: 'T9_RECORD_DISMISSAL', prefix: wordInfo.prefix, word: dismissedWord },
-            () => {}
-          );
+          if (settings.learningEnabled) {
+            sendBackgroundMessage(
+              { type: 'T9_RECORD_DISMISSAL', prefix: wordInfo.prefix, word: dismissedWord },
+              () => {}
+            );
+          } else {
+            sendBackgroundMessage(
+              { type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_dismissed', count: 1 },
+              () => {}
+            );
+          }
         }
       }
       dismissedSignature = wordInfo ? getFieldSignature(activeTarget, wordInfo) : null;
@@ -1463,6 +1641,7 @@
 
   function handleMouseUp(event) {
     if (isFromOwnHost(event)) return;
+    checkSpaNavigation();
     const rawNode = getEventTarget(event);
     const directTarget = resolveEditableTarget(rawNode);
     if (!directTarget) {
@@ -1508,6 +1687,9 @@
 
   function handleFocusOut(event) {
     if (isFromOwnHost(event)) return;
+    finishSuggestionView('closed');
+    composing = false;
+    if (suggestionContext) hidePopup(true);
     requestAnimationFrame(() => {
       const activeFocused = activeTarget && isTargetFocused(activeTarget);
       const selFocused = selToolbarTarget && isTargetFocused(selToolbarTarget);
@@ -1515,7 +1697,9 @@
         hideSelectionToolbar();
       }
       if (!activeFocused) {
+        if (!selFocused) stopWatchingTargetAttributes();
         latestRequestId += 1;
+        layoutEpoch += 1;
         latestAutocorrectRequestId += 1;
         pendingAutoTrigger = null;
         mirrorStyleCache = null;
@@ -1532,6 +1716,7 @@
   function handleImmediateDismiss() {
     if (performance.now() < ignoreScrollUntil) return;
     latestRequestId += 1;
+    layoutEpoch += 1;
     latestAutocorrectRequestId += 1;
     pendingAutoTrigger = null;
     hidePopup(true);
@@ -1584,6 +1769,7 @@
       !pendingAutoTrigger ||
       !isTargetFocused({ kind: pendingAutoTrigger.kind, el: pendingAutoTrigger.el })
     ) {
+      layoutEpoch += 1;
       latestAutocorrectRequestId += 1;
       pendingAutoTrigger = null;
     }
@@ -1593,11 +1779,18 @@
   }
 
   function handleCompositionEnd(event) {
+    composing = false;
+    const session = speedComposition;
+    speedComposition = null;
     if (isProgrammaticEdit) return;
     if (isFromOwnHost(event)) return;
     const rawNode = getEventTarget(event);
     const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
     if (!target || !isExtensionActiveOnSite(target.el)) return;
+    if (session && session.el === target.el && event.data) {
+      const n = countChars(event.data);
+      recordSpeed(target, n, n - session.selected);
+    }
     updateForTarget(target, { ignoreDismissed: true });
   }
 
@@ -1609,7 +1802,34 @@
       document.removeEventListener('focusin', handleFocusInBootstrap, true);
       document.removeEventListener('input', handleInputBootstrap, true);
     }
+    document.addEventListener('focusin', (event) => {
+      if (isFromOwnHost(event)) return;
+      checkSpaNavigation();
+      const rawNode = getEventTarget(event);
+      const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
+      if (target && isExtensionActiveOnSite(target.el)) {
+        watchTargetAttributes(target.el);
+      } else {
+        stopWatchingTargetAttributes();
+        if (isOpen || selToolbarOpen) hidePopup(true);
+      }
+    }, true);
+    document.addEventListener('beforeinput', captureSpeedBefore, true);
+    document.addEventListener('beforeinput', handlePreviewInput, true);
     document.addEventListener('input', handleInput, true);
+    document.addEventListener('compositionstart', event => {
+      captureSpeedBefore(event);
+      speedComposition = speedBefore;
+      speedBefore = null;
+      composing = true;
+      latestRequestId += 1;
+      latestAutocorrectRequestId += 1;
+      pendingAutoTrigger = null;
+      hidePopup(true);
+    }, true);
+    document.addEventListener('selectionchange', () => {
+      if (!isProgrammaticEdit && suggestionContext && !suggestionContext()) hidePopup(true);
+    }, true);
     document.addEventListener('compositionend', handleCompositionEnd, true);
     document.addEventListener('keydown', handleKeyDown, true);
     document.addEventListener('keyup', handleKeyUp, true);
@@ -1623,6 +1843,13 @@
         handleImmediateDismiss();
       }
     });
+    window.addEventListener('popstate', checkSpaNavigation);
+    window.addEventListener('hashchange', checkSpaNavigation);
+    try {
+      if (typeof navigation !== 'undefined' && navigation && typeof navigation.addEventListener === 'function') {
+        navigation.addEventListener('currententrychange', checkSpaNavigation);
+      }
+    } catch (_) {}
     window.addEventListener('blur', () => {
       lastAutocorrect = null;
       lastAcceptedSuggestion = null;
@@ -1645,6 +1872,7 @@
     const target = resolveEditableTarget(rawNode) || resolveEditableTarget(getDeepActiveElement());
     if (!target) return;
     activateRuntime();
+    watchTargetAttributes(target.el);
   }
 
   function handleInputBootstrap(event) {
@@ -1661,7 +1889,9 @@
   document.addEventListener('input', handleInputBootstrap, true);
 
   const initialFocusedEl = getDeepActiveElement();
-  if (initialFocusedEl && resolveEditableTarget(initialFocusedEl)) {
+  const initialTarget = initialFocusedEl ? resolveEditableTarget(initialFocusedEl) : null;
+  if (initialTarget) {
     activateRuntime();
+    watchTargetAttributes(initialTarget.el);
   }
 })();

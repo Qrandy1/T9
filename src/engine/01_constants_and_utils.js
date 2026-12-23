@@ -142,7 +142,7 @@
     'ладно', 'хорошо', 'пока', 'привет', 'спасибо', 'извини', 'ура', 'стой',
     'подожди', 'давай', 'ни', 'ага', 'угу', 'ммм', 'эх',
     'no', 'yes', 'ha', 'he', 'oh', 'ah', 'ok', 'okay', 'very', 'so', 'really',
-    'bye', 'hey', 'wait', 'please', 'that', 'had'
+    'bye', 'hey', 'wait', 'please', 'that', 'had', 'can'
   ]);
 
   const RU_STRICT_FINITE_SUBJECTS = new Set(['он', 'она', 'оно', 'они']);
@@ -235,6 +235,10 @@
   function isAllUppercaseToken(token) {
     if (!token || token.length < 2) return false;
     return token === token.toUpperCase() && token !== token.toLowerCase();
+  }
+
+  function isMixedCaseToken(token) {
+    return /[a-zа-яё][A-ZА-ЯЁ]/.test(token);
   }
 
   function isProtectedUppercaseToken(token) {

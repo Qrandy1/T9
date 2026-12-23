@@ -55,15 +55,112 @@
     });
   }
 
-  function savePatch(patch) {
+  function storageSetChecked(patch) {
+    if (!chrome.storage || !chrome.storage.local || typeof chrome.storage.local.set !== 'function') {
+      return Promise.reject(new Error('Хранилище браузера недоступно'));
+    }
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const ok = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        reject(err instanceof Error ? err : new Error(String(err || 'Ошибка записи в хранилище')));
+      };
+      try {
+        const ret = chrome.storage.local.set(patch, () => {
+          const lastErr = chrome.runtime && chrome.runtime.lastError;
+          if (lastErr) fail(lastErr.message || lastErr);
+          else ok();
+        });
+        if (ret && typeof ret.then === 'function') {
+          ret.then(ok, fail);
+        }
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
+  function storageGetChecked(keys) {
+    if (!chrome.storage || !chrome.storage.local || typeof chrome.storage.local.get !== 'function') {
+      return Promise.reject(new Error('Хранилище браузера недоступно'));
+    }
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const ok = (items) => {
+        if (settled) return;
+        settled = true;
+        resolve(items);
+      };
+      const fail = (err) => {
+        if (settled) return;
+        settled = true;
+        reject(err instanceof Error ? err : new Error(String(err || 'Ошибка чтения хранилища')));
+      };
+      try {
+        const ret = chrome.storage.local.get(keys, (items) => {
+          const lastErr = chrome.runtime && chrome.runtime.lastError;
+          if (lastErr) fail(lastErr.message || lastErr);
+          else ok(items);
+        });
+        if (ret && typeof ret.then === 'function') {
+          ret.then(ok, fail);
+        }
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
+  function valuesEqualForReadback(a, b) {
+    if (a === b) return true;
+    if (a == null || b == null || typeof a !== typeof b) return false;
+    if (Array.isArray(a) || Array.isArray(b)) {
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i += 1) {
+        if (!valuesEqualForReadback(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    if (typeof a === 'object') {
+      const ka = Object.keys(a);
+      const kb = Object.keys(b);
+      if (ka.length !== kb.length) return false;
+      for (let i = 0; i < ka.length; i += 1) {
+        const k = ka[i];
+        if (!Object.prototype.hasOwnProperty.call(b, k)) return false;
+        if (!valuesEqualForReadback(a[k], b[k])) return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function savePatch(patch, opts) {
+    const prevSettings = currentSettings;
     currentSettings = normalizeSettings({ ...currentSettings, ...patch });
     renderAll();
-    if (chrome.storage && chrome.storage.local) {
-      chrome.storage.local.set(patch, () => {
+    if (!chrome.storage || !chrome.storage.local) {
+      if (opts && typeof opts.onError === 'function') opts.onError(new Error('Хранилище недоступно'));
+      return;
+    }
+    storageSetChecked(patch).then(
+      () => {
         flashSaved();
         updateStorageUsage();
-      });
-    }
+        if (opts && typeof opts.onSuccess === 'function') opts.onSuccess();
+      },
+      (err) => {
+        currentSettings = prevSettings;
+        renderAll();
+        if (opts && typeof opts.onError === 'function') opts.onError(err);
+      }
+    );
   }
 
   function switchTab(tabName) {
@@ -643,7 +740,12 @@
     optHyphenSupportEl.checked = currentSettings.hyphenSupport;
     optDoubleSpaceEl.checked = currentSettings.doubleSpaceDot;
     optAutoCapEl.checked = currentSettings.autoCapitalize;
-    optSmartRuCommasEl.checked = currentSettings.smartRussianCommas;
+    optSmartRuCommasEl.value = currentSettings.punctuationMode;
+    optTypographySpacesEl.checked = currentSettings.typographySpaces !== false;
+    optTypographyQuotesEl.checked = currentSettings.typographyQuotes !== false;
+    optTypographyEllipsisEl.checked = currentSettings.typographyEllipsis !== false;
+    optTypographyDashEl.checked = currentSettings.typographyDash !== false;
+    optTypographyRangesEl.checked = currentSettings.typographyRanges !== false;
     optIgnoreUppercaseEl.checked = currentSettings.ignoreUppercase;
     optIgnoreDigitsEl.checked = currentSettings.ignoreWordsWithDigits;
     optIgnoreUrlsEl.checked = currentSettings.ignoreUrlsAndTags;
@@ -704,6 +806,8 @@
       themeRadios[i].checked = themeRadios[i].value === currentSettings.theme;
     }
     optPopupLayoutEl.value = currentSettings.popupLayout;
+    optGhostDisplayEl.value = currentSettings.ghostDisplay;
+    optGhostDisplayEl.disabled = currentSettings.popupLayout !== 'ghost';
     optPopupPlacementEl.value = currentSettings.popupPlacement;
     optPopupFontSizeEl.value = String(currentSettings.popupFontSize);
     valPopupFontSizeEl.textContent = `${currentSettings.popupFontSize} px`;
@@ -727,6 +831,7 @@
     renderLivePreview();
 
     // Tab 5
+    document.getElementById('opt-typing-speed').checked = currentSettings.typingSpeedEnabled;
     optLearningEnabledEl.checked = currentSettings.learningEnabled;
     optLearnThresholdEl.value = String(currentSettings.autoLearnThreshold);
     valLearnThresholdEl.textContent = String(currentSettings.autoLearnThreshold);

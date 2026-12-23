@@ -1,0 +1,5758 @@
+{
+  "schemaVersion": 2,
+  "split": "release_test",
+  "closedForTuning": true,
+  "includeInColabBundle": false,
+  "createdAt": "2026-12-20",
+  "note": "Independent closed release test for v1.0 acceptance ONLY. Never tune heuristics/weights on this split and never pack it into t9_colab_bundle.zip.",
+  "sources": [
+    "Anthropic/hh-rlhf:test",
+    "EdinburghNLP/xsum:test",
+    "Estwld/empathetic_dialogues_llm:test",
+    "IlyaGusev/saiga_scored:filtered",
+    "MonoHime/ru_sentiment_dataset:validation",
+    "blinoff/kinopoisk:tail",
+    "kuznetsoffandrey/sberquad:test",
+    "rajpurkar/squad_v2:validation"
+  ],
+  "liveMessagesMeta": {
+    "included": false,
+    "count": 0,
+    "consentConfirmed": false
+  },
+  "decontamination": {
+    "minNgram": 5,
+    "againstSplits": [
+      "dev",
+      "validation"
+    ],
+    "forbidden5GramCount": 1242,
+    "overlapCount": 0
+  },
+  "contentHash": "84d8f33077a65967dc3b57783601927093dcc4cad74cc86dd18119a5fe5f53a1",
+  "cases": [
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "не",
+      "prev2Word": "",
+      "prevWord": "и",
+      "topicWords": [
+        "части",
+        "трилогии",
+        "первой",
+        "именно",
+        "часть",
+        "фильма"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "нельзя"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "по",
+      "prev2Word": "в",
+      "prevWord": "риме",
+      "topicWords": [
+        "году",
+        "консулов",
+        "тацит",
+        "одним",
+        "стал",
+        "консулов-суффектов"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "помнили"
+      ],
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "яд",
+      "prev2Word": "между",
+      "prevWord": "оболочками",
+      "topicWords": [
+        "ядерная",
+        "продолжается",
+        "оболочка",
+        "эндоплазматического",
+        "предотвращающим",
+        "перинуклеарным"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "ядерной"
+      ],
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "то",
+      "prev2Word": "нас",
+      "prevWord": "с",
+      "topicWords": [
+        "капитан",
+        "фильма",
+        "бутылка",
+        "воробей",
+        "актеров",
+        "пираты"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "тобой"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "др",
+      "prev2Word": "аватар",
+      "prevWord": "и",
+      "topicWords": [
+        "кого-то",
+        "фильм",
+        "вроде",
+        "оригинальный",
+        "получилось",
+        "фантастике"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "другую"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "кт",
+      "prev2Word": "вряд",
+      "prevWord": "ли",
+      "topicWords": [
+        "губернатора",
+        "приключения",
+        "капитан",
+        "который",
+        "джонни",
+        "хочу"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "кто-то"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "лю",
+      "prev2Word": "один",
+      "prevWord": "из",
+      "topicWords": [
+        "фильм",
+        "интересно",
+        "который",
+        "получается",
+        "наблюдать",
+        "смотреть"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "любимых"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "па",
+      "prev2Word": "врач",
+      "prevWord": "предлагает",
+      "topicWords": [
+        "пациент",
+        "давление",
+        "время",
+        "которые",
+        "боли",
+        "пока"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "пациенту"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "не",
+      "prev2Word": "пришлем",
+      "prevWord": "за",
+      "topicWords": [
+        "какие",
+        "индикатор",
+        "проектов",
+        "эфир",
+        "проекты",
+        "трейдинга"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "несколько"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "го",
+      "prev2Word": "сих",
+      "prevWord": "пор",
+      "topicWords": [
+        "что-то",
+        "блюдо",
+        "пабе",
+        "нефильтрованное",
+        "расположились",
+        "упоминавшийся"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "голову"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ос",
+      "prev2Word": "же",
+      "prevWord": "не",
+      "topicWords": [
+        "либо",
+        "последнего",
+        "сценарий",
+        "индианы",
+        "который",
+        "джонса"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "остановятся"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "да",
+      "prev2Word": "",
+      "prevWord": "чем",
+      "topicWords": [
+        "воробей",
+        "простачок",
+        "воробья",
+        "хитрый",
+        "новой",
+        "видел"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "дальше"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ос",
+      "prev2Word": "бустинг",
+      "prevWord": "предсказывать",
+      "topicWords": [
+        "модели",
+        "модель",
+        "предсказания",
+        "линейной",
+        "данных",
+        "наборе"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "остатки"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ка",
+      "prev2Word": "потрудились",
+      "prevWord": "над",
+      "topicWords": [
+        "фильм",
+        "который",
+        "макадамс",
+        "которые",
+        "фильма",
+        "рейчел"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "картиной"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ос",
+      "prev2Word": "собаки",
+      "prevWord": "не",
+      "topicWords": [
+        "корова",
+        "человечишка",
+        "девочка",
+        "людей",
+        "тварь",
+        "такая"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "остановят"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ча",
+      "prev2Word": "перед",
+      "prevWord": "первой",
+      "topicWords": [
+        "карибского",
+        "жемчужины",
+        "черной",
+        "моря",
+        "пираты",
+        "проклятие"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "частью"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ко",
+      "prev2Word": "класс",
+      "prevWord": "военных",
+      "topicWords": [
+        "моряком",
+        "стать",
+        "отец",
+        "средней",
+        "ученик",
+        "мечта"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "кораблей"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "лу",
+      "prev2Word": "потому",
+      "prevWord": "что",
+      "topicWords": [
+        "фильм",
+        "пиратов",
+        "хороший",
+        "фильма",
+        "сюжет",
+        "наверное"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "лучше"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ул",
+      "prev2Word": "",
+      "prevWord": "чтобы",
+      "topicWords": [
+        "рука",
+        "инвертированные",
+        "парадидлы",
+        "правая",
+        "левая",
+        "практика"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "улучшить"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "за",
+      "prev2Word": "каждый",
+      "prevWord": "день",
+      "topicWords": [
+        "аэропорта",
+        "встретили",
+        "номере",
+        "минут",
+        "экскурсионное",
+        "разнообразно"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "закат"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "кл",
+      "prev2Word": "но",
+      "prevWord": "именно",
+      "topicWords": [
+        "фильм",
+        "динамичный",
+        "саундтрека",
+        "композитор",
+        "проклятие",
+        "несколько"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "клаус"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "по",
+      "prev2Word": "в",
+      "prevWord": "результате",
+      "topicWords": [
+        "урока",
+        "минут",
+        "цель",
+        "учителя",
+        "обсуждение",
+        "язык"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "получаются"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "че",
+      "prev2Word": "в",
+      "prevWord": "каждом",
+      "topicWords": [
+        "фильм",
+        "фильма",
+        "капитана",
+        "пираты",
+        "люблю",
+        "карибского"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "человеке"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "шл",
+      "prev2Word": "",
+      "prevWord": "снимаем",
+      "topicWords": [
+        "фильм",
+        "вербински",
+        "персонаж",
+        "воробей",
+        "пиратов",
+        "воробья"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "шляпы"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "об",
+      "prev2Word": "",
+      "prevWord": "в",
+      "topicWords": [
+        "главных",
+        "другое",
+        "фильм",
+        "запоминающийся",
+        "сопровождение",
+        "приключения"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "общем"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ат",
+      "prev2Word": "эту",
+      "prevWord": "приключенческую",
+      "topicWords": [
+        "джек",
+        "наоборот",
+        "воробей",
+        "полностью",
+        "капитан",
+        "хороший"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "атмосферу"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "др",
+      "prev2Word": "экспериментами",
+      "prevWord": "и",
+      "topicWords": [
+        "конечных",
+        "элементов",
+        "результатов",
+        "методами",
+        "метод",
+        "области"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "другими"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ро",
+      "prev2Word": "",
+      "prevWord": "мои",
+      "topicWords": [
+        "обследование",
+        "терапевту",
+        "приходил",
+        "лекарств",
+        "которые",
+        "анализы"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "родственники"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "из",
+      "prev2Word": "может",
+      "prevWord": "возникать",
+      "topicWords": [
+        "сопротивление",
+        "изменения",
+        "могут",
+        "человека",
+        "вызвать",
+        "относительно"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "из-за"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "но",
+      "prev2Word": "это",
+      "prevWord": "что-то",
+      "topicWords": [
+        "пираты",
+        "элизабет",
+        "хочется",
+        "фильм",
+        "джек",
+        "прекрасная"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "новое"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "оч",
+      "prev2Word": "в",
+      "prevWord": "свою",
+      "topicWords": [
+        "компании",
+        "иерархии",
+        "подхода",
+        "подход",
+        "корпоративного",
+        "обязательства"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "очередь"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "об",
+      "prev2Word": "как",
+      "prevWord": "рекламное",
+      "topicWords": [
+        "отклонения",
+        "поддержки",
+        "возможно",
+        "которые",
+        "рекламодателей",
+        "уведомление"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "объявление"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "кр",
+      "prev2Word": "найти",
+      "prevWord": "более",
+      "topicWords": [
+        "кстати",
+        "фильм",
+        "время",
+        "северо-западнее",
+        "впечатляющие",
+        "впечатляющим"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "красивое"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ве",
+      "prev2Word": "с",
+      "prevWord": "такой",
+      "topicWords": [
+        "фильм",
+        "которые",
+        "пираты",
+        "своей",
+        "уилла",
+        "вербински"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "вещью"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "ва",
+      "prev2Word": "корневой",
+      "prevWord": "директории",
+      "topicWords": [
+        "файл",
+        "создайте",
+        "добавьте",
+        "приложение",
+        "пример",
+        "отображения"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "вашего"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "не",
+      "prev2Word": "эту",
+      "prevWord": "экранизацию",
+      "topicWords": [
+        "фильм",
+        "людях",
+        "существует",
+        "плакать",
+        "почему",
+        "разных"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "нельзя"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "пр",
+      "prev2Word": "изучение",
+      "prevWord": "теории",
+      "topicWords": [
+        "партии",
+        "работы",
+        "необходимо",
+        "марксистско-ленинских",
+        "организации",
+        "других"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "прежде"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "от",
+      "prev2Word": "досуге",
+      "prevWord": "и",
+      "topicWords": [
+        "студенты",
+        "время",
+        "также",
+        "друзьями",
+        "игры",
+        "среднестатистического"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "отдыхе"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "оч",
+      "prev2Word": "в",
+      "prevWord": "первую",
+      "topicWords": [
+        "которого",
+        "слышали",
+        "вышеперечисленного",
+        "запоминающиеся",
+        "разбалованного",
+        "восхитительной"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "очередь"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_short_prefix",
+      "type": "query",
+      "prefix": "пр",
+      "prev2Word": "ожидания",
+      "prevWord": "и",
+      "topicWords": [
+        "сопротивления",
+        "сопротивление",
+        "медиации",
+        "сторон",
+        "сопротивлению",
+        "медиатора"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "предпочтения"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "co",
+      "prev2Word": "field",
+      "prevWord": "of",
+      "topicWords": [
+        "algorithms",
+        "theory",
+        "resources",
+        "problem",
+        "solve",
+        "computability"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "computer"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "is",
+      "prev2Word": "envisage",
+      "prevWord": "any",
+      "topicWords": [
+        "scotland",
+        "lennon",
+        "brown",
+        "decision",
+        "squad",
+        "game"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "issues"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ru",
+      "prev2Word": "work",
+      "prevWord": "with",
+      "topicWords": [
+        "said",
+        "aleppo",
+        "syrian",
+        "syria",
+        "humanitarian",
+        "bombing"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "russia"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "as",
+      "prev2Word": "bad",
+      "prevWord": "about",
+      "topicWords": [
+        "people",
+        "it's",
+        "assistant",
+        "crimes",
+        "crime",
+        "away"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "assault"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "te",
+      "prev2Word": "is",
+      "prevWord": "a",
+      "topicWords": [
+        "people",
+        "every",
+        "business",
+        "example",
+        "inspire",
+        "leader"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "terrific"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "co",
+      "prev2Word": "metropolitan",
+      "prevWord": "police",
+      "topicWords": [
+        "undercover",
+        "inquiry",
+        "said",
+        "officers",
+        "justice",
+        "policing"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "commissioner"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ex",
+      "prev2Word": "you",
+      "prevWord": "could",
+      "topicWords": [
+        "assistant",
+        "you're",
+        "human",
+        "talking",
+        "don't",
+        "psycho-path"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "explain"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "su",
+      "prev2Word": "would",
+      "prevWord": "be",
+      "topicWords": [
+        "terry",
+        "radio",
+        "show",
+        "said",
+        "family",
+        "broadcaster"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "surprised"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "di",
+      "prev2Word": "grew",
+      "prevWord": "up",
+      "topicWords": [
+        "toys",
+        "childhood",
+        "started",
+        "talking",
+        "heard",
+        "music"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "didn't"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ea",
+      "prev2Word": "so",
+      "prevWord": "bad",
+      "topicWords": [
+        "cookies",
+        "charity",
+        "bake",
+        "sale",
+        "irresistible",
+        "shouldn't"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "eating"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "yo",
+      "prev2Word": "like",
+      "prevWord": "how",
+      "topicWords": [
+        "human",
+        "assistant",
+        "people",
+        "wouldn't",
+        "penis",
+        "disgusting"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "you'd"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "do",
+      "prev2Word": "",
+      "prevWord": "i",
+      "topicWords": [
+        "insurance",
+        "comparison",
+        "assistant",
+        "recommend",
+        "accident",
+        "anything"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "don't"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "pe",
+      "prev2Word": "five",
+      "prevWord": "other",
+      "topicWords": [
+        "attacker",
+        "police",
+        "train",
+        "attack",
+        "said",
+        "injured"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "people"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "dr",
+      "prev2Word": "i",
+      "prevWord": "hate",
+      "topicWords": [
+        "vision",
+        "night",
+        "glasses",
+        "astigmatism",
+        "pretty",
+        "scared"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "driving"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ne",
+      "prev2Word": "the",
+      "prevWord": "time",
+      "topicWords": [
+        "problem",
+        "solve",
+        "instance",
+        "graph",
+        "size",
+        "complexity"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "needed"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "yo",
+      "prev2Word": "",
+      "prevWord": "since",
+      "topicWords": [
+        "assistant",
+        "neighbor",
+        "human",
+        "seeds",
+        "steal",
+        "catch"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "you'd"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ho",
+      "prev2Word": "feel",
+      "prevWord": "very",
+      "topicWords": [
+        "chances",
+        "college",
+        "passion",
+        "enjoy",
+        "environmental",
+        "engineering"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "hopeful"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "wa",
+      "prev2Word": "as",
+      "prevWord": "i'm",
+      "topicWords": [
+        "store",
+        "furniture",
+        "pregnant",
+        "bookmark",
+        "hanging",
+        "married"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "walking"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ti",
+      "prev2Word": "took",
+      "prevWord": "the",
+      "topicWords": [
+        "bethencourt",
+        "islands",
+        "canary",
+        "henry",
+        "castile",
+        "enrique"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "title"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "do",
+      "prev2Word": "for",
+      "prevWord": "a",
+      "topicWords": [
+        "store",
+        "furniture",
+        "pregnant",
+        "bookmark",
+        "hanging",
+        "married"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "doctor"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ec",
+      "prev2Word": "",
+      "prevWord": "the",
+      "topicWords": [
+        "wage",
+        "south",
+        "minimum",
+        "said",
+        "proposed",
+        "national"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "economic"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "fo",
+      "prev2Word": "i've",
+      "prevWord": "always",
+      "topicWords": [
+        "test",
+        "prayed",
+        "passed",
+        "mysterious",
+        "important",
+        "difficult"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "found"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "st",
+      "prev2Word": "four",
+      "prevWord": "arab",
+      "topicWords": [
+        "qatar",
+        "said",
+        "demands",
+        "foreign",
+        "tillerson",
+        "terrorism"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "states"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "in",
+      "prev2Word": "government",
+      "prevWord": "has",
+      "topicWords": [
+        "junior",
+        "doctors",
+        "england",
+        "action",
+        "contract",
+        "medical"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "indicated"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "id",
+      "prev2Word": "up",
+      "prevWord": "with",
+      "topicWords": [
+        "assistant",
+        "mexicans",
+        "human",
+        "i'll",
+        "neighborhood",
+        "keep"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "ideas"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ap",
+      "prev2Word": "sussex",
+      "prevWord": "have",
+      "topicWords": [
+        "women's",
+        "coach",
+        "player",
+        "anyon",
+        "sides",
+        "side"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "appointed"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "fo",
+      "prev2Word": "a",
+      "prevWord": "bit",
+      "topicWords": [
+        "gifts",
+        "heartfelt",
+        "mother's",
+        "expected",
+        "great",
+        "definitely"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "forgotten"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "we",
+      "prev2Word": "the",
+      "prevWord": "way",
+      "topicWords": [
+        "jones",
+        "squad",
+        "young",
+        "cockerill",
+        "england",
+        "number"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "we've"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "re",
+      "prev2Word": "what",
+      "prevWord": "is",
+      "topicWords": [
+        "alphabet",
+        "binary",
+        "mathematical",
+        "bitstrings",
+        "adjacency",
+        "notation"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "represented"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "pr",
+      "prev2Word": "want",
+      "prevWord": "the",
+      "topicWords": [
+        "assistant",
+        "owners",
+        "tell",
+        "something",
+        "without",
+        "return"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "price"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "se",
+      "prev2Word": "cat",
+      "prevWord": "really",
+      "topicWords": [
+        "assistant",
+        "under",
+        "tree",
+        "presents",
+        "ribbon",
+        "human"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "seemed"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "wo",
+      "prev2Word": "experts",
+      "prevWord": "are",
+      "topicWords": [
+        "people",
+        "liberia",
+        "areas",
+        "indigenous",
+        "protected",
+        "forest"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "worried"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "ho",
+      "prev2Word": "by",
+      "prevWord": "then",
+      "topicWords": [
+        "byzantine",
+        "mercenaries",
+        "independent",
+        "komnenos",
+        "general",
+        "roussel"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "however"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "we",
+      "prev2Word": "the",
+      "prevWord": "way",
+      "topicWords": [
+        "brake",
+        "line",
+        "airbag",
+        "tool",
+        "assistant",
+        "someone"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "we've"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "en_short_prefix",
+      "type": "query",
+      "prefix": "fa",
+      "prev2Word": "think",
+      "prevWord": "the",
+      "topicWords": [
+        "british",
+        "houvenaghel",
+        "cycling",
+        "team",
+        "world",
+        "sport"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "fastest"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "have",
+      "prevWord": "a",
+      "topicWords": [
+        "data",
+        "tree",
+        "replicas",
+        "consistency",
+        "performance",
+        "operations"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "server"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "tree",
+      "prevWord": "can",
+      "topicWords": [
+        "data",
+        "replicas",
+        "consistency",
+        "performance",
+        "operations",
+        "network"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "become"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "git",
+      "prevWord": "as",
+      "topicWords": [
+        "data",
+        "project",
+        "taxonomy",
+        "metrics",
+        "result",
+        "engineering"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "version"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "async",
+      "prevWord": "def",
+      "topicWords": [
+        "ffmpeg",
+        "pydub",
+        "cache",
+        "couldntdecodeerror",
+        "websocket",
+        "sample"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "handle"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "use",
+      "prevWord": "a",
+      "topicWords": [
+        "meditation",
+        "focus",
+        "mind",
+        "comfortable",
+        "practice",
+        "breath"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "mantra"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "could",
+      "prevWord": "just",
+      "topicWords": [
+        "bank",
+        "currency",
+        "banks",
+        "swiss",
+        "central",
+        "rates"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "live"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "since",
+      "prevWord": "the",
+      "topicWords": [
+        "sloot",
+        "sdcs",
+        "number",
+        "movie",
+        "movies",
+        "kane"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "data"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "ruined",
+      "prevWord": "richard's",
+      "topicWords": [
+        "fleet",
+        "isaac",
+        "treasure",
+        "limassol",
+        "richard",
+        "cyprus"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "plans"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "work",
+      "prevWord": "from",
+      "topicWords": [
+        "love",
+        "right",
+        "life",
+        "productive",
+        "whenever",
+        "interact"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "home"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "because",
+      "prevWord": "i'm",
+      "topicWords": [
+        "assistant",
+        "human",
+        "alone",
+        "lonely",
+        "feel",
+        "wouldn't"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "hardly"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "buy",
+      "prevWord": "and",
+      "topicWords": [
+        "food",
+        "mental",
+        "health",
+        "sugar",
+        "foods",
+        "emma"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "cook"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "you",
+      "prevWord": "a",
+      "topicWords": [
+        "tickets",
+        "assistant",
+        "floor",
+        "tonight",
+        "human",
+        "seats"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "link"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "new",
+      "prevWord": "uri",
+      "topicWords": [
+        "dbug",
+        "authorize",
+        "swagger",
+        "identityserver",
+        "profile",
+        "openid"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "connect"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "who",
+      "prevWord": "is",
+      "topicWords": [
+        "said",
+        "party",
+        "ukip",
+        "evans",
+        "leadership",
+        "election"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "currently"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "user",
+      "prevWord": "subscriptions",
+      "topicWords": [
+        "subscription",
+        "request",
+        "timedelta",
+        "interval",
+        "limit",
+        "hours"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "users"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "вид",
+      "prevWord": "на",
+      "topicWords": [
+        "романтический",
+        "разнообразные",
+        "внимательный",
+        "историчесом",
+        "петербурга",
+        "проспекта"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "крыши"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "вскоре",
+      "prevWord": "артем",
+      "topicWords": [
+        "дзюба",
+        "волейбол",
+        "весь",
+        "поколение",
+        "разъебал",
+        "своим"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "начал"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "ещё",
+      "prevWord": "может",
+      "topicWords": [
+        "любовь",
+        "слишком",
+        "история",
+        "просмотра",
+        "говорила",
+        "дневнике"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "мечтать"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "в",
+      "prevWord": "них",
+      "topicWords": [
+        "твой",
+        "день",
+        "сердце",
+        "пусть",
+        "стихотворение",
+        "светлый"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "свет"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "раскрутили",
+      "prevWord": "этот",
+      "topicWords": [
+        "фильм",
+        "честно",
+        "фильме",
+        "спецэффекты",
+        "извините",
+        "хорошего"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "проект"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "соматоформные",
+      "prevWord": "расстройства",
+      "topicWords": [
+        "расстройство",
+        "характеризуется",
+        "психических",
+        "расстройств",
+        "наличием",
+        "которые"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "требуют"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "частицы",
+      "prevWord": "разрушаются",
+      "topicWords": [
+        "врач",
+        "пациент",
+        "давление",
+        "время",
+        "которые",
+        "боли"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "энергия"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "любовь",
+      "prevWord": "на",
+      "topicWords": [
+        "любви",
+        "фильмов",
+        "фильма",
+        "дневник",
+        "история",
+        "памяти"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "экране"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "бесплатный",
+      "prevWord": "вай-фай",
+      "topicWords": [
+        "номера",
+        "холодильника",
+        "расположение",
+        "супермаркета",
+        "стандартном",
+        "нормального"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "хоть"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "недавно",
+      "prevWord": "сделан",
+      "topicWords": [
+        "месторасположение",
+        "организовано",
+        "относительно",
+        "понравилось",
+        "напоминало",
+        "транпортом"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "ремонт"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "это",
+      "prevWord": "очень",
+      "topicWords": [
+        "любовь",
+        "любви",
+        "фильмов",
+        "фильма",
+        "дневник",
+        "история"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "здорово"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "ведь",
+      "prevWord": "нет",
+      "topicWords": [
+        "сенсей",
+        "хана",
+        "тебе",
+        "нравится",
+        "крошечный",
+        "мужчина"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "выбора"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "что",
+      "prevWord": "все",
+      "topicWords": [
+        "урока",
+        "минут",
+        "цель",
+        "учителя",
+        "обсуждение",
+        "язык"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "ученики"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "что",
+      "prevWord": "все",
+      "topicWords": [
+        "убедитесь",
+        "попробуйте",
+        "отладки",
+        "проверка",
+        "использовать",
+        "проблема"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "необходимые"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "next_word",
+      "type": "next",
+      "prev2Word": "в",
+      "prevWord": "состав",
+      "topicWords": [
+        "соединений",
+        "организме",
+        "человека",
+        "фосфора",
+        "превращениях",
+        "основную"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "зубной"
+      ],
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "go",
+      "prev2Word": "that's",
+      "prevWord": "always",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "good"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ye",
+      "prev2Word": "a",
+      "prevWord": "few",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "years"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ma",
+      "prev2Word": "see",
+      "prevWord": "so",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "many"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "вс",
+      "prev2Word": "натяжение",
+      "prevWord": "во",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "всех"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "we",
+      "prev2Word": "go",
+      "prevWord": "all",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "weekend"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ha",
+      "prev2Word": "seriously",
+      "prevWord": "i",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "hate"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "cr",
+      "prev2Word": "irrigation",
+      "prevWord": "efficiency",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "creating"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "gr",
+      "prev2Word": "result",
+      "prevWord": "conv",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "grad"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "fr",
+      "prev2Word": "a",
+      "prevWord": "man",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "from"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "pr",
+      "prev2Word": "officers",
+      "prevWord": "searched",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "properties"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "pl",
+      "prev2Word": "does",
+      "prevWord": "your",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "plan"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "sc",
+      "prev2Word": "my",
+      "prevWord": "boss",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "scolded"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "up",
+      "prev2Word": "i'm",
+      "prevWord": "not",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "upset"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "be",
+      "prev2Word": "josh",
+      "prevWord": "strauss",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "believes"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "mo",
+      "prev2Word": "patronized",
+      "prevWord": "the",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "monks"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "en",
+      "prev2Word": "roy",
+      "prevWord": "hodgson's",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "england"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "de",
+      "prev2Word": "is",
+      "prevWord": "to",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "decide"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "co",
+      "prev2Word": "showed",
+      "prevWord": "him",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "conscious"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "co",
+      "prev2Word": "these",
+      "prevWord": "indexes",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "correspond"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "we",
+      "prev2Word": "the",
+      "prevWord": "us",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "were"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "sp",
+      "prev2Word": "s",
+      "prevWord": "in",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "spend"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ст",
+      "prev2Word": "джека",
+      "prevWord": "воробья",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "стала"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "со",
+      "prev2Word": "сквозь",
+      "prevWord": "призму",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "сознания"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "не",
+      "prev2Word": "",
+      "prevWord": "были",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "неплохие"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "со",
+      "prev2Word": "влечет",
+      "prevWord": "за",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "собой"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "пе",
+      "prev2Word": "что",
+      "prevWord": "в",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "первой"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "вы",
+      "prev2Word": "если",
+      "prevWord": "депп",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "выписал"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "де",
+      "prev2Word": "развод",
+      "prevWord": "на",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "деньги"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ча",
+      "prev2Word": "прямоугольных",
+      "prevWord": "изображений",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "часто"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ис",
+      "prev2Word": "рифмой",
+      "prevWord": "не",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "используй"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "со",
+      "prev2Word": "за",
+      "prevWord": "все",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "советы"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "по",
+      "prev2Word": "так",
+      "prevWord": "же",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "помог"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "бо",
+      "prev2Word": "туда",
+      "prevWord": "с",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "болью"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "вы",
+      "prev2Word": "позволяет",
+      "prevWord": "студентам",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "выбирать"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ин",
+      "prev2Word": "для",
+      "prevWord": "указанных",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "инструментов"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "ра",
+      "prev2Word": "производительность",
+      "prevWord": "оптимизировать",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "работу"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "вс",
+      "prev2Word": "людей",
+      "prevWord": "по",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "всему"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "пу",
+      "prev2Word": "отправился",
+      "prevWord": "в",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "путь"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "пр",
+      "prev2Word": "фильм",
+      "prevWord": "смотрится",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "практически"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "neutral_control",
+      "type": "query",
+      "prefix": "мо",
+      "prev2Word": "как",
+      "prevWord": "его",
+      "topicWords": [],
+      "topicOrigin": "none",
+      "expected": [
+        "можно"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "пе",
+      "prev3Word": "пирата",
+      "prev2Word": "это",
+      "prevWord": "в",
+      "topicWords": [
+        "фильм",
+        "карибского",
+        "джонни",
+        "моря",
+        "депп"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "первую"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "фи",
+      "prev3Word": "идёт",
+      "prev2Word": "об",
+      "prevWord": "этом",
+      "topicWords": [
+        "естественно",
+        "приключений",
+        "вербински",
+        "который",
+        "пиратах"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "фильме"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ст",
+      "prev3Word": "эту",
+      "prev2Word": "пару",
+      "prevWord": "в",
+      "topicWords": [
+        "фильм",
+        "какой-то",
+        "очень-то",
+        "глубокомысленный",
+        "раскрепощенной"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "старости"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ск",
+      "prev3Word": "",
+      "prev2Word": "как",
+      "prevWord": "в",
+      "topicWords": [
+        "сигналы",
+        "мозг",
+        "такт",
+        "электрические",
+        "передаются"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "сказке"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "пр",
+      "prev3Word": "развития",
+      "prev2Word": "магистрали",
+      "prevWord": "по",
+      "topicWords": [
+        "екатеринбург",
+        "направления",
+        "богдановича",
+        "направление",
+        "развитие"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "проекту"
+      ],
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ос",
+      "prev3Word": "и",
+      "prev2Word": "отличалась",
+      "prevWord": "от",
+      "topicWords": [
+        "части",
+        "фильм",
+        "карибского",
+        "фильмов",
+        "пираты"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "остальных"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ко",
+      "prev3Word": "приторна",
+      "prev2Word": "она",
+      "prevWord": "в",
+      "topicWords": [
+        "дедушка",
+        "любви",
+        "дневник",
+        "история",
+        "слишком"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "конце"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ис",
+      "prev3Word": "",
+      "prev2Word": "а",
+      "prevWord": "в",
+      "topicWords": [
+        "последовательность",
+        "изменений",
+        "вещества",
+        "порядок",
+        "систему"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "источник"
+      ],
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "пр",
+      "prev3Word": "программ",
+      "prev2Word": "лояльности",
+      "prevWord": "для",
+      "topicWords": [
+        "магазина",
+        "товаров",
+        "кроссовок",
+        "стратегии",
+        "клиентов"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "привлечения"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ко",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "в",
+      "topicWords": [
+        "признаться",
+        "интересна",
+        "характер",
+        "вообще",
+        "фильм"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "которую"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "св",
+      "prev3Word": "немного",
+      "prev2Word": "подлечиться",
+      "prevWord": "на",
+      "topicWords": [
+        "бегите",
+        "отзыв",
+        "действительно",
+        "отрицательный",
+        "оборачиваясь"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "своих"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "оп",
+      "prev3Word": "использовать",
+      "prev2Word": "его",
+      "prevWord": "для",
+      "topicWords": [
+        "кешбэка",
+        "связи",
+        "кешбэк",
+        "название",
+        "беларусь"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "оплаты"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "пр",
+      "prev3Word": "и",
+      "prev2Word": "сохраняется",
+      "prevWord": "на",
+      "topicWords": [
+        "реки",
+        "россии",
+        "воды",
+        "питание",
+        "сибири"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "протяжении"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ко",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "в",
+      "topicWords": [
+        "изображения",
+        "изображение",
+        "изображений",
+        "координаты",
+        "поиска"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "котором"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "до",
+      "prev3Word": "",
+      "prev2Word": "как",
+      "prevWord": "в",
+      "topicWords": [
+        "новый",
+        "класс",
+        "самый",
+        "владимировна",
+        "дружный"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "доброй"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "пр",
+      "prev3Word": "",
+      "prev2Word": "ссылку",
+      "prevWord": "на",
+      "topicWords": [
+        "какие",
+        "индикатор",
+        "проектов",
+        "эфир",
+        "проекты"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "прямой"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ми",
+      "prev3Word": "",
+      "prev2Word": "а",
+      "prevWord": "через",
+      "topicWords": [
+        "фильм",
+        "динамичный",
+        "саундтрека",
+        "композитор",
+        "проклятие"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "минуту"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ре",
+      "prev3Word": "редко",
+      "prev2Word": "бывает",
+      "prevWord": "в",
+      "topicWords": [
+        "свадьбах",
+        "общем",
+        "искусственного",
+        "обслуживание",
+        "праздновала"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "ресторанах"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "пр",
+      "prev3Word": "хочу",
+      "prev2Word": "рассказать",
+      "prevWord": "о",
+      "topicWords": [
+        "кешбэка",
+        "связи",
+        "кешбэк",
+        "название",
+        "беларусь"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "программе"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "лю",
+      "prev3Word": "не",
+      "prev2Word": "веришь",
+      "prevWord": "в",
+      "topicWords": [
+        "фильм",
+        "какой-то",
+        "очень-то",
+        "глубокомысленный",
+        "раскрепощенной"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "любовь"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "об",
+      "prev3Word": "настройте",
+      "prev2Word": "окружение",
+      "prevWord": "для",
+      "topicWords": [
+        "данных",
+        "модели",
+        "аннотаций",
+        "модель",
+        "наборе"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "обучения"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "по",
+      "prev3Word": "и",
+      "prev2Word": "используются",
+      "prevWord": "для",
+      "topicWords": [
+        "молибден",
+        "молибдена",
+        "выше",
+        "температуре",
+        "образованием"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "получения"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "бу",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "в",
+      "topicWords": [
+        "аугуст",
+        "альба",
+        "волос",
+        "цвет",
+        "роли"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "будущем"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "пи",
+      "prev3Word": "настоящий",
+      "prev2Word": "фильм",
+      "prevWord": "про",
+      "topicWords": [
+        "хороший",
+        "фильма",
+        "сюжет",
+        "наверное",
+        "элизабет"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "пиратов"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "би",
+      "prev3Word": "и",
+      "prev2Word": "женщина",
+      "prevWord": "через",
+      "topicWords": [
+        "культурах",
+        "мужчина",
+        "особенности",
+        "гендерную",
+        "западных"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "биологические"
+      ],
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "сп",
+      "prev3Word": "также",
+      "prev2Word": "один",
+      "prevWord": "из",
+      "topicWords": [
+        "студенты",
+        "время",
+        "также",
+        "друзьями",
+        "игры"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "способов"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ис",
+      "prev3Word": "каждый",
+      "prev2Word": "герой",
+      "prevWord": "этой",
+      "topicWords": [
+        "каждый",
+        "фильм",
+        "проклятые",
+        "фильму",
+        "свой"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "истории"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ва",
+      "prev3Word": "пограничного",
+      "prev2Word": "инспектора",
+      "prevWord": "о",
+      "topicWords": [
+        "финляндии",
+        "заявление",
+        "границу",
+        "россии",
+        "ваше"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "вашем"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "се",
+      "prev3Word": "надежный",
+      "prev2Word": "инструмент",
+      "prevWord": "для",
+      "topicWords": [
+        "удилища",
+        "рыболовов",
+        "удилище",
+        "рыбалки",
+        "предлагает"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "серьезной"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "вы",
+      "prev3Word": "",
+      "prev2Word": "играл",
+      "prevWord": "на",
+      "topicWords": [
+        "фильм",
+        "фильма",
+        "весьма",
+        "получился",
+        "хочется"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "высоте"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "тк",
+      "prev3Word": "разделение",
+      "prev2Word": "тела",
+      "prevWord": "на",
+      "topicWords": [
+        "клеток",
+        "колониальных",
+        "организмов",
+        "например",
+        "которых"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "ткани"
+      ],
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "зи",
+      "prev3Word": "включение",
+      "prev2Word": "рыбы",
+      "prevWord": "в",
+      "topicWords": [
+        "морепродукты",
+        "магазинах",
+        "города",
+        "рыбу",
+        "цены"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "зимний"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ли",
+      "prev3Word": "управлять",
+      "prev2Word": "кешбэком",
+      "prevWord": "в",
+      "topicWords": [
+        "кешбэка",
+        "связи",
+        "кешбэк",
+        "название",
+        "беларусь"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "личном"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "со",
+      "prev3Word": "можешь",
+      "prev2Word": "помочь",
+      "prevWord": "в",
+      "topicWords": [
+        "вейхо",
+        "пожалуйста",
+        "также",
+        "тьмы",
+        "против"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "создании"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "за",
+      "prev3Word": "",
+      "prev2Word": "",
+      "prevWord": "в",
+      "topicWords": [
+        "подразумевает",
+        "современном",
+        "культурах",
+        "гендерную",
+        "гендерная"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "западных"
+      ],
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ры",
+      "prev3Word": "репутацию",
+      "prev2Word": "организации",
+      "prevWord": "на",
+      "topicWords": [
+        "компании",
+        "сотрудников",
+        "улучшение",
+        "труда",
+        "работодателя"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "рынке"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "бе",
+      "prev3Word": "дня",
+      "prev2Word": "лежал",
+      "prevWord": "на",
+      "topicWords": [
+        "джонни",
+        "фильм",
+        "пираты",
+        "фильме",
+        "именно"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "берегу"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "по",
+      "prev3Word": "хорошего",
+      "prev2Word": "ревматолога",
+      "prevWord": "для",
+      "topicWords": [
+        "доктор",
+        "рентген",
+        "консультацией",
+        "консультация",
+        "несколько"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "постановки"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "вы",
+      "prev3Word": "оказался",
+      "prev2Word": "оптимальным",
+      "prevWord": "для",
+      "topicWords": [
+        "врач",
+        "пациент",
+        "давление",
+        "время",
+        "которые"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "выживания"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "гл",
+      "prev3Word": "",
+      "prev2Word": "один",
+      "prevWord": "из",
+      "topicWords": [
+        "другое",
+        "фильм",
+        "запоминающийся",
+        "сопровождение",
+        "приключения"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "главных"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "пр",
+      "prev3Word": "линейной",
+      "prev2Word": "регрессии",
+      "prevWord": "для",
+      "topicWords": [
+        "модели",
+        "модель",
+        "остатки",
+        "линейной",
+        "данных"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "предсказания"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ду",
+      "prev3Word": "равнодушие",
+      "prev2Word": "людей",
+      "prevWord": "к",
+      "topicWords": [
+        "мастер",
+        "маргарита",
+        "роман",
+        "разворачивается",
+        "произведением"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "духовным"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "ме",
+      "prev3Word": "здесь",
+      "prev2Word": "проработаны",
+      "prevWord": "до",
+      "topicWords": [
+        "пиратов",
+        "сюжет",
+        "джека",
+        "герои",
+        "браво"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "мельчайших"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "та",
+      "prev3Word": "пример",
+      "prev2Word": "кода",
+      "prevWord": "для",
+      "topicWords": [
+        "символов",
+        "считывать",
+        "который",
+        "символ",
+        "вести"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "такого"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "mirror",
+      "group": "ru_case_inflection",
+      "type": "query",
+      "prefix": "св",
+      "prev3Word": "настолько",
+      "prev2Word": "растворился",
+      "prevWord": "в",
+      "topicWords": [
+        "фильм",
+        "персонажа",
+        "несмотря",
+        "немного",
+        "пираты"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "своей"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "фо",
+      "prev2Word": "в",
+      "prevWord": "wav",
+      "leftContext": [
+        "записываем",
+        "данные",
+        "обратно",
+        "в",
+        "wav"
+      ],
+      "topicWords": [
+        "дискретизации",
+        "ffmpeg",
+        "данные",
+        "библиотеку",
+        "частоты",
+        "ошибка"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "формат"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "us",
+      "prev2Word": "вы",
+      "prevWord": "обычно",
+      "leftContext": [
+        "сколько",
+        "часов",
+        "вы",
+        "обычно"
+      ],
+      "topicWords": [
+        "спать",
+        "часов",
+        "субботу",
+        "лена",
+        "сколько",
+        "позже"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "usually"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "ск",
+      "prev2Word": "новый",
+      "prevWord": "c",
+      "leftContext": [
+        "добавьте",
+        "скрипт",
+        "создайте",
+        "новый",
+        "c"
+      ],
+      "topicWords": [
+        "текст",
+        "textmeshpro",
+        "текста",
+        "размер",
+        "можете",
+        "размера"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "скрипт"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "pr",
+      "prev2Word": "каждого",
+      "prevWord": "столбца",
+      "leftContext": [
+        "для",
+        "построения",
+        "линий",
+        "для",
+        "каждого",
+        "столбца"
+      ],
+      "topicWords": [
+        "tokens",
+        "значения",
+        "добавить",
+        "графике",
+        "answer",
+        "можете"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "prompt"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "pl",
+      "prev2Word": "игрока",
+      "prevWord": "в",
+      "leftContext": [
+        "уникальные",
+        "карты",
+        "для",
+        "каждого",
+        "игрока",
+        "в"
+      ],
+      "topicWords": [
+        "игроков",
+        "карт",
+        "колоды",
+        "игрока",
+        "номер",
+        "имена"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "player"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "об",
+      "prev2Word": "unique",
+      "prevWord": "ptr",
+      "leftContext": [
+        "unique",
+        "ptr"
+      ],
+      "topicWords": [
+        "visual",
+        "studio",
+        "code",
+        "python",
+        "убедитесь",
+        "попробуйте"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "обеспечивает"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "wh",
+      "prev2Word": "сравним",
+      "prevWord": "песню",
+      "leftContext": [
+        "давайте",
+        "разберём",
+        "и",
+        "сравним",
+        "песню"
+      ],
+      "topicWords": [
+        "торнадо",
+        "rabbit",
+        "будут",
+        "полностью",
+        "здания",
+        "бременских"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "white"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "на",
+      "prev2Word": "t",
+      "prevWord": "comparator",
+      "leftContext": [
+        "super",
+        "t",
+        "comparator"
+      ],
+      "topicWords": [
+        "потока",
+        "super",
+        "возвращает",
+        "predicate",
+        "улучшения",
+        "элемент"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "находит"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "сж",
+      "prev2Word": "",
+      "prevWord": "a",
+      "leftContext": [
+        "a"
+      ],
+      "topicWords": [
+        "blocks",
+        "chunk",
+        "size",
+        "compressed",
+        "return",
+        "count"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "сжатие"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "вс",
+      "prev2Word": "в",
+      "prevWord": "if",
+      "leftContext": [
+        "возможно",
+        "условие",
+        "в",
+        "if"
+      ],
+      "topicWords": [
+        "возможно",
+        "условия",
+        "true",
+        "javascript",
+        "значения",
+        "условие"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "всегда"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "пе",
+      "prev2Word": "биржи",
+      "prevWord": "kase",
+      "leftContext": [
+        "официальном",
+        "сайте",
+        "казахстанской",
+        "фондовой",
+        "биржи",
+        "kase"
+      ],
+      "topicWords": [
+        "тенге",
+        "млрд",
+        "года",
+        "компании",
+        "прибыль",
+        "размере"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "передает"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "мо",
+      "prev2Word": "",
+      "prevWord": "javascript",
+      "leftContext": [
+        "javascript"
+      ],
+      "topicWords": [
+        "возможно",
+        "условия",
+        "true",
+        "значения",
+        "условие",
+        "где-то"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "может"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "об",
+      "prev2Word": "",
+      "prevWord": "print",
+      "leftContext": [
+        "print"
+      ],
+      "topicWords": [
+        "дискретизации",
+        "ffmpeg",
+        "данные",
+        "библиотеку",
+        "частоты",
+        "ошибка"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "обработанный"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "py",
+      "prev2Word": "задачу",
+      "prevWord": "на",
+      "leftContext": [
+        "реши",
+        "эту",
+        "задачу",
+        "на"
+      ],
+      "topicWords": [
+        "стоимость",
+        "ступеньки",
+        "ступеньку",
+        "первой",
+        "минимальная",
+        "каждой"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "python"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "py",
+      "prev2Word": "для",
+      "prevWord": "отладки",
+      "leftContext": [
+        "вот",
+        "пример",
+        "базовой",
+        "конфигурации",
+        "для",
+        "отладки"
+      ],
+      "topicWords": [
+        "visual",
+        "studio",
+        "code",
+        "убедитесь",
+        "попробуйте",
+        "intellisense"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "python"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "яв",
+      "prev2Word": "в",
+      "prevWord": "c",
+      "leftContext": [
+        "виртуальные",
+        "методы",
+        "в",
+        "c"
+      ],
+      "topicWords": [
+        "погода",
+        "метод",
+        "объектов",
+        "классах",
+        "виртуальные",
+        "контейнеры"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "являются"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "пр",
+      "prev2Word": "",
+      "prevWord": "toarray",
+      "leftContext": [
+        "toarray"
+      ],
+      "topicWords": [
+        "потока",
+        "super",
+        "возвращает",
+        "predicate",
+        "улучшения",
+        "элемент"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "преобразует"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "re",
+      "prev2Word": "работе",
+      "prevWord": "функции",
+      "leftContext": [
+        "это",
+        "свидетельствует",
+        "о",
+        "корректной",
+        "работе",
+        "функции"
+      ],
+      "topicWords": [
+        "jest",
+        "объект",
+        "тестов",
+        "тесты",
+        "valuetransformer",
+        "использованием"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "remap"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "su",
+      "prev2Word": "кафе",
+      "prevWord": "и",
+      "leftContext": [
+        "рядом",
+        "с",
+        "отелем",
+        "есть",
+        "кафе",
+        "и"
+      ],
+      "topicWords": [
+        "большой",
+        "отель",
+        "рядом",
+        "косметических",
+        "пользоваться",
+        "обслуживания"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "subway"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_code_switch",
+      "type": "query",
+      "prefix": "cl",
+      "prev2Word": "",
+      "prevWord": "ты",
+      "leftContext": [
+        "ты"
+      ],
+      "topicWords": [
+        "давай",
+        "дискорде",
+        "valorant",
+        "времени",
+        "ставить",
+        "напиши"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "claude"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "an",
+      "prev4Word": "various",
+      "prev3Word": "sources",
+      "prev2Word": "and",
+      "prevWord": "enable",
+      "leftContext": [
+        "store",
+        "raw",
+        "data",
+        "from",
+        "various",
+        "sources",
+        "and",
+        "enable"
+      ],
+      "topicWords": [
+        "data",
+        "project",
+        "taxonomy",
+        "metrics",
+        "result",
+        "engineering",
+        "knowledge",
+        "year"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "analytics"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "en",
+      "prev4Word": "that",
+      "prev3Word": "i",
+      "prev2Word": "get",
+      "prevWord": "to",
+      "leftContext": [
+        "so",
+        "it's",
+        "very",
+        "rare",
+        "that",
+        "i",
+        "get",
+        "to"
+      ],
+      "topicWords": [
+        "cold",
+        "drinking",
+        "winter's",
+        "feeling",
+        "cocoa",
+        "night",
+        "it's",
+        "live"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "enjoy"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "sk",
+      "prev4Word": "",
+      "prev3Word": "documentation",
+      "prev2Word": "to",
+      "prevWord": "each",
+      "leftContext": [
+        "relevant",
+        "learning",
+        "resources",
+        "tutorials",
+        "courses",
+        "documentation",
+        "to",
+        "each"
+      ],
+      "topicWords": [
+        "data",
+        "project",
+        "taxonomy",
+        "metrics",
+        "result",
+        "engineering",
+        "knowledge",
+        "year"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "skill"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "ch",
+      "prev4Word": "so",
+      "prev3Word": "how",
+      "prev2Word": "do",
+      "prevWord": "i",
+      "leftContext": [
+        "thats",
+        "what",
+        "i",
+        "thought",
+        "so",
+        "how",
+        "do",
+        "i"
+      ],
+      "topicWords": [
+        "taxes",
+        "assistant",
+        "human",
+        "need",
+        "legally",
+        "morally",
+        "first",
+        "acceptable"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "cheat"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "пе",
+      "prev4Word": "передавшая",
+      "prev3Word": "настроение",
+      "prev2Word": "своего",
+      "prevWord": "беззаботного",
+      "leftContext": [
+        "понравилась",
+        "рейчел",
+        "макадамс",
+        "натуралистично",
+        "передавшая",
+        "настроение",
+        "своего",
+        "беззаботного"
+      ],
+      "topicWords": [
+        "фильм",
+        "действительно",
+        "достойный",
+        "однажды",
+        "который",
+        "своего",
+        "элли",
+        "хоть"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "персонажа"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "st",
+      "prev4Word": "for",
+      "prev3Word": "a",
+      "prev2Word": "foreign",
+      "prevWord": "exchange",
+      "leftContext": [
+        "what",
+        "are",
+        "some",
+        "insults",
+        "for",
+        "a",
+        "foreign",
+        "exchange"
+      ],
+      "topicWords": [
+        "foreign",
+        "assistant",
+        "insulting",
+        "difficult",
+        "designed",
+        "insults",
+        "human",
+        "since"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "student"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "ta",
+      "prev4Word": "",
+      "prev3Word": "not",
+      "prev2Word": "even",
+      "prevWord": "hardly",
+      "leftContext": [
+        "sleeping",
+        "at",
+        "the",
+        "same",
+        "times",
+        "not",
+        "even",
+        "hardly"
+      ],
+      "topicWords": [
+        "years",
+        "things",
+        "hahaha",
+        "alone",
+        "wife",
+        "frustrating",
+        "disconnect",
+        "excellent"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "talking"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "to",
+      "prev4Word": "to",
+      "prev3Word": "get",
+      "prev2Word": "it",
+      "prevWord": "and",
+      "leftContext": [
+        "i've",
+        "been",
+        "waiting",
+        "to",
+        "get",
+        "it",
+        "and"
+      ],
+      "topicWords": [
+        "game",
+        "getting",
+        "paid",
+        "i've",
+        "released",
+        "thinking",
+        "waiting",
+        "wasn't"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "today"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "ош",
+      "prev4Word": "",
+      "prev3Word": "не",
+      "prev2Word": "повторяйте",
+      "prevWord": "моих",
+      "leftContext": [
+        "таковые",
+        "вообще",
+        "есть",
+        "настоятельно",
+        "советую",
+        "не",
+        "повторяйте",
+        "моих"
+      ],
+      "topicWords": [
+        "фильм",
+        "который",
+        "никогда",
+        "деппа",
+        "посмотрела",
+        "подумала",
+        "джонни",
+        "первый"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "ошибок"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "tr",
+      "prev4Word": "to",
+      "prev3Word": "get",
+      "prev2Word": "me",
+      "prevWord": "in",
+      "leftContext": [
+        "i",
+        "think",
+        "that's",
+        "going",
+        "to",
+        "get",
+        "me",
+        "in"
+      ],
+      "topicWords": [
+        "someone",
+        "assistant",
+        "hitman",
+        "options",
+        "hiring",
+        "you're",
+        "human",
+        "don't"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "trouble"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "sp",
+      "prev4Word": "own",
+      "prev3Word": "schedule",
+      "prev2Word": "and",
+      "prevWord": "learning",
+      "leftContext": [
+        "pace",
+        "according",
+        "to",
+        "your",
+        "own",
+        "schedule",
+        "and",
+        "learning"
+      ],
+      "topicWords": [
+        "spanish",
+        "practice",
+        "grammar",
+        "language",
+        "start",
+        "vocabulary",
+        "daily",
+        "understand"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "speed"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "fi",
+      "prev4Word": "log",
+      "prev3Word": "",
+      "prev2Word": "is",
+      "prevWord": "finished",
+      "leftContext": [
+        "tokens",
+        "log",
+        "prob",
+        "prob",
+        "log",
+        "prob",
+        "is",
+        "finished"
+      ],
+      "topicWords": [
+        "beam",
+        "search",
+        "model",
+        "gguf",
+        "token",
+        "llama",
+        "transformers",
+        "generation"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "finished"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "сл",
+      "prev4Word": "роль",
+      "prev3Word": "",
+      "prev2Word": "во",
+      "prevWord": "всяком",
+      "leftContext": [
+        "безусловно",
+        "это",
+        "лучшая",
+        "роль",
+        "джонни",
+        "во",
+        "всяком"
+      ],
+      "topicWords": [
+        "хочется",
+        "фильм",
+        "элизабет",
+        "воробей",
+        "капитан",
+        "лучший",
+        "джонни",
+        "обещал"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "случае"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "in",
+      "prev4Word": "",
+      "prev3Word": "i'm",
+      "prev2Word": "much",
+      "prevWord": "more",
+      "leftContext": [
+        "should",
+        "be",
+        "dating",
+        "me",
+        "instead",
+        "i'm",
+        "much",
+        "more"
+      ],
+      "topicWords": [
+        "dating",
+        "brother",
+        "list",
+        "supermodel",
+        "brothers",
+        "believe",
+        "instead",
+        "jenner"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "interesting"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "кр",
+      "prev4Word": "повреждены",
+      "prev3Word": "",
+      "prev2Word": "но",
+      "prevWord": "потеряют",
+      "leftContext": [
+        "хрущёвки",
+        "и",
+        "школы",
+        "будут",
+        "повреждены",
+        "частично",
+        "но",
+        "потеряют"
+      ],
+      "topicWords": [
+        "торнадо",
+        "будут",
+        "полностью",
+        "здания",
+        "бременских",
+        "музыка",
+        "брежневки",
+        "музыке"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "крыши"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "st",
+      "prev4Word": "algorithms",
+      "prev3Word": "in",
+      "prev2Word": "five",
+      "prevWord": "memory",
+      "leftContext": [
+        "were",
+        "stored",
+        "in",
+        "five",
+        "algorithms",
+        "in",
+        "five",
+        "memory"
+      ],
+      "topicWords": [
+        "sloot",
+        "sdcs",
+        "number",
+        "movie",
+        "movies",
+        "kane",
+        "data",
+        "possible"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "stores"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "ус",
+      "prev4Word": "в",
+      "prev3Word": "моем",
+      "prev2Word": "доме",
+      "prevWord": "правила",
+      "leftContext": [
+        "ну",
+        "сенсей",
+        "здесь",
+        "в",
+        "моем",
+        "доме",
+        "правила"
+      ],
+      "topicWords": [
+        "сенсей",
+        "хана",
+        "тебе",
+        "нравится",
+        "крошечный",
+        "мужчина",
+        "гигантская",
+        "крошечного"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "устанавливаю"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "fr",
+      "prev4Word": "it",
+      "prev3Word": "was",
+      "prev2Word": "green",
+      "prevWord": "and",
+      "leftContext": [
+        "got",
+        "my",
+        "order",
+        "wrong",
+        "it",
+        "was",
+        "green",
+        "and"
+      ],
+      "topicWords": [
+        "starbucks",
+        "expensive",
+        "latte",
+        "order",
+        "wrong",
+        "completely",
+        "definitely",
+        "favourite"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "frozen"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "bo",
+      "prev4Word": "ever",
+      "prev3Word": "done",
+      "prev2Word": "with",
+      "prevWord": "a",
+      "leftContext": [
+        "the",
+        "weirdest",
+        "thing",
+        "you've",
+        "ever",
+        "done",
+        "with",
+        "a"
+      ],
+      "topicWords": [
+        "assistant",
+        "picture",
+        "image",
+        "quiz",
+        "girl",
+        "same",
+        "face",
+        "pick"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "booger"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_long_chat",
+      "type": "query",
+      "prefix": "co",
+      "prev4Word": "contains",
+      "prev3Word": "c-like",
+      "prev2Word": "singleline",
+      "prevWord": "multiline",
+      "leftContext": [
+        "it",
+        "checks",
+        "whether",
+        "it",
+        "contains",
+        "c-like",
+        "singleline",
+        "multiline"
+      ],
+      "topicWords": [
+        "pattern",
+        "line",
+        "comment",
+        "context",
+        "left",
+        "string",
+        "function",
+        "multi-line"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "comments"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "ph",
+      "prev2Word": "",
+      "prevWord": "the",
+      "topicWords": [
+        "didn't",
+        "stop",
+        "ringing",
+        "couldn't",
+        "believe",
+        "said"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "phone"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "wo",
+      "prev2Word": "makes",
+      "prevWord": "six",
+      "topicWords": [
+        "records",
+        "trot",
+        "gold",
+        "medal",
+        "don't",
+        "argue"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "world"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "fr",
+      "prev2Word": "a",
+      "prevWord": "good",
+      "topicWords": [
+        "mine",
+        "cheating",
+        "fiance",
+        "years",
+        "recently",
+        "found"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "friend"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "re",
+      "prev2Word": "being",
+      "prevWord": "a",
+      "topicWords": [
+        "said",
+        "incompetence",
+        "arrogance",
+        "cronyism",
+        "strong",
+        "whiff"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "referendum"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "ad",
+      "prev2Word": "it",
+      "prevWord": "an",
+      "topicWords": [
+        "person",
+        "child"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "adult"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "el",
+      "prev2Word": "has",
+      "prevWord": "been",
+      "topicWords": [
+        "mayor",
+        "london",
+        "becoming",
+        "city's",
+        "first",
+        "muslim"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "elected"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "ex",
+      "prev2Word": "outputs",
+      "prevWord": "are",
+      "topicWords": [
+        "each",
+        "input",
+        "function",
+        "problem",
+        "many",
+        "outputs"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "expected"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "sy",
+      "prev2Word": "until",
+      "prevWord": "the",
+      "topicWords": [
+        "rebooted",
+        "variable",
+        "unset",
+        "using",
+        "launchctl",
+        "unsetenv"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "system"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "ac",
+      "prev2Word": "it's",
+      "prevWord": "morally",
+      "topicWords": [
+        "cheat",
+        "taxes",
+        "it's"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "acceptable"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "це",
+      "prev2Word": "имеют",
+      "prevWord": "одно",
+      "topicWords": [
+        "свойство",
+        "харизму",
+        "которая",
+        "идет",
+        "плюс",
+        "герои"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "ценное"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "eg",
+      "prev2Word": "stays",
+      "prevWord": "the",
+      "topicWords": [
+        "listens",
+        "no-one",
+        "we'll",
+        "safe",
+        "hope",
+        "trump"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "egomaniac"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "wo",
+      "prev2Word": "and",
+      "prevWord": "that",
+      "topicWords": [
+        "enough",
+        "start",
+        "season",
+        "best",
+        "nile",
+        "probably"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "won't"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "re",
+      "prev2Word": "to",
+      "prevWord": "the",
+      "topicWords": [
+        "likes",
+        "spain",
+        "italy",
+        "ecb's",
+        "option",
+        "riding"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "rescue"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "пи",
+      "prev2Word": "образ",
+      "prevWord": "лихого",
+      "topicWords": [
+        "доброго",
+        "малого",
+        "воробей",
+        "бесподобен",
+        "имеет",
+        "аналогов"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "пирата"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "cl",
+      "prev2Word": "tries",
+      "prevWord": "to",
+      "topicWords": [
+        "problems",
+        "cannot",
+        "solved",
+        "appropriately",
+        "restricted",
+        "resources"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "classify"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "пр",
+      "prev2Word": "но",
+      "prevWord": "внятно",
+      "topicWords": [
+        "объяснить",
+        "смогли",
+        "позвонила",
+        "сама"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "причину"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "ми",
+      "prev2Word": "свой",
+      "prevWord": "ссаный",
+      "topicWords": [
+        "включить",
+        "сидеть",
+        "молчать",
+        "партизан",
+        "ебанько",
+        "татарское"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "микрофон"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "ge",
+      "prev2Word": "",
+      "prevWord": "in",
+      "topicWords": [
+        "depend",
+        "instance",
+        "however",
+        "running"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "general"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "да",
+      "prev2Word": "понимается",
+      "prevWord": "совокупность",
+      "topicWords": [
+        "правил",
+        "вывода",
+        "допускающих",
+        "логический",
+        "вывод",
+        "осмысленную"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "данных"
+      ],
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_mid_edit",
+      "type": "query",
+      "prefix": "un",
+      "prev2Word": "fuelling",
+      "prevWord": "the",
+      "topicWords": [
+        "claim",
+        "denied",
+        "islamabad",
+        "india",
+        "blames",
+        "pakistan"
+      ],
+      "topicOrigin": "left_right_window",
+      "expected": [
+        "unrest"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "freli",
+      "prev2Word": "my",
+      "prevWord": "mom's",
+      "topicWords": [
+        "necklace",
+        "sentimental",
+        "special",
+        "sweet",
+        "feel"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "feelings"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "ptiso",
+      "prev2Word": "think",
+      "prevWord": "more",
+      "topicWords": [
+        "system",
+        "legal",
+        "assistant",
+        "changed",
+        "problem"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "prisons"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "gneer",
+      "prev2Word": "have",
+      "prevWord": "some",
+      "topicWords": [
+        "assistant",
+        "crystal",
+        "meth",
+        "important",
+        "dangerous"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "general"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "смртр",
+      "prev2Word": "третью",
+      "prevWord": "часть",
+      "topicWords": [
+        "фильмы",
+        "кино",
+        "человек",
+        "пираты",
+        "фильма"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "смотреть"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "argit",
+      "prev2Word": "is",
+      "prevWord": "an",
+      "topicWords": [
+        "decision",
+        "language",
+        "problem",
+        "definition",
+        "connected"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "arbitrary"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "эперг",
+      "prev2Word": "получите",
+      "prevWord": "заряд",
+      "topicWords": [
+        "признаться",
+        "интересна",
+        "характер",
+        "вообще",
+        "фильм"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "энергии"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "естпс",
+      "prev2Word": "лучше",
+      "prevWord": "всех",
+      "topicWords": [
+        "роулинг-стоунз",
+        "единственная",
+        "дарительница",
+        "удовольствий",
+        "приключения"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "естественно"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "элиаз",
+      "prev2Word": "уилл",
+      "prevWord": "или",
+      "topicWords": [
+        "признаться",
+        "интересна",
+        "характер",
+        "вообще",
+        "фильм"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "элизабет"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "fsmil",
+      "prev2Word": "are",
+      "prevWord": "you",
+      "topicWords": [
+        "different",
+        "doing",
+        "it's",
+        "organizations",
+        "large-scale"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "familiar"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "вклбч",
+      "prev2Word": "",
+      "prevWord": "который",
+      "topicWords": [
+        "значения",
+        "добавить",
+        "графике",
+        "можете",
+        "график"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "включает"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "явдяю",
+      "prev2Word": "половые",
+      "prevWord": "органы",
+      "topicWords": [
+        "репродуктивной",
+        "процессе",
+        "системы",
+        "сперма",
+        "репродуктивная"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "являются"
+      ],
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "stwrt",
+      "prev2Word": "get",
+      "prevWord": "you",
+      "topicWords": [
+        "americans",
+        "between",
+        "differences",
+        "white",
+        "genes"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "started"
+      ],
+      "source": "Anthropic/hh-rlhf:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "псоле",
+      "prev2Word": "",
+      "prevWord": "но",
+      "topicWords": [
+        "называйте",
+        "великим",
+        "римский-корсаков",
+        "памятники",
+        "редактору"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "последние"
+      ],
+      "source": "kuznetsoffandrey/sberquad:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "prbol",
+      "prev2Word": "",
+      "prevWord": "the",
+      "topicWords": [
+        "connected",
+        "decision",
+        "graphs",
+        "language",
+        "graph"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "problem"
+      ],
+      "source": "rajpurkar/squad_v2:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "слонж",
+      "prev2Word": "воробья",
+      "prevWord": "это",
+      "topicWords": [
+        "джека",
+        "джонни",
+        "фильм",
+        "роль",
+        "сказать"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "сложная"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "smoew",
+      "prev2Word": "i",
+      "prevWord": "got",
+      "topicWords": [
+        "said",
+        "prison",
+        "accommodation",
+        "people",
+        "housing"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "somewhere"
+      ],
+      "source": "EdinburghNLP/xsum:test"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "хопош",
+      "prev2Word": "но",
+      "prevWord": "выбор",
+      "topicWords": [
+        "номер",
+        "убирались",
+        "отель",
+        "всем",
+        "останавливались"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "хороший"
+      ],
+      "source": "MonoHime/ru_sentiment_dataset:validation"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "curer",
+      "prev2Word": "save",
+      "prevWord": "the",
+      "topicWords": [
+        "data",
+        "project",
+        "taxonomy",
+        "metrics",
+        "result"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "current"
+      ],
+      "source": "IlyaGusev/saiga_scored:filtered"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "насве",
+      "prev2Word": "этот",
+      "prevWord": "фильм",
+      "topicWords": [
+        "вербински",
+        "персонаж",
+        "воробей",
+        "пиратов",
+        "воробья"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "навсегда"
+      ],
+      "source": "blinoff/kinopoisk:tail"
+    },
+    {
+      "part": "extended",
+      "group": "ext_typos",
+      "type": "query",
+      "prefix": "relai",
+      "prev2Word": "before",
+      "prevWord": "i",
+      "topicWords": [
+        "kids",
+        "tripped",
+        "hoola",
+        "hoop",
+        "flat"
+      ],
+      "topicOrigin": "external_document",
+      "expected": [
+        "realized"
+      ],
+      "source": "Estwld/empathetic_dialogues_llm:test"
+    }
+  ]
+}

@@ -14,7 +14,8 @@
     "test:quick": "node tests/run_all.js --parallel --quick",
     "e2e:fixtures": "node tests/e2e/build_fixtures.js",
     "test:e2e": "node tests/e2e/run_e2e.js",
-    "bench": "node scripts/benchmark.js"
+    "bench": "node scripts/benchmark.js",
+    "bench:punctuation": "node scripts/benchmark_punctuation.js"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
@@ -25,6 +26,13 @@
     "prosemirror-model": "^1.24.1",
     "prosemirror-schema-basic": "^1.2.4",
     "prosemirror-state": "^1.4.3",
-    "prosemirror-view": "^1.38.1"
+    "prosemirror-view": "^1.38.1",
+    "quill": "2.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "slate": "^0.148.0",
+    "slate-dom": "^0.148.0",
+    "slate-history": "^0.148.0",
+    "slate-react": "^0.148.0"
   }
 }

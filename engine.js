@@ -143,7 +143,7 @@
     'ладно', 'хорошо', 'пока', 'привет', 'спасибо', 'извини', 'ура', 'стой',
     'подожди', 'давай', 'ни', 'ага', 'угу', 'ммм', 'эх',
     'no', 'yes', 'ha', 'he', 'oh', 'ah', 'ok', 'okay', 'very', 'so', 'really',
-    'bye', 'hey', 'wait', 'please', 'that', 'had'
+    'bye', 'hey', 'wait', 'please', 'that', 'had', 'can'
   ]);
 
   const RU_STRICT_FINITE_SUBJECTS = new Set(['он', 'она', 'оно', 'они']);
@@ -236,6 +236,10 @@
   function isAllUppercaseToken(token) {
     if (!token || token.length < 2) return false;
     return token === token.toUpperCase() && token !== token.toLowerCase();
+  }
+
+  function isMixedCaseToken(token) {
+    return /[a-zа-яё][A-ZА-ЯЁ]/.test(token);
   }
 
   function isProtectedUppercaseToken(token) {
@@ -390,6 +394,7 @@
     PREFIX_SESSION_PROPER_BONUS: 9000, // Бонус за имя собственное / CamelCase в Session Vocabulary
     PREFIX_SESSION_INFLECT_MULT: 1.55, // Множитель просклонённой формы русского термина из Session Vocabulary
     PREFIX_SEM_FLOOR_CAND_CAP: 8, // Макс. число семантических кандидатов для инъекции на коротких префиксах (<=2)
+    PREFIX_SEM_FLOOR_RU_STRONG_SLOT_CAP: 16, // Дополнительные кандидаты для согласования в сильном русском слоте
     PREFIX_SEM_FLOOR_VERB_COS_MIN: 0.30, // Мин. косинус Verb->Object для учёта в семантическом пороге
     PREFIX_SEM_FLOOR_VERB_COS_SLOPE: 0.45, // Наклон бонуса косинуса Verb->Object в семантическом пороге
     PREFIX_SEM_FLOOR_VERB_BONUS_CAP: 0.18, // Потолок косинусного бонуса Verb->Object в семантическом пороге
@@ -482,6 +487,7 @@
     PREFIX_NEURAL_SOURCE_MIN_MULT: 1.05, // Порог нейромножителя для пометки источника 'neural'
     PREFIX_NEURAL_OVERRIDE_MARGIN_MIN: 1.6, // Мин. отрыв лучшего нейро-логита от 2-го для обхода незащищённого лидера
     PREFIX_NEURAL_OVERRIDE_GAP_OPEN: 2.2, // Мин. отрыв лучшего нейро-логита от #1 для обхода незащищённого лидера
+    PREFIX_NEURAL_OVERRIDE_GAP_BI2: 3.4, // Мин. отрыв нейро-логита для обхода 1-словной корпусной биграммы при 2+ словах слева
     PREFIX_NEURAL_OVERRIDE_GAP_RICH: 2.6, // Мин. отрыв лучшего нейро-логита от #1 при богатом контексте (3+ слов)
     PREFIX_NEURAL_OVERRIDE_POST_GAP: 1.5, // Мин. отрыв лучшего нейро-логита от пост-лидера для применения floor
     PREFIX_NEURAL_OVERRIDE_STRONG_LEAD: 2.8, // Порог сильного отрыва нейро-лидера для повышенного floor
@@ -961,6 +967,7 @@
     SEMANTIC_PHRASE_BOOST_DAMP: 0.85, // Смягчение фразового тематического буста
     SEMANTIC_PREFIX1_MIN_COS: 0.44, // Мин. косинус для семантических кандидатов 1-буквенного префикса
     SEMANTIC_PREFIX2_MIN_COS: 0.30, // Мин. косинус для семантических кандидатов 2-буквенного префикса (калибровано под 4-слойное пространство neural_lm v2)
+    SEMANTIC_PREFIX2_RU_NUMERAL_MIN_COS: 0.18, // Порог отбора перед проверкой согласования с русским числительным
     SEMANTIC_PREFIX1_MAX_SCAN: 140, // Макс. глубина скана бакета 1-буквенного семантического поиска
     SEMANTIC_PREFIX2_MAX_SCAN: 384, // Макс. глубина скана бакета 2-буквенного семантического поиска
     SEMANTIC_NEXT_MIN_COS: 0.44, // Мин. косинус для семантической подкачки следующего слова
@@ -1910,7 +1917,8 @@
       (opts.isBOS ? 1024 : 0) |
       ((opts.neuralRerank !== undefined ? opts.neuralRerank !== false : settings.neuralRerank !== false) ? 2048 : 0) |
       (opts.ghostCompose ? 4096 : 0) |
-      ((opts.siteStyleAdaptation !== undefined ? opts.siteStyleAdaptation !== false : settings.siteStyleAdaptation !== false) ? 8192 : 0);
+      ((opts.siteStyleAdaptation !== undefined ? opts.siteStyleAdaptation !== false : settings.siteStyleAdaptation !== false) ? 8192 : 0) |
+      (opts.autoYo !== false ? 16384 : 0);
     const minLen = Math.min(Math.max(Number(opts.minAutocorrectLength) || settings.minAutocorrectLength || 3, 2), 5);
     const prio = opts.priorityLanguage || settings.priorityLanguage || 'auto';
     const dir = opts.layoutDirection || settings.layoutDirection || 'both';
@@ -1959,7 +1967,10 @@
       const capS = Math.min(sessionWords.length, 24);
       for (let i = 0; i < capS; i += 1) {
         const item = sessionWords[i];
-        const w = typeof item === 'string' ? item : (item && item.word ? String(item.word) : '');
+        const word = typeof item === 'string' ? item : (item && item.word ? String(item.word) : '');
+        const count = Number(item && item.count) || 1;
+        const proper = item && item.isProper !== undefined ? Boolean(item.isProper) : /^[А-ЯЁA-Z]/.test(word.trim());
+        const w = JSON.stringify([word, count, proper]);
         for (let c = 0; c < w.length; c += 1) {
           sessionHash = Math.imul(sessionHash ^ w.charCodeAt(c), 16777619);
         }
@@ -1974,7 +1985,9 @@
     const sessTag = sessionHash !== 0 ? `|s${sessionHash >>> 0}` : '';
     const domTag = domainTag ? `|d${domainTag}` : '';
     const nowTag = Number.isFinite(nowMs) ? `|n${nowMs}` : '';
-    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${leftCtxTag}${sessTag}${domTag}${nowTag}`;
+    // Keep normalized fields for pair invalidation, preserve case for lookback rules.
+    const rawPrev = JSON.stringify([opts.prevWord || '', opts.prev2Word || '']);
+    return `${kind}|${lowerOrRaw}|${prev2Lower}|${prevWord}|${agg}|${yo}|${langsKey}|${limit}|${flags}|${minLen}|${prio}|${dir}|t${topicHash >>> 0}|pk${pkVer}${extraCtxTag}${leftCtxTag}${sessTag}${domTag}${nowTag}|r${rawPrev}`;
   }
 
   function isRussianSilentInsert(target, pos) {
@@ -2630,7 +2643,7 @@
   const EN_CONTRACTION_S_RE = /^(?:it|he|she|that|there|what|who|let|here)'s$/;
   const EN_VERB_SUFFIX_RE = /(?:ize|ise|ify)$/;
   const EN_VOWEL_H_RE = /^(?:hour|honest|honor|honour|heir)/;
-  const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|unit|unio|uniq|unif|univ|unanim|util|utop|ukule|uran|euro|euphem|euphor|eulog|euthan|ewe)/;
+  const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|usurp|unit|unio|uniq|unif|univ|unicor|unilat|unison|unanim|utens|util|utop|uter|ukule|uran|urol|eu|ewe)/;
   const EN_CONSONANT_ONE_RE = /^(?:one(?:s|-|$)|once$)/;
   const EN_PLURAL_EXCEPT_RE = /(?:ss|us|is|ous|ics|news|series|species|lens|bus|gas|plus|basis|crisis|thesis|status|campus|bonus|virus|focus|atlas|canvas|chaos)$/;
   const EN_IRREGULAR_PLURALS = new Set([
@@ -4525,7 +4538,7 @@
     return out;
   }
 
-  function findSemanticPrefixCandidates(ctxVec, normPrefix, embeddings, langId, maxResults, ruMorph) {
+  function findSemanticPrefixCandidates(ctxVec, normPrefix, embeddings, langId, maxResults, ruMorph, isNumeralSlot) {
     if (!ctxVec || !normPrefix || !embeddings || !embeddings.vectors || !embeddings.words) return [];
     if (langId !== 'ru' && langId !== 'en') return [];
     const pLen = normPrefix.length;
@@ -4571,9 +4584,12 @@
       }
     }
 
-    const minCos = pLen === 1 ? SEMANTIC_PREFIX1_MIN_COS : SEMANTIC_PREFIX2_MIN_COS;
+    let minCos = pLen === 1 ? SEMANTIC_PREFIX1_MIN_COS : SEMANTIC_PREFIX2_MIN_COS;
+    if (pLen === 2 && langId === 'ru' && isNumeralSlot) {
+      minCos = T9_WEIGHTS.SEMANTIC_PREFIX2_RU_NUMERAL_MIN_COS;
+    }
     const maxScan = Math.min(bucket.length, pLen === 1 ? SEMANTIC_PREFIX1_MAX_SCAN : SEMANTIC_PREFIX2_MAX_SCAN);
-    const cap = Math.max(1, Math.min(Number(maxResults) || 4, 8));
+    const cap = Math.max(1, Math.min(Number(maxResults) || 4, T9_WEIGHTS.PREFIX_SEM_FLOOR_RU_STRONG_SLOT_CAP));
     const lim4 = dim - 3;
     const top = [];
 
@@ -10905,14 +10921,22 @@
     }
 
     const index = state.index;
-    const semCandCap = T9_WEIGHTS.PREFIX_SEM_FLOOR_CAND_CAP;
+    const hasStrongRuNominalSlot =
+      state.semanticLangId === 'ru' &&
+      state.ruMorph &&
+      state.ruTargetSlot?.strength === 'strong' &&
+      state.ruTargetSlot.expectsNominal;
+    const semCandCap = hasStrongRuNominalSlot
+      ? T9_WEIGHTS.PREFIX_SEM_FLOOR_RU_STRONG_SLOT_CAP
+      : T9_WEIGHTS.PREFIX_SEM_FLOOR_CAND_CAP;
     const semCands = findSemanticPrefixCandidates(
       state.semanticCtxVec,
       state.normPrefix,
       state.context.semanticEmbeddings,
       state.semanticLangId,
       semCandCap,
-      state.semanticLangId === 'ru' ? state.ruMorph : null
+      state.semanticLangId === 'ru' ? state.ruMorph : null,
+      state.ruTargetSlot?.source === 'num'
     );
     const prioMult = resolveWordLangPriorityWeight(state.semanticLangId, state.priorityLang);
     const wSfVerbCosMin = T9_WEIGHTS.PREFIX_SEM_FLOOR_VERB_COS_MIN;
@@ -11209,15 +11233,26 @@
     const bestW = candWords[cfg.bestNeuralIdx];
     const bestBaseSc = candBaseScores[cfg.bestNeuralIdx];
     const gapOverPostTop = Number.isFinite(logits[cfg.postTopIdx]) ? cfg.bestNeuralLogit - logits[cfg.postTopIdx] : cfg.gapOverTop0;
+    const isTopRuNominalMismatch = Boolean(
+      cfg.strongRuNominalMismatch &&
+        !cfg.topIsHardProtected &&
+        cfg.bestRuGram >= 2.0 &&
+        cfg.gapOverTop0 >= 0.3
+    );
     const canNeuralOverrideTop1 =
       (!cfg.topIsProtected && (cfg.neuralMargin >= cfg.wNOverrideMarginMin || cfg.gapOverTop0 >= cfg.wNOverrideGapOpen)) ||
-      (cfg.richLeftCtx && cfg.gapOverTop0 >= cfg.wNOverrideGapRich);
+      (!cfg.topIsHardProtected && cfg.hasTwoWordCtx && cfg.gapOverTop0 >= cfg.wNOverrideGapBi2) ||
+      (cfg.richLeftCtx && cfg.gapOverTop0 >= cfg.wNOverrideGapRich) ||
+      isTopRuNominalMismatch;
+    const postTopOk =
+      gapOverPostTop >= cfg.wNOverridePostGap ||
+      (isTopRuNominalMismatch && (cfg.postTopIdx === 0 || cfg.postTopRuGram < 0.25));
     if (
       !cfg.weakSingleCtx &&
       !cfg.topIsHardProtected &&
       !cfg.topSemBlocked &&
       canNeuralOverrideTop1 &&
-      gapOverPostTop >= cfg.wNOverridePostGap &&
+      postTopOk &&
       !state.personalProtectedWords.has(bestW) &&
       !state.starterTriWords.has(bestW)
     ) {
@@ -11378,6 +11413,7 @@
       computeSemanticBoost(
         state.semanticCtxVec, topWord0, state.context.semanticEmbeddings, neuralLangId, neuralRuMorph
       ) >= wNTopStrongSemMin;
+    const hasTwoWordCtx = leftWords.length >= 2;
     const richLeftCtx = leftWords.length >= 3;
     const weakSingleCtx = leftWords.length <= 1 && !state.hasDistinctTopicWord && state.prevPunct !== ',';
 
@@ -11433,7 +11469,12 @@
       topHasStrongSem &&
       !(richLeftCtx &&
         ((state.distinctTopicCount < 3 && gapOverTop0 >= wNSemUnblockFewTopicsGap) ||
-          (gapOverTop0 >= wNSemUnblockLargeGap && Number.isFinite(logits[0]) && logits[0] < wNSemUnblockTop0MaxLogit)));
+          (gapOverTop0 >= wNSemUnblockLargeGap && Number.isFinite(logits[0]) && logits[0] < wNSemUnblockTop0MaxLogit))) &&
+      !(hasTwoWordCtx &&
+        !topIsHardProtected &&
+        gapOverTop0 >= wNSemUnblockLargeGap &&
+        Number.isFinite(logits[0]) &&
+        logits[0] < wNSemUnblockTop0MaxLogit);
 
     let maxUnprotectedNextSc = preRanked[0][1];
     let postTopIdx = 0;
@@ -11510,11 +11551,24 @@
       }
     }
 
+    const isStrongRuNominalSlot = Boolean(
+      state.prevIsRu &&
+        state.ruTargetSlot &&
+        state.ruTargetSlot.strength === 'strong' &&
+        state.ruTargetSlot.expectsNominal
+    );
+    const top0RuGram = isStrongRuNominalSlot ? getPrefixRuGrammarMult(state, topWord0) : 1;
+    const bestRuGram = isStrongRuNominalSlot && bestNeuralIdx > 0 ? getPrefixRuGrammarMult(state, candWords[bestNeuralIdx]) : 1;
+    const postTopRuGram = isStrongRuNominalSlot ? getPrefixRuGrammarMult(state, candWords[postTopIdx]) : 1;
+
     applyPrefixNeuralOverrideFloor(state, candWords, candBaseScores, preRanked, logits, mults, {
       bestNeuralIdx, bestNeuralLogit, neuralMargin, gapOverTop0, postTopIdx, maxUnprotectedNextSc,
-      protectedCap, topIsProtected, topIsHardProtected, topSemBlocked, richLeftCtx, weakSingleCtx,
+      protectedCap, topIsProtected, topIsHardProtected, topSemBlocked, hasTwoWordCtx, richLeftCtx, weakSingleCtx,
+      strongRuNominalMismatch: isStrongRuNominalSlot && top0RuGram < 0.25,
+      bestRuGram, postTopRuGram,
       wNOverrideMarginMin: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_MARGIN_MIN,
       wNOverrideGapOpen: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_OPEN,
+      wNOverrideGapBi2: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_BI2,
       wNOverrideGapRich: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_GAP_RICH,
       wNOverridePostGap: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_POST_GAP,
       wNOverrideStrongLead: T9_WEIGHTS.PREFIX_NEURAL_OVERRIDE_STRONG_LEAD,
@@ -12393,6 +12447,7 @@
       rawToken,
       isDoubleCapsToken: allowTypos && isAccidentalDoubleCaps(rawToken),
       isMidSentenceCapitalized: isMidSentenceProperNoun(rawToken, prevLower),
+      isTitleCaseWord: Boolean(rawToken && /^[А-ЯЁA-Z][а-яёa-z]{2,}$/.test(rawToken)),
       sessionWordsList: Array.isArray(opts.sessionWords) ? opts.sessionWords : [],
       nowMs: Number.isFinite(context.nowMs) ? context.nowMs : (Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now()),
       disabledScorers: normalizeDisabledScorers(opts.disabledScorers || context.disabledScorers),
@@ -12561,11 +12616,14 @@
     if (state.prevLower) {
       const wRuTsyaMinFreq = T9_WEIGHTS.FUZZY_RU_TSYA_MIN_FREQ;
       if (lowerQuery.endsWith('ться') && lowerQuery.length >= 6) {
+        // Preserve the infinitive through an intervening dative pronoun.
+        if (state.knownFreq > 0 && RU_DATIVE_IMPERSONAL_SUBJECTS.has(state.prevLower) && RU_INFINITIVE_TRIGGERS.has(state.prev2Lower)) {
+          return { autocorrect: null, extras: [] };
+        }
         const shouldBeFinite =
           RU_STRICT_FINITE_SUBJECTS.has(state.prevLower) ||
           (RU_DATIVE_IMPERSONAL_SUBJECTS.has(state.prevLower) &&
-            RU_DATIVE_IMPERSONAL_TSYA.has(lowerQuery) &&
-            (!state.prev2Lower || !RU_INFINITIVE_TRIGGERS.has(state.prev2Lower)));
+            RU_DATIVE_IMPERSONAL_TSYA.has(lowerQuery));
         if (shouldBeFinite) {
           const tsyaHit = pickBestIndexedWordForLang(
             index, normQuery.slice(0, -4) + 'тся', 'ru', state.strictYoEnabled, state.yoMode, ignoredWordsSet, state.hyphenSupport, foldCfg, userDict
@@ -12919,6 +12977,19 @@
     if (!converted || isIgnored(converted, ignoredWordsSet)) return { layoutWord, layoutPrefixWords };
 
     const convNorm = normalizeWithFold(converted, foldCfg);
+    // Missing final ь in a second-person verb typed on the Latin layout.
+    // Require Russian context (possibly still awaiting its own layout response).
+    if (anyMatch.id === 'en' && state.allowTypos && state.aggressiveness !== 'soft' &&
+        /^[а-яё]{2,}[еи]ш$/u.test(convNorm) && /^(?:как|ты|rfr|ns)$/u.test(state.prevLower) &&
+        !state.knownFreq && !userDict[state.lowerQuery] && !userDict[converted]) {
+      const verb = convNorm + 'ь';
+      const freq = getBestKnownFrequency(index, verb, verb, state.yoMode);
+      if (freq >= T9_WEIGHTS.LOOKBACK_RU_LAYOUT_MIN_FREQ && !isIgnored(verb, ignoredWordsSet) &&
+          !isAutocorrectSuppressed(state.lowerQuery, verb, state.context)) {
+        return {layoutWord: {word: verb, freq, reason: 'layout', missingSoftSign: true}, layoutPrefixWords};
+      }
+    }
+
     const exactLayoutIndices = lookupNormIndices(index, convNorm);
     if (exactLayoutIndices && exactLayoutIndices.length > 0) {
       const explicitExactIdx = converted !== convNorm ? findExactWordIndexByNorm(index, converted, convNorm) : -1;
@@ -13080,6 +13151,17 @@
 
     const ctxMatch = state.ctxLookup ? lookupContextMatch(state.ctxLookup, word, candNorm, state.foldCfg) : null;
     if (state.isMidSentenceCapitalized && !hasBoost && !ctxMatch && (adjCost > w.properMaxCost || effectiveFreq < w.properMinFreq)) return;
+    if (
+      state.isTitleCaseWord &&
+      !hasBoost &&
+      !ctxMatch &&
+      edits >= 2 &&
+      adjCost >= 1.45 &&
+      kindFlags !== 'phonetic' &&
+      kindFlags !== 'collapsed'
+    ) {
+      return;
+    }
 
     const costLimit = effectiveFreq >= w.highFreqCostThresh || ctxMatch ? state.thresholds.highFreqMaxCost : state.thresholds.maxCost;
     if (adjCost > costLimit && !hasBoost) return;
@@ -13597,7 +13679,7 @@
     const bestFuzzy = state.fuzzyCandidates[0] || null;
 
     if (layoutWord) {
-      if (!bestFuzzy || layoutWord.freq >= bestFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_VS_FUZZY_RATIO) {
+      if (layoutWord.missingSoftSign || !bestFuzzy || layoutWord.freq >= bestFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_VS_FUZZY_RATIO) {
         autocorrect = { word: layoutWord.word, reason: 'layout', freq: layoutWord.freq };
       }
     }
@@ -13928,12 +14010,8 @@
     'become', 'became', 'very', 'quite', 'seriously', 'mentally', 'terminally', 'critically',
     'really', 'still', 'too', 'so', 'was', 'were', 'is', 'are', 'am', 'been', 'being', 'chronically'
   ]);
-  const LOOKBACK_EN_ITS_FOLLOW = new Set([
-    'a', 'an', 'not', 'been', 'going', 'very', 'really', 'quite', 'pretty', 'so', 'too', 'just',
-    'almost', 'already', 'still', 'fine', 'okay', 'ok', 'great', 'good', 'nice', 'true', 'clear',
-    'hard', 'easy', 'possible', 'impossible', 'important', 'better', 'best', 'worth', 'about',
-    'working', 'done', 'ready', 'over', 'me', 'you', 'him', 'her', 'us', 'them'
-  ]);
+  // Adjectives and adverbs can start a possessive phrase ("its very best").
+  const LOOKBACK_EN_ITS_FOLLOW = new Set(['a', 'an', 'been']);
   const LOOKBACK_EN_ITS_BLOCK_PREV2 = new Set([
     'in', 'on', 'at', 'by', 'for', 'with', 'of', 'to', 'from', 'into', 'about', 'under', 'over',
     'through', 'beyond', 'despite', 'without', 'within', 'around', 'among', 'between'
@@ -13960,8 +14038,8 @@
     'figure', 'list', 'set', 'item', 'block', 'case', 'vitamin', 'model', 'series', 'phase', 'stage'
   ]);
   const LOOKBACK_RU_VSE_TO_VSYO_FOLLOW = new Set([
-    'равно', 'ещё', 'еще', 'время', 'больше', 'меньше', 'хорошо', 'отлично', 'понятно', 'готово',
-    'верно', 'правильно', 'нормально', 'супер', 'ок', 'окей', 'просто', 'сложно', 'ясно',
+    'равно', 'ещё', 'еще', 'время', 'больше', 'меньше', 'отлично', 'понятно', 'готово',
+    'верно', 'нормально', 'супер', 'ок', 'окей', 'просто', 'сложно', 'ясно',
     'получилось', 'работает', 'прошло', 'прекрасно', 'успешно', 'норм', 'остальное'
   ]);
   const LOOKBACK_RU_EXACT_JOINS = Object.freeze({
@@ -14015,7 +14093,6 @@
     bv: 'им',
     jy: 'он',
     ns: 'ты',
-    vs: 'мы',
     ds: 'вы',
     nj: 'то',
     lf: 'да',
@@ -14650,7 +14727,7 @@
     const keyboardProximity = opts.keyboardProximity !== undefined ? opts.keyboardProximity !== false : settings.keyboardProximity !== false;
     const normQuery = normalizeWithFold(lowerQuery, foldCfg);
     const ignoreUppercaseOpt = opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false;
-    const skipUppercase = ignoreUppercaseOpt && isProtectedUppercaseToken(trimmedRaw);
+    const skipUppercase = isMixedCaseToken(trimmedRaw) || (ignoreUppercaseOpt && isProtectedUppercaseToken(trimmedRaw));
     const shorthandWords =
       !skipUppercase && lowerQuery.length >= 2 && lowerQuery.length <= 12
         ? getShorthandSuggestions(lowerQuery, { yoMode, hyphenSupport }, context, index.activeLangSet)
@@ -14859,6 +14936,7 @@
     const ignoreUppercaseOpt =
       opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false;
 
+    const mixedCase = isMixedCaseToken(trimmedRaw);
     if (ignoreUppercaseOpt && isProtectedUppercaseToken(trimmedRaw)) {
       if (canCache) {
         queryCache.set(cacheKey, { autocorrect: null, autocorrectReason: null });
@@ -14868,6 +14946,7 @@
 
     // Проверка 1: склейка случайного дубля слова подряд ("я я" -> "я", "the the" -> "the").
     if (
+      !mixedCase &&
       allowTypos &&
       prevWord &&
       prevWord === lowerQuery &&
@@ -14896,7 +14975,7 @@
 
     // Проверка 2: склейка разорванного пробелом слова ("при вет" -> "привет", "по жалуйста" -> "пожалуйста").
     const userDictObj = context.userDict || {};
-    if (allowTypos && prevWord) {
+    if (!mixedCase && allowTypos && prevWord) {
       const joinedWord = tryJoinBrokenSpaceWords(
         index,
         prev2Word,
@@ -14940,7 +15019,7 @@
         context,
         foldCfg
       );
-      if (lookback) {
+      if (lookback && (!mixedCase || lookback.prevReplacement)) {
         if (canCache) {
           queryCache.set(cacheKey, {
             autocorrect: lookback.autocorrect,
@@ -14959,6 +15038,10 @@
           tookMs: performance.now() - startedAt
         };
       }
+    }
+
+    if (mixedCase) {
+      return { ok: true, autocorrect: null, autocorrectReason: null, cached: false, tookMs: performance.now() - startedAt };
     }
 
     const aggressivenessFast = opts.aggressiveness || settings.autocorrectAggressiveness || 'normal';

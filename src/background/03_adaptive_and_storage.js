@@ -1,6 +1,31 @@
+// Serialize read-modify-write across tabs. Keep only capped counters for known rules.
+let punctuationWrite = Promise.resolve();
+function countPunctuationUndo(rule) {
+  const rules = globalThis.T9_PUNCTUATION_RULES;
+  if (!rules.ruleIds.includes(rule) || !bgSettings.adaptiveAutocorrect || !bgSettings.learningEnabled) return;
+  const epoch = storageResetEpoch;
+  punctuationWrite = punctuationWrite.catch(() => {}).then(async () => {
+    const stored = await new Promise((resolve, reject) => {
+      chrome.storage.local.get({ punctuationUndoCounts: {} }, data => {
+        if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+        else resolve(data.punctuationUndoCounts || {});
+      });
+    });
+    const counts = {};
+    for (const id of rules.ruleIds) {
+      const n = stored[id];
+      if (Number.isInteger(n) && n > 0) counts[id] = Math.min(n, rules.suppressionLimit);
+    }
+    if (counts[rule] >= rules.suppressionLimit) return;
+    counts[rule] = (counts[rule] || 0) + 1;
+    await storageLocalSetAsync({ punctuationUndoCounts: counts }, epoch);
+  });
+  return punctuationWrite;
+}
+
 function persistAutocorrectLog() {
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({ autocorrectLog: autocorrectLog.slice() });
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
+  return storageLocalSetAsync({ autocorrectLog: autocorrectLog.slice() }, storageResetEpoch).catch(() => {});
 }
 
 function appendAutocorrectLog(entry) {
@@ -130,9 +155,51 @@ function rebuildSuppressedAutocorrectsCache() {
   suppressedAutocorrectPairs = nextPairs;
 }
 
+function isAutocorrectUndoDuplicate(id) {
+  const targetId = id ? String(id) : '';
+  if (!targetId) return false;
+  if (undoneActionIds.has(targetId)) return true;
+  for (let i = autocorrectLog.length - 1; i >= 0; i -= 1) {
+    if (autocorrectLog[i].id === targetId && autocorrectLog[i].undoneByBackspace) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function markUndoIdProcessed(id) {
+  const targetId = id ? String(id) : '';
+  if (!targetId) return;
+  undoneActionIds.add(targetId);
+  if (undoneActionIds.size > MAX_UNDONE_ACTION_IDS) {
+    const oldest = undoneActionIds.values().next().value;
+    if (oldest !== undefined) undoneActionIds.delete(oldest);
+  }
+}
+
+function getCurrentAdaptiveState(rawOriginal, rawReplaced) {
+  const orig = String(rawOriginal || '').trim().toLowerCase();
+  const repl = String(rawReplaced || '').trim().toLowerCase();
+  if (!orig || !repl || orig === repl) {
+    return { suppressedNow: false, undoCount: 0, key: '' };
+  }
+  const wordKey = `${orig}\t*`;
+  const existingWord = suppressedAutocorrects[wordKey];
+  if (existingWord && existingWord.suppressed) {
+    return { suppressedNow: false, undoCount: existingWord.undoCount || 1, key: wordKey };
+  }
+  const pairKey = `${orig}\t${repl}`;
+  const prev = suppressedAutocorrects[pairKey];
+  return {
+    suppressedNow: false,
+    undoCount: prev ? Number(prev.undoCount) || 0 : 0,
+    key: prev ? pairKey : ''
+  };
+}
+
 function persistSuppressedAutocorrects() {
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({ suppressedAutocorrects: { ...suppressedAutocorrects } });
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
+  return storageLocalSetAsync({ suppressedAutocorrects: { ...suppressedAutocorrects } }, storageResetEpoch).catch(() => {});
 }
 
 function trimSuppressedAutocorrectsIfNeeded() {
@@ -294,9 +361,11 @@ function rebuildSuggestionDismissalsCache() {
 function schedulePersistDismissals() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveDismissalsTimer) clearTimeout(saveDismissalsTimer);
+  const epoch = storageResetEpoch;
   saveDismissalsTimer = setTimeout(() => {
     saveDismissalsTimer = null;
-    chrome.storage.local.set({ suggestionDismissals: { ...suggestionDismissals } });
+    if (epoch !== storageResetEpoch) return;
+    storageLocalSetAsync({ suggestionDismissals: { ...suggestionDismissals } }, epoch).catch(() => {});
   }, 250);
 }
 
@@ -457,27 +526,34 @@ function loadUserData() {
 }
 
 function persistUserDictImmediate() {
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({ userDict: { ...userDict } });
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
+  return storageLocalSetAsync({ userDict: { ...userDict } }, storageResetEpoch).catch(() => {});
 }
 
 function schedulePersistBoosts() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveBoostsTimer) clearTimeout(saveBoostsTimer);
+  const epoch = storageResetEpoch;
   saveBoostsTimer = setTimeout(() => {
     saveBoostsTimer = null;
-    chrome.storage.local.set({
-      userBoosts: { ...userBoosts },
-      userBoostTimestamps: { ...userBoostTimestamps }
-    });
+    if (epoch !== storageResetEpoch) return;
+    storageLocalSetAsync(
+      {
+        userBoosts: { ...userBoosts },
+        userBoostTimestamps: { ...userBoostTimestamps }
+      },
+      epoch
+    ).catch(() => {});
   }, 200);
 }
 
 function schedulePersistUnknown() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveUnknownTimer) clearTimeout(saveUnknownTimer);
+  const epoch = storageResetEpoch;
   saveUnknownTimer = setTimeout(() => {
     saveUnknownTimer = null;
+    if (epoch !== storageResetEpoch) return;
     const keys = Object.keys(unknownCounts);
     if (keys.length > MAX_UNKNOWN_CACHE) {
       const trimmed = Object.create(null);
@@ -487,7 +563,7 @@ function schedulePersistUnknown() {
       }
       unknownCounts = trimmed;
     }
-    chrome.storage.local.set({ unknownCounts: { ...unknownCounts } });
+    storageLocalSetAsync({ unknownCounts: { ...unknownCounts } }, epoch).catch(() => {});
   }, 250);
 }
 
@@ -502,9 +578,11 @@ function serializeBigrams() {
 function schedulePersistBigrams() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveBigramsTimer) clearTimeout(saveBigramsTimer);
+  const epoch = storageResetEpoch;
   saveBigramsTimer = setTimeout(() => {
     saveBigramsTimer = null;
-    chrome.storage.local.set({ userBigrams: serializeBigrams() });
+    if (epoch !== storageResetEpoch) return;
+    storageLocalSetAsync({ userBigrams: serializeBigrams() }, epoch).catch(() => {});
   }, 250);
 }
 
@@ -519,9 +597,114 @@ function serializeTrigrams() {
 function schedulePersistTrigrams() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveTrigramsTimer) clearTimeout(saveTrigramsTimer);
+  const epoch = storageResetEpoch;
   saveTrigramsTimer = setTimeout(() => {
     saveTrigramsTimer = null;
-    chrome.storage.local.set({ userTrigrams: serializeTrigrams() });
+    if (epoch !== storageResetEpoch) return;
+    storageLocalSetAsync({ userTrigrams: serializeTrigrams() }, epoch).catch(() => {});
   }, 250);
+}
+
+function buildFullResetPayload() {
+  const freshSettings = SETTINGS_MOD.mergeSettings({});
+  const emptyStats = createEmptyTypingStats();
+  const emptyMetrics = createEmptyUsageMetrics();
+  return {
+    freshSettings,
+    payload: {
+      ...freshSettings,
+      uiStyleVersion: 2,
+      userDict: {},
+      ignoredWords: {},
+      suppressedAutocorrects: {},
+      userBoosts: {},
+      userBoostTimestamps: {},
+      userBigrams: [],
+      userTrigrams: [],
+      unknownCounts: {},
+      userSnippets: {},
+      autocorrectLog: [],
+      punctuationUndoCounts: {},
+      suggestionDismissals: {},
+      typingStats: {
+        version: emptyStats.version,
+        totalCorrections: 0,
+        totalSuggestionsAccepted: 0,
+        totalCharsSaved: 0,
+        totalUndos: 0,
+        daily: {},
+        typoPairs: {},
+        keyMisses: {},
+        speedWindow: []
+      },
+      usageMetrics: serializeUsageMetrics(emptyMetrics)
+    }
+  };
+}
+
+async function performFullReset() {
+  const resetEpoch = ++storageResetEpoch;
+  cancelAllPendingPersistTimers();
+
+  const inflight = [...pendingStorageWrites, ...pendingIdbWrites];
+  if (inflight.length > 0) {
+    await Promise.allSettled(inflight);
+  }
+  cancelAllPendingPersistTimers();
+
+  const { freshSettings, payload } = buildFullResetPayload();
+
+  pendingSelfTypingStatsWrites += 1;
+  pendingSelfUsageMetricsWrites += 1;
+  try {
+    await storageLocalClearAsync();
+    await storageLocalSetAsync(payload, resetEpoch);
+  } finally {
+    pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
+    pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
+  }
+
+  const idbResult = await clearIndexSnapshotsIDB();
+  if (idbResult && idbResult.ok === false) {
+    throw new Error(idbResult.error || 'Failed to clear IndexedDB cache');
+  }
+
+  userDict = Object.create(null);
+  ignoredWords = Object.create(null);
+  suppressedAutocorrects = Object.create(null);
+  userBoosts = Object.create(null);
+  userBoostTimestamps = Object.create(null);
+  unknownCounts = Object.create(null);
+  flatBigrams = new Map();
+  bigramsByPrev = new Map();
+  flatTrigrams = new Map();
+  trigramsByPair = new Map();
+  suggestionDismissals = Object.create(null);
+  dismissalsByPrefix = new Map();
+  autocorrectLog = [];
+  typingStats = createEmptyTypingStats();
+  resetUsageMetricsState();
+  learningActionLedger.clear();
+  undoneActionIds.clear();
+  cancelledActionIds.clear();
+  incognitoIgnoredByScope.clear();
+  incognitoSuppressedWordsByScope.clear();
+  incognitoSuppressedPairsByScope.clear();
+  engineLatencySumMs = 0;
+  engineLatencyCount = 0;
+  e2eLatencySumMs = 0;
+  e2eLatencyCount = 0;
+  bgSettings = freshSettings;
+  activeLanguageIds = freshSettings.enabledLanguages.slice();
+
+  rebuildPersonalKeyDiscounts({ resetVersion: true });
+  rebuildUserDictCache();
+  rebuildUserBoostsCache();
+  rebuildIgnoredWordsCache();
+  rebuildSuppressedAutocorrectsCache();
+  rebuildSuggestionDismissalsCache();
+  invalidateQueryCache();
+
+  return { ok: true, settings: freshSettings, idbCleared: Boolean(idbResult && idbResult.cleared) };
 }
 

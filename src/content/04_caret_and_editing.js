@@ -93,7 +93,7 @@
 
     if (!parsed && !snippet) return null;
 
-    if (!parsed && snippet) {
+    if (snippet) {
       return {
         mode: 'snippet',
         prefix: snippet.rawTrigger,
@@ -519,7 +519,7 @@
 
     if (!parsed && !snippet) return null;
 
-    if (!parsed && snippet) {
+    if (snippet) {
       const snipRange = buildRangeForSuffix(
         segments,
         caretRange,
@@ -658,23 +658,54 @@
     return `ce:${wordInfo.blockSignatureText}:${tag}`;
   }
 
+  function previewOnly(el) {
+    return Boolean(el && el.closest && el.closest('[data-slate-editor="true"]'));
+  }
+
+  // A single replacement cannot preserve marks, atoms or block boundaries.
+  function canReplaceRange(root, range) {
+    return !previewOnly(root) && range && root.contains(range.startContainer) &&
+      (range.collapsed || (range.startContainer === range.endContainer && range.startContainer.nodeType === 3));
+  }
+
+  function canReplaceInput(el, replacement, start, end) {
+    return !(el.maxLength >= 0 && el.value.length - (end - start) + replacement.length > el.maxLength);
+  }
+
   function dispatchInputEvent(el, data, inputType) {
     try {
       el.dispatchEvent(
         new InputEvent('input', {
           bubbles: true,
+          composed: true,
           cancelable: false,
           inputType: inputType || 'insertReplacementText',
           data: data || ''
         })
       );
     } catch (_) {
-      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    }
+  }
+
+  // Undo restores the temporary replacement selection. Restore the user's
+  // original caret only for this exact undo unit, leaving native history intact.
+  const inputHistory = new WeakMap();
+  function restoreInputSelection(el, type) {
+    const edit = inputHistory.get(el);
+    if (!edit) return;
+    if (type === 'historyUndo' && el.value === edit.before) {
+      el.setSelectionRange(edit.start, edit.end, edit.direction);
+    } else if (type === 'historyRedo' && el.value === edit.after) {
+      el.setSelectionRange(edit.caret, edit.caret);
+    } else {
+      inputHistory.delete(el);
     }
   }
 
   // Нативное изменение value для корректной работы с React/Vue-инпутами.
   function replaceInputFieldText(el, replacement, start, end, nextCaretOverride) {
+    if (!canReplaceInput(el, replacement, start, end)) return false;
     isProgrammaticEdit = true;
     try {
       const tag = (el.tagName || '').toUpperCase();
@@ -691,6 +722,35 @@
         typeof nextCaretOverride === 'number' && Number.isFinite(nextCaretOverride)
           ? Math.max(0, Math.min(nextVal.length, nextCaretOverride))
           : start + replacement.length;
+
+      // Native editing adds an undo unit and emits one composed input event.
+      const command = replacement ? 'insertText' : 'delete';
+      if (typeof document.execCommand === 'function' && typeof document.queryCommandSupported === 'function' &&
+          document.queryCommandSupported(command) && typeof el.setSelectionRange === 'function' &&
+          isTargetFocused({kind: 'input', el})) {
+        const edit = {before: currentVal, after: nextVal, caret: nextCaret,
+          start: el.selectionStart, end: el.selectionEnd, direction: el.selectionDirection};
+        let selectionSet = false;
+        try {
+          el.setSelectionRange(start, end);
+          selectionSet = true;
+        } catch (_) {}
+        if (selectionSet) {
+          let handled = false;
+          try {
+            handled = document.execCommand(command, false, replacement);
+          } catch (_) {}
+          if (el.value === nextVal) {
+            inputHistory.set(el, edit);
+            try {
+              el.setSelectionRange(nextCaret, nextCaret);
+            } catch (_) {}
+            return true;
+          }
+          // A controlled field may have processed the event and reformatted the result.
+          if (handled || el.value !== currentVal) return false;
+        }
+      }
 
       let usedNativeSetter = false;
       if (proto) {
@@ -726,12 +786,14 @@
       }
 
       dispatchInputEvent(el, replacement, 'insertReplacementText');
+      return el.value === nextVal;
     } finally {
       isProgrammaticEdit = false;
     }
   }
 
   function replaceContentEditableText(root, wordRange, replacement) {
+    if (!canReplaceRange(root, wordRange)) return false;
     if (!isTargetFocused({ kind: 'contenteditable', el: root })) {
       root.focus({ preventScroll: true });
     }
@@ -746,6 +808,23 @@
       const beforeNorm = stripZeroWidth(beforeSnapshot);
       const rangeNorm = stripZeroWidth(wordRange.toString());
       const replNorm = stripZeroWidth(replacement);
+      // Quill records the current selection in its own undo stack. Give it
+      // the range directly before selecting any text in the DOM.
+      if (root.classList?.contains('ql-editor') && !wordRange.collapsed &&
+          typeof StaticRange === 'function' && typeof InputEvent === 'function') {
+        const {startContainer, startOffset, endContainer, endOffset} = wordRange;
+        const range = new StaticRange({startContainer, startOffset, endContainer, endOffset});
+        const event = new InputEvent('beforeinput', {
+          bubbles: true, cancelable: true, composed: true, inputType: 'insertReplacementText',
+          data: replacement, targetRanges: [range]
+        });
+        if (event.getTargetRanges?.().length) {
+          const allowed = root.dispatchEvent(event);
+          if (!allowed || root.textContent !== beforeSnapshot) {
+            return root.textContent !== beforeSnapshot;
+          }
+        }
+      }
       sel.removeAllRanges();
       sel.addRange(wordRange);
 

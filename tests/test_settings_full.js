@@ -46,7 +46,8 @@ const S = schemaCtx.T9_SETTINGS;
 const SETTING_KEYS = [...S.SETTING_KEYS];
 
 // Strip fallback DEFAULT_SETTINGS definitions in content.js/background.js before auditing real usage
-const ctRuntimeOnly = sources['content.js'].replace(/const DEFAULT_SETTINGS =[\s\S]*?\n  \};/, '');
+const ctRuntimeOnly = sources['content.js'].replace(/\bconst\s+DEFAULT_SETTINGS\s*=[^;]*?\}\s*;/, '');
+assert.notEqual(ctRuntimeOnly.length, sources['content.js'].length, 'DEFAULT_SETTINGS fallback must be excluded from usage checks');
 const bgRuntimeOnly = sources['background.js'] + '\n' + sources['engine.js'];
 const unusedInRuntime = [];
 const unusedInOptions = [];
@@ -62,6 +63,17 @@ assert.deepStrictEqual(unusedInOptions, [], 'Settings missing in options.js: ' +
 console.log(`✓ Static audit passed: all ${SETTING_KEYS.length} DEFAULT_SETTINGS keys are wired in runtime & options.js, all ${optJsIds.length} HTML IDs verified`);
 
 // 2. Unit tests for mergeSettings migrations, clamping, presets, wildcards
+assert.strictEqual(S.mergeSettings({ smartRussianCommas: false }).punctuationMode, 'off');
+assert.strictEqual(S.mergeSettings({ smartRussianCommas: true }).punctuationMode, 'extended');
+assert.strictEqual(S.mergeSettings({ punctuationMode: 'off' }).smartRussianCommas, false);
+for (const punctuationMode of ['careful', 'smart', 'extended']) {
+  assert.strictEqual(S.mergeSettings({ punctuationMode }).punctuationMode, punctuationMode);
+}
+assert.strictEqual(S.mergeSettings({}).ghostDisplay, 'auto');
+assert.strictEqual(S.mergeSettings({ghostDisplay: 'unknown'}).ghostDisplay, 'auto');
+for (const ghostDisplay of ['inline', 'long']) {
+  assert.strictEqual(S.mergeSettings({ghostDisplay}).ghostDisplay, ghostDisplay);
+}
 const migrated = S.mergeSettings({
   autoYo: false,
   acceptWithTab: true,
@@ -586,6 +598,11 @@ async function runTests() {
   await new Promise((r) => setTimeout(r, 50));
   assert(!optHost.shadowRoot.querySelector('.t9-popup').classList.contains('is-open'), '[data-t9-ignore] management inputs must not show T9 popup');
 
+  const display = optDoc.getElementById('opt-ghost-display');
+  display.value = 'long';
+  display.dispatchEvent(new MockEvent('change', {bubbles: true}));
+  assert.strictEqual(storageData.ghostDisplay, 'long');
+
   // Test Hotkey Recorder in Tab 2
   optDoc.getElementById('btn-record-layout-hotkey').click();
   optDoc.dispatchEvent(new MockEvent('keydown', { key: 'l', code: 'KeyL', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
@@ -625,6 +642,7 @@ async function runTests() {
   optDoc.getElementById('btn-reset-settings').click();
   await new Promise((r) => setTimeout(r, 40));
   assert.strictEqual(storageData.popupLayout, 'ghost');
+  assert.strictEqual(storageData.ghostDisplay, 'auto');
   assert(storageData.userDict['гипертекст'], 'Reset settings only must preserve userDict');
   assert(storageData.userSnippets['ID'], 'Reset settings only must preserve userSnippets');
 
@@ -782,6 +800,11 @@ async function runTests() {
   await tick(40);
   assert(capturedConsole.some((c) => c[0] === 'info'), 'debug=true must emit diagnostic console.info logs');
 
+  await clientStorage.set({punctuationUndoCounts: {subordinate: 3}});
+  optDoc.getElementById('btn-reset-punctuation').click();
+  await tick(20);
+  assert.strictEqual(Object.keys(storageData.punctuationUndoCounts).length, 0);
+
   // Test Tab 7: Diagnostics grid, autocorrectLog filter & Copy Undone JSON
   await clientStorage.set({
     autocorrectLog: [
@@ -801,9 +824,12 @@ async function runTests() {
   optDoc.getElementById('btn-copy-undone-json').click();
   await tick(20);
   const copiedUndone = JSON.parse(copiedClipboardStr);
-  assert.strictEqual(copiedUndone.length, 1);
-  assert.strictEqual(copiedUndone[0].original, 'вайп');
-  assert.strictEqual(copiedUndone[0].undoneByBackspace, true);
+  assert.strictEqual(copiedUndone.scope, 'recentAutocorrectLog');
+  assert.strictEqual(copiedUndone.limit, 50);
+  assert.strictEqual(copiedUndone.sampled, 2);
+  assert.strictEqual(copiedUndone.undone.length, 1);
+  assert.strictEqual(copiedUndone.undone[0].original, 'вайп');
+  assert.strictEqual(copiedUndone.undone[0].undoneByBackspace, true);
 
   // Test Simple / Expert UI mode toggle in options.js
   assert.strictEqual(optDoc.documentElement.getAttribute('data-ui-mode'), 'simple');

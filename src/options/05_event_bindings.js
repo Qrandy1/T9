@@ -91,8 +91,32 @@
   optAutoCapEl.addEventListener('change', () =>
     savePatch({ autoCapitalize: optAutoCapEl.checked })
   );
+  document.getElementById('btn-reset-punctuation').addEventListener('click', () => {
+    chrome.storage.local.set({ punctuationUndoCounts: {} }, () => {
+      document.getElementById('punctuation-reset-status').textContent = chrome.runtime.lastError
+        ? 'Не удалось сбросить отмены' : 'Все группы правил снова доступны';
+    });
+  });
+  document.getElementById('opt-typing-speed').addEventListener('change', event =>
+    savePatch({typingSpeedEnabled: event.target.checked})
+  );
   optSmartRuCommasEl.addEventListener('change', () =>
-    savePatch({ smartRussianCommas: optSmartRuCommasEl.checked })
+    savePatch({ smartRussianCommas: optSmartRuCommasEl.value !== 'off', punctuationMode: optSmartRuCommasEl.value })
+  );
+  optTypographySpacesEl.addEventListener('change', () =>
+    savePatch({ typographySpaces: optTypographySpacesEl.checked })
+  );
+  optTypographyQuotesEl.addEventListener('change', () =>
+    savePatch({ typographyQuotes: optTypographyQuotesEl.checked })
+  );
+  optTypographyEllipsisEl.addEventListener('change', () =>
+    savePatch({ typographyEllipsis: optTypographyEllipsisEl.checked })
+  );
+  optTypographyDashEl.addEventListener('change', () =>
+    savePatch({ typographyDash: optTypographyDashEl.checked })
+  );
+  optTypographyRangesEl.addEventListener('change', () =>
+    savePatch({ typographyRanges: optTypographyRangesEl.checked })
   );
   optIgnoreUppercaseEl.addEventListener('change', () =>
     savePatch({ ignoreUppercase: optIgnoreUppercaseEl.checked })
@@ -212,6 +236,9 @@
   }
   optPopupLayoutEl.addEventListener('change', () =>
     savePatch({ popupLayout: optPopupLayoutEl.value })
+  );
+  optGhostDisplayEl.addEventListener('change', () =>
+    savePatch({ ghostDisplay: optGhostDisplayEl.value })
   );
   optPopupPlacementEl.addEventListener('change', () =>
     savePatch({ popupPlacement: optPopupPlacementEl.value })
@@ -607,124 +634,73 @@
   );
 
   // Tab 7 bindings: selective Export / Import / Resets / Debug
-  btnExportJsonEl.addEventListener('click', () => {
-    if (!chrome.storage || !chrome.storage.local) return;
-    const wantSettings = !expSettingsEl || expSettingsEl.checked;
-    const wantDicts = !expDictsEl || expDictsEl.checked;
-    const wantSnippets = !expSnippetsEl || expSnippetsEl.checked;
-    const wantSites = !expSitesEl || expSitesEl.checked;
-    const wantKeyModel = !expKeyModelEl || expKeyModelEl.checked;
-    const wantUsageMetrics = !expUsageMetricsEl || expUsageMetricsEl.checked;
+  function hidePendingImportConfirm() {
+    pendingImportResult = null;
+    if (importConfirmBoxEl) importConfirmBoxEl.hidden = true;
+    if (importConfirmSummaryEl) importConfirmSummaryEl.textContent = '';
+    if (importDroppedListEl) importDroppedListEl.textContent = '';
+  }
 
-    if (!wantSettings && !wantDicts && !wantSnippets && !wantSites && !wantKeyModel && !wantUsageMetrics) {
-      setFeedback(backupFeedbackEl, 'Выберите хотя бы один раздел для экспорта', 'error');
-      return;
+  function showPendingImportConfirm(result) {
+    pendingImportResult = result;
+    const dropped = Array.isArray(result.dropped) ? result.dropped : [];
+    if (importConfirmSummaryEl) {
+      importConfirmSummaryEl.textContent = `Будут исключены записи (${dropped.length}) при импорте (${result.summaryText || 'данные'}):`;
     }
-
-    chrome.storage.local.get(
-      {
-        ...DEFAULT_SETTINGS,
-        userDict: {},
-        ignoredWords: {},
-        suppressedAutocorrects: {},
-        userBoosts: {},
-        userBigrams: [],
-        userTrigrams: [],
-        userSnippets: {},
-        typingStats: null,
-        usageMetrics: null
-      },
-      (items) => {
-        const cleanSettings = normalizeSettings(items);
-        const exportData = {};
-
-        if (wantSettings) {
-          const settingsCopy = { ...cleanSettings };
-          if (!wantSites) {
-            delete settingsCopy.disabledSites;
-            delete settingsCopy.allowedSites;
-            delete settingsCopy.siteFilterMode;
-          }
-          exportData.settings = settingsCopy;
-        }
-        if (wantSites) {
-          exportData.siteFilterMode = cleanSettings.siteFilterMode;
-          exportData.disabledSites = cleanSettings.disabledSites.slice();
-          exportData.allowedSites = cleanSettings.allowedSites.slice();
-        }
-        if (wantDicts) {
-          exportData.userDict = sanitizeUserDict(items ? items.userDict : {});
-          exportData.ignoredWords = sanitizeIgnoredWords(items ? items.ignoredWords : {});
-          exportData.suppressedAutocorrects = sanitizeSuppressedAutocorrects(
-            items ? items.suppressedAutocorrects : {}
-          );
-          exportData.userBoosts = sanitizeUserBoosts(items ? items.userBoosts : {});
-          exportData.userBigrams = sanitizeUserBigrams(items ? items.userBigrams : []);
-          exportData.userTrigrams = sanitizeUserTrigrams(items ? items.userTrigrams : []);
-        }
-        if (wantSnippets) {
-          exportData.userSnippets = sanitizeUserSnippets(items ? items.userSnippets : {});
-        }
-        if (wantKeyModel) {
-          const rawKeyMisses = items && isPlainObject(items.typingStats) ? items.typingStats.keyMisses : {};
-          exportData.personalKeyMisses = sanitizeKeyMisses(rawKeyMisses);
-        }
-        if (wantUsageMetrics) {
-          exportData.usageMetrics = sanitizeUsageMetrics(items ? items.usageMetrics : null);
-        }
-
-        const payload = {
-          format: 'ru-en-t9-backup',
-          schemaVersion: 1,
-          appVersion: '0.9.9',
-          exportedAt: new Date().toISOString(),
-          data: exportData
-        };
-
-        const jsonText = JSON.stringify(payload, null, 2);
-        const dateTag = new Date().toISOString().slice(0, 10);
-        const fileName = `t9-backup-${dateTag}.json`;
-        const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        if (document.body) document.body.appendChild(a);
-        if (typeof a.click === 'function') a.click();
-        if (a.parentNode) a.parentNode.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setFeedback(backupFeedbackEl, `Резервная копия сохранена в ${fileName}`, 'ok');
+    if (importDroppedListEl) {
+      importDroppedListEl.textContent = '';
+      const maxVisible = Math.min(dropped.length, 25);
+      for (let i = 0; i < maxVisible; i += 1) {
+        const d = dropped[i];
+        const li = document.createElement('li');
+        li.className = 'list-row';
+        const main = document.createElement('span');
+        main.className = 'row-main';
+        main.textContent = `${d.section}: «${d.item}»`;
+        const meta = document.createElement('span');
+        meta.className = 'row-meta';
+        meta.textContent = d.reason;
+        li.appendChild(main);
+        li.appendChild(meta);
+        importDroppedListEl.appendChild(li);
       }
+      if (dropped.length > maxVisible) {
+        const li = document.createElement('li');
+        li.className = 'empty-row';
+        li.textContent = `…и ещё ${dropped.length - maxVisible}`;
+        importDroppedListEl.appendChild(li);
+      }
+    }
+    if (importConfirmBoxEl) {
+      importConfirmBoxEl.hidden = false;
+    }
+    setFeedback(
+      backupFeedbackEl,
+      `Исключено записей: ${dropped.length}. Проверьте причины ниже и подтвердите или отмените импорт.`,
+      'error'
     );
-  });
+  }
 
-  btnImportJsonEl.addEventListener('click', () => {
-    inputImportJsonEl.value = '';
-    if (typeof inputImportJsonEl.click === 'function') {
-      inputImportJsonEl.click();
-    }
-  });
-
-  inputImportJsonEl.addEventListener('change', () => {
-    const files = inputImportJsonEl.files;
-    const file = files && files[0];
-    if (!file) return;
-
-    if (typeof file.size === 'number' && file.size > MAX_BACKUP_FILE_BYTES) {
-      setFeedback(backupFeedbackEl, 'Файл слишком большой (лимит 10 МБ)', 'error');
+  function commitValidatedImport(result) {
+    if (!chrome.storage || !chrome.storage.local) {
+      setFeedback(backupFeedbackEl, 'Хранилище браузера недоступно', 'error');
       return;
     }
 
-    const handleRawText = (rawText) => {
-      const result = parseAndValidateBackup(rawText);
-      if (!result.ok) {
-        setFeedback(backupFeedbackEl, result.error, 'error');
-        return;
-      }
-      if (!chrome.storage || !chrome.storage.local) return;
-
-      const commitPayload = (payloadToSave) => {
-        chrome.storage.local.set(payloadToSave, () => {
+    const writeAndVerify = (payloadToSave) => {
+      const keysToVerify = Object.keys(payloadToSave);
+      storageSetChecked(payloadToSave)
+        .then(() => storageGetChecked(keysToVerify))
+        .then((readBack) => {
+          if (!isPlainObject(readBack)) {
+            throw new Error('Повторное чтение хранилища вернуло пустой ответ');
+          }
+          for (let i = 0; i < keysToVerify.length; i += 1) {
+            const k = keysToVerify[i];
+            if (!valuesEqualForReadback(payloadToSave[k], readBack[k])) {
+              throw new Error(`Не удалось подтвердить запись ключа «${k}»`);
+            }
+          }
           if ('userDict' in payloadToSave) currentUserDict = payloadToSave.userDict;
           if ('ignoredWords' in payloadToSave) currentIgnoredWords = payloadToSave.ignoredWords;
           if ('suppressedAutocorrects' in payloadToSave) {
@@ -746,12 +722,28 @@
           fetchStats(currentSettings.enabledLanguages);
           flashSaved();
           updateStorageUsage();
-          setFeedback(backupFeedbackEl, `Импорт успешен (${result.summaryText})`, 'ok');
+          const notes = [];
+          if (result.migratedFromVersion) {
+            notes.push(`миграция v${result.migratedFromVersion} → v${BACKUP_SCHEMA_VERSION}`);
+          }
+          if (Array.isArray(result.dropped) && result.dropped.length > 0) {
+            notes.push(`исключено: ${result.dropped.length}`);
+          }
+          const suffix = notes.length > 0 ? ` · ${notes.join(', ')}` : '';
+          setFeedback(backupFeedbackEl, `Импорт успешен (${result.summaryText}${suffix})`, 'ok');
+        })
+        .catch((err) => {
+          setFeedback(
+            backupFeedbackEl,
+            `Ошибка записи при импорте: ${err && err.message ? err.message : String(err)}`,
+            'error'
+          );
         });
-      };
+    };
 
-      if (result.importedKeyMisses !== undefined) {
-        chrome.storage.local.get({ typingStats: null }, (items) => {
+    if (result.importedKeyMisses !== undefined) {
+      storageGetChecked({ typingStats: null })
+        .then((items) => {
           const prevStats = items && isPlainObject(items.typingStats) ? items.typingStats : {};
           const mergedTypingStats = {
             version: 1,
@@ -764,12 +756,174 @@
             speedWindow: Array.isArray(prevStats.speedWindow) ? prevStats.speedWindow : [],
             keyMisses: result.importedKeyMisses
           };
-          commitPayload({ ...result.payload, typingStats: mergedTypingStats });
+          writeAndVerify({ ...result.payload, typingStats: mergedTypingStats });
+        })
+        .catch((err) => {
+          setFeedback(
+            backupFeedbackEl,
+            `Ошибка чтения хранилища при импорте: ${err && err.message ? err.message : String(err)}`,
+            'error'
+          );
         });
+      return;
+    }
+
+    writeAndVerify(result.payload);
+  }
+
+  if (btnImportConfirmEl) {
+    btnImportConfirmEl.addEventListener('click', () => {
+      const pending = pendingImportResult;
+      hidePendingImportConfirm();
+      if (!pending) return;
+      commitValidatedImport(pending);
+    });
+  }
+
+  if (btnImportCancelEl) {
+    btnImportCancelEl.addEventListener('click', () => {
+      hidePendingImportConfirm();
+      if (inputImportJsonEl) inputImportJsonEl.value = '';
+      setFeedback(backupFeedbackEl, 'Импорт отменён', 'ok');
+    });
+  }
+
+  btnExportJsonEl.addEventListener('click', () => {
+    if (!chrome.storage || !chrome.storage.local) return;
+    const wantSettings = !expSettingsEl || expSettingsEl.checked;
+    const wantDicts = !expDictsEl || expDictsEl.checked;
+    const wantSnippets = !expSnippetsEl || expSnippetsEl.checked;
+    const wantSites = !expSitesEl || expSitesEl.checked;
+    const wantKeyModel = !expKeyModelEl || expKeyModelEl.checked;
+    const wantUsageMetrics = !expUsageMetricsEl || expUsageMetricsEl.checked;
+
+    if (!wantSettings && !wantDicts && !wantSnippets && !wantSites && !wantKeyModel && !wantUsageMetrics) {
+      setFeedback(backupFeedbackEl, 'Выберите хотя бы один раздел для экспорта', 'error');
+      return;
+    }
+
+    storageGetChecked({
+      ...DEFAULT_SETTINGS,
+      userDict: {},
+      ignoredWords: {},
+      suppressedAutocorrects: {},
+      userBoosts: {},
+      userBoostTimestamps: {},
+      userBigrams: [],
+      userTrigrams: [],
+      userSnippets: {},
+      typingStats: null,
+      usageMetrics: null
+    })
+      .then((items) => {
+        const cleanSettings = normalizeSettings(items);
+        const exportData = {};
+
+        if (wantSettings) {
+          const settingsCopy = { ...cleanSettings };
+          if (!wantSites) {
+            delete settingsCopy.disabledSites;
+            delete settingsCopy.allowedSites;
+            delete settingsCopy.siteFilterMode;
+          }
+          exportData.settings = settingsCopy;
+        }
+        if (wantSites) {
+          exportData.siteFilterMode = cleanSettings.siteFilterMode;
+          exportData.disabledSites = cleanSettings.disabledSites.slice();
+          exportData.allowedSites = cleanSettings.allowedSites.slice();
+        }
+        if (wantDicts) {
+          exportData.userDict = sanitizeUserDict(items ? items.userDict : {}, cleanSettings);
+          exportData.ignoredWords = sanitizeIgnoredWords(items ? items.ignoredWords : {});
+          exportData.suppressedAutocorrects = sanitizeSuppressedAutocorrects(
+            items ? items.suppressedAutocorrects : {}
+          );
+          exportData.userBoosts = sanitizeUserBoosts(items ? items.userBoosts : {});
+          exportData.userBoostTimestamps = sanitizeUserBoostTimestamps(
+            items ? items.userBoostTimestamps : {},
+            exportData.userBoosts
+          );
+          exportData.userBigrams = sanitizeUserBigrams(items ? items.userBigrams : [], cleanSettings);
+          exportData.userTrigrams = sanitizeUserTrigrams(items ? items.userTrigrams : [], cleanSettings);
+        }
+        if (wantSnippets) {
+          exportData.userSnippets = sanitizeUserSnippets(items ? items.userSnippets : {});
+        }
+        if (wantKeyModel) {
+          const rawKeyMisses = items && isPlainObject(items.typingStats) ? items.typingStats.keyMisses : {};
+          exportData.personalKeyMisses = sanitizeKeyMisses(rawKeyMisses);
+        }
+        if (wantUsageMetrics) {
+          exportData.usageMetrics = sanitizeUsageMetrics(items ? items.usageMetrics : null);
+        }
+
+        const payload = {
+          format: 'ru-en-t9-backup',
+          schemaVersion: BACKUP_SCHEMA_VERSION,
+          appVersion: '0.9.9',
+          exportedAt: new Date().toISOString(),
+          data: exportData
+        };
+
+        const jsonText = JSON.stringify(payload, null, 2);
+        const dateTag = new Date().toISOString().slice(0, 10);
+        const fileName = `t9-backup-${dateTag}.json`;
+        const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        if (document.body) document.body.appendChild(a);
+        if (typeof a.click === 'function') a.click();
+        if (a.parentNode) a.parentNode.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setFeedback(backupFeedbackEl, `Резервная копия сохранена в ${fileName}`, 'ok');
+      })
+      .catch((err) => {
+        setFeedback(
+          backupFeedbackEl,
+          `Ошибка чтения хранилища при экспорте: ${err && err.message ? err.message : String(err)}`,
+          'error'
+        );
+      });
+  });
+
+  btnImportJsonEl.addEventListener('click', () => {
+    inputImportJsonEl.value = '';
+    if (typeof inputImportJsonEl.click === 'function') {
+      inputImportJsonEl.click();
+    }
+  });
+
+  inputImportJsonEl.addEventListener('change', () => {
+    const files = inputImportJsonEl.files;
+    const file = files && files[0];
+    if (!file) return;
+
+    if (typeof file.size === 'number' && file.size > MAX_BACKUP_FILE_BYTES) {
+      hidePendingImportConfirm();
+      setFeedback(backupFeedbackEl, 'Файл слишком большой (лимит 10 МБ)', 'error');
+      return;
+    }
+
+    const handleRawText = (rawText) => {
+      if (inputImportJsonEl) inputImportJsonEl.value = '';
+      const result = parseAndValidateBackup(rawText);
+      if (!result.ok) {
+        hidePendingImportConfirm();
+        setFeedback(backupFeedbackEl, result.error, 'error');
+        return;
+      }
+      if (!chrome.storage || !chrome.storage.local) return;
+
+      if (Array.isArray(result.dropped) && result.dropped.length > 0 && importConfirmBoxEl) {
+        showPendingImportConfirm(result);
         return;
       }
 
-      commitPayload(result.payload);
+      hidePendingImportConfirm();
+      commitValidatedImport(result);
     };
 
     if (typeof file.text === 'function') {
@@ -791,9 +945,19 @@
       siteFilterMode: currentSettings.siteFilterMode
     };
     const next = normalizeSettings({ ...DEFAULT_SETTINGS, ...preserved });
-    savePatch(next);
-    fetchStats(next.enabledLanguages);
-    setFeedback(resetFeedbackEl, 'Настройки сброшены до значений по умолчанию (словари и сниппеты сохранены)', 'ok');
+    savePatch(next, {
+      onSuccess: () => {
+        fetchStats(next.enabledLanguages);
+        setFeedback(resetFeedbackEl, 'Настройки сброшены до значений по умолчанию (словари и сниппеты сохранены)', 'ok');
+      },
+      onError: (err) => {
+        setFeedback(
+          resetFeedbackEl,
+          `Не удалось сбросить настройки: ${err && err.message ? err.message : String(err)}`,
+          'error'
+        );
+      }
+    });
   });
 
   btnResetAllEl.addEventListener('click', () => {
@@ -806,23 +970,25 @@
     confirmResetAllArmed = false;
     btnResetAllEl.textContent = 'Полный сброс всех данных';
 
-    const freshSettings = normalizeSettings({});
-    const resetPayload = {
-      ...freshSettings,
-      userDict: {},
-      ignoredWords: {},
-      suppressedAutocorrects: {},
-      userBoosts: {},
-      userBigrams: [],
-      userTrigrams: [],
-      unknownCounts: {},
-      userSnippets: {},
-      autocorrectLog: [],
-      typingStats: {},
-      usageMetrics: {}
-    };
+    if (!chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') {
+      setFeedback(resetFeedbackEl, 'Не удалось связаться с фоновой службой для сброса', 'error');
+      return;
+    }
 
-    chrome.storage.local.set(resetPayload, () => {
+    btnResetAllEl.disabled = true;
+    chrome.runtime.sendMessage({ type: 'T9_FULL_RESET' }, (res) => {
+      btnResetAllEl.disabled = false;
+      const runtimeErr = chrome.runtime && chrome.runtime.lastError;
+      if (runtimeErr || !res || !res.ok) {
+        const msg =
+          (runtimeErr && runtimeErr.message) ||
+          (res && res.error) ||
+          'ошибка записи в хранилище';
+        setFeedback(resetFeedbackEl, `Не удалось выполнить полный сброс: ${msg}`, 'error');
+        return;
+      }
+
+      const freshSettings = normalizeSettings(res.settings || {});
       currentSettings = freshSettings;
       currentUserDict = {};
       currentIgnoredWords = {};
@@ -833,15 +999,14 @@
       currentAutocorrectLog = [];
       currentTypingStats = null;
       currentUsageMetrics = null;
+      hidePendingImportConfirm();
       resetSnippetEditForm();
       renderAll();
       renderAutocorrectLog();
       renderTypingStats(null);
       renderUsageMetricsDiag(null);
-      chrome.runtime.sendMessage({ type: 'T9_FULL_RESET' }, () => {
-        fetchStats(freshSettings.enabledLanguages);
-        updateStorageUsage();
-      });
+      fetchStats(freshSettings.enabledLanguages);
+      updateStorageUsage();
       setFeedback(resetFeedbackEl, 'Выполнен полный сброс всех данных', 'ok');
     });
   });
@@ -870,14 +1035,14 @@
           timestamp: item.timestamp || 0,
           isoTime: item.timestamp ? new Date(item.timestamp).toISOString() : ''
         }));
-      const jsonText = JSON.stringify(undone, null, 2);
+      const jsonText = JSON.stringify({
+        scope: 'recentAutocorrectLog', limit: 50, sampled: currentAutocorrectLog.length, undone
+      }, null, 2);
 
       const finishOk = () => {
         setFeedback(
           diagFeedbackEl,
-          undone.length > 0
-            ? `Скопировано отменённых автозамен: ${undone.length}`
-            : 'Отменённых автозамен нет (скопирован пустой список [])',
+          `Скопировано отмен: ${undone.length} из последних ${currentAutocorrectLog.length} записей журнала`,
           'ok'
         );
       };

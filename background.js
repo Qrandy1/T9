@@ -1,4 +1,737 @@
 // @generated from src/background/* — edit modules in src/background/ and run "node build.js assemble"
+(function initContextualPunctuation(root) {
+  'use strict';
+
+  // Stable identifiers only. Neither the sentence nor the displayed explanation is persisted.
+  const ruleIds = Object.freeze(['intro', 'conjunction', 'subordinate', 'contrast',
+    'enumeration', 'participle', 'adverbial', 'ellipsis', 'spaces', 'quotes', 'ranges', 'dash']);
+  const suppressionLimit = 3;
+  function ruleId(edit) {
+    return edit.category === 'typography' ? edit.subtype : edit.category;
+  }
+
+  const WORD_RE = /[а-яё]+(?:-[а-яё]+)*/giu;
+  const SUBORDINATORS = new Set([
+    'что', 'чтобы', 'чтоб', 'как', 'когда', 'где', 'куда', 'откуда', 'почему', 'зачем',
+    'поскольку', 'хотя', 'пока', 'если', 'раз', 'ведь', 'который', 'которая',
+    'которое', 'которые', 'которого', 'которой', 'которому', 'которую',
+    'которым', 'котором', 'которых', 'которыми'
+  ]);
+  const CONTRAST = new Set(['а', 'но', 'однако', 'зато']);
+  const START_INTROS = [
+    'к сожалению', 'к счастью', 'во-первых', 'во-вторых', 'в-третьих',
+    'таким образом', 'другими словами', 'между прочим', 'кроме того',
+    'более того', 'честно говоря', 'короче говоря', 'в общем', 'кстати',
+    'по-моему', 'впрочем', 'безусловно'
+  ];
+  const MID_INTROS = [
+    'к сожалению', 'к счастью', 'во-первых', 'во-вторых', 'в-третьих',
+    'другими словами', 'между прочим', 'кроме того', 'более того',
+    'честно говоря', 'короче говоря', 'кстати', 'по-моему'
+  ];
+  const AMBIGUOUS_INTROS = new Set(['значит', 'конечно', 'кажется', 'наверное', 'может быть']);
+  const AMBIGUOUS_MID_INTROS = new Set(['по-моему']);
+  const PRONOUNS = new Set([
+    'я', 'ты', 'он', 'она', 'оно', 'мы', 'вы', 'они', 'это', 'всё', 'все',
+    'кто', 'кто-то', 'кто-нибудь', 'никто', 'каждый'
+  ]);
+  const NON_PREDICATE = new Set(['это', 'ему', 'мне', 'тут', 'поэтому', 'почему', 'потом', 'или', 'что', 'чтобы', 'если', 'где', 'раз', 'пока']);
+  const DIRECTIVES = new Set(['скажи', 'скажите', 'подскажи', 'подскажите', 'объясни', 'объясните', 'сделай', 'сделайте', 'покажи', 'покажите']);
+  const NEED_SUBJECT = new Set(['в общем', 'таким образом', 'может быть']);
+  const WAIT_FOR_RIGHT = new Set(['раз', 'пока', 'что', 'как']);
+  const NO_COMMA_BEFORE_RELATIVE = new Set(['уже', 'это', 'вот', 'тут', 'там', 'каждый', 'первый']);
+  const RELATIVE_PREPOSITIONS = new Set(['в', 'во', 'о', 'об', 'обо', 'на', 'с', 'со', 'к', 'ко']);
+  const COPULA_FREE_PREDICATES = new Set([
+    'прав', 'права', 'правы', 'готов', 'готова', 'готовы', 'устал', 'устала',
+    'устали', 'дома', 'здесь', 'там', 'неправ', 'свободен', 'свободна'
+  ]);
+  const PARTICIPLE_END = /(?:ющий|ющая|ющее|ющие|ивший|ывший|вший|авший|явший|емый|имая|имое|имые|анный|янный|енный|ённый|енный|тый|тая|тое|тые)$/iu;
+  const GERUND_END = /(?:вшись|ившись|ывшись|вши|ав|ив|ыв|аясь|яясь|ляя|дя|ря)$/iu;
+  const GERUND_EXCLUSIONS = new Set([
+    'сегодня', 'завтра', 'вчера', 'всегда', 'тогда', 'иногда', 'нельзя',
+    'можно', 'нужно', 'куда', 'сюда', 'когда', 'прав', 'неправ'
+  ]);
+
+  function fold(value) {
+    return String(value || '').toLocaleLowerCase('ru').replace(/ё/g, 'е');
+  }
+
+  function words(text) {
+    const out = [];
+    WORD_RE.lastIndex = 0;
+    let m;
+    while ((m = WORD_RE.exec(text))) {
+      out.push({ text: m[0], lower: fold(m[0]), start: m.index, end: m.index + m[0].length });
+    }
+    return out;
+  }
+
+  function hasSentenceBoundary(text, from, to) {
+    return /[.!?…;\n]/u.test(text.slice(from, to));
+  }
+
+  function safeText(text) {
+    return !/(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|`[^`]*`|(?:^|\s)\/[\w/-]+)/iu.test(text);
+  }
+
+  // Технические и программные фрагменты не участвуют в типографике:
+  // фигурные скобки, стрелки, сравнения, теги и типовые CLI-команды.
+  function isCodeLikeText(text) {
+    return /[{}`]|=>|===?|!==?|<\/?[a-z][^>]*>|\b(?:echo|printf|grep|sed|awk|curl|wget|npm|npx|node|python|git|docker|kubectl|chmod|sudo)\b/i.test(text);
+  }
+
+  function typographyFlags(options) {
+    const opts = options || {};
+    if (opts.typography === false) {
+      return { spaces: false, quotes: false, ellipsis: false, dash: false, ranges: false };
+    }
+    const nested = opts.typography && typeof opts.typography === 'object' ? opts.typography : null;
+    const read = (fullKey, shortKey) => {
+      if (opts[fullKey] !== undefined) return opts[fullKey] !== false;
+      if (nested && nested[shortKey] !== undefined) return nested[shortKey] !== false;
+      return true;
+    };
+    return {
+      spaces: read('typographySpaces', 'spaces'),
+      quotes: read('typographyQuotes', 'quotes'),
+      ellipsis: read('typographyEllipsis', 'ellipsis'),
+      dash: read('typographyDash', 'dash'),
+      ranges: read('typographyRanges', 'ranges')
+    };
+  }
+
+  function rangesOverlap(aStart, aEnd, bStart, bEnd) {
+    if (aStart === aEnd) return bStart <= aStart && aStart <= bEnd;
+    if (bStart === bEnd) return aStart <= bStart && bStart <= aEnd;
+    return aStart < bEnd && aEnd > bStart;
+  }
+
+  function pushTypographyEdit(edits, text, start, end, replacement, reason, subtype) {
+    if (start < 0 || end < start || end > text.length) return false;
+    const original = text.slice(start, end);
+    if (original === replacement) return false;
+    for (const existing of edits) {
+      if (rangesOverlap(start, end, existing.start, existing.end)) return false;
+    }
+    edits.push({
+      start,
+      end,
+      original,
+      replacement,
+      reason,
+      action: 'apply',
+      category: 'typography',
+      subtype
+    });
+    return true;
+  }
+
+  function hasCalculatorContext(text) {
+    return /\d[ \t]*[+*/=][ \t]*\d|[+*/=][ \t]*\d/.test(text);
+  }
+
+  function appendTypographyEdits(source, edits, options, flags) {
+    if (!flags) return;
+    const atBoundary = Boolean(options && options.atBoundary);
+
+    // 1. Многоточие одним знаком (до правила пробелов, чтобы не спорить за точки).
+    if (flags.ellipsis) {
+      const re = /[ \t]*\.{3,}/g;
+      let m;
+      while ((m = re.exec(source)) !== null) {
+        const start = m.index;
+        const end = start + m[0].length;
+        const next = source[end] || '';
+        if (/\d/.test(next)) continue;
+        const replacement = /[A-Za-zА-Яа-яЁё]/.test(next) ? '… ' : '…';
+        pushTypographyEdit(edits, source, start, end, replacement, 'Многоточие одним знаком', 'ellipsis');
+      }
+    }
+
+    // 2. Пробелы у знаков препинания: убираем пробел перед знаком и
+    // нормализуем один пробел после него, если дальше идёт слово.
+    if (flags.spaces) {
+      const closeRe = /[ \t]+([,.;:!?…»)\]])([ \t]*)/g;
+      let m;
+      while ((m = closeRe.exec(source)) !== null) {
+        const mark = m[1];
+        const markIndex = m.index + m[0].indexOf(mark);
+        if (mark === '.' && (source[markIndex - 1] === '.' || source[markIndex + 1] === '.')) continue;
+        if (mark === '…' && source[markIndex + 1] === '.') continue;
+        const start = m.index;
+        const end = start + m[0].length;
+        const after = source[end] || '';
+        const replacement = mark + (/[\p{L}\p{N}]/u.test(after) || /[«("'\[“„]/u.test(after) ? ' ' : '');
+        pushTypographyEdit(
+          edits,
+          source,
+          start,
+          end,
+          replacement,
+          mark === '…' ? 'Пробел перед многоточием' : 'Пробел перед знаком препинания',
+          'spaces'
+        );
+      }
+      const openRe = /([«(\[])[ \t]+/g;
+      while ((m = openRe.exec(source)) !== null) {
+        pushTypographyEdit(edits, source, m.index, m.index + m[0].length, m[1], 'Пробел после открывающей скобки или кавычки', 'spaces');
+      }
+    }
+
+    // 3. Прямые кавычки вокруг словесного текста → «ёлочки».
+    if (flags.quotes) {
+      const re = /"([^"\n]{1,200})"/g;
+      let m;
+      while ((m = re.exec(source)) !== null) {
+        const inner = m[1];
+        if (!/[А-Яа-яЁё]/.test(inner)) continue;
+        if (/[{}<>=/\\|;]/.test(inner)) continue;
+        if (/^\s|\s$/.test(inner)) continue;
+        const start = m.index;
+        const end = start + m[0].length;
+        const prev = start > 0 ? source[start - 1] : '';
+        const next = source[end] || '';
+        if (/[\p{L}\p{N}_]/u.test(prev) || /[\p{L}\p{N}_]/u.test(next)) continue;
+        pushTypographyEdit(edits, source, start, end, `«${inner}»`, 'Кавычки-ёлочки', 'quotes');
+      }
+    }
+
+    // 4. Диапазоны чисел: только с пробелами вокруг дефиса и вне арифметики.
+    if (flags.ranges && !hasCalculatorContext(source)) {
+      const re = /(?<![\p{L}\p{N}.,])(\d+)[ \t]+[-–—][ \t]+(\d+)(?![\p{N}])/gu;
+      let m;
+      while ((m = re.exec(source)) !== null) {
+        const start = m.index;
+        const end = start + m[0].length;
+        const rest = source.slice(end);
+        if (!atBoundary) {
+          if (!/^[ \t]+\p{L}/u.test(rest)) continue;
+        } else if (!(rest === '' || /^[ \t]*$/.test(rest) || /^[ \t]+\p{L}/u.test(rest))) {
+          continue;
+        }
+        pushTypographyEdit(edits, source, start, end, `${m[1]}–${m[2]}`, 'Короткое тире в диапазоне', 'ranges');
+      }
+    }
+
+    // 5. Тире: в начале реплики, между словами и одиночный дефис при вводе.
+    if (flags.dash) {
+      const startRe = /(^|\n)([ \t]*)-[ \t]+/g;
+      let m;
+      while ((m = startRe.exec(source)) !== null) {
+        const start = m.index + m[1].length;
+        const end = m.index + m[0].length;
+        pushTypographyEdit(edits, source, start, end, '— ', 'Тире в начале реплики', 'dash');
+      }
+      if (atBoundary && /^[ \t]*-[ \t]*$/.test(source)) {
+        const idx = source.indexOf('-');
+        pushTypographyEdit(edits, source, idx, source.length, '—', 'Тире в начале реплики', 'dash');
+      }
+      const dashRe = /(?<=\p{L})[ \t]+[-–][ \t]+(?=\p{L})/gu;
+      while ((m = dashRe.exec(source)) !== null) {
+        pushTypographyEdit(edits, source, m.index, m.index + m[0].length, ' — ', 'Тире между словами', 'dash');
+      }
+    }
+  }
+
+  function isVerb(word, opts) {
+    if (!word || NON_PREDICATE.has(word.lower)) return false;
+    if (DIRECTIVES.has(word.lower)) return true;
+    if (opts && typeof opts.isFiniteVerb === 'function') {
+      try {
+        const verdict = opts.isFiniteVerb(word.lower);
+        if (typeof verdict === 'boolean') return verdict;
+      } catch (_) {}
+    }
+    // Conservative fallback when morphology is not available in the content script.
+    return word.lower.length >= 3 && /(?:ю|у|ешь|ишь|ет|ит|ут|ют|ат|ят|ем|им|ете|ите|лся|лась|лось|лись|л|ла|ло|ли|ся|сь)$/iu.test(word.lower);
+  }
+
+  function hasPredicate(list, from, to, opts) {
+    for (let i = from; i < to; i += 1) {
+      const w = list[i];
+      if (NON_PREDICATE.has(w.lower)) continue;
+      if (isVerb(w, opts)) return true;
+    }
+    return false;
+  }
+
+  function hasClausePredicate(list, from, to, opts) {
+    if (hasPredicate(list, from, to, opts)) return true;
+    for (let i = from; i < to - 1; i += 1) {
+      if (PRONOUNS.has(list[i].lower) &&
+          (COPULA_FREE_PREDICATES.has(list[i + 1].lower) ||
+           /(?:ть|ться)$/iu.test(list[i + 1].lower))) return true;
+    }
+    return false;
+  }
+
+  function isNominal(word, opts) {
+    if (!word || !opts || typeof opts.nominalReadings !== 'function') return false;
+    try {
+      const readings = opts.nominalReadings(word.text);
+      return Array.isArray(readings) && readings.some((r) => r && r.pos === 'noun');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isGerund(word, opts) {
+    if (!word || GERUND_EXCLUSIONS.has(word.lower)) return false;
+    if (opts && typeof opts.isGerund === 'function') {
+      try {
+        return Boolean(opts.isGerund(word.text));
+      } catch (_) {}
+    }
+    return GERUND_END.test(word.lower);
+  }
+
+  function addEdit(edits, text, start, end, replacement, reason, action, category) {
+    if (start < 0 || end < start || end > text.length) return;
+    const original = text.slice(start, end);
+    if (original === replacement) return;
+    edits.push({ start, end, original, replacement, reason, action: action || 'apply', category });
+  }
+
+  function addComma(edits, text, position, reason, category) {
+    if (text[position] === ',') return;
+    // Never insert immediately next to another punctuation mark.
+    if (position > 0 && /[,;:!?…]/u.test(text[position - 1])) return;
+    if (/,\s*$/u.test(text.slice(0, position))) return;
+    addEdit(edits, text, position, position, ',', reason, 'apply', category);
+  }
+
+  function addCommaBeforeWord(edits, text, position, reason, category) {
+    if (/,\s*$/u.test(text.slice(0, position))) return;
+    let start = position;
+    while (start > 0 && /[ \t]/u.test(text[start - 1])) start -= 1;
+    if (start === position || start === 0 || /[.!?…;:—–]/u.test(text[start - 1])) {
+      addComma(edits, text, position, reason, category);
+      return;
+    }
+    addEdit(edits, text, start, position, ', ', reason, 'apply', category);
+  }
+
+  function analyze(text, options) {
+    const opts = options || {};
+    const source = String(text || '');
+    if (opts.punctuationMode === 'off' || !source || !safeText(source)) return { edits: [], suggestions: [] };
+    const list = words(source);
+    const edits = [];
+    const suggestions = [];
+    const addHint = (position, phrase, reason, category) => {
+      suggestions.push({ start: position, end: position, original: '', replacement: ',', reason, action: 'suggest', category, phrase });
+    };
+
+    // Fixed conditional «если что» is an adverbial formula: its comma follows
+    // the whole phrase, never separates «если» from «что».
+    if (list.length >= 2 && list[0].lower === 'если' && list[1].lower === 'что') {
+      // «Если что случится» и «если что, звони» имеют одинаковое начало.
+      if (list[2] && /^(?:звони|пиши|напиши|скажи|позвони|сообщи|заходи|спрашивай)(?:те)?$/u.test(list[2].lower) &&
+          /^\s+$/u.test(source.slice(list[1].end, list[2].start))) {
+        addComma(edits, source, list[1].end, 'Устойчивое сочетание «если что»', 'subordinate');
+      }
+    }
+
+    // A. Unambiguous introductory phrases; the lexical span and clause boundary
+    // are both checked, so a word embedded in another token is never matched.
+    for (const phrase of [...START_INTROS, ...MID_INTROS, ...AMBIGUOUS_INTROS]) {
+      const parts = phrase.split(' ');
+      for (let i = 0; i + parts.length <= list.length; i += 1) {
+        let matches = true;
+        for (let j = 0; j < parts.length; j += 1) if (list[i + j].lower !== fold(parts[j])) matches = false;
+        if (!matches) continue;
+        const first = list[i];
+        const last = list[i + parts.length - 1];
+        const prefix = source.slice(0, first.start);
+        const atClauseStart = !prefix.trim() || /[.!?…;:—–]\s*$/u.test(prefix);
+        const endPos = last.end;
+        const next = source.slice(endPos);
+        const hasFollowing = /^\s+\p{L}/u.test(next);
+        const right = list[i + parts.length];
+        // Не отделять определение от существительного и сказуемое от дополнения.
+        if (NEED_SUBJECT.has(phrase) && !(right && PRONOUNS.has(right.lower))) continue;
+        if (!atClauseStart && phrase === 'кстати') continue;
+        if (!atClauseStart && phrase === 'по-моему' && (!right || right.lower !== 'не')) {
+          addHint(endPos, phrase, 'Возможное наречие образа действия', 'intro');
+          continue;
+        }
+        const ambiguous = AMBIGUOUS_INTROS.has(fold(phrase));
+        if (ambiguous) {
+          const canResolveAtClauseStart = ['конечно', 'наверное', 'кажется', 'может быть'].includes(fold(phrase));
+          if (atClauseStart && canResolveAtClauseStart &&
+              (hasFollowing || opts.atBoundary && endPos === source.length)) {
+            addComma(edits, source, endPos, `Вводное «${phrase}» в начале предложения`, 'intro');
+          } else if (hasFollowing || opts.atBoundary && endPos === source.length) {
+            addHint(endPos, phrase, `Вводное «${phrase}» неоднозначно`, 'intro');
+          }
+          continue;
+        }
+        if (atClauseStart && (hasFollowing || opts.atBoundary && endPos === source.length)) {
+          addComma(edits, source, endPos, `Вводная конструкция «${phrase}» в начале предложения`, 'intro');
+        } else if (!atClauseStart && MID_INTROS.includes(phrase) &&
+            (hasFollowing || opts.atBoundary && endPos === source.length && !AMBIGUOUS_MID_INTROS.has(fold(phrase)))) {
+          const before = list[i - 1];
+          if (before && !hasSentenceBoundary(source, Math.max(0, before.start - 2), first.start)) {
+            addCommaBeforeWord(edits, source, first.start, `Вводная конструкция «${phrase}»`, 'intro');
+            addComma(edits, source, endPos, `Закрытие вводной конструкции «${phrase}»`, 'intro');
+          }
+        } else if (!atClauseStart && AMBIGUOUS_MID_INTROS.has(fold(phrase)) &&
+            (opts.atBoundary && endPos === source.length || !hasFollowing && endPos === source.length)) {
+          addHint(endPos, phrase, `Вводное «${phrase}» зависит от смысла`, 'intro');
+        }
+      }
+    }
+
+    // B. Subordinate clauses and contrast: only when both sides have a predicate,
+    // or a recognized subordinate opening is followed by a main-clause subject.
+    for (let i = 1; i < list.length - 1; i += 1) {
+      const current = list[i];
+      const next = list[i + 1];
+      const next2 = list[i + 2];
+      if (hasSentenceBoundary(source, list[i - 1].end, current.start)) continue;
+      let leftStart = i - 1;
+      while (leftStart > 0 && !hasSentenceBoundary(source, list[leftStart - 1].end, list[leftStart].start)) leftStart -= 1;
+      if (!hasPredicate(list, leftStart, i, opts)) continue;
+      const compound =
+        current.lower === 'потому' && next.lower === 'что' ||
+        current.lower === 'так' && next.lower === 'как' ||
+        current.lower === 'так' && next.lower === 'что' ||
+        current.lower === 'несмотря' && next.lower === 'на' ||
+        ['вместо', 'для'].includes(current.lower) && next.lower === 'того' && next2 && next2.lower === 'чтобы';
+      if (!compound) continue;
+      if (current.lower === 'так' && list[i - 1] && ['все', 'всё'].includes(list[i - 1].lower)) continue;
+      let compoundEndIndex = i + 1;
+      if (current.lower === 'несмотря') {
+        if (list[i + 2] && list[i + 2].lower === 'то') {
+          compoundEndIndex = i + 2;
+          if (list[i + 3] && ['что', 'чтобы'].includes(list[i + 3].lower)) compoundEndIndex = i + 3;
+        }
+      } else if (['вместо', 'для'].includes(current.lower)) {
+        compoundEndIndex = i + 2;
+      }
+      const afterCompound = list[compoundEndIndex + 1];
+      const compoundSpanEnd = afterCompound ? afterCompound.start : source.length;
+      // Запятая уже стоит внутри составного союза («несмотря на то, что»,
+      // «вместо того, чтобы»): повторный проход не должен добавлять вторую.
+      if (/,/.test(source.slice(current.start, compoundSpanEnd))) continue;
+      const afterIndex = ['вместо', 'для'].includes(current.lower) ? i + 3 : i + 2;
+      const hasRightPredicate = hasClausePredicate(list, afterIndex, Math.min(list.length, afterIndex + 7), opts);
+      if (hasRightPredicate || opts.atBoundary && afterIndex === list.length ||
+          current.lower === 'несмотря' && afterIndex < list.length) {
+        addCommaBeforeWord(edits, source, current.start, `Составной союз «${current.text}»`, 'conjunction');
+      }
+    }
+
+    for (let i = 1; i < list.length; i += 1) {
+      const current = list[i];
+      const previous = list[i - 1];
+      if (hasSentenceBoundary(source, previous.end, current.start)) continue;
+
+      if (current.lower === 'как' && list[i + 1] && list[i + 1].lower === 'будто') {
+        continue; // «как будто» is a particle, not a clause boundary.
+      }
+      if (
+        current.lower === 'как' &&
+        previous.lower === 'так' &&
+        list[i - 2] && ['все', 'всё'].includes(list[i - 2].lower) &&
+        list[i + 1]
+      ) {
+        addCommaBeforeWord(edits, source, current.start, 'Сравнительный оборот «так, как»', 'conjunction');
+        continue;
+      }
+
+      if (SUBORDINATORS.has(current.lower)) {
+        if (
+          current.lower === 'что' && ['потому', 'то', 'так'].includes(previous.lower) ||
+          current.lower === 'как' && previous.lower === 'так' ||
+          current.lower === 'чтобы' && previous.lower === 'того' && list[i - 2] &&
+            ['вместо', 'для'].includes(list[i - 2].lower) ||
+          current.lower === 'что' && previous.lower === 'то' && list[i - 2] &&
+            list[i - 2].lower === 'несмотря'
+        ) continue;
+        const leftStart = (() => {
+          let k = i - 1;
+          while (k > 0 && !hasSentenceBoundary(source, list[k - 1].end, list[k].start)) k -= 1;
+          return k;
+        })();
+        const priorVerb = hasPredicate(list, leftStart, i, opts);
+        const next = list[i + 1];
+        let end = i + 1;
+        while (end < list.length && end <= i + 6 &&
+          !hasSentenceBoundary(source, list[end - 1].end, list[end].start)) end++;
+        const subject = end > i + 1 && PRONOUNS.has(next.lower);
+        // «Раз» после числительного и «пока» внутри составного сказуемого не открывают придаточное.
+        if (current.lower === 'раз' && (!subject || !isVerb(previous, opts))) continue;
+        if (current.lower === 'пока' && !subject &&
+            !(next && /^(?:жд|жда|подожд|дожд)/u.test(previous.lower) && isVerb(next, opts))) continue;
+        if (current.lower === 'что' && next && ['угодно', 'попало', 'придется'].includes(next.lower)) continue;
+        const acronymSubject = current.lower === 'что' && opts.atBoundary &&
+          /^\s+[A-Z]{2,}\d*$/u.test(source.slice(current.end));
+        const followingVerb = acronymSubject || next && (hasClausePredicate(list, i + 1, end, opts) ||
+          subject && opts.atBoundary && end === list.length && WAIT_FOR_RIGHT.has(current.lower));
+        const clearHowClause = current.lower !== 'как' ||
+          next && (PRONOUNS.has(next.lower) || /(?:ть|ться)$/iu.test(next.lower));
+        const fixedComplement =
+          current.lower === 'что' && ['есть', 'было', 'будет'].includes(previous.lower) ||
+          current.lower.startsWith('котор') && ['уже', 'это', 'вот', 'тут', 'там'].includes(previous.lower);
+        const fixedPurpose = current.lower === 'чтобы' && ['только', 'лишь'].includes(previous.lower);
+        const hasBoundaryContext = opts.atBoundary && i === list.length - 1 &&
+          !WAIT_FOR_RIGHT.has(current.lower);
+        const thoughtClause = opts.atBoundary && current.lower === 'что' && end > i + 1 &&
+          /^(?:думаю|думаем|полагаю|полагаем)$/u.test(previous.lower) &&
+          /^(?:сегодня|завтра|вчера|скоро|уже|теперь)$/u.test(next.lower);
+        const relativeForm = current.lower.startsWith('котор') &&
+          !NO_COMMA_BEFORE_RELATIVE.has(previous.lower);
+        const relativeAtBoundary = relativeForm &&
+          opts.atBoundary && i === list.length - 1 &&
+          !RELATIVE_PREPOSITIONS.has(previous.lower);
+        const relativeWithRightContext = relativeForm && followingVerb;
+        if (
+            (priorVerb && clearHowClause && (followingVerb || thoughtClause || hasBoundaryContext) || relativeAtBoundary || relativeWithRightContext) &&
+            !fixedComplement && !fixedPurpose && !(current.lower === 'что' && previous.lower === 'если')) {
+          const commaPos = current.lower.startsWith('котор') && RELATIVE_PREPOSITIONS.has(previous.lower)
+            ? previous.start
+            : current.start;
+          addCommaBeforeWord(edits, source, commaPos, `Придаточное начинается с «${current.text}»`, 'subordinate');
+        }
+      }
+
+      if (CONTRAST.has(current.lower)) {
+        const leftStart = (() => {
+          let k = i - 1;
+          while (k > 0 && !hasSentenceBoundary(source, list[k - 1].end, list[k].start)) k -= 1;
+          return k;
+        })();
+        const rightEnd = Math.min(list.length, i + 7);
+        if (hasPredicate(list, leftStart, i, opts) &&
+            (hasClausePredicate(list, i + 1, rightEnd, opts) || opts.atBoundary && i === list.length - 1)) {
+          addCommaBeforeWord(edits, source, current.start, `Противительный союз «${current.text}» между частями предложения`, 'contrast');
+        }
+      }
+    }
+
+    // C. Initial subordinate clause: place a comma before a clear main-clause
+    // subject after a finite predicate. Ambiguous boundaries remain suggestions.
+    if (list.length >= 3 && /^(если|когда|хотя|пока|раз|где|как)$/iu.test(list[0].lower)) {
+      for (let i = 2; i < list.length - 1; i += 1) {
+        if (hasSentenceBoundary(source, list[i - 1].end, list[i].start)) break;
+        if (!PRONOUNS.has(list[i].lower)) continue;
+        if (hasPredicate(list, 1, i, opts) && hasClausePredicate(list, i, Math.min(list.length, i + 6), opts)) {
+          addCommaBeforeWord(edits, source, list[i].start, 'Граница придаточной и главной частей', 'subordinate');
+          break;
+        }
+      }
+    }
+
+    // D. Unambiguous enumerations: three morphologically compatible nominals
+    // governed by an immediately preceding verb. No list is inferred from
+    // surface adjacency alone.
+    if (opts && typeof opts.nominalReadings === 'function') {
+      for (let i = 2; i + 2 < list.length; i += 1) {
+        const verb = list[i - 1];
+        const nouns = list.slice(i, i + 3);
+        if (!isVerb(verb, opts) || !nouns.every((w) => isNominal(w, opts))) continue;
+        if (hasSentenceBoundary(source, verb.end, nouns[0].start) ||
+            nouns.some((w, j) => j > 0 && hasSentenceBoundary(source, nouns[j - 1].end, w.start))) continue;
+        let compatible = false;
+        try {
+          compatible = typeof opts.nominalListCompatible === 'function' &&
+            opts.nominalListCompatible(nouns.map((w) => w.text));
+        } catch (_) {}
+        if (!compatible) continue;
+        addCommaBeforeWord(edits, source, nouns[1].start, 'Морфологически согласованное перечисление', 'enumeration');
+        addCommaBeforeWord(edits, source, nouns[2].start, 'Морфологически согласованное перечисление', 'enumeration');
+      }
+    }
+
+    // E. Participial and adverbial phrases. Require a clear dependent span and
+    // a finite predicate outside it; isolated adjectives/gerunds are not edited.
+    for (let i = 0; i < list.length - 1; i += 1) {
+      const w = list[i];
+      if (PARTICIPLE_END.test(w.lower) && list[i - 1] && !hasSentenceBoundary(source, list[i - 1].end, w.start)) {
+        let end = i + 2;
+        while (end < list.length && end <= i + 6 &&
+          !hasSentenceBoundary(source, list[end - 1].end, list[end].start) &&
+          !isVerb(list[end], opts)) end += 1;
+        if (end < list.length && end > i + 1 && isVerb(list[end], opts)) {
+          addCommaBeforeWord(edits, source, w.start, 'Причастный оборот после определяемого слова', 'participle');
+          addCommaBeforeWord(edits, source, list[end].start, 'Граница причастного оборота', 'participle');
+        }
+      }
+      if (w.lower.length >= 4 && isGerund(w, opts)) {
+        if (i > 0 && list[i - 1].lower === 'не' && isVerb(list[i - 2], opts)) {
+          addCommaBeforeWord(edits, source, list[i - 1].start, 'Устойчивый деепричастный оборот', 'adverbial');
+        } else if (i > 0 && PRONOUNS.has(list[i - 1].lower) && i + 1 < list.length && isVerb(list[i + 1], opts)) {
+          addCommaBeforeWord(edits, source, w.start, 'Деепричастный оборот в середине предложения', 'adverbial');
+          addCommaBeforeWord(edits, source, list[i + 1].start, 'Граница деепричастного оборота', 'adverbial');
+        } else if (i === 0 && i + 2 < list.length) {
+          let subjectIdx = i + 1;
+          while (subjectIdx < list.length && subjectIdx <= i + 4 &&
+            !hasSentenceBoundary(source, list[subjectIdx - 1].end, list[subjectIdx].start) &&
+            !PRONOUNS.has(list[subjectIdx].lower)) subjectIdx += 1;
+          if (subjectIdx < list.length && PRONOUNS.has(list[subjectIdx].lower) &&
+              hasClausePredicate(list, subjectIdx, Math.min(list.length, subjectIdx + 6), opts)) {
+            addCommaBeforeWord(edits, source, list[subjectIdx].start, 'Деепричастный оборот перед основной частью', 'adverbial');
+          }
+        }
+      }
+    }
+
+    // E. Greeting/vocative and clarifying constructions are inherently
+    // ambiguous without prosody or discourse context: return hints only.
+    const first = list[0];
+    if (first && ['привет', 'здравствуйте', 'добрый', 'доброе'].includes(first.lower) && list[1]) {
+      const afterGreeting = first.lower.startsWith('доб') && list[1] ? list[1] : first;
+      if (!source.slice(afterGreeting.end).startsWith(',')) {
+        addHint(afterGreeting.end, afterGreeting.text, 'Запятая после приветствия зависит от обращения и продолжения', 'greeting');
+      }
+    }
+    if (list.length >= 2 && first && /^[А-ЯЁ]/u.test(first.text) &&
+        !isVerb(first, opts) && PRONOUNS.has(fold(list[1].lower))) {
+      addHint(first.end, first.text, 'Имя может быть обращением или подлежащим', 'vocative');
+    }
+    if (/(?:завтра|сегодня|в москве|на улице)\s+(?:в десять|на т\p{L}*|напротив)(?=\s|$)/iu.test(source)) {
+      const m = source.match(/(?:в десять|на т\p{L}*|напротив)/iu);
+      if (m && m.index !== undefined) addHint(m.index, m[0], 'Уточнение может обособляться по смыслу', 'clarification');
+    }
+    if (list.length >= 2 && /[?]$/u.test(source.trim())) {
+      // Existing question punctuation is not altered; incomplete question
+      // intonation is offered as a non-applied suggestion at the end.
+    } else if (list.length >= 2 && /^(?:ты|вы|кто|что|где|когда|почему|зачем)(?=\s|$)/iu.test(source.trim())) {
+      addHint(source.length, source.trim(), 'Вопросительная интонация не определяется надёжно по тексту', 'question');
+    }
+
+    const extended = !opts.punctuationMode || opts.punctuationMode === 'extended';
+    if (extended && !isCodeLikeText(source)) {
+      appendTypographyEdits(source, edits, opts, typographyFlags(opts));
+    }
+
+    edits.sort((a, b) => a.start - b.start || a.end - b.end);
+    const unique = [];
+    let last = -1;
+    for (const edit of edits) {
+      if (opts.punctuationMode === 'careful' && !['intro', 'contrast'].includes(edit.category)) continue;
+      if (opts.skipRule && opts.skipRule(ruleId(edit))) continue;
+      if (edit.start === last) continue;
+      unique.push(edit);
+      last = edit.start;
+    }
+    return { edits: unique, suggestions: extended ? suggestions : [] };
+  }
+
+  function apply(text, options) {
+    const result = analyze(text, options);
+    let value = String(text || '');
+    for (let i = result.edits.length - 1; i >= 0; i -= 1) {
+      const edit = result.edits[i];
+      value = value.slice(0, edit.start) + edit.replacement + value.slice(edit.end);
+    }
+    return { text: value, edits: result.edits, suggestions: result.suggestions };
+  }
+
+  function findAtBoundary(prefix, options) {
+    const source = String(prefix || '');
+    const result = analyze(source, Object.assign({}, options, { atBoundary: true }));
+    const closingIntro = result.edits.find((item) =>
+      item.category === 'intro' && item.reason.startsWith('Закрытие вводной конструкции')
+    );
+    if (closingIntro) {
+      const openingIntro = result.edits.filter((item) =>
+        item.category === 'intro' && !item.reason.startsWith('Закрытие вводной конструкции') &&
+        item.start < closingIntro.start
+      ).pop();
+      if (openingIntro) {
+        const introReplacement = openingIntro.replacement +
+          source.slice(openingIntro.end, closingIntro.start) + closingIntro.replacement;
+        const replacement = introReplacement + source.slice(closingIntro.end);
+        return {
+          components: [openingIntro, closingIntro],
+          start: openingIntro.start,
+          end: source.length,
+          replaceLen: source.length - openingIntro.start,
+          replacement,
+          originalSlice: source.slice(openingIntro.start),
+          displayFrom: source.slice(openingIntro.end, closingIntro.start),
+          displayTo: introReplacement,
+          reason: openingIntro.reason,
+          action: 'apply',
+          category: 'intro'
+        };
+      }
+    }
+    // Типографика применяется ко всему уже набранному префиксу: при нажатии
+    // пробела можно исправить и знак перед последним словом, и несколько знаков сразу.
+    const typographyEdits = result.edits.filter((item) => item.category === 'typography');
+    if (typographyEdits.length > 0) {
+      const relevant = result.edits
+        .slice()
+        .sort((a, b) => a.start - b.start || a.end - b.end);
+      let firstStart = source.length;
+      for (const item of relevant) firstStart = Math.min(firstStart, item.start);
+      let value = source.slice(firstStart);
+      for (let i = relevant.length - 1; i >= 0; i -= 1) {
+        const item = relevant[i];
+        const relStart = item.start - firstStart;
+        const relEnd = item.end - firstStart;
+        if (relStart < 0 || relEnd < relStart || relEnd > value.length) continue;
+        value = value.slice(0, relStart) + item.replacement + value.slice(relEnd);
+      }
+      const primary = typographyEdits[typographyEdits.length - 1];
+      return {
+        components: relevant,
+        start: firstStart,
+        end: source.length,
+        replaceLen: source.length - firstStart,
+        replacement: value,
+        originalSlice: source.slice(firstStart),
+        displayFrom: source.slice(firstStart),
+        displayTo: value,
+        reason: primary.reason,
+        action: 'apply',
+        category: 'typography',
+        subtype: primary.subtype
+      };
+    }
+    const edit = result.edits.find((item) => item.end === source.length || item.start === source.length);
+    if (edit) {
+      return {
+        start: edit.start,
+        end: edit.end,
+        replaceLen: source.length - edit.start,
+        replacement: source.slice(edit.start, edit.start) + edit.replacement,
+        originalSlice: source.slice(edit.start),
+        displayFrom: source.slice(edit.start),
+        displayTo: edit.replacement,
+        reason: edit.reason,
+        action: edit.action,
+        category: edit.category
+      };
+    }
+    const hint = result.suggestions.find((item) => item.end === source.length);
+    if (hint) return Object.assign({}, hint, { replaceLen: 0 });
+    // A comma before the last token is still applicable at the user's current
+    // word boundary (e.g. «думаю что завтра »).
+    const prior = result.edits.filter((item) => item.start < source.length).pop();
+    if (prior && !hasSentenceBoundary(source, prior.end, source.length)) {
+      return {
+        start: prior.start,
+        end: source.length,
+        replaceLen: source.length - prior.start,
+        replacement: prior.replacement + source.slice(prior.end),
+        originalSlice: source.slice(prior.start),
+        displayFrom: source.slice(prior.start),
+        displayTo: source.slice(prior.start, prior.end) + prior.replacement,
+        reason: prior.reason,
+        action: prior.action,
+        category: prior.category
+      };
+    }
+    return null;
+  }
+
+  root.T9_PUNCTUATION_RULES = { analyze, apply, findAtBoundary, ruleId, ruleIds, suppressionLimit };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.T9_PUNCTUATION_RULES;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
 'use strict';
 
 if (typeof globalThis.T9_LANGUAGE_REGISTRY === 'undefined' && typeof importScripts === 'function') {
@@ -29,13 +762,40 @@ const MAX_SUGGESTION_DISMISSALS = 300;
 const MAX_TYPING_STATS_DAYS = 30;
 const MAX_TYPO_PAIRS = 100;
 const MAX_SPEED_SAMPLES = 30;
-const USAGE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet'];
+const USAGE_METRICS_VERSION = 2;
+const USAGE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet', 'punctuation'];
 const USAGE_AUTOCORRECT_TYPE_SET = new Set(USAGE_AUTOCORRECT_TYPES);
+const USAGE_CORE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph'];
+const USAGE_CORE_AUTOCORRECT_TYPE_SET = new Set(USAGE_CORE_AUTOCORRECT_TYPES);
+const VIEW_TYPES = ['inline', 'chip', 'popup'];
+const VIEW_EVENTS = ['shown', 'accepted', 'closed', 'continued'];
 const USAGE_SUGGESTION_SOURCES = ['neural', 'ngram', 'morph', 'userDict', 'session'];
 const USAGE_SUGGESTION_SOURCE_SET = new Set(USAGE_SUGGESTION_SOURCES);
 const USAGE_LATENCY_BOUNDS_MS = [0.5, 1, 2, 4, 8, 16, 32, 64, 128];
 const USAGE_LATENCY_BUCKET_COUNT = USAGE_LATENCY_BOUNDS_MS.length + 1;
+const USAGE_LATENCY_STAGES = ['ready', 'engine', 'client', 'render'];
+const USAGE_LATENCY_STAGE_SET = new Set(USAGE_LATENCY_STAGES);
+const USAGE_LATENCY_MSG_TYPES = ['T9_QUERY', 'T9_NEXT_WORD', 'T9_AUTOCORRECT'];
+const USAGE_LATENCY_MSG_TYPE_SET = new Set(USAGE_LATENCY_MSG_TYPES);
 const MAX_RECENT_AC_METRIC_IDS = 120;
+const MAX_LEARNING_ACTION_LEDGER = 200;
+const MAX_UNDONE_ACTION_IDS = 300;
+const FULL_RESET_USER_KEYS = [
+  'userDict',
+  'ignoredWords',
+  'suppressedAutocorrects',
+  'userBoosts',
+  'userBoostTimestamps',
+  'userBigrams',
+  'userTrigrams',
+  'unknownCounts',
+  'userSnippets',
+  'autocorrectLog',
+  'punctuationUndoCounts',
+  'suggestionDismissals',
+  'typingStats',
+  'usageMetrics'
+];
 const SYMSPELL_CHUNK_SIZE = 2500;
 const INDEX_CACHE_DB_NAME = 't9-index-cache';
 const INDEX_CACHE_STORE_NAME = 'snapshots';
@@ -197,6 +957,227 @@ let pendingSelfTypingStatsWrites = 0;
 let saveUsageMetricsTimer = null;
 let pendingSelfUsageMetricsWrites = 0;
 
+let storageResetEpoch = 0;
+const pendingStorageWrites = new Set();
+const pendingIdbWrites = new Set();
+const learningActionLedger = new Map(); // actionId -> { rolledBack, mutations }
+const undoneActionIds = new Set();
+const cancelledActionIds = new Set();
+const incognitoIgnoredByScope = new Map(); // scopeKey -> Set<word> (RAM-only)
+const incognitoSuppressedWordsByScope = new Map(); // scopeKey -> Set<orig> (RAM-only)
+const incognitoSuppressedPairsByScope = new Map(); // scopeKey -> Set<orig\trepl> (RAM-only)
+let activeIncognitoOverrides = null;
+
+function cancelAllPendingPersistTimers() {
+  if (saveBoostsTimer) {
+    clearTimeout(saveBoostsTimer);
+    saveBoostsTimer = null;
+  }
+  if (saveBigramsTimer) {
+    clearTimeout(saveBigramsTimer);
+    saveBigramsTimer = null;
+  }
+  if (saveTrigramsTimer) {
+    clearTimeout(saveTrigramsTimer);
+    saveTrigramsTimer = null;
+  }
+  if (saveUnknownTimer) {
+    clearTimeout(saveUnknownTimer);
+    saveUnknownTimer = null;
+  }
+  if (saveDismissalsTimer) {
+    clearTimeout(saveDismissalsTimer);
+    saveDismissalsTimer = null;
+  }
+  if (saveTypingStatsTimer) {
+    clearTimeout(saveTypingStatsTimer);
+    saveTypingStatsTimer = null;
+  }
+  if (saveUsageMetricsTimer) {
+    clearTimeout(saveUsageMetricsTimer);
+    saveUsageMetricsTimer = null;
+  }
+}
+
+function trackIdbWritePromise(promise) {
+  if (!promise || typeof promise.then !== 'function') return promise;
+  pendingIdbWrites.add(promise);
+  const cleanup = () => pendingIdbWrites.delete(promise);
+  promise.then(cleanup, cleanup);
+  return promise;
+}
+
+function storageLocalSetAsync(patch, expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) {
+    return Promise.resolve({ skipped: true });
+  }
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local || typeof chrome.storage.local.set !== 'function') {
+    return Promise.resolve();
+  }
+  const p = new Promise((resolve, reject) => {
+    let settled = false;
+    const ok = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err instanceof Error ? err : new Error(String(err || 'Storage write failed')));
+    };
+    try {
+      const ret = chrome.storage.local.set(patch, () => {
+        const lastErr = typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.lastError;
+        if (lastErr) fail(lastErr.message || lastErr);
+        else ok();
+      });
+      if (ret && typeof ret.then === 'function') {
+        ret.then(ok, fail);
+      }
+    } catch (err) {
+      fail(err);
+    }
+  });
+  pendingStorageWrites.add(p);
+  const cleanup = () => pendingStorageWrites.delete(p);
+  p.then(cleanup, cleanup);
+  return p;
+}
+
+function storageLocalClearAsync() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local || typeof chrome.storage.local.clear !== 'function') {
+    return Promise.resolve();
+  }
+  const p = new Promise((resolve, reject) => {
+    let settled = false;
+    const ok = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err instanceof Error ? err : new Error(String(err || 'Storage clear failed')));
+    };
+    try {
+      const ret = chrome.storage.local.clear(() => {
+        const lastErr = typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.lastError;
+        if (lastErr) fail(lastErr.message || lastErr);
+        else ok();
+      });
+      if (ret && typeof ret.then === 'function') {
+        ret.then(ok, fail);
+      }
+    } catch (err) {
+      fail(err);
+    }
+  });
+  pendingStorageWrites.add(p);
+  const cleanup = () => pendingStorageWrites.delete(p);
+  p.then(cleanup, cleanup);
+  return p;
+}
+
+function getIncognitoScopeKey(sender) {
+  if (sender && sender.tab && typeof sender.tab.id === 'number') {
+    return `tab:${sender.tab.id}`;
+  }
+  return 'incognito:session';
+}
+
+function clearIncognitoScope(scopeKey) {
+  if (!scopeKey) return;
+  incognitoIgnoredByScope.delete(scopeKey);
+  incognitoSuppressedWordsByScope.delete(scopeKey);
+  incognitoSuppressedPairsByScope.delete(scopeKey);
+}
+
+function addIncognitoIgnoredWord(sender, rawWord) {
+  const word = String(rawWord || '').trim().toLowerCase();
+  if (!word || /\s/.test(word)) {
+    return { added: false, reason: 'invalid' };
+  }
+  const scopeKey = getIncognitoScopeKey(sender);
+  let set = incognitoIgnoredByScope.get(scopeKey);
+  if (!set) {
+    set = new Set();
+    incognitoIgnoredByScope.set(scopeKey, set);
+  }
+  const existed = set.has(word);
+  set.add(word);
+  return { added: true, alreadyExisted: existed, temporary: true, persisted: false, scope: 'incognito', word };
+}
+
+function addIncognitoSuppressedAutocorrect(sender, rawOriginal, rawReplaced, mode) {
+  const orig = String(rawOriginal || '').trim().toLowerCase();
+  const repl = String(rawReplaced || '').trim().toLowerCase();
+  if (!orig) return null;
+  const scopeKey = getIncognitoScopeKey(sender);
+  const usePair = mode === 'pair' && repl && repl !== '*' && repl !== orig;
+  if (usePair) {
+    let pairs = incognitoSuppressedPairsByScope.get(scopeKey);
+    if (!pairs) {
+      pairs = new Set();
+      incognitoSuppressedPairsByScope.set(scopeKey, pairs);
+    }
+    const key = `${orig}\t${repl}`;
+    pairs.add(key);
+    return { key, temporary: true, persisted: false, scope: 'incognito' };
+  }
+  let words = incognitoSuppressedWordsByScope.get(scopeKey);
+  if (!words) {
+    words = new Set();
+    incognitoSuppressedWordsByScope.set(scopeKey, words);
+  }
+  words.add(orig);
+  return { key: `${orig}\t*`, temporary: true, persisted: false, scope: 'incognito' };
+}
+
+function getIncognitoOverrides(sender) {
+  if (!sender || !sender.tab || sender.tab.incognito !== true) return null;
+  const scopeKey = getIncognitoScopeKey(sender);
+  const ignoredSet = incognitoIgnoredByScope.get(scopeKey) || null;
+  const suppressedWordsSet = incognitoSuppressedWordsByScope.get(scopeKey) || null;
+  const suppressedPairsSet = incognitoSuppressedPairsByScope.get(scopeKey) || null;
+  if (
+    (!ignoredSet || ignoredSet.size === 0) &&
+    (!suppressedWordsSet || suppressedWordsSet.size === 0) &&
+    (!suppressedPairsSet || suppressedPairsSet.size === 0)
+  ) {
+    return null;
+  }
+  return { ignoredSet, suppressedWordsSet, suppressedPairsSet };
+}
+
+function getEffectiveIgnoredWordsSet(overrides) {
+  const ov = overrides !== undefined ? overrides : activeIncognitoOverrides;
+  if (!ov || !ov.ignoredSet || ov.ignoredSet.size === 0) return ignoredWordsSet;
+  const merged = new Set(ignoredWordsSet);
+  for (const w of ov.ignoredSet) merged.add(w);
+  return merged;
+}
+
+function runWithIncognitoOverrides(overrides, fn) {
+  if (!overrides) return fn();
+  const prev = activeIncognitoOverrides;
+  activeIncognitoOverrides = overrides;
+  try {
+    return fn();
+  } finally {
+    activeIncognitoOverrides = prev;
+  }
+}
+
+const NOOP_QUERY_CACHE = {
+  get: () => undefined,
+  set: () => {},
+  clear: () => {},
+  deleteWhere: () => {},
+  getStats: () => ({ size: 0, capacity: 0, hits: 0, misses: 0, hitRate: 0 })
+};
+
 function rebuildIgnoredWordsCache() {
   const nextSet = new Set();
   const keys = Object.keys(ignoredWords);
@@ -209,8 +1190,14 @@ function rebuildIgnoredWordsCache() {
 }
 
 function isIgnoredWord(word) {
-  if (!word || ignoredWordsSet.size === 0) return false;
-  return ignoredWordsSet.has(String(word).trim().toLowerCase());
+  if (!word) return false;
+  const low = String(word).trim().toLowerCase();
+  if (!low) return false;
+  if (ignoredWordsSet.size > 0 && ignoredWordsSet.has(low)) return true;
+  if (activeIncognitoOverrides && activeIncognitoOverrides.ignoredSet && activeIncognitoOverrides.ignoredSet.has(low)) {
+    return true;
+  }
+  return false;
 }
 
 function isLearnableWord(word, allowDigits) {
@@ -220,7 +1207,29 @@ function isLearnableWord(word, allowDigits) {
   return PURE_LEARNABLE_RE.test(word);
 }
 
-function getEngineContext(nowMs) {
+function getEngineContext(nowMs, overrides) {
+  const ov = overrides !== undefined ? overrides : activeIncognitoOverrides;
+  let effectiveIgnored = ignoredWordsSet;
+  let effectiveSupWords = suppressedAutocorrectWords;
+  let effectiveSupPairs = suppressedAutocorrectPairs;
+  let effectiveCache = queryCache;
+
+  if (ov) {
+    if (ov.ignoredSet && ov.ignoredSet.size > 0) {
+      effectiveIgnored = new Set(ignoredWordsSet);
+      for (const w of ov.ignoredSet) effectiveIgnored.add(w);
+    }
+    if (ov.suppressedWordsSet && ov.suppressedWordsSet.size > 0) {
+      effectiveSupWords = new Set(suppressedAutocorrectWords);
+      for (const w of ov.suppressedWordsSet) effectiveSupWords.add(w);
+    }
+    if (ov.suppressedPairsSet && ov.suppressedPairsSet.size > 0) {
+      effectiveSupPairs = new Set(suppressedAutocorrectPairs);
+      for (const p of ov.suppressedPairsSet) effectiveSupPairs.add(p);
+    }
+    effectiveCache = NOOP_QUERY_CACHE;
+  }
+
   return {
     registry: REGISTRY,
     foldCfg: FOLD_CFG,
@@ -228,11 +1237,11 @@ function getEngineContext(nowMs) {
     userDict,
     userDictEntries,
     userDictByFirstChar,
-    ignoredWordsSet,
+    ignoredWordsSet: effectiveIgnored,
     slangWordsSet,
     slangWordsNormSet,
-    suppressedAutocorrectWords,
-    suppressedAutocorrectPairs,
+    suppressedAutocorrectWords: effectiveSupWords,
+    suppressedAutocorrectPairs: effectiveSupPairs,
     dismissalsByPrefix,
     userBoosts,
     userBoostTimestamps,
@@ -249,7 +1258,7 @@ function getEngineContext(nowMs) {
     semanticEmbeddings,
     ruMorph,
     neuralLm,
-    queryCache,
+    queryCache: effectiveCache,
     nowMs: Number.isFinite(nowMs) ? nowMs : undefined
   };
 }
@@ -440,6 +1449,7 @@ function normalizeAutocorrectLogList(rawList) {
       replaced,
       prevWord: item.prevWord ? String(item.prevWord) : '',
       undoneByBackspace: Boolean(item.undoneByBackspace),
+      lateEdited: item.lateEdited === true,
       timestamp: Number(item.timestamp) || Date.now()
     });
   }
@@ -486,6 +1496,7 @@ function normalizeTypingStats(raw) {
       const item = raw.daily[k];
       if (!item || typeof item !== 'object') continue;
       empty.daily[k] = {
+        ...(item.speed ? { speed: cleanSpeed(item.speed) } : {}),
         corrections: Math.max(0, Number(item.corrections) || 0),
         suggestions: Math.max(0, Number(item.suggestions) || 0),
         charsSaved: Math.max(0, Number(item.charsSaved) || 0)
@@ -586,8 +1597,9 @@ function serializeTypingStats() {
   };
 }
 
-function writeTypingStatsToStorage() {
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+function writeTypingStatsToStorage(expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return Promise.resolve({ skipped: true });
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
   pendingSelfTypingStatsWrites += 1;
   let decremented = false;
   const done = () => {
@@ -596,14 +1608,16 @@ function writeTypingStatsToStorage() {
       pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
     }
   };
-  try {
-    const maybePromise = chrome.storage.local.set({ typingStats: serializeTypingStats() }, done);
-    if (maybePromise && typeof maybePromise.then === 'function') {
-      maybePromise.then(done, done);
+  return storageLocalSetAsync({ typingStats: serializeTypingStats() }, expectedEpoch).then(
+    (res) => {
+      done();
+      return res;
+    },
+    (err) => {
+      done();
+      throw err;
     }
-  } catch (_) {
-    done();
-  }
+  );
 }
 
 function persistTypingStatsImmediate() {
@@ -611,15 +1625,17 @@ function persistTypingStatsImmediate() {
     clearTimeout(saveTypingStatsTimer);
     saveTypingStatsTimer = null;
   }
-  writeTypingStatsToStorage();
+  return writeTypingStatsToStorage(storageResetEpoch);
 }
 
 function schedulePersistTypingStats() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveTypingStatsTimer) clearTimeout(saveTypingStatsTimer);
+  const epoch = storageResetEpoch;
   saveTypingStatsTimer = setTimeout(() => {
     saveTypingStatsTimer = null;
-    writeTypingStatsToStorage();
+    if (epoch !== storageResetEpoch) return;
+    writeTypingStatsToStorage(epoch).catch(() => {});
   }, 1200);
 }
 
@@ -976,18 +1992,62 @@ function recordSpeedBurstToStats(chars, durationMs, timestamp) {
   return true;
 }
 
+function cleanSpeed(raw = {}) {
+  const integer = value => Number.isSafeInteger(value) ? value : 0;
+  return {
+    activeMs: Math.max(0, integer(raw.activeMs)),
+    // Older daily buckets included all edits in both rates.
+    activeManual: Math.max(0, integer(raw.activeManual ?? raw.manual)),
+    activeOutput: integer(raw.activeOutput ?? raw.output),
+    manual: Math.max(0, integer(raw.manual)),
+    output: integer(raw.output),
+    suggested: integer(raw.suggested)
+  };
+}
+
+function addSpeedTotals(total, part) {
+  if (!part) return;
+  for (const key of Object.keys(total)) total[key] += part[key];
+}
+
+function recordTypingSpeed(batch) {
+  if (!bgSettings.typingSpeedEnabled || !batch || typeof batch !== 'object') return;
+  const day = getLocalDateKey(Date.now());
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const key = batch.day === getLocalDateKey(yesterday) ? batch.day : day;
+  const bucket = ensureDailyStatsBucket(key);
+  bucket.speed = cleanSpeed(bucket.speed);
+  addSpeedTotals(bucket.speed, cleanSpeed(batch));
+  schedulePersistTypingStats();
+}
+
+function speedSummary(values) {
+  const speed = cleanSpeed(values);
+  const rate = n => speed.activeMs ? Math.max(0, n) * 60000 / speed.activeMs : 0;
+  for (const [key, count] of [['manual', speed.activeManual], ['output', speed.activeOutput]]) {
+    speed[key + 'Cpm'] = Math.round(rate(count));
+    speed[key + 'Wpm'] = Math.round(rate(count) * 2) / 10;
+  }
+  return speed;
+}
+
 function computeTypingStatsSummary() {
   const now = Date.now();
   const todayKey = getLocalDateKey(now);
   const todayBucket = typingStats.daily[todayKey] || { corrections: 0, suggestions: 0, charsSaved: 0 };
 
+  const weekSpeed = cleanSpeed();
   let weekCorrections = 0;
   let weekSuggestions = 0;
   let weekCharsSaved = 0;
   for (let d = 0; d < 7; d += 1) {
-    const dk = getLocalDateKey(now - d * 86400000);
+    const date = new Date(now);
+    date.setDate(date.getDate() - d);
+    const dk = getLocalDateKey(date);
     const b = typingStats.daily[dk];
     if (b) {
+      addSpeedTotals(weekSpeed, b.speed);
       weekCorrections += b.corrections || 0;
       weekSuggestions += b.suggestions || 0;
       weekCharsSaved += b.charsSaved || 0;
@@ -1017,8 +2077,9 @@ function computeTypingStatsSummary() {
   }
 
   return {
-    today: { ...todayBucket },
+    today: { ...todayBucket, speed: speedSummary(todayBucket.speed) },
     last7Days: {
+      speed: speedSummary(weekSpeed),
       corrections: weekCorrections,
       suggestions: weekSuggestions,
       charsSaved: weekCharsSaved
@@ -1041,8 +2102,42 @@ function computeTypingStatsSummary() {
 }
 
 // =========================================================================
-// Локальные агрегатные метрики полезности (usageMetrics — строго без слов)
+// Локальные агрегатные метрики полезности (usageMetrics v2 — строго без слов)
 // =========================================================================
+function createEmptyLatencyHistogram() {
+  return {
+    buckets: new Array(USAGE_LATENCY_BUCKET_COUNT).fill(0),
+    count: 0,
+    sumMs: 0
+  };
+}
+
+function createEmptyMsgLatencyStats() {
+  return {
+    ready: createEmptyLatencyHistogram(),
+    engine: createEmptyLatencyHistogram(),
+    client: createEmptyLatencyHistogram(),
+    render: createEmptyLatencyHistogram(),
+    cacheHits: 0,
+    cacheMisses: 0
+  };
+}
+
+function normalizeSuggestionViews(raw) {
+  const views = {};
+  for (const type of VIEW_TYPES) {
+    views[type] = {};
+    for (const key of VIEW_EVENTS) views[type][key] = toSafeCount(raw?.[type]?.[key]);
+  }
+  return views;
+}
+
+function recordSuggestionView(type, event) {
+  if (!VIEW_TYPES.includes(type) || !VIEW_EVENTS.includes(event)) return;
+  usageMetrics.views[type][event] += 1;
+  schedulePersistUsageMetrics();
+}
+
 function createEmptyUsageMetrics() {
   const autocorrect = Object.create(null);
   for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
@@ -1052,8 +2147,15 @@ function createEmptyUsageMetrics() {
   for (let i = 0; i < USAGE_SUGGESTION_SOURCES.length; i += 1) {
     sources[USAGE_SUGGESTION_SOURCES[i]] = 0;
   }
+  const byMessageType = Object.create(null);
+  for (let i = 0; i < USAGE_LATENCY_MSG_TYPES.length; i += 1) {
+    byMessageType[USAGE_LATENCY_MSG_TYPES[i]] = createEmptyMsgLatencyStats();
+  }
   return {
-    version: 1,
+    version: USAGE_METRICS_VERSION,
+    seriesVersion: USAGE_METRICS_VERSION,
+    legacySeriesDiscarded: false,
+    views: normalizeSuggestionViews(),
     suggestions: {
       shown: 0,
       acceptedRank1: 0,
@@ -1064,9 +2166,11 @@ function createEmptyUsageMetrics() {
     sources,
     autocorrect,
     latency: {
-      buckets: new Array(USAGE_LATENCY_BUCKET_COUNT).fill(0),
-      count: 0,
-      sumMs: 0
+      ready: createEmptyLatencyHistogram(),
+      engine: createEmptyLatencyHistogram(),
+      client: createEmptyLatencyHistogram(),
+      render: createEmptyLatencyHistogram(),
+      byMessageType
     }
   };
 }
@@ -1077,9 +2181,48 @@ function toSafeCount(val) {
   return Math.min(1000000000, Math.floor(n));
 }
 
+function normalizeLatencyHistogram(rawHist) {
+  const out = createEmptyLatencyHistogram();
+  if (!rawHist || typeof rawHist !== 'object' || Array.isArray(rawHist)) return out;
+  let bucketSum = 0;
+  if (Array.isArray(rawHist.buckets)) {
+    for (let i = 0; i < USAGE_LATENCY_BUCKET_COUNT; i += 1) {
+      const c = toSafeCount(rawHist.buckets[i]);
+      out.buckets[i] = c;
+      bucketSum += c;
+    }
+  }
+  const rawCount = toSafeCount(rawHist.count);
+  out.count = Math.max(rawCount, bucketSum);
+  const rawSum = Number(rawHist.sumMs);
+  out.sumMs = Number.isFinite(rawSum) && rawSum >= 0 ? Math.round(rawSum * 100) / 100 : 0;
+  return out;
+}
+
+function serializeLatencyHistogram(hist) {
+  const h = hist || createEmptyLatencyHistogram();
+  return {
+    buckets: Array.isArray(h.buckets)
+      ? h.buckets.slice(0, USAGE_LATENCY_BUCKET_COUNT).map((v) => toSafeCount(v))
+      : new Array(USAGE_LATENCY_BUCKET_COUNT).fill(0),
+    count: toSafeCount(h.count),
+    sumMs: Number.isFinite(h.sumMs) && h.sumMs >= 0 ? Math.round(h.sumMs * 100) / 100 : 0
+  };
+}
+
 function normalizeUsageMetrics(raw) {
   const out = createEmptyUsageMetrics();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+
+  // Серии старой схемы (v1 с объединёнными гистограммами и сниппетами) НЕ объединяются с v2.
+  const rawVersion = Number(raw.version) || 1;
+  if (rawVersion !== USAGE_METRICS_VERSION) {
+    out.legacySeriesDiscarded = true;
+    return out;
+  }
+
+  out.legacySeriesDiscarded = Boolean(raw.legacySeriesDiscarded);
+  out.views = normalizeSuggestionViews(raw.views);
 
   if (raw.suggestions && typeof raw.suggestions === 'object' && !Array.isArray(raw.suggestions)) {
     out.suggestions.shown = toSafeCount(raw.suggestions.shown);
@@ -1110,28 +2253,36 @@ function normalizeUsageMetrics(raw) {
   }
 
   if (raw.latency && typeof raw.latency === 'object' && !Array.isArray(raw.latency)) {
-    let bucketSum = 0;
-    if (Array.isArray(raw.latency.buckets)) {
-      for (let i = 0; i < USAGE_LATENCY_BUCKET_COUNT; i += 1) {
-        const c = toSafeCount(raw.latency.buckets[i]);
-        out.latency.buckets[i] = c;
-        bucketSum += c;
+    for (let i = 0; i < USAGE_LATENCY_STAGES.length; i += 1) {
+      const st = USAGE_LATENCY_STAGES[i];
+      out.latency[st] = normalizeLatencyHistogram(raw.latency[st]);
+    }
+    if (raw.latency.byMessageType && typeof raw.latency.byMessageType === 'object') {
+      for (let i = 0; i < USAGE_LATENCY_MSG_TYPES.length; i += 1) {
+        const mt = USAGE_LATENCY_MSG_TYPES[i];
+        const rawMt = raw.latency.byMessageType[mt];
+        if (!rawMt || typeof rawMt !== 'object') continue;
+        const dst = createEmptyMsgLatencyStats();
+        for (let j = 0; j < USAGE_LATENCY_STAGES.length; j += 1) {
+          const st = USAGE_LATENCY_STAGES[j];
+          dst[st] = normalizeLatencyHistogram(rawMt[st]);
+        }
+        dst.cacheHits = toSafeCount(rawMt.cacheHits);
+        dst.cacheMisses = toSafeCount(rawMt.cacheMisses);
+        out.latency.byMessageType[mt] = dst;
       }
     }
-    const rawCount = toSafeCount(raw.latency.count);
-    out.latency.count = Math.max(rawCount, bucketSum);
-    const rawSum = Number(raw.latency.sumMs);
-    out.latency.sumMs = Number.isFinite(rawSum) && rawSum >= 0 ? Math.round(rawSum * 100) / 100 : 0;
   }
 
   return out;
 }
 
-function serializeUsageMetrics() {
+function serializeUsageMetrics(sourceObj) {
+  const src = sourceObj || usageMetrics;
   const autocorrectOut = {};
   for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
     const t = USAGE_AUTOCORRECT_TYPES[i];
-    const item = usageMetrics.autocorrect[t] || { applied: 0, undone: 0, lateEdited: 0 };
+    const item = (src.autocorrect && src.autocorrect[t]) || { applied: 0, undone: 0, lateEdited: 0 };
     autocorrectOut[t] = {
       applied: toSafeCount(item.applied),
       undone: toSafeCount(item.undone),
@@ -1141,31 +2292,48 @@ function serializeUsageMetrics() {
   const sourcesOut = {};
   for (let i = 0; i < USAGE_SUGGESTION_SOURCES.length; i += 1) {
     const s = USAGE_SUGGESTION_SOURCES[i];
-    sourcesOut[s] = toSafeCount(usageMetrics.sources[s]);
+    sourcesOut[s] = toSafeCount(src.sources && src.sources[s]);
+  }
+  const byMessageTypeOut = {};
+  for (let i = 0; i < USAGE_LATENCY_MSG_TYPES.length; i += 1) {
+    const mt = USAGE_LATENCY_MSG_TYPES[i];
+    const row = (src.latency && src.latency.byMessageType && src.latency.byMessageType[mt]) || createEmptyMsgLatencyStats();
+    byMessageTypeOut[mt] = {
+      ready: serializeLatencyHistogram(row.ready),
+      engine: serializeLatencyHistogram(row.engine),
+      client: serializeLatencyHistogram(row.client),
+      render: serializeLatencyHistogram(row.render),
+      cacheHits: toSafeCount(row.cacheHits),
+      cacheMisses: toSafeCount(row.cacheMisses)
+    };
   }
   return {
-    version: 1,
+    version: USAGE_METRICS_VERSION,
+    seriesVersion: USAGE_METRICS_VERSION,
+    legacySeriesDiscarded: Boolean(src.legacySeriesDiscarded),
     suggestions: {
-      shown: toSafeCount(usageMetrics.suggestions.shown),
-      acceptedRank1: toSafeCount(usageMetrics.suggestions.acceptedRank1),
-      acceptedRank2: toSafeCount(usageMetrics.suggestions.acceptedRank2),
-      acceptedRank3Plus: toSafeCount(usageMetrics.suggestions.acceptedRank3Plus),
-      dismissed: toSafeCount(usageMetrics.suggestions.dismissed)
+      shown: toSafeCount(src.suggestions && src.suggestions.shown),
+      acceptedRank1: toSafeCount(src.suggestions && src.suggestions.acceptedRank1),
+      acceptedRank2: toSafeCount(src.suggestions && src.suggestions.acceptedRank2),
+      acceptedRank3Plus: toSafeCount(src.suggestions && src.suggestions.acceptedRank3Plus),
+      dismissed: toSafeCount(src.suggestions && src.suggestions.dismissed)
     },
+    views: normalizeSuggestionViews(src.views),
     sources: sourcesOut,
     autocorrect: autocorrectOut,
     latency: {
-      buckets: usageMetrics.latency.buckets.slice(0, USAGE_LATENCY_BUCKET_COUNT),
-      count: toSafeCount(usageMetrics.latency.count),
-      sumMs: Number.isFinite(usageMetrics.latency.sumMs) && usageMetrics.latency.sumMs >= 0
-        ? Math.round(usageMetrics.latency.sumMs * 100) / 100
-        : 0
+      ready: serializeLatencyHistogram(src.latency && src.latency.ready),
+      engine: serializeLatencyHistogram(src.latency && src.latency.engine),
+      client: serializeLatencyHistogram(src.latency && src.latency.client),
+      render: serializeLatencyHistogram(src.latency && src.latency.render),
+      byMessageType: byMessageTypeOut
     }
   };
 }
 
-function writeUsageMetricsToStorage() {
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+function writeUsageMetricsToStorage(expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return Promise.resolve({ skipped: true });
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
   pendingSelfUsageMetricsWrites += 1;
   let decremented = false;
   const done = () => {
@@ -1174,14 +2342,16 @@ function writeUsageMetricsToStorage() {
       pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
     }
   };
-  try {
-    const maybePromise = chrome.storage.local.set({ usageMetrics: serializeUsageMetrics() }, done);
-    if (maybePromise && typeof maybePromise.then === 'function') {
-      maybePromise.then(done, done);
+  return storageLocalSetAsync({ usageMetrics: serializeUsageMetrics() }, expectedEpoch).then(
+    (res) => {
+      done();
+      return res;
+    },
+    (err) => {
+      done();
+      throw err;
     }
-  } catch (_) {
-    done();
-  }
+  );
 }
 
 function persistUsageMetricsImmediate() {
@@ -1189,15 +2359,17 @@ function persistUsageMetricsImmediate() {
     clearTimeout(saveUsageMetricsTimer);
     saveUsageMetricsTimer = null;
   }
-  writeUsageMetricsToStorage();
+  return writeUsageMetricsToStorage(storageResetEpoch);
 }
 
 function schedulePersistUsageMetrics() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveUsageMetricsTimer) clearTimeout(saveUsageMetricsTimer);
+  const epoch = storageResetEpoch;
   saveUsageMetricsTimer = setTimeout(() => {
     saveUsageMetricsTimer = null;
-    writeUsageMetricsToStorage();
+    if (epoch !== storageResetEpoch) return;
+    writeUsageMetricsToStorage(epoch).catch(() => {});
   }, 1200);
 }
 
@@ -1214,6 +2386,7 @@ function classifyAutocorrectMetricType(rawReason, isSnippet, original, replaced)
   if (isSnippet) return 'snippet';
   const r = String(rawReason || '').trim().toLowerCase();
   if (r === 'snippet') return 'snippet';
+  if (r === 'punctuation' || r === 'comma' || r === 'smart-comma') return 'punctuation';
   if (r === 'lookback') return 'lookback';
   if (r === 'layout') return 'layout';
   if (r === 'split' || r === 'join' || r === 'split/merge') return 'split/merge';
@@ -1311,9 +2484,8 @@ function recordUsageAutocorrectLateEdit(logId, rawReason, original, replaced) {
   return true;
 }
 
-function recordUsageLatency(ms) {
-  const v = Number(ms);
-  if (!Number.isFinite(v) || v < 0 || v >= 60000) return;
+function addLatencySampleToHistogram(hist, v) {
+  if (!hist || !Array.isArray(hist.buckets)) return;
   let bucketIdx = USAGE_LATENCY_BOUNDS_MS.length;
   for (let i = 0; i < USAGE_LATENCY_BOUNDS_MS.length; i += 1) {
     if (v <= USAGE_LATENCY_BOUNDS_MS[i]) {
@@ -1321,10 +2493,35 @@ function recordUsageLatency(ms) {
       break;
     }
   }
-  usageMetrics.latency.buckets[bucketIdx] += 1;
-  usageMetrics.latency.count += 1;
-  usageMetrics.latency.sumMs += v;
-  schedulePersistUsageMetrics();
+  hist.buckets[bucketIdx] += 1;
+  hist.count += 1;
+  hist.sumMs += v;
+}
+
+function recordUsageLatencyStage(stage, ms, msgType, cacheHit) {
+  if (!USAGE_LATENCY_STAGE_SET.has(stage)) return;
+  const v = Number(ms);
+  const validSample = Number.isFinite(v) && v >= 0 && v < 60000;
+  if (validSample) {
+    addLatencySampleToHistogram(usageMetrics.latency[stage], v);
+  }
+  if (msgType && USAGE_LATENCY_MSG_TYPE_SET.has(msgType)) {
+    const mtBucket = usageMetrics.latency.byMessageType[msgType];
+    if (mtBucket) {
+      if (validSample) addLatencySampleToHistogram(mtBucket[stage], v);
+      if (typeof cacheHit === 'boolean') {
+        if (cacheHit) mtBucket.cacheHits += 1;
+        else mtBucket.cacheMisses += 1;
+      }
+    }
+  }
+  if (validSample || typeof cacheHit === 'boolean') {
+    schedulePersistUsageMetrics();
+  }
+}
+
+function recordUsageLatency(ms, stage, msgType) {
+  recordUsageLatencyStage(USAGE_LATENCY_STAGE_SET.has(stage) ? stage : 'client', ms, msgType);
 }
 
 function computeLatencyPercentileFromHistogram(buckets, totalCount, pct) {
@@ -1342,6 +2539,24 @@ function computeLatencyPercentileFromHistogram(buckets, totalCount, pct) {
   return { ms: topBound, label: `>${topBound} мс`, overflow: true };
 }
 
+function summarizeLatencyHistogram(hist) {
+  const h = hist || createEmptyLatencyHistogram();
+  const p50 = computeLatencyPercentileFromHistogram(h.buckets, h.count, 0.5);
+  const p95 = computeLatencyPercentileFromHistogram(h.buckets, h.count, 0.95);
+  return {
+    boundsMs: USAGE_LATENCY_BOUNDS_MS.slice(),
+    buckets: h.buckets.slice(0, USAGE_LATENCY_BUCKET_COUNT),
+    count: h.count,
+    avgMs: h.count > 0 ? h.sumMs / h.count : 0,
+    p50Ms: p50.ms,
+    p50Label: p50.label,
+    p50Overflow: p50.overflow,
+    p95Ms: p95.ms,
+    p95Label: p95.label,
+    p95Overflow: p95.overflow
+  };
+}
+
 function computeUsageMetricsSummary() {
   const snap = serializeUsageMetrics();
   const s = snap.suggestions;
@@ -1351,63 +2566,149 @@ function computeUsageMetricsSummary() {
   let appliedTotal = 0;
   let undoneTotal = 0;
   let lateEditedTotal = 0;
-  let nonSnippetApplied = 0;
-  let nonSnippetUndone = 0;
-  let nonSnippetLateEdited = 0;
+  let coreApplied = 0;
+  let coreUndone = 0;
+  let coreLateEdited = 0;
   for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
     const t = USAGE_AUTOCORRECT_TYPES[i];
     const row = snap.autocorrect[t];
     appliedTotal += row.applied;
     undoneTotal += row.undone;
     lateEditedTotal += row.lateEdited;
-    if (t !== 'snippet') {
-      nonSnippetApplied += row.applied;
-      nonSnippetUndone += row.undone;
-      nonSnippetLateEdited += row.lateEdited;
+    if (USAGE_CORE_AUTOCORRECT_TYPE_SET.has(t)) {
+      coreApplied += row.applied;
+      coreUndone += row.undone;
+      coreLateEdited += row.lateEdited;
     }
   }
+  const snippetRow = snap.autocorrect.snippet || { applied: 0, undone: 0, lateEdited: 0 };
+  const punctuationRow = snap.autocorrect.punctuation || { applied: 0, undone: 0, lateEdited: 0 };
 
   const revertRate = appliedTotal > 0 ? undoneTotal / appliedTotal : 0;
   const totalEditRate = appliedTotal > 0 ? (undoneTotal + lateEditedTotal) / appliedTotal : 0;
-  const nonSnippetRevertRate = nonSnippetApplied > 0 ? nonSnippetUndone / nonSnippetApplied : 0;
-  const p50 = computeLatencyPercentileFromHistogram(snap.latency.buckets, snap.latency.count, 0.5);
-  const p95 = computeLatencyPercentileFromHistogram(snap.latency.buckets, snap.latency.count, 0.95);
+  const coreRevertRate = coreApplied > 0 ? coreUndone / coreApplied : 0;
+  const coreTotalEditRate = coreApplied > 0 ? (coreUndone + coreLateEdited) / coreApplied : 0;
+
+  const readySum = summarizeLatencyHistogram(snap.latency.ready);
+  const engineSum = summarizeLatencyHistogram(snap.latency.engine);
+  const clientSum = summarizeLatencyHistogram(snap.latency.client);
+  const renderSum = summarizeLatencyHistogram(snap.latency.render);
+  const byMessageTypeSum = {};
+  for (let i = 0; i < USAGE_LATENCY_MSG_TYPES.length; i += 1) {
+    const mt = USAGE_LATENCY_MSG_TYPES[i];
+    const row = snap.latency.byMessageType[mt] || createEmptyMsgLatencyStats();
+    const hits = row.cacheHits || 0;
+    const misses = row.cacheMisses || 0;
+    const totalCacheChecks = hits + misses;
+    byMessageTypeSum[mt] = {
+      ready: summarizeLatencyHistogram(row.ready),
+      engine: summarizeLatencyHistogram(row.engine),
+      client: summarizeLatencyHistogram(row.client),
+      render: summarizeLatencyHistogram(row.render),
+      cacheHits: hits,
+      cacheMisses: misses,
+      cacheHitRate: totalCacheChecks > 0 ? hits / totalCacheChecks : 0
+    };
+  }
+  const primaryLat = clientSum.count > 0 ? clientSum : engineSum;
 
   return {
-    version: 1,
+    version: USAGE_METRICS_VERSION,
+    seriesVersion: USAGE_METRICS_VERSION,
+    legacySeriesDiscarded: Boolean(snap.legacySeriesDiscarded),
     suggestions: {
       ...s,
       acceptedTotal
     },
     acceptRate,
-    sources: { ...snap.sources },
+    views: snap.views,
+    sources: {
+      ...snap.sources,
+      unknown: Math.max(0, acceptedTotal - Object.values(snap.sources).reduce((sum, n) => sum + n, 0))
+    },
     autocorrect: snap.autocorrect,
     autocorrectTotals: {
       applied: appliedTotal,
       undone: undoneTotal,
       lateEdited: lateEditedTotal,
-      nonSnippetApplied,
-      nonSnippetUndone,
-      nonSnippetLateEdited
+      coreApplied,
+      coreUndone,
+      coreLateEdited,
+      nonSnippetApplied: coreApplied,
+      nonSnippetUndone: coreUndone,
+      nonSnippetLateEdited: coreLateEdited,
+      snippetApplied: snippetRow.applied,
+      snippetUndone: snippetRow.undone,
+      snippetLateEdited: snippetRow.lateEdited,
+      punctuationApplied: punctuationRow.applied,
+      punctuationUndone: punctuationRow.undone,
+      punctuationLateEdited: punctuationRow.lateEdited
     },
     revertRate,
     totalEditRate,
-    nonSnippetRevertRate,
+    nonSnippetRevertRate: coreRevertRate,
+    nonSnippetTotalEditRate: coreTotalEditRate,
+    coreRevertRate,
+    coreTotalEditRate,
+    semanticGate: {
+      seriesVersion: USAGE_METRICS_VERSION,
+      comparable: true,
+      eligibleApplied: coreApplied,
+      undone: coreUndone,
+      lateEdited: coreLateEdited,
+      revertRate: coreRevertRate,
+      totalEditRate: coreTotalEditRate,
+      minRequiredApplied: 500,
+      maxRevertRate: 0.02,
+      eligible: coreApplied >= 500 && coreRevertRate < 0.02
+    },
     latency: {
       boundsMs: USAGE_LATENCY_BOUNDS_MS.slice(),
-      buckets: snap.latency.buckets,
-      count: snap.latency.count,
-      avgMs: snap.latency.count > 0 ? snap.latency.sumMs / snap.latency.count : 0,
-      p50Ms: p50.ms,
-      p50Label: p50.label,
-      p95Ms: p95.ms,
-      p95Label: p95.label
+      ready: readySum,
+      engine: engineSum,
+      client: clientSum,
+      render: renderSum,
+      byMessageType: byMessageTypeSum,
+      buckets: primaryLat.buckets,
+      count: primaryLat.count,
+      avgMs: primaryLat.avgMs,
+      p50Ms: primaryLat.p50Ms,
+      p50Label: primaryLat.p50Label,
+      p50Overflow: primaryLat.p50Overflow,
+      p95Ms: primaryLat.p95Ms,
+      p95Label: primaryLat.p95Label,
+      p95Overflow: primaryLat.p95Overflow
     }
   };
 }
+// Serialize read-modify-write across tabs. Keep only capped counters for known rules.
+let punctuationWrite = Promise.resolve();
+function countPunctuationUndo(rule) {
+  const rules = globalThis.T9_PUNCTUATION_RULES;
+  if (!rules.ruleIds.includes(rule) || !bgSettings.adaptiveAutocorrect || !bgSettings.learningEnabled) return;
+  const epoch = storageResetEpoch;
+  punctuationWrite = punctuationWrite.catch(() => {}).then(async () => {
+    const stored = await new Promise((resolve, reject) => {
+      chrome.storage.local.get({ punctuationUndoCounts: {} }, data => {
+        if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+        else resolve(data.punctuationUndoCounts || {});
+      });
+    });
+    const counts = {};
+    for (const id of rules.ruleIds) {
+      const n = stored[id];
+      if (Number.isInteger(n) && n > 0) counts[id] = Math.min(n, rules.suppressionLimit);
+    }
+    if (counts[rule] >= rules.suppressionLimit) return;
+    counts[rule] = (counts[rule] || 0) + 1;
+    await storageLocalSetAsync({ punctuationUndoCounts: counts }, epoch);
+  });
+  return punctuationWrite;
+}
+
 function persistAutocorrectLog() {
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({ autocorrectLog: autocorrectLog.slice() });
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
+  return storageLocalSetAsync({ autocorrectLog: autocorrectLog.slice() }, storageResetEpoch).catch(() => {});
 }
 
 function appendAutocorrectLog(entry) {
@@ -1537,9 +2838,51 @@ function rebuildSuppressedAutocorrectsCache() {
   suppressedAutocorrectPairs = nextPairs;
 }
 
+function isAutocorrectUndoDuplicate(id) {
+  const targetId = id ? String(id) : '';
+  if (!targetId) return false;
+  if (undoneActionIds.has(targetId)) return true;
+  for (let i = autocorrectLog.length - 1; i >= 0; i -= 1) {
+    if (autocorrectLog[i].id === targetId && autocorrectLog[i].undoneByBackspace) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function markUndoIdProcessed(id) {
+  const targetId = id ? String(id) : '';
+  if (!targetId) return;
+  undoneActionIds.add(targetId);
+  if (undoneActionIds.size > MAX_UNDONE_ACTION_IDS) {
+    const oldest = undoneActionIds.values().next().value;
+    if (oldest !== undefined) undoneActionIds.delete(oldest);
+  }
+}
+
+function getCurrentAdaptiveState(rawOriginal, rawReplaced) {
+  const orig = String(rawOriginal || '').trim().toLowerCase();
+  const repl = String(rawReplaced || '').trim().toLowerCase();
+  if (!orig || !repl || orig === repl) {
+    return { suppressedNow: false, undoCount: 0, key: '' };
+  }
+  const wordKey = `${orig}\t*`;
+  const existingWord = suppressedAutocorrects[wordKey];
+  if (existingWord && existingWord.suppressed) {
+    return { suppressedNow: false, undoCount: existingWord.undoCount || 1, key: wordKey };
+  }
+  const pairKey = `${orig}\t${repl}`;
+  const prev = suppressedAutocorrects[pairKey];
+  return {
+    suppressedNow: false,
+    undoCount: prev ? Number(prev.undoCount) || 0 : 0,
+    key: prev ? pairKey : ''
+  };
+}
+
 function persistSuppressedAutocorrects() {
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({ suppressedAutocorrects: { ...suppressedAutocorrects } });
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
+  return storageLocalSetAsync({ suppressedAutocorrects: { ...suppressedAutocorrects } }, storageResetEpoch).catch(() => {});
 }
 
 function trimSuppressedAutocorrectsIfNeeded() {
@@ -1701,9 +3044,11 @@ function rebuildSuggestionDismissalsCache() {
 function schedulePersistDismissals() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveDismissalsTimer) clearTimeout(saveDismissalsTimer);
+  const epoch = storageResetEpoch;
   saveDismissalsTimer = setTimeout(() => {
     saveDismissalsTimer = null;
-    chrome.storage.local.set({ suggestionDismissals: { ...suggestionDismissals } });
+    if (epoch !== storageResetEpoch) return;
+    storageLocalSetAsync({ suggestionDismissals: { ...suggestionDismissals } }, epoch).catch(() => {});
   }, 250);
 }
 
@@ -1864,27 +3209,34 @@ function loadUserData() {
 }
 
 function persistUserDictImmediate() {
-  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
-  chrome.storage.local.set({ userDict: { ...userDict } });
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
+  return storageLocalSetAsync({ userDict: { ...userDict } }, storageResetEpoch).catch(() => {});
 }
 
 function schedulePersistBoosts() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveBoostsTimer) clearTimeout(saveBoostsTimer);
+  const epoch = storageResetEpoch;
   saveBoostsTimer = setTimeout(() => {
     saveBoostsTimer = null;
-    chrome.storage.local.set({
-      userBoosts: { ...userBoosts },
-      userBoostTimestamps: { ...userBoostTimestamps }
-    });
+    if (epoch !== storageResetEpoch) return;
+    storageLocalSetAsync(
+      {
+        userBoosts: { ...userBoosts },
+        userBoostTimestamps: { ...userBoostTimestamps }
+      },
+      epoch
+    ).catch(() => {});
   }, 200);
 }
 
 function schedulePersistUnknown() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveUnknownTimer) clearTimeout(saveUnknownTimer);
+  const epoch = storageResetEpoch;
   saveUnknownTimer = setTimeout(() => {
     saveUnknownTimer = null;
+    if (epoch !== storageResetEpoch) return;
     const keys = Object.keys(unknownCounts);
     if (keys.length > MAX_UNKNOWN_CACHE) {
       const trimmed = Object.create(null);
@@ -1894,7 +3246,7 @@ function schedulePersistUnknown() {
       }
       unknownCounts = trimmed;
     }
-    chrome.storage.local.set({ unknownCounts: { ...unknownCounts } });
+    storageLocalSetAsync({ unknownCounts: { ...unknownCounts } }, epoch).catch(() => {});
   }, 250);
 }
 
@@ -1909,9 +3261,11 @@ function serializeBigrams() {
 function schedulePersistBigrams() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveBigramsTimer) clearTimeout(saveBigramsTimer);
+  const epoch = storageResetEpoch;
   saveBigramsTimer = setTimeout(() => {
     saveBigramsTimer = null;
-    chrome.storage.local.set({ userBigrams: serializeBigrams() });
+    if (epoch !== storageResetEpoch) return;
+    storageLocalSetAsync({ userBigrams: serializeBigrams() }, epoch).catch(() => {});
   }, 250);
 }
 
@@ -1926,10 +3280,115 @@ function serializeTrigrams() {
 function schedulePersistTrigrams() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
   if (saveTrigramsTimer) clearTimeout(saveTrigramsTimer);
+  const epoch = storageResetEpoch;
   saveTrigramsTimer = setTimeout(() => {
     saveTrigramsTimer = null;
-    chrome.storage.local.set({ userTrigrams: serializeTrigrams() });
+    if (epoch !== storageResetEpoch) return;
+    storageLocalSetAsync({ userTrigrams: serializeTrigrams() }, epoch).catch(() => {});
   }, 250);
+}
+
+function buildFullResetPayload() {
+  const freshSettings = SETTINGS_MOD.mergeSettings({});
+  const emptyStats = createEmptyTypingStats();
+  const emptyMetrics = createEmptyUsageMetrics();
+  return {
+    freshSettings,
+    payload: {
+      ...freshSettings,
+      uiStyleVersion: 2,
+      userDict: {},
+      ignoredWords: {},
+      suppressedAutocorrects: {},
+      userBoosts: {},
+      userBoostTimestamps: {},
+      userBigrams: [],
+      userTrigrams: [],
+      unknownCounts: {},
+      userSnippets: {},
+      autocorrectLog: [],
+      punctuationUndoCounts: {},
+      suggestionDismissals: {},
+      typingStats: {
+        version: emptyStats.version,
+        totalCorrections: 0,
+        totalSuggestionsAccepted: 0,
+        totalCharsSaved: 0,
+        totalUndos: 0,
+        daily: {},
+        typoPairs: {},
+        keyMisses: {},
+        speedWindow: []
+      },
+      usageMetrics: serializeUsageMetrics(emptyMetrics)
+    }
+  };
+}
+
+async function performFullReset() {
+  const resetEpoch = ++storageResetEpoch;
+  cancelAllPendingPersistTimers();
+
+  const inflight = [...pendingStorageWrites, ...pendingIdbWrites];
+  if (inflight.length > 0) {
+    await Promise.allSettled(inflight);
+  }
+  cancelAllPendingPersistTimers();
+
+  const { freshSettings, payload } = buildFullResetPayload();
+
+  pendingSelfTypingStatsWrites += 1;
+  pendingSelfUsageMetricsWrites += 1;
+  try {
+    await storageLocalClearAsync();
+    await storageLocalSetAsync(payload, resetEpoch);
+  } finally {
+    pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
+    pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
+  }
+
+  const idbResult = await clearIndexSnapshotsIDB();
+  if (idbResult && idbResult.ok === false) {
+    throw new Error(idbResult.error || 'Failed to clear IndexedDB cache');
+  }
+
+  userDict = Object.create(null);
+  ignoredWords = Object.create(null);
+  suppressedAutocorrects = Object.create(null);
+  userBoosts = Object.create(null);
+  userBoostTimestamps = Object.create(null);
+  unknownCounts = Object.create(null);
+  flatBigrams = new Map();
+  bigramsByPrev = new Map();
+  flatTrigrams = new Map();
+  trigramsByPair = new Map();
+  suggestionDismissals = Object.create(null);
+  dismissalsByPrefix = new Map();
+  autocorrectLog = [];
+  typingStats = createEmptyTypingStats();
+  resetUsageMetricsState();
+  learningActionLedger.clear();
+  undoneActionIds.clear();
+  cancelledActionIds.clear();
+  incognitoIgnoredByScope.clear();
+  incognitoSuppressedWordsByScope.clear();
+  incognitoSuppressedPairsByScope.clear();
+  engineLatencySumMs = 0;
+  engineLatencyCount = 0;
+  e2eLatencySumMs = 0;
+  e2eLatencyCount = 0;
+  bgSettings = freshSettings;
+  activeLanguageIds = freshSettings.enabledLanguages.slice();
+
+  rebuildPersonalKeyDiscounts({ resetVersion: true });
+  rebuildUserDictCache();
+  rebuildUserBoostsCache();
+  rebuildIgnoredWordsCache();
+  rebuildSuppressedAutocorrectsCache();
+  rebuildSuggestionDismissalsCache();
+  invalidateQueryCache();
+
+  return { ok: true, settings: freshSettings, idbCleared: Boolean(idbResult && idbResult.cleared) };
 }
 function loadStarterBigrams() {
   if (starterBigramsPromise) {
@@ -2113,32 +3572,41 @@ async function readNgramsCacheFromIDB(cacheKey) {
   });
 }
 
-async function writeNgramsCacheToIDB(cacheKey, buffer, compressedBytes) {
-  const db = await openIndexCacheDB();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
-      tx.objectStore(INDEX_CACHE_STORE_NAME).put({
-        cacheKey,
-        schema: NGRAMS_CACHE_SCHEMA,
-        buffer,
-        compressedBytes: Number(compressedBytes) || 0,
-        savedAt: Date.now()
-      });
-      tx.oncomplete = () => {
-        try { db.close(); } catch (_) {}
-        resolve(true);
-      };
-      tx.onerror = () => {
+async function writeNgramsCacheToIDB(cacheKey, buffer, compressedBytes, expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+  const p = (async () => {
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+    const db = await openIndexCacheDB();
+    if (!db) return false;
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) {
+      try { db.close(); } catch (_) {}
+      return false;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+        tx.objectStore(INDEX_CACHE_STORE_NAME).put({
+          cacheKey,
+          schema: NGRAMS_CACHE_SCHEMA,
+          buffer,
+          compressedBytes: Number(compressedBytes) || 0,
+          savedAt: Date.now()
+        });
+        tx.oncomplete = () => {
+          try { db.close(); } catch (_) {}
+          resolve(true);
+        };
+        tx.onerror = () => {
+          try { db.close(); } catch (_) {}
+          resolve(false);
+        };
+      } catch (_) {
         try { db.close(); } catch (_) {}
         resolve(false);
-      };
-    } catch (_) {
-      try { db.close(); } catch (_) {}
-      resolve(false);
-    }
-  });
+      }
+    });
+  })();
+  return trackIdbWritePromise(p);
 }
 
 function loadCorpusNgrams() {
@@ -2185,7 +3653,8 @@ function loadCorpusNgrams() {
       corpusNgramsBytes = Number(item.compressedBytes) || 0;
       corpusNgramsFromCache = false;
       corpusNgramsLoadMs = performance.now() - t0;
-      writeNgramsCacheToIDB(NGRAMS_CACHE_KEY, item.buffer, corpusNgramsBytes).catch(() => {});
+      const ngramsWriteEpoch = storageResetEpoch;
+      writeNgramsCacheToIDB(NGRAMS_CACHE_KEY, item.buffer, corpusNgramsBytes, ngramsWriteEpoch).catch(() => {});
       debugLog(
         `[T9] Бинарные N-граммы загружены: биграмм ${parsed.biKeyCount} (${parsed.biEntryCount}), триграмм ${parsed.triKeyCount} (${parsed.triEntryCount}), Verb->Obj ${parsed.voKeyCount} (${parsed.voEntryCount}) за ${corpusNgramsLoadMs.toFixed(1)} мс`
       );
@@ -2278,32 +3747,41 @@ async function readRuMorphFromIDB(cacheKey) {
   });
 }
 
-async function writeRuMorphToIDB(cacheKey, buffer, compressedBytes) {
-  const db = await openIndexCacheDB();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
-      tx.objectStore(INDEX_CACHE_STORE_NAME).put({
-        cacheKey,
-        schema: RU_MORPH_CACHE_SCHEMA,
-        buffer,
-        compressedBytes: Number(compressedBytes) || 0,
-        savedAt: Date.now()
-      });
-      tx.oncomplete = () => {
-        try { db.close(); } catch (_) {}
-        resolve(true);
-      };
-      tx.onerror = () => {
+async function writeRuMorphToIDB(cacheKey, buffer, compressedBytes, expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+  const p = (async () => {
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+    const db = await openIndexCacheDB();
+    if (!db) return false;
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) {
+      try { db.close(); } catch (_) {}
+      return false;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+        tx.objectStore(INDEX_CACHE_STORE_NAME).put({
+          cacheKey,
+          schema: RU_MORPH_CACHE_SCHEMA,
+          buffer,
+          compressedBytes: Number(compressedBytes) || 0,
+          savedAt: Date.now()
+        });
+        tx.oncomplete = () => {
+          try { db.close(); } catch (_) {}
+          resolve(true);
+        };
+        tx.onerror = () => {
+          try { db.close(); } catch (_) {}
+          resolve(false);
+        };
+      } catch (_) {
         try { db.close(); } catch (_) {}
         resolve(false);
-      };
-    } catch (_) {
-      try { db.close(); } catch (_) {}
-      resolve(false);
-    }
-  });
+      }
+    });
+  })();
+  return trackIdbWritePromise(p);
 }
 
 function loadRuMorph() {
@@ -2346,7 +3824,8 @@ function loadRuMorph() {
       ruMorph = parsed;
       ruMorphBytes = Number(item.compressedBytes) || 0;
       ruMorphFromCache = false;
-      writeRuMorphToIDB(RU_MORPH_CACHE_KEY, item.buffer, ruMorphBytes).catch(() => {});
+      const morphWriteEpoch = storageResetEpoch;
+      writeRuMorphToIDB(RU_MORPH_CACHE_KEY, item.buffer, ruMorphBytes, morphWriteEpoch).catch(() => {});
       debugLog(
         `[T9] Морфопакет RU загружен: сущ. ${parsed.nounLemmaCount}, прил. ${parsed.adjLemmaCount}, основ гл. ${parsed.verbStemCount}`
       );
@@ -2392,32 +3871,41 @@ async function readNeuralLmFromIDB(cacheKey) {
   });
 }
 
-async function writeNeuralLmToIDB(cacheKey, buffer, compressedBytes) {
-  const db = await openIndexCacheDB();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
-      tx.objectStore(INDEX_CACHE_STORE_NAME).put({
-        cacheKey,
-        schema: NEURAL_LM_CACHE_SCHEMA,
-        buffer,
-        compressedBytes: Number(compressedBytes) || 0,
-        savedAt: Date.now()
-      });
-      tx.oncomplete = () => {
-        try { db.close(); } catch (_) {}
-        resolve(true);
-      };
-      tx.onerror = () => {
+async function writeNeuralLmToIDB(cacheKey, buffer, compressedBytes, expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+  const p = (async () => {
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+    const db = await openIndexCacheDB();
+    if (!db) return false;
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) {
+      try { db.close(); } catch (_) {}
+      return false;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+        tx.objectStore(INDEX_CACHE_STORE_NAME).put({
+          cacheKey,
+          schema: NEURAL_LM_CACHE_SCHEMA,
+          buffer,
+          compressedBytes: Number(compressedBytes) || 0,
+          savedAt: Date.now()
+        });
+        tx.oncomplete = () => {
+          try { db.close(); } catch (_) {}
+          resolve(true);
+        };
+        tx.onerror = () => {
+          try { db.close(); } catch (_) {}
+          resolve(false);
+        };
+      } catch (_) {
         try { db.close(); } catch (_) {}
         resolve(false);
-      };
-    } catch (_) {
-      try { db.close(); } catch (_) {}
-      resolve(false);
-    }
-  });
+      }
+    });
+  })();
+  return trackIdbWritePromise(p);
 }
 
 function loadNeuralLm() {
@@ -2473,7 +3961,8 @@ function loadNeuralLm() {
       neuralLmBytes = Number(item.compressedBytes) || 0;
       neuralLmFromCache = false;
       neuralLmLoadMs = performance.now() - fetchStartedAt;
-      writeNeuralLmToIDB(NEURAL_LM_CACHE_KEY, item.buffer, neuralLmBytes).catch(() => {});
+      const neuralWriteEpoch = storageResetEpoch;
+      writeNeuralLmToIDB(NEURAL_LM_CACHE_KEY, item.buffer, neuralLmBytes, neuralWriteEpoch).catch(() => {});
       debugLog(
         `[T9] Нейрореранкер загружен: ${parsed.vocabSize} слов (RU: ${parsed.ruCount}, EN: ${parsed.enCount}, dim=${parsed.dim}) за ${neuralLmLoadMs.toFixed(1)} мс`
       );
@@ -2543,47 +4032,67 @@ async function readIndexSnapshotFromIDB(cacheKey) {
   });
 }
 
-async function writeIndexSnapshotToIDB(cacheKey, payload) {
-  const db = await openIndexCacheDB();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
-      const store = tx.objectStore(INDEX_CACHE_STORE_NAME);
-      store.put({ ...payload, cacheKey, schema: INDEX_SNAPSHOT_SCHEMA, savedAt: Date.now() });
-      tx.oncomplete = () => {
-        try { db.close(); } catch (_) {}
-        resolve(true);
-      };
-      tx.onerror = () => {
+async function writeIndexSnapshotToIDB(cacheKey, payload, expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+  const p = (async () => {
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+    const db = await openIndexCacheDB();
+    if (!db) return false;
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) {
+      try { db.close(); } catch (_) {}
+      return false;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(INDEX_CACHE_STORE_NAME);
+        store.put({ ...payload, cacheKey, schema: INDEX_SNAPSHOT_SCHEMA, savedAt: Date.now() });
+        tx.oncomplete = () => {
+          try { db.close(); } catch (_) {}
+          resolve(true);
+        };
+        tx.onerror = () => {
+          try { db.close(); } catch (_) {}
+          resolve(false);
+        };
+      } catch (_) {
         try { db.close(); } catch (_) {}
         resolve(false);
-      };
-    } catch (_) {
-      try { db.close(); } catch (_) {}
-      resolve(false);
-    }
-  });
+      }
+    });
+  })();
+  return trackIdbWritePromise(p);
 }
 
 async function clearIndexSnapshotsIDB() {
+  if (typeof indexedDB === 'undefined' || !indexedDB || typeof indexedDB.open !== 'function') {
+    return { ok: true, skipped: true, cleared: false };
+  }
   const db = await openIndexCacheDB();
-  if (!db) return false;
+  if (!db) {
+    return { ok: false, cleared: false, error: 'Failed to open IndexedDB cache' };
+  }
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
       tx.objectStore(INDEX_CACHE_STORE_NAME).clear();
       tx.oncomplete = () => {
         try { db.close(); } catch (_) {}
-        resolve(true);
+        resolve({ ok: true, cleared: true });
       };
       tx.onerror = () => {
+        const errMsg = tx.error ? String(tx.error) : 'IndexedDB clear transaction failed';
         try { db.close(); } catch (_) {}
-        resolve(false);
+        resolve({ ok: false, cleared: false, error: errMsg });
       };
-    } catch (_) {
+      tx.onabort = () => {
+        const errMsg = tx.error ? String(tx.error) : 'IndexedDB clear transaction aborted';
+        try { db.close(); } catch (_) {}
+        resolve({ ok: false, cleared: false, error: errMsg });
+      };
+    } catch (err) {
       try { db.close(); } catch (_) {}
-      resolve(false);
+      resolve({ ok: false, cleared: false, error: String(err) });
     }
   });
 }
@@ -2715,15 +4224,20 @@ async function loadDictionaries(targetLangIds, gen) {
   index.loadedFromCache = false;
 
   // Асинхронно сохраняем снапшот в IndexedDB (без дублирующего norms — он быстро восстанавливается при пробуждении).
-  writeIndexSnapshotToIDB(snapshotKey, {
-    words: index.words,
-    freqs: index.freqs,
-    wordLangIdx: index.wordLangIdx,
-    sortedIndices: index.sortedIndices,
-    langCounts,
-    dictBytes: totalDictBytes,
-    dictBytesByLang
-  }).catch(() => {});
+  const snapWriteEpoch = storageResetEpoch;
+  writeIndexSnapshotToIDB(
+    snapshotKey,
+    {
+      words: index.words,
+      freqs: index.freqs,
+      wordLangIdx: index.wordLangIdx,
+      sortedIndices: index.sortedIndices,
+      langCounts,
+      dictBytes: totalDictBytes,
+      dictBytesByLang
+    },
+    snapWriteEpoch
+  ).catch(() => {});
 
   debugLog(
     `[T9] Базовый индекс готов (${cleanIds.join(',')}): ${index.totalWords} слов (RU: ${index.ruWords}, EN: ${index.enWords}), распаковка: ${index.decompressMs.toFixed(1)} мс, базовый старт: ${index.loadTimeMs.toFixed(1)} мс (горячее ядро SymSpell готово, остаток фоном)`
@@ -2843,24 +4357,76 @@ function applyCaseForSelection(replacement, source) {
   return replacement;
 }
 
-const RU_FIX_SEL_NO_COMMA_PREV = new Set([
-  'и', 'или', 'но', 'а', 'да', 'ну', 'ни', 'не', 'же', 'бы', 'ли',
-  'что', 'чтобы', 'чтоб', 'если', 'хотя', 'хоть', 'когда', 'пока',
-  'ведь', 'зато', 'однако', 'либо', 'то', 'вот', 'только', 'лишь',
-  'в', 'во', 'на', 'с', 'со', 'к', 'ко', 'о', 'об', 'обо', 'у',
-  'от', 'ото', 'до', 'из', 'изо', 'за', 'по', 'при', 'без', 'для',
-  'над', 'под', 'про', 'через', 'перед', 'между', 'после'
-]);
-const RU_FIX_SEL_COMMA_BEFORE_SINGLE = new Set([
-  'но', 'однако', 'зато', 'чтобы', 'чтоб', 'хотя', 'поскольку', 'причём', 'причем'
-]);
-const RU_FIX_SEL_COMMA_BEFORE_PAIR = new Set([
-  'потому\tчто', 'так\tкак', 'несмотря\tна', 'как\tбудто'
-]);
+function buildPunctuationRuleOptions(opts) {
+  const o = opts || {};
+  return {
+    punctuationMode: bgSettings.punctuationMode,
+    typographySpaces: o.typographySpaces !== undefined ? Boolean(o.typographySpaces) : bgSettings.typographySpaces !== false,
+    typographyQuotes: o.typographyQuotes !== undefined ? Boolean(o.typographyQuotes) : bgSettings.typographyQuotes !== false,
+    typographyEllipsis: o.typographyEllipsis !== undefined ? Boolean(o.typographyEllipsis) : bgSettings.typographyEllipsis !== false,
+    typographyDash: o.typographyDash !== undefined ? Boolean(o.typographyDash) : bgSettings.typographyDash !== false,
+    typographyRanges: o.typographyRanges !== undefined ? Boolean(o.typographyRanges) : bgSettings.typographyRanges !== false,
+    isFiniteVerb: (word) => {
+      if (!ruMorph) return null;
+      if (ENGINE.lookupRuVerb(word, ruMorph)) return true;
+      if (ruMorph.nounMap.has(word) || ruMorph.adjMap.has(word)) return false;
+      return null;
+    },
+    nominalReadings: (word) => ruMorph ? ENGINE.analyzeRuNominalWord(word, word.toLocaleLowerCase('ru').replace(/ё/g, 'е'), ruMorph) : null,
+    nominalListCompatible: (items) => {
+      if (!ruMorph || !Array.isArray(items) || items.length < 3) return false;
+      const lists = items.map((word) => ENGINE.analyzeRuNominalWord(
+        word,
+        word.toLocaleLowerCase('ru').replace(/ё/g, 'е'),
+        ruMorph
+      ));
+      if (lists.some((list) => !Array.isArray(list))) return false;
+      let common = 0x7fffffff;
+      for (const list of lists) {
+        let wordCases = 0;
+        for (const reading of list) {
+          if (reading.pos === 'noun') wordCases |= reading.caseMask;
+        }
+        common &= wordCases;
+      }
+      return Boolean(common & ~ENGINE.RU_CASE_NOM);
+    }
+  };
+}
 
 function fixSelectedText(index, rawText, opts = {}) {
   if (typeof rawText !== 'string' || !rawText || rawText.length > 4000) {
-    return { fixedText: typeof rawText === 'string' ? rawText : '', changedCount: 0 };
+    return { fixedText: typeof rawText === 'string' ? rawText : '', changedCount: 0, edits: [] };
+  }
+
+  const enableSmartCommas =
+    opts.smartRussianCommas !== undefined
+      ? Boolean(opts.smartRussianCommas)
+      : bgSettings.smartRussianCommas !== false;
+  const enabledLanguages = Array.isArray(opts.enabledLanguages) ? opts.enabledLanguages : bgSettings.enabledLanguages;
+  const canUsePunctuationRules =
+    enableSmartCommas &&
+    (!Array.isArray(enabledLanguages) || enabledLanguages.includes('ru')) &&
+    typeof T9_PUNCTUATION_RULES !== 'undefined';
+
+  // Явное действие «Пунктуация» в мини-панели: только знаки и типографика,
+  // слова, разметка и абзацы не меняются. Превью возвращает список правок.
+  if (opts.punctuationOnly) {
+    if (!canUsePunctuationRules) return { fixedText: rawText, changedCount: 0, edits: [] };
+    const punctuation = T9_PUNCTUATION_RULES.apply(rawText, buildPunctuationRuleOptions(opts));
+    return {
+      fixedText: punctuation.text,
+      changedCount: punctuation.edits.length,
+      edits: punctuation.edits.map((edit) => ({
+        start: edit.start,
+        end: edit.end,
+        original: edit.original,
+        replacement: edit.replacement,
+        reason: edit.reason,
+        category: edit.category,
+        subtype: edit.subtype || ''
+      }))
+    };
   }
 
   const parts = rawText.split(/(\s+)/);
@@ -3013,33 +4579,24 @@ function fixSelectedText(index, rawText, opts = {}) {
     }
 
     if (res && res.ok && res.autocorrect) {
-      if (
-        res.replacePrevWord &&
-        prevTokenPartIdx >= 0 &&
-        !prevTrail &&
-        !lead &&
-        i > 0 &&
-        parts[i - 1] === ' '
-      ) {
-        if (res.prevReplacement) {
+      if (res.replacePrevWord) {
+        // Ответ относится к паре целиком. При несовпадении границ пропускаем
+        // его, сохраняя текущее слово в истории для следующего запроса.
+        const canEditPair = i >= 2 && prevTokenPartIdx === i - 2 &&
+          !prevTrail && !lead && parts[i - 1] === ' ' &&
+          parts[prevTokenPartIdx] === prevLead + prevRawCore;
+        if (canEditPair && res.prevReplacement) {
           const fixedPrev = applyCaseForSelection(res.prevReplacement, prevRawCore);
           if (fixedPrev !== prevRawCore) {
-            const prevChunkNow = parts[prevTokenPartIdx];
-            if (prevChunkNow === prevLead + prevRawCore) {
-              parts[prevTokenPartIdx] = prevLead + fixedPrev;
-            } else if (prevChunkNow.endsWith(prevRawCore)) {
-              parts[prevTokenPartIdx] =
-                prevChunkNow.slice(0, prevChunkNow.length - prevRawCore.length) + fixedPrev;
-            }
+            parts[prevTokenPartIdx] = prevLead + fixedPrev;
             prevWord = fixedPrev.toLowerCase();
             prevRawCore = fixedPrev;
             changedCount += 1;
           }
-        } else {
+        } else if (canEditPair) {
           const mergedWord = applyCaseForSelection(res.autocorrect, prevRawCore);
-          parts[prevTokenPartIdx] = prevLead + mergedWord + trail;
-          parts[i - 1] = '';
-          parts[i] = '';
+          parts.splice(prevTokenPartIdx, 3, prevLead + mergedWord + trail);
+          i = prevTokenPartIdx;
           changedCount += 1;
           if (/[.!?…\n]/.test(trail) || (i + 1 < parts.length && /\n/.test(parts[i + 1]))) {
             resetPrev(true);
@@ -3059,7 +4616,14 @@ function fixSelectedText(index, rawText, opts = {}) {
       } else if (res.autocorrect.toLowerCase() !== core.toLowerCase()) {
         const replaced = applyCaseForSelection(res.autocorrect, core);
         if (replaced !== core) {
-          parts[i] = lead + replaced + trail;
+          // После split следующая правка должна затрагивать только последнее
+          // слово. Сохраняем чередование слов и разделителей и для прохода запятых.
+          const fragments = replaced.split(/(\s+)/);
+          fragments[0] = lead + fragments[0];
+          fragments[fragments.length - 1] += trail;
+          parts.splice(i, 1, ...fragments);
+          i += fragments.length - 1;
+          if (fragments.length > 1) lead = '';
           changedCount += 1;
           core = replaced;
         }
@@ -3079,51 +4643,18 @@ function fixSelectedText(index, rawText, opts = {}) {
     }
   }
 
-  // Безопасный проход умных русских запятых для выделенного абзаца (перед союзами «но», «однако», «чтобы», «потому что», «так как» и т.д.)
-  const enableSmartCommas =
-    opts.smartRussianCommas !== undefined
-      ? Boolean(opts.smartRussianCommas)
-      : bgSettings.smartRussianCommas !== false;
-  if (enableSmartCommas && (!opts.aggressiveness || opts.aggressiveness !== 'soft')) {
-    const tokIndices = [];
-    for (let i = 0; i < parts.length; i += 2) {
-      if (parts[i]) tokIndices.push(i);
-    }
-    for (let t = 1; t < tokIndices.length; t += 1) {
-      const idxCurr = tokIndices[t];
-      const idxPrev = tokIndices[t - 1];
-      if (idxCurr - idxPrev !== 2 || parts[idxCurr - 1] !== ' ') continue;
-      const prevStr = parts[idxPrev];
-      const currStr = parts[idxCurr];
-      if (!/[а-яёА-ЯЁ]$/.test(prevStr)) continue;
-      const mPrev = prevStr.match(/([а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)*)$/);
-      const mCurr = currStr.match(/^([а-яёА-ЯЁ]+)([.,!?;:»")]*)$/);
-      if (!mPrev || !mCurr) continue;
-      const pLow = mPrev[1].toLowerCase();
-      const cLow = mCurr[1].toLowerCase();
-      if (RU_FIX_SEL_NO_COMMA_PREV.has(pLow)) continue;
-
-      let needComma = RU_FIX_SEL_COMMA_BEFORE_SINGLE.has(cLow);
-      if (!needComma && t + 1 < tokIndices.length) {
-        const idxNext = tokIndices[t + 1];
-        if (idxNext - idxCurr === 2 && parts[idxNext - 1] === ' ' && !mCurr[2]) {
-          const mNext = parts[idxNext].match(/^([а-яёА-ЯЁ]+)/);
-          if (mNext && RU_FIX_SEL_COMMA_BEFORE_PAIR.has(`${cLow}\t${mNext[1].toLowerCase()}`)) {
-            needComma = true;
-          }
-        }
-      }
-      if (needComma) {
-        parts[idxPrev] = `${prevStr},`;
-        changedCount += 1;
-      }
+  if (canUsePunctuationRules && (!opts.aggressiveness || opts.aggressiveness !== 'soft')) {
+    const punctuation = T9_PUNCTUATION_RULES.apply(parts.join(''), buildPunctuationRuleOptions(opts));
+    if (punctuation.edits.length) {
+      changedCount += punctuation.edits.length;
+      return { fixedText: punctuation.text, changedCount };
     }
   }
 
   return { fixedText: parts.join(''), changedCount };
 }
 
-function addWordToUserDict(rawWord, source, allowDigits) {
+function addWordToUserDict(rawWord, source, allowDigits, mutations) {
   const word = String(rawWord || '').trim().toLowerCase();
   if (!isLearnableWord(word, allowDigits)) {
     return { added: false, reason: 'invalid' };
@@ -3133,19 +4664,30 @@ function addWordToUserDict(rawWord, source, allowDigits) {
   }
 
   const existing = userDict[word];
+  const hadUnknown = Object.prototype.hasOwnProperty.call(unknownCounts, word);
+  const prevUnknownCount = hadUnknown ? Number(unknownCounts[word]) || 0 : 0;
   if (existing) {
-    existing.count = (Number(existing.count) || 1) + 1;
+    const prevCount = Number(existing.count) || 1;
+    const prevAddedAt = Number(existing.addedAt) || 0;
+    existing.count = prevCount + 1;
     existing.addedAt = Date.now();
+    if (Array.isArray(mutations)) {
+      mutations.push({ kind: 'userDict_inc', word, delta: 1, prevCount, prevAddedAt });
+    }
   } else {
+    const initialCount = source === 'auto' ? 2 : 1;
     userDict[word] = {
       word,
-      count: source === 'auto' ? 2 : 1,
+      count: initialCount,
       source: source || 'manual',
       addedAt: Date.now()
     };
+    if (Array.isArray(mutations)) {
+      mutations.push({ kind: 'userDict_add', word, initialCount, hadUnknown, prevUnknownCount });
+    }
   }
 
-  if (Object.prototype.hasOwnProperty.call(unknownCounts, word)) {
+  if (hadUnknown) {
     delete unknownCounts[word];
     schedulePersistUnknown();
   }
@@ -3216,30 +4758,220 @@ function addIgnoredWord(rawWord) {
 
   invalidateQueryCache();
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-    chrome.storage.local.set(storagePatch);
+    storageLocalSetAsync(storagePatch, storageResetEpoch).catch(() => {});
   }
   return { added: true, alreadyExisted: existed, word };
 }
 
-function recordSelectionBoost(rawWord) {
-  if (!bgSettings.learningEnabled) return;
+function recordSelectionBoost(rawWord, mutations) {
+  if (!bgSettings.learningEnabled) return false;
   const word = String(rawWord || '').trim().toLowerCase();
-  if (!isLearnableWord(word, !bgSettings.ignoreWordsWithDigits) || isIgnoredWord(word)) return;
+  if (!isLearnableWord(word, !bgSettings.ignoreWordsWithDigits) || isIgnoredWord(word)) return false;
 
   const now = Date.now();
-  const nextBoost = (Number(userBoosts[word]) || 0) + 1;
+  const hadBoost = Object.prototype.hasOwnProperty.call(userBoosts, word);
+  const prevBoost = hadBoost ? Number(userBoosts[word]) || 0 : 0;
+  const hadTimestamp = Object.prototype.hasOwnProperty.call(userBoostTimestamps, word);
+  const prevTimestamp = hadTimestamp ? Number(userBoostTimestamps[word]) || 0 : 0;
+  const nextBoost = prevBoost + 1;
   userBoosts[word] = nextBoost;
   userBoostTimestamps[word] = now;
   updateUserBoostCacheEntry(word, nextBoost, now);
   schedulePersistBoosts();
 
+  if (Array.isArray(mutations)) {
+    mutations.push({
+      kind: 'boost',
+      word,
+      delta: 1,
+      hadBoost,
+      prevBoost,
+      hadTimestamp,
+      prevTimestamp
+    });
+  }
+
   if (userDict[word]) {
-    userDict[word].count = (Number(userDict[word].count) || 1) + 1;
+    const prevCount = Number(userDict[word].count) || 1;
+    const prevAddedAt = Number(userDict[word].addedAt) || 0;
+    userDict[word].count = prevCount + 1;
     userDict[word].addedAt = now;
+    if (Array.isArray(mutations)) {
+      mutations.push({ kind: 'userDict_inc', word, delta: 1, prevCount, prevAddedAt });
+    }
     rebuildUserDictCache();
     persistUserDictImmediate();
   }
   invalidateQueryCacheForWord(word);
+  return true;
+}
+
+function markActionCancelled(actionId) {
+  const id = actionId ? String(actionId) : '';
+  if (!id) return;
+  cancelledActionIds.add(id);
+  if (cancelledActionIds.size > MAX_UNDONE_ACTION_IDS) {
+    const oldest = cancelledActionIds.values().next().value;
+    if (oldest !== undefined) cancelledActionIds.delete(oldest);
+  }
+}
+
+function storeLearningAction(actionId, mutations) {
+  const id = actionId ? String(actionId) : '';
+  if (!id) return;
+  learningActionLedger.set(id, {
+    rolledBack: false,
+    mutations: Array.isArray(mutations) ? mutations : []
+  });
+  if (learningActionLedger.size > MAX_LEARNING_ACTION_LEDGER) {
+    const oldest = learningActionLedger.keys().next().value;
+    if (oldest !== undefined) learningActionLedger.delete(oldest);
+  }
+}
+
+function rollbackLearningAction(actionId) {
+  const id = actionId ? String(actionId) : '';
+  if (!id) return { found: false, rolledBack: false, revertedCount: 0 };
+  markActionCancelled(id);
+  const entry = learningActionLedger.get(id);
+  if (!entry) {
+    return { found: false, rolledBack: false, revertedCount: 0 };
+  }
+  if (entry.rolledBack) {
+    return { found: true, rolledBack: false, duplicate: true, revertedCount: 0 };
+  }
+  entry.rolledBack = true;
+
+  const list = entry.mutations || [];
+  let revertedCount = 0;
+  let dirtyBoosts = false;
+  let dirtyDict = false;
+  let dirtyUnknown = false;
+  let dirtyBigrams = false;
+  let dirtyTrigrams = false;
+
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const m = list[i];
+    if (!m) continue;
+    if (m.kind === 'trigram') {
+      const pairKey = `${m.prev2}\t${m.prev1}`;
+      const triKey = `${pairKey}\t${m.next}`;
+      const triRec = flatTrigrams.get(triKey);
+      if (triRec) {
+        triRec.count = (Number(triRec.count) || 1) - (m.delta || 1);
+        const tBucket = trigramsByPair.get(pairKey);
+        if (triRec.count <= 0) {
+          flatTrigrams.delete(triKey);
+          if (tBucket) {
+            const idx = tBucket.indexOf(triRec);
+            if (idx !== -1) tBucket.splice(idx, 1);
+            if (tBucket.length === 0) trigramsByPair.delete(pairKey);
+          }
+        } else {
+          if (triRec.count === m.prevCount && m.prevUpdatedAt) {
+            triRec.updatedAt = m.prevUpdatedAt;
+          }
+          if (tBucket) tBucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
+        }
+        dirtyTrigrams = true;
+        revertedCount += 1;
+        invalidateQueryCacheForPair(m.prev1, m.next);
+      }
+    } else if (m.kind === 'bigram') {
+      const biKey = `${m.prev}\t${m.next}`;
+      const biRec = flatBigrams.get(biKey);
+      if (biRec) {
+        biRec.count = (Number(biRec.count) || 1) - (m.delta || 1);
+        const bucket = bigramsByPrev.get(m.prev);
+        if (biRec.count <= 0) {
+          flatBigrams.delete(biKey);
+          if (bucket) {
+            const idx = bucket.indexOf(biRec);
+            if (idx !== -1) bucket.splice(idx, 1);
+            if (bucket.length === 0) bigramsByPrev.delete(m.prev);
+          }
+        } else {
+          if (biRec.count === m.prevCount && m.prevUpdatedAt) {
+            biRec.updatedAt = m.prevUpdatedAt;
+          }
+          if (bucket) bucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
+        }
+        dirtyBigrams = true;
+        revertedCount += 1;
+        invalidateQueryCacheForPair(m.prev, m.next);
+      }
+    } else if (m.kind === 'boost') {
+      if (Object.prototype.hasOwnProperty.call(userBoosts, m.word)) {
+        const nextBoost = (Number(userBoosts[m.word]) || 0) - (m.delta || 1);
+        if (nextBoost <= 0) {
+          delete userBoosts[m.word];
+          delete userBoostTimestamps[m.word];
+          updateUserBoostCacheEntry(m.word, 0, 0);
+        } else {
+          userBoosts[m.word] = nextBoost;
+          if (nextBoost === m.prevBoost && m.hadTimestamp) {
+            userBoostTimestamps[m.word] = m.prevTimestamp;
+          }
+          updateUserBoostCacheEntry(m.word, nextBoost, Number(userBoostTimestamps[m.word]) || 0);
+        }
+        dirtyBoosts = true;
+        revertedCount += 1;
+        invalidateQueryCacheForWord(m.word);
+      }
+    } else if (m.kind === 'userDict_inc') {
+      const rec = userDict[m.word];
+      if (rec) {
+        const curCount = Number(rec.count) || 1;
+        const nextCount = Math.max(1, curCount - (m.delta || 1));
+        rec.count = nextCount;
+        if (nextCount === m.prevCount && m.prevAddedAt) {
+          rec.addedAt = m.prevAddedAt;
+        }
+        dirtyDict = true;
+        revertedCount += 1;
+        invalidateQueryCacheForWord(m.word);
+      }
+    } else if (m.kind === 'userDict_add') {
+      const rec = userDict[m.word];
+      if (rec) {
+        const curCount = Number(rec.count) || 1;
+        if (curCount <= (m.initialCount || 1)) {
+          delete userDict[m.word];
+          if (m.hadUnknown && m.prevUnknownCount > 0) {
+            unknownCounts[m.word] = m.prevUnknownCount;
+            dirtyUnknown = true;
+          }
+        } else {
+          rec.count = Math.max(1, curCount - (m.initialCount || 1));
+        }
+        dirtyDict = true;
+        revertedCount += 1;
+        invalidateQueryCache();
+      }
+    } else if (m.kind === 'unknown_inc') {
+      if (Object.prototype.hasOwnProperty.call(unknownCounts, m.word)) {
+        const nextUnknown = (Number(unknownCounts[m.word]) || 0) - (m.delta || 1);
+        if (nextUnknown <= 0) {
+          delete unknownCounts[m.word];
+        } else {
+          unknownCounts[m.word] = nextUnknown;
+        }
+        dirtyUnknown = true;
+        revertedCount += 1;
+      }
+    }
+  }
+
+  if (dirtyBoosts) schedulePersistBoosts();
+  if (dirtyDict) {
+    rebuildUserDictCache();
+    persistUserDictImmediate();
+  }
+  if (dirtyUnknown) schedulePersistUnknown();
+  if (dirtyBigrams) schedulePersistBigrams();
+  if (dirtyTrigrams) schedulePersistTrigrams();
+
+  return { found: true, rolledBack: revertedCount > 0, revertedCount };
 }
 
 function rollbackSingleTokenLearning(word, prev, prev2) {
@@ -3324,8 +5056,8 @@ function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
   }
 }
 
-function recordBigramPair(rawPrev, rawNext) {
-  if (!bgSettings.learningEnabled) return;
+function recordBigramPair(rawPrev, rawNext, mutations) {
+  if (!bgSettings.learningEnabled) return false;
   const prev = String(rawPrev || '').trim().toLowerCase();
   const next = String(rawNext || '').trim().toLowerCase();
   const allowDigits = !bgSettings.ignoreWordsWithDigits;
@@ -3335,12 +5067,15 @@ function recordBigramPair(rawPrev, rawNext) {
     isIgnoredWord(prev) ||
     isIgnoredWord(next)
   ) {
-    return;
+    return false;
   }
 
   const key = `${prev}\t${next}`;
   const now = Date.now();
   let rec = flatBigrams.get(key);
+  const existed = Boolean(rec);
+  const prevCount = existed ? Number(rec.count) || 0 : 0;
+  const prevUpdatedAt = existed ? Number(rec.updatedAt) || 0 : 0;
 
   if (rec) {
     rec.count += 1;
@@ -3378,12 +5113,17 @@ function recordBigramPair(rawPrev, rawNext) {
     bucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
   }
 
+  if (Array.isArray(mutations)) {
+    mutations.push({ kind: 'bigram', prev, next, delta: 1, existed, prevCount, prevUpdatedAt });
+  }
+
   schedulePersistBigrams();
   invalidateQueryCacheForPair(prev, next);
+  return true;
 }
 
-function recordTrigramTriple(rawPrev2, rawPrev1, rawNext) {
-  if (!bgSettings.learningEnabled) return;
+function recordTrigramTriple(rawPrev2, rawPrev1, rawNext, mutations) {
+  if (!bgSettings.learningEnabled) return false;
   const prev2 = String(rawPrev2 || '').trim().toLowerCase();
   const prev1 = String(rawPrev1 || '').trim().toLowerCase();
   const next = String(rawNext || '').trim().toLowerCase();
@@ -3396,13 +5136,16 @@ function recordTrigramTriple(rawPrev2, rawPrev1, rawNext) {
     isIgnoredWord(prev1) ||
     isIgnoredWord(next)
   ) {
-    return;
+    return false;
   }
 
   const pairKey = `${prev2}\t${prev1}`;
   const key = `${pairKey}\t${next}`;
   const now = Date.now();
   let rec = flatTrigrams.get(key);
+  const existed = Boolean(rec);
+  const prevCount = existed ? Number(rec.count) || 0 : 0;
+  const prevUpdatedAt = existed ? Number(rec.updatedAt) || 0 : 0;
 
   if (rec) {
     rec.count += 1;
@@ -3440,23 +5183,36 @@ function recordTrigramTriple(rawPrev2, rawPrev1, rawNext) {
     bucket.sort((a, b) => b.count - a.count || b.updatedAt - a.updatedAt);
   }
 
+  if (Array.isArray(mutations)) {
+    mutations.push({ kind: 'trigram', prev2, prev1, next, delta: 1, existed, prevCount, prevUpdatedAt });
+  }
+
   schedulePersistTrigrams();
   invalidateQueryCacheForPair(prev1, next);
+  return true;
 }
 
 function handleCommittedWord(index, rawWord, rawPrevWord, skipBoostAndBigram, options = {}) {
+  const actionId = options && options.actionId ? String(options.actionId) : '';
+  if (actionId) {
+    if (cancelledActionIds.has(actionId)) return { learned: false, cancelled: true };
+    if (learningActionLedger.has(actionId)) return { learned: false, duplicate: true };
+  }
+
   const word = String(rawWord || '').trim().toLowerCase();
   const allowDigits = !bgSettings.ignoreWordsWithDigits;
-  if (!isLearnableWord(word, allowDigits) || isIgnoredWord(word)) return { learned: false };
+  const learningEnabled = bgSettings.learningEnabled && options.learningEnabled !== false;
+  const mutations = actionId ? [] : null;
 
-  const learningEnabled =
-    options.learningEnabled !== undefined ? options.learningEnabled !== false : bgSettings.learningEnabled;
-  if (!learningEnabled) return { learned: false };
+  if (!learningEnabled || !isLearnableWord(word, allowDigits) || isIgnoredWord(word)) {
+    if (actionId) storeLearningAction(actionId, mutations);
+    return { learned: false };
+  }
 
   if (rawPrevWord && !skipBoostAndBigram) {
-    recordBigramPair(rawPrevWord, word);
+    recordBigramPair(rawPrevWord, word, mutations);
     if (options.prev2Word) {
-      recordTrigramTriple(options.prev2Word, rawPrevWord, word);
+      recordTrigramTriple(options.prev2Word, rawPrevWord, word, mutations);
     }
   }
 
@@ -3469,16 +5225,23 @@ function handleCommittedWord(index, rawWord, rawPrevWord, skipBoostAndBigram, op
   if (word.length > 2) {
     const norm = normalizeForSearch(word);
     if (!isKnownWord(index, word, norm, bgSettings.yoMode)) {
-      const nextCount = (unknownCounts[word] || 0) + 1;
+      const hadUnknown = Object.prototype.hasOwnProperty.call(unknownCounts, word);
+      const prevUnknown = hadUnknown ? Number(unknownCounts[word]) || 0 : 0;
+      const nextCount = prevUnknown + 1;
       if (nextCount >= threshold) {
-        addWordToUserDict(word, 'auto', allowDigits);
+        addWordToUserDict(word, 'auto', allowDigits, mutations);
+        if (actionId) storeLearningAction(actionId, mutations);
         return { learned: true, word };
       }
       unknownCounts[word] = nextCount;
+      if (Array.isArray(mutations)) {
+        mutations.push({ kind: 'unknown_inc', word, delta: 1, hadUnknown, prevCount: prevUnknown });
+      }
       schedulePersistUnknown();
     }
   }
 
+  if (actionId) storeLearningAction(actionId, mutations);
   return { learned: false };
 }
 
@@ -4581,6 +6344,16 @@ function scoreNextWordCandidates(state) {
       if (!isPhrase) {
         let sm = state.semMultCache.get(word);
         if (sm === undefined) sm = state.computeNextSemMult(word);
+        // 3A: В сильном русском слоте семантика не должна выталкивать несогласованные падежи.
+        if (
+          state.prevLangId === 'ru' &&
+          state.ruTargetSlot &&
+          state.ruTargetSlot.strength === 'strong' &&
+          cand.ruGramMult < 0.45 &&
+          sm > 1.0
+        ) {
+          sm = 1.0;
+        }
         cand.semMult = sm;
       } else if (typeof ENGINE.computePhraseSemanticBoost === 'function') {
         cand.phraseSemMult = ENGINE.computePhraseSemanticBoost(
@@ -4672,7 +6445,16 @@ function applyNextWordNeuralRerank(state, ranked) {
       neuralLm, qVec, state.prevLangId, T9_WEIGHTS.NEXT_NEURAL_INJECT_CAND_LIMIT, T9_WEIGHTS.NEXT_NEURAL_INJECT_VOCAB_SCAN, nExcl, domainBiasFn
     );
     if (nNextCands.length > 0) {
-      const topLogit = nNextCands[0].logit;
+      let topLogit = nNextCands[0].logit;
+      if (state.prevLangId === 'ru' && state.ruTargetSlot && state.ruTargetSlot.strength === 'strong') {
+        for (let k = 0; k < nNextCands.length; k += 1) {
+          const kw = nNextCands[k].word;
+          if (kw && kw.length >= 2 && state.canSuggestNext(kw, 'ru') && state.getRuNextGrammarMult(kw) >= wRuGramInjectMin) {
+            topLogit = nNextCands[k].logit;
+            break;
+          }
+        }
+      }
       const existingTop = ranked.length > 0 ? ranked[0][1] : T9_WEIGHTS.NEXT_NEURAL_INJECT_FALLBACK_TOP;
       const existingRef = ranked.length >= 3 ? ranked[2][1] : existingTop * T9_WEIGHTS.NEXT_NEURAL_INJECT_REF_FALLBACK;
       const existingMap = new Set();
@@ -4780,7 +6562,12 @@ function applyNextWordNeuralRerank(state, ranked) {
     }
     if (state.semanticCtxVec && state.hasDistinctTopicWord) {
       const sm = state.semMultCache.get(cand);
-      if (m < 1.0 && sm !== undefined && sm >= wNnSemProtectAt) {
+      const isWeakRuSlotMismatch =
+        state.prevLangId === 'ru' &&
+        state.ruTargetSlot &&
+        state.ruTargetSlot.strength === 'strong' &&
+        state.getRuNextGrammarMult(cand) < 0.45;
+      if (!isWeakRuSlotMismatch && m < 1.0 && sm !== undefined && sm >= wNnSemProtectAt) {
         m = Math.max(sm >= wNnSemStrongAt ? wNnSemPenFloorStrong : wNnSemPenFloorNormal, m);
       }
     }
@@ -4867,7 +6654,7 @@ function queryPostCommaNextWordSuggestions(prevClauseWord, limit, rawTopicWords,
   }
 
   const baseCap = Math.max(limit, 10);
-  const baseList = ENGINE.getPostCommaNextSuggestions(prevClauseWord, langId, ruMorph, baseCap, ignoredWordsSet);
+  const baseList = ENGINE.getPostCommaNextSuggestions(prevClauseWord, langId, ruMorph, baseCap, getEffectiveIgnoredWordsSet());
   const rawNeuralRerank = extraCtx && extraCtx.neuralRerank !== undefined ? extraCtx.neuralRerank : undefined;
   const neuralEnabled =
     rawNeuralRerank !== undefined
@@ -5180,56 +6967,168 @@ function isIncognitoSender(sender) {
   return Boolean(sender && sender.tab && sender.tab.incognito === true);
 }
 
+function isExtensionOwnUrlBg(rawUrl) {
+  if (!rawUrl) return false;
+  if (/^(?:chrome-extension|moz-extension):\/\//i.test(String(rawUrl))) return true;
+  if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function') {
+    try {
+      const base = chrome.runtime.getURL('');
+      return Boolean(base && String(rawUrl).startsWith(base));
+    } catch (_) {}
+  }
+  return false;
+}
+
+function isIncognitoWebSender(sender) {
+  return isIncognitoSender(sender) && !isExtensionOwnUrlBg(sender && sender.url);
+}
+
+function getSiteKeyFromUrlBg(rawUrl) {
+  if (!rawUrl) return '';
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol === 'http:' || url.protocol === 'https:') {
+      return url.hostname.toLowerCase().replace(/^www\./, '');
+    }
+    if (url.protocol === 'file:') {
+      return 'local-file';
+    }
+    return '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function matchesAnySitePatternBg(siteKey, patterns) {
+  if (!siteKey || !Array.isArray(patterns)) return false;
+  for (let i = 0; i < patterns.length; i += 1) {
+    if (SETTINGS_MOD.matchSitePattern(siteKey, patterns[i])) return true;
+  }
+  return false;
+}
+
+function isSiteKeyAllowedByBgSettings(siteKey) {
+  if (!bgSettings.enabled) return false;
+  if (bgSettings.siteFilterMode === 'whitelist') {
+    if (!siteKey) return false;
+    return matchesAnySitePatternBg(siteKey, bgSettings.allowedSites);
+  }
+  if (siteKey && matchesAnySitePatternBg(siteKey, bgSettings.disabledSites)) {
+    return false;
+  }
+  return true;
+}
+
+function evaluateSenderSitePolicy(sender) {
+  const tabUrl = sender && sender.tab && typeof sender.tab.url === 'string' ? sender.tab.url : '';
+  const frameUrl = sender && typeof sender.url === 'string' ? sender.url : '';
+  const isSubframe = Boolean(sender && typeof sender.frameId === 'number' && sender.frameId > 0);
+  if (isExtensionOwnUrlBg(tabUrl) || (!tabUrl && isExtensionOwnUrlBg(frameUrl))) {
+    return { allowed: true, topAllowed: true, frameAllowed: true, isSubframe };
+  }
+  const topKey = getSiteKeyFromUrlBg(tabUrl);
+  const frameKey = getSiteKeyFromUrlBg(frameUrl);
+  if (!topKey && !frameKey) {
+    return { allowed: true, topAllowed: true, frameAllowed: true, isSubframe };
+  }
+  const topAllowed = topKey ? isSiteKeyAllowedByBgSettings(topKey) : true;
+  const frameAllowed = frameKey ? isSiteKeyAllowedByBgSettings(frameKey) : topAllowed;
+  return {
+    allowed: topAllowed && frameAllowed,
+    topAllowed,
+    frameAllowed,
+    isSubframe
+  };
+}
+
+if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.onRemoved && typeof chrome.tabs.onRemoved.addListener === 'function') {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    if (typeof tabId === 'number') {
+      clearIncognitoScope(`tab:${tabId}`);
+    }
+  });
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message !== 'object') {
     return false;
   }
   const incognito = isIncognitoSender(sender);
+  const incognitoWeb = isIncognitoWebSender(sender);
+  const incognitoOverrides = incognito ? getIncognitoOverrides(sender) : null;
+
+  if (message.type === 'T9_GET_SITE_POLICY') {
+    loadUserData()
+      .then(() => {
+        const policy = evaluateSenderSitePolicy(sender);
+        sendResponse({
+          ok: true,
+          allowed: policy.allowed,
+          topAllowed: policy.topAllowed,
+          frameAllowed: policy.frameAllowed,
+          isSubframe: policy.isSubframe,
+          incognito
+        });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, allowed: false, topAllowed: false, frameAllowed: false, incognito, error: String(err) });
+      });
+    return true;
+  }
 
   if (message.type === 'T9_QUERY') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(async (index) => {
+        const readyWaitMs = performance.now() - readyStartedAt;
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', suggestions: [], autocorrect: null, tookMs: 0 });
+          return;
+        }
         if (message.waitSymSpell && index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
         }
-        const res = querySuggestions(index, message.prefix, message.limit, {
-          prevWord: message.prevWord,
-          prev2Word: message.prev2Word,
-          prev3Word: message.prev3Word,
-          prev4Word: message.prev4Word,
-          leftContext: message.leftContext,
-          prevPunct: message.prevPunct,
-          prevClauseWord: message.prevClauseWord,
-          isBOS: message.isBOS,
-          sessionWords: message.sessionWords,
-          fullWord: message.fullWord,
-          topicWords: message.topicWords,
-          allowAutocorrect: message.allowAutocorrect,
-          allowTypos: message.allowTypos,
-          allowLayout: message.allowLayout,
-          autoYo: message.autoYo,
-          yoMode: message.yoMode,
-          minAutocorrectLength: message.minAutocorrectLength,
-          aggressiveness: message.aggressiveness,
-          keyboardProximity: message.keyboardProximity,
-          adaptiveAutocorrect: message.adaptiveAutocorrect,
-          hyphenSupport: message.hyphenSupport,
-          ignoreUppercase: message.ignoreUppercase,
-          protectSlang: message.protectSlang,
-          translitSuggestions: message.translitSuggestions,
-          semanticRerank: message.semanticRerank,
-          neuralRerank: message.neuralRerank,
-          siteHost: message.siteHost,
-          siteStyleAdaptation: message.siteStyleAdaptation,
-          ghostCompose: message.ghostCompose,
-          priorityLanguage: message.priorityLanguage,
-          layoutDirection: message.layoutDirection,
-          nowMs: message.nowMs,
-          disabledScorers: message.disabledScorers
-        });
+        const res = runWithIncognitoOverrides(incognitoOverrides, () =>
+          querySuggestions(index, message.prefix, message.limit, {
+            prevWord: message.prevWord,
+            prev2Word: message.prev2Word,
+            prev3Word: message.prev3Word,
+            prev4Word: message.prev4Word,
+            leftContext: message.leftContext,
+            prevPunct: message.prevPunct,
+            prevClauseWord: message.prevClauseWord,
+            isBOS: message.isBOS,
+            sessionWords: message.sessionWords,
+            fullWord: message.fullWord,
+            topicWords: message.topicWords,
+            allowAutocorrect: message.allowAutocorrect,
+            allowTypos: message.allowTypos,
+            allowLayout: message.allowLayout,
+            autoYo: message.autoYo,
+            yoMode: message.yoMode,
+            minAutocorrectLength: message.minAutocorrectLength,
+            aggressiveness: message.aggressiveness,
+            keyboardProximity: message.keyboardProximity,
+            adaptiveAutocorrect: message.adaptiveAutocorrect,
+            hyphenSupport: message.hyphenSupport,
+            ignoreUppercase: message.ignoreUppercase,
+            protectSlang: message.protectSlang,
+            translitSuggestions: message.translitSuggestions,
+            semanticRerank: message.semanticRerank,
+            neuralRerank: message.neuralRerank,
+            siteHost: message.siteHost,
+            siteStyleAdaptation: message.siteStyleAdaptation,
+            ghostCompose: message.ghostCompose,
+            priorityLanguage: message.priorityLanguage,
+            layoutDirection: message.layoutDirection,
+            nowMs: message.nowMs,
+            disabledScorers: message.disabledScorers
+          })
+        );
         if (!incognito) {
           recordEngineLatency(res && res.tookMs);
-          recordUsageLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_QUERY');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_QUERY', Boolean(res && res.cached));
         }
         debugLog('T9_QUERY', message.prefix, '-> suggestions:', res.suggestions, 'autocorrect:', res.autocorrect);
         sendResponse(res);
@@ -5242,47 +7141,56 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_AUTOCORRECT') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(async (index) => {
+        const readyWaitMs = performance.now() - readyStartedAt;
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', autocorrect: null, tookMs: 0 });
+          return;
+        }
         if (message.waitSymSpell && index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
         }
-        const res = queryAutocorrectOnly(index, message.word, {
-          prevWord: message.prevWord,
-          prev2Word: message.prev2Word,
-          prev3Word: message.prev3Word,
-          prev4Word: message.prev4Word,
-          leftContext: message.leftContext,
-          prevPunct: message.prevPunct,
-          prevClauseWord: message.prevClauseWord,
-          isBOS: message.isBOS,
-          sessionWords: message.sessionWords,
-          topicWords: message.topicWords,
-          allowTypos: message.allowTypos,
-          allowLayout: message.allowLayout,
-          autoYo: message.autoYo,
-          yoMode: message.yoMode,
-          minAutocorrectLength: message.minAutocorrectLength,
-          aggressiveness: message.aggressiveness,
-          keyboardProximity: message.keyboardProximity,
-          adaptiveAutocorrect: message.adaptiveAutocorrect,
-          hyphenSupport: message.hyphenSupport,
-          ignoreUppercase: message.ignoreUppercase,
-          protectSlang: message.protectSlang,
-          translitSuggestions: message.translitSuggestions,
-          semanticRerank: message.semanticRerank,
-          neuralRerank: message.neuralRerank,
-          siteHost: message.siteHost,
-          siteStyleAdaptation: message.siteStyleAdaptation,
-          ghostCompose: message.ghostCompose,
-          priorityLanguage: message.priorityLanguage,
-          layoutDirection: message.layoutDirection,
-          nowMs: message.nowMs,
-          disabledScorers: message.disabledScorers
-        });
+        const res = runWithIncognitoOverrides(incognitoOverrides, () =>
+          queryAutocorrectOnly(index, message.word, {
+            prevWord: message.prevWord,
+            prev2Word: message.prev2Word,
+            prev3Word: message.prev3Word,
+            prev4Word: message.prev4Word,
+            leftContext: message.leftContext,
+            prevPunct: message.prevPunct,
+            prevClauseWord: message.prevClauseWord,
+            isBOS: message.isBOS,
+            sessionWords: message.sessionWords,
+            topicWords: message.topicWords,
+            allowTypos: message.allowTypos,
+            allowLayout: message.allowLayout,
+            autoYo: message.autoYo,
+            yoMode: message.yoMode,
+            minAutocorrectLength: message.minAutocorrectLength,
+            aggressiveness: message.aggressiveness,
+            keyboardProximity: message.keyboardProximity,
+            adaptiveAutocorrect: message.adaptiveAutocorrect,
+            hyphenSupport: message.hyphenSupport,
+            ignoreUppercase: message.ignoreUppercase,
+            protectSlang: message.protectSlang,
+            translitSuggestions: message.translitSuggestions,
+            semanticRerank: message.semanticRerank,
+            neuralRerank: message.neuralRerank,
+            siteHost: message.siteHost,
+            siteStyleAdaptation: message.siteStyleAdaptation,
+            ghostCompose: message.ghostCompose,
+            priorityLanguage: message.priorityLanguage,
+            layoutDirection: message.layoutDirection,
+            nowMs: message.nowMs,
+            disabledScorers: message.disabledScorers
+          })
+        );
         if (!incognito) {
           recordEngineLatency(res && res.tookMs);
-          recordUsageLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_AUTOCORRECT');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_AUTOCORRECT', Boolean(res && res.cached));
         }
         debugLog('T9_AUTOCORRECT', message.word, '->', res.autocorrect, res.autocorrectReason);
         sendResponse(res);
@@ -5296,38 +7204,52 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'T9_FIX_SELECTION') {
     ensureReady()
       .then(async (index) => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', fixedText: String(message.text || ''), changedCount: 0 });
+          return;
+        }
         if (index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
         }
         const startedAt = performance.now();
-        const result = fixSelectedText(index, message.text, {
-          allowTypos: message.allowTypos,
-          allowLayout: message.allowLayout,
-          autoYo: message.autoYo,
-          yoMode: message.yoMode,
-          minAutocorrectLength: message.minAutocorrectLength,
-          aggressiveness: message.aggressiveness,
-          keyboardProximity: message.keyboardProximity,
-          adaptiveAutocorrect: message.adaptiveAutocorrect,
-          hyphenSupport: message.hyphenSupport,
-          ignoreUppercase: message.ignoreUppercase,
-          ignoreWordsWithDigits: message.ignoreWordsWithDigits,
-          protectSlang: message.protectSlang,
-          translitSuggestions: message.translitSuggestions,
-          semanticRerank: message.semanticRerank,
-          neuralRerank: message.neuralRerank,
-          siteHost: message.siteHost,
-          siteStyleAdaptation: message.siteStyleAdaptation,
-          ghostCompose: message.ghostCompose,
-          priorityLanguage: message.priorityLanguage,
-          layoutDirection: message.layoutDirection,
-          smartRussianCommas: message.smartRussianCommas,
-          sessionWords: message.sessionWords
-        });
+        const result = runWithIncognitoOverrides(incognitoOverrides, () =>
+          fixSelectedText(index, message.text, {
+            allowTypos: message.allowTypos,
+            allowLayout: message.allowLayout,
+            autoYo: message.autoYo,
+            yoMode: message.yoMode,
+            minAutocorrectLength: message.minAutocorrectLength,
+            aggressiveness: message.aggressiveness,
+            keyboardProximity: message.keyboardProximity,
+            adaptiveAutocorrect: message.adaptiveAutocorrect,
+            hyphenSupport: message.hyphenSupport,
+            ignoreUppercase: message.ignoreUppercase,
+            ignoreWordsWithDigits: message.ignoreWordsWithDigits,
+            protectSlang: message.protectSlang,
+            translitSuggestions: message.translitSuggestions,
+            semanticRerank: message.semanticRerank,
+            neuralRerank: message.neuralRerank,
+            siteHost: message.siteHost,
+            siteStyleAdaptation: message.siteStyleAdaptation,
+            ghostCompose: message.ghostCompose,
+            priorityLanguage: message.priorityLanguage,
+            layoutDirection: message.layoutDirection,
+            smartRussianCommas: message.smartRussianCommas,
+            typographySpaces: message.typographySpaces,
+            typographyQuotes: message.typographyQuotes,
+            typographyEllipsis: message.typographyEllipsis,
+            typographyDash: message.typographyDash,
+            typographyRanges: message.typographyRanges,
+            punctuationOnly: Boolean(message.punctuationOnly),
+            enabledLanguages: message.enabledLanguages,
+            sessionWords: message.sessionWords
+          })
+        );
         sendResponse({
           ok: true,
           fixedText: result.fixedText,
           changedCount: result.changedCount,
+          edits: Array.isArray(result.edits) ? result.edits : [],
           tookMs: performance.now() - startedAt
         });
       })
@@ -5340,19 +7262,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'T9_TRANSLIT_SELECTION') {
     ensureReady()
       .then(async (index) => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', transliteratedText: String(message.text || ''), changedCount: 0 });
+          return;
+        }
         if (index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
         }
         const startedAt = performance.now();
-        const result = ENGINE.transliterateTextToRu(
-          index,
-          message.text,
-          {
-            yoMode: message.yoMode,
-            hyphenSupport: message.hyphenSupport,
-            protectSlang: message.protectSlang
-          },
-          getEngineContext()
+        const result = runWithIncognitoOverrides(incognitoOverrides, () =>
+          ENGINE.transliterateTextToRu(
+            index,
+            message.text,
+            {
+              yoMode: message.yoMode,
+              hyphenSupport: message.hyphenSupport,
+              protectSlang: message.protectSlang
+            },
+            getEngineContext()
+          )
         );
         sendResponse({
           ok: true,
@@ -5375,10 +7303,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'T9_FIND_LAYOUT_SPAN') {
     ensureReady()
       .then((index) => {
-        const startIdx = findLayoutSwitchStart(
-          index,
-          String(message.lineText || ''),
-          message.layoutDirection
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', startIdx: -1 });
+          return;
+        }
+        const startIdx = runWithIncognitoOverrides(incognitoOverrides, () =>
+          findLayoutSwitchStart(
+            index,
+            String(message.lineText || ''),
+            message.layoutDirection
+          )
         );
         sendResponse({ ok: true, startIdx });
       })
@@ -5389,9 +7323,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_NEXT_WORD') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(() => {
-        sendResponse(
+        const readyWaitMs = performance.now() - readyStartedAt;
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', suggestions: [], tookMs: 0 });
+          return;
+        }
+        const res = runWithIncognitoOverrides(incognitoOverrides, () =>
           queryNextWordSuggestions(
             message.prevWord,
             message.limit,
@@ -5415,6 +7355,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           )
         );
+        if (!incognito) {
+          recordEngineLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_NEXT_WORD');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_NEXT_WORD', Boolean(res && res.cached));
+        }
+        sendResponse(res);
       })
       .catch((err) => {
         sendResponse({ ok: false, suggestions: [], tookMs: 0, error: String(err) });
@@ -5429,6 +7375,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     ensureReady()
       .then(() => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, added: false, reason: 'site_disabled' });
+          return;
+        }
+        if (message.source === 'undo' && !bgSettings.learnOnUndo) {
+          sendResponse({ ok: false, added: false, reason: 'learn_on_undo_disabled' });
+          return;
+        }
         const res = addWordToUserDict(message.word, message.source || 'undo', !bgSettings.ignoreWordsWithDigits);
         sendResponse({ ok: res.added, ...res });
       })
@@ -5445,27 +7399,42 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     ensureReady()
       .then(() => {
-        const tokens = String(message.word || '').trim().split(/\s+/).filter(Boolean);
-        let p2 = message.prev2Word || '';
-        let p1 = message.prevWord || '';
-        for (let i = 0; i < tokens.length; i += 1) {
-          const tok = tokens[i];
-          recordSelectionBoost(tok);
-          clearDismissalsForWord(tok);
-          if (p1) {
-            recordBigramPair(p1, tok);
-            if (p2) {
-              recordTrigramTriple(p2, p1, tok);
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, skipped: 'site_disabled' });
+          return;
+        }
+        const actionId = message.actionId ? String(message.actionId) : '';
+        if (actionId && (learningActionLedger.has(actionId) || cancelledActionIds.has(actionId))) {
+          sendResponse({ ok: true, duplicate: true });
+          return;
+        }
+        const mutations = actionId ? [] : null;
+        if (bgSettings.learningEnabled) {
+          const tokens = String(message.word || '').trim().split(/\s+/).filter(Boolean);
+          let p2 = message.prev2Word || '';
+          let p1 = message.prevWord || '';
+          for (let i = 0; i < tokens.length; i += 1) {
+            const tok = tokens[i];
+            recordSelectionBoost(tok, mutations);
+            clearDismissalsForWord(tok);
+            if (p1) {
+              recordBigramPair(p1, tok, mutations);
+              if (p2) {
+                recordTrigramTriple(p2, p1, tok, mutations);
+              }
             }
+            p2 = p1;
+            p1 = tok;
           }
-          p2 = p1;
-          p1 = tok;
+        }
+        if (actionId) {
+          storeLearningAction(actionId, mutations);
         }
         if (message.acceptedSuggestion !== false) {
           recordSuggestionAcceptedToStats(message.charsSaved || 0, Date.now());
           recordUsageSuggestionAccepted(message.rank, message.source);
         }
-        sendResponse({ ok: true });
+        sendResponse({ ok: true, recordedMutations: mutations ? mutations.length : undefined });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });
@@ -5480,8 +7449,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     loadUserData()
       .then(() => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, recorded: false, reason: 'site_disabled' });
+          return;
+        }
+        if (!message.afterUndo) recordUsageSuggestionDismissed(1);
+        if (!bgSettings.learningEnabled) {
+          sendResponse({ ok: true, recorded: false, count: 0, key: '', reason: 'learning_disabled' });
+          return;
+        }
         const res = recordSuggestionDismissal(message.prefix, message.word);
-        recordUsageSuggestionDismissed(1);
         sendResponse({ ok: Boolean(res && res.recorded), ...res });
       })
       .catch((err) => {
@@ -5497,6 +7474,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     ensureReady()
       .then(() => {
+        const actionId = message.actionId ? String(message.actionId) : '';
+        if (actionId) {
+          const rb = rollbackLearningAction(actionId);
+          sendResponse({ ok: true, ...rb });
+          return;
+        }
         rollbackSelectionLearning(message.word, message.prevWord, message.prev2Word);
         sendResponse({ ok: true });
       })
@@ -5513,6 +7496,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     ensureReady()
       .then((index) => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, learned: false, skipped: 'site_disabled' });
+          return;
+        }
         const res = handleCommittedWord(
           index,
           message.word,
@@ -5521,7 +7508,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           {
             prev2Word: message.prev2Word,
             learningEnabled: message.learningEnabled,
-            autoLearnThreshold: message.autoLearnThreshold
+            autoLearnThreshold: message.autoLearnThreshold,
+            actionId: message.actionId
           }
         );
         sendResponse({ ok: true, ...res });
@@ -5533,6 +7521,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_USER_DICT_ADD') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, added: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const res = addWordToUserDict(message.word, 'manual', !bgSettings.ignoreWordsWithDigits || Boolean(message.allowDigits));
@@ -5545,6 +7537,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_USER_DICT_BULK_ADD') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const rawList = Array.isArray(message.words) ? message.words : [];
@@ -5581,6 +7577,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_USER_DICT_REMOVE') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const word = String(message.word || '').trim().toLowerCase();
@@ -5597,6 +7597,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_USER_DICT_CLEAR') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         userDict = Object.create(null);
@@ -5605,7 +7609,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         invalidateQueryCache();
         persistUserDictImmediate();
         if (chrome.storage && chrome.storage.local) {
-          chrome.storage.local.set({ unknownCounts: {} });
+          storageLocalSetAsync({ unknownCounts: {} }, storageResetEpoch).catch(() => {});
         }
         sendResponse({ ok: true, userDict });
       })
@@ -5616,10 +7620,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_IGNORED_ADD') {
+    if (incognitoWeb) {
+      const tempRes = addIncognitoIgnoredWord(sender, message.word);
+      sendResponse({ ok: tempRes.added, ...tempRes });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const res = addIgnoredWord(message.word);
-        sendResponse({ ok: res.added, ...res, ignoredWords });
+        sendResponse({ ok: res.added, ...res, temporary: false, persisted: Boolean(res.added), ignoredWords });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });
@@ -5628,6 +7637,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_IGNORED_REMOVE') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const word = String(message.word || '').trim().toLowerCase();
@@ -5635,7 +7648,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         rebuildIgnoredWordsCache();
         invalidateQueryCache();
         if (chrome.storage && chrome.storage.local) {
-          chrome.storage.local.set({ ignoredWords: { ...ignoredWords } });
+          storageLocalSetAsync({ ignoredWords: { ...ignoredWords } }, storageResetEpoch).catch(() => {});
         }
         sendResponse({ ok: true, ignoredWords });
       })
@@ -5646,13 +7659,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_IGNORED_CLEAR') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         ignoredWords = Object.create(null);
         rebuildIgnoredWordsCache();
         invalidateQueryCache();
         if (chrome.storage && chrome.storage.local) {
-          chrome.storage.local.set({ ignoredWords: {} });
+          storageLocalSetAsync({ ignoredWords: {} }, storageResetEpoch).catch(() => {});
         }
         sendResponse({ ok: true, ignoredWords });
       })
@@ -5663,6 +7680,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_NGRAM_REMOVE') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const kind = message.kind === 'trigram' ? 'trigram' : 'bigram';
@@ -5677,7 +7698,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             rebuildTrigramCache(nextTris);
             invalidateQueryCache();
             if (chrome.storage && chrome.storage.local) {
-              chrome.storage.local.set({ userTrigrams: nextTris });
+              storageLocalSetAsync({ userTrigrams: nextTris }, storageResetEpoch).catch(() => {});
             }
           }
         } else if (prev && next) {
@@ -5686,7 +7707,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           rebuildBigramCache(nextBis);
           invalidateQueryCache();
           if (chrome.storage && chrome.storage.local) {
-            chrome.storage.local.set({ userBigrams: nextBis });
+            storageLocalSetAsync({ userBigrams: nextBis }, storageResetEpoch).catch(() => {});
           }
         }
         sendResponse({ ok: true, userBigrams: serializeBigrams(), userTrigrams: serializeTrigrams() });
@@ -5698,6 +7719,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_NGRAMS_CLEAR') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         flatBigrams = new Map();
@@ -5706,7 +7731,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         trigramsByPair = new Map();
         invalidateQueryCache();
         if (chrome.storage && chrome.storage.local) {
-          chrome.storage.local.set({ userBigrams: [], userTrigrams: [] });
+          storageLocalSetAsync({ userBigrams: [], userTrigrams: [] }, storageResetEpoch).catch(() => {});
         }
         sendResponse({ ok: true, userBigrams: [], userTrigrams: [] });
       })
@@ -5723,6 +7748,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     loadUserData()
       .then(() => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, entry: null, skipped: 'site_disabled' });
+          return;
+        }
         const record = appendAutocorrectLog(message);
         sendResponse({ ok: Boolean(record), entry: record });
       })
@@ -5741,19 +7770,47 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       });
       return false;
     }
-    loadUserData()
+    ensureReady()
       .then(() => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({
+            ok: false,
+            adaptive: { suppressedNow: false, undoCount: 0, key: '' },
+            skipped: 'site_disabled'
+          });
+          return;
+        }
+        const targetId = message.id ? String(message.id) : '';
+        const actionId = message.actionId ? String(message.actionId) : targetId;
+        if ((targetId && isAutocorrectUndoDuplicate(targetId)) || (actionId && isAutocorrectUndoDuplicate(actionId))) {
+          sendResponse({
+            ok: false,
+            duplicate: true,
+            rolledBack: false,
+            adaptive: getCurrentAdaptiveState(message.original, message.replaced)
+          });
+          return;
+        }
+        if (targetId) markUndoIdProcessed(targetId);
+        if (actionId && actionId !== targetId) markUndoIdProcessed(actionId);
+
         const updated = markAutocorrectLogUndone(
-          message.id,
+          targetId,
           message.original,
           message.replaced,
           message.reason
         );
+        const rollbackRes = actionId ? rollbackLearningAction(actionId) : { rolledBack: false, revertedCount: 0 };
         const adaptive =
           bgSettings.adaptiveAutocorrect !== false
             ? recordAutocorrectUndoAdaptive(message.original, message.replaced)
             : { suppressedNow: false, undoCount: 0, key: '' };
-        sendResponse({ ok: updated, adaptive });
+        sendResponse({
+          ok: updated || Boolean(rollbackRes.rolledBack),
+          rolledBack: Boolean(rollbackRes.rolledBack),
+          revertedCount: rollbackRes.revertedCount || 0,
+          adaptive
+        });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });
@@ -5762,6 +7819,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_SUPPRESS_AUTOCORRECT') {
+    if (incognitoWeb) {
+      const tempSup = addIncognitoSuppressedAutocorrect(
+        sender,
+        message.original,
+        message.replaced,
+        message.mode
+      );
+      sendResponse({
+        ok: Boolean(tempSup),
+        key: tempSup ? tempSup.key : '',
+        temporary: true,
+        persisted: false,
+        scope: 'incognito'
+      });
+      return false;
+    }
     loadUserData()
       .then(() => {
         const res = addSuppressedAutocorrect(
@@ -5773,6 +7846,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({
           ok: Boolean(res),
           key: res ? res.key : '',
+          temporary: false,
+          persisted: Boolean(res),
           suppressedAutocorrects: { ...suppressedAutocorrects }
         });
       })
@@ -5783,6 +7858,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_UNSUPPRESS_AUTOCORRECT') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
       .then(() => {
         const removed = removeSuppressedAutocorrect(message.key, message.original);
@@ -5799,6 +7878,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_CLEAR_SUPPRESSED_AUTOCORRECTS') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
       .then(() => {
         suppressedAutocorrects = Object.create(null);
@@ -5814,6 +7897,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_CLEAR_AUTOCORRECT_LOG') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
       .then(() => {
         autocorrectLog = [];
@@ -5827,21 +7914,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_REPORT_LATENCY') {
-    if (!incognito) {
-      if (Array.isArray(message.samples)) {
+    if (!incognito && evaluateSenderSitePolicy(sender).allowed) {
+      if (Array.isArray(message.entries)) {
+        for (let i = 0; i < message.entries.length; i += 1) {
+          const item = message.entries[i];
+          if (!item || typeof item !== 'object') continue;
+          const stage = item.stage === 'render' ? 'render' : 'client';
+          const ms = Number(item.ms);
+          if (!Number.isFinite(ms) || ms < 0 || ms >= 60000) continue;
+          if (stage === 'client') recordE2ELatency(ms);
+          recordUsageLatencyStage(stage, ms, item.msgType);
+        }
+      } else if (Array.isArray(message.samples)) {
         for (let i = 0; i < message.samples.length; i += 1) {
           recordE2ELatency(message.samples[i]);
-          recordUsageLatency(message.samples[i]);
+          recordUsageLatencyStage('client', message.samples[i], message.msgType);
         }
       } else if (typeof message.sumMs === 'number' && typeof message.count === 'number' && message.count > 0) {
+        // Агрегат среднего НЕ помещается в перцентильную гистограмму (D3: исключить искажение p50/p95).
         if (Number.isFinite(message.sumMs) && message.sumMs >= 0) {
           e2eLatencySumMs += message.sumMs;
           e2eLatencyCount += message.count;
-          recordUsageLatency(message.sumMs / message.count);
         }
       } else if (typeof message.ms === 'number') {
-        recordE2ELatency(message.ms);
-        recordUsageLatency(message.ms);
+        const stage = message.stage === 'render' ? 'render' : 'client';
+        if (stage === 'client') recordE2ELatency(message.ms);
+        recordUsageLatencyStage(stage, message.ms, message.msgType);
       }
     }
     sendResponse({
@@ -5859,9 +7957,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     loadUserData()
-      .then(() => {
+      .then(async () => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, skipped: 'site_disabled' });
+          return;
+        }
         const kind = String(message.kind || '');
-        if (kind === 'suggestion_shown') {
+        if (kind === 'suggestion_view') {
+          recordSuggestionView(message.surface, message.event);
+        } else if (kind === 'suggestion_shown') {
           recordUsageSuggestionShown(message.count || 1);
         } else if (kind === 'suggestion_accepted') {
           recordUsageSuggestionAccepted(message.rank, message.source);
@@ -5871,8 +7975,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           recordUsageAutocorrectApplied(message.id || '', 'snippet', true);
         } else if (kind === 'snippet_undone') {
           recordUsageAutocorrectUndone(message.id || '', 'snippet', true);
+        } else if (kind === 'punctuation_applied') {
+          recordUsageAutocorrectApplied(message.id || '', 'punctuation', false);
+        } else if (kind === 'punctuation_undone') {
+          const rec = recentAutocorrectMetricMap.get(message.id);
+          if (recordUsageAutocorrectUndone(message.id || '', 'punctuation', false) &&
+              rec && rec.type === 'punctuation') await countPunctuationUndo(message.rule);
+        } else if (kind === 'punctuation_late_edit') {
+          recordUsageAutocorrectLateEdit(message.id || '', 'punctuation', '', '');
         } else if (kind === 'autocorrect_late_edit') {
-          recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '');
+          const row = message.id && autocorrectLog.find(item => item.id === message.id);
+          if ((!row || (!row.undoneByBackspace && !row.lateEdited)) &&
+              recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '') && row) {
+            row.lateEdited = true;
+            await persistAutocorrectLog();
+          }
         }
         sendResponse({ ok: true });
       })
@@ -5883,10 +8000,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_CLEAR_USAGE_METRICS') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
-      .then(() => {
+      .then(async () => {
         resetUsageMetricsState();
-        persistUsageMetricsImmediate();
+        await persistUsageMetricsImmediate();
         sendResponse({ ok: true, usageMetrics: computeUsageMetricsSummary() });
       })
       .catch((err) => {
@@ -5902,7 +8023,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     loadUserData()
       .then(() => {
-        if (Array.isArray(message.speedBursts)) {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, skipped: 'site_disabled' });
+          return;
+        }
+        if (message.speed) recordTypingSpeed(message.speed);
+        if (bgSettings.typingSpeedEnabled && Array.isArray(message.speedBursts)) {
           for (let i = 0; i < message.speedBursts.length; i += 1) {
             const b = message.speedBursts[i];
             if (b && typeof b === 'object') {
@@ -5910,7 +8036,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           }
         }
-        if (typeof message.chars === 'number' && typeof message.durationMs === 'number') {
+        if (bgSettings.typingSpeedEnabled && typeof message.chars === 'number' && typeof message.durationMs === 'number') {
           recordSpeedBurstToStats(message.chars, message.durationMs, message.at);
         }
         const sugCount = Math.max(0, Math.min(20, Number(message.suggestionsAccepted) || 0));
@@ -5929,13 +8055,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_CLEAR_TYPING_STATS') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
-      .then(() => {
+      .then(async () => {
         typingStats = createEmptyTypingStats();
         resetUsageMetricsState();
         rebuildPersonalKeyDiscounts({ resetVersion: true });
-        persistTypingStatsImmediate();
-        persistUsageMetricsImmediate();
+        await persistTypingStatsImmediate();
+        await persistUsageMetricsImmediate();
         sendResponse({
           ok: true,
           typingStats: computeTypingStatsSummary(),
@@ -5949,6 +8079,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_REMOVE_PERSONAL_KEY_PAIR') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
       .then(() => {
         const removed = removePersonalKeyPair(message.typed, message.expected);
@@ -5968,8 +8102,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_CLEAR_STATS') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
-      .then(() => {
+      .then(async () => {
+        cancelAllPendingPersistTimers();
         userBoosts = Object.create(null);
         userBoostTimestamps = Object.create(null);
         rebuildUserBoostsCache();
@@ -5980,35 +8119,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         trigramsByPair = new Map();
         suggestionDismissals = Object.create(null);
         dismissalsByPrefix = new Map();
-        if (saveDismissalsTimer) {
-          clearTimeout(saveDismissalsTimer);
-          saveDismissalsTimer = null;
-        }
         autocorrectLog = [];
         typingStats = createEmptyTypingStats();
         resetUsageMetricsState();
+        learningActionLedger.clear();
+        undoneActionIds.clear();
+        cancelledActionIds.clear();
         rebuildPersonalKeyDiscounts({ resetVersion: true });
-        if (saveTypingStatsTimer) {
-          clearTimeout(saveTypingStatsTimer);
-          saveTypingStatsTimer = null;
-        }
         engineLatencySumMs = 0;
         engineLatencyCount = 0;
         e2eLatencySumMs = 0;
         e2eLatencyCount = 0;
         invalidateQueryCache();
-        if (chrome.storage && chrome.storage.local) {
-          chrome.storage.local.set({
-            userBoosts: {},
-            userBoostTimestamps: {},
-            unknownCounts: {},
-            userBigrams: [],
-            userTrigrams: [],
-            suggestionDismissals: {},
-            autocorrectLog: [],
-            typingStats: serializeTypingStats(),
-            usageMetrics: serializeUsageMetrics()
-          });
+        pendingSelfTypingStatsWrites += 1;
+        pendingSelfUsageMetricsWrites += 1;
+        try {
+          await storageLocalSetAsync(
+            {
+              userBoosts: {},
+              userBoostTimestamps: {},
+              unknownCounts: {},
+              userBigrams: [],
+              userTrigrams: [],
+              suggestionDismissals: {},
+              autocorrectLog: [],
+              punctuationUndoCounts: {},
+              typingStats: serializeTypingStats(),
+              usageMetrics: serializeUsageMetrics()
+            },
+            storageResetEpoch
+          );
+        } finally {
+          pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
+          pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
         }
         sendResponse({ ok: true });
       })
@@ -6019,44 +8162,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_FULL_RESET') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
-      .then(() => {
-        userDict = Object.create(null);
-        ignoredWords = Object.create(null);
-        suppressedAutocorrects = Object.create(null);
-        userBoosts = Object.create(null);
-        userBoostTimestamps = Object.create(null);
-        rebuildUserBoostsCache();
-        unknownCounts = Object.create(null);
-        flatBigrams = new Map();
-        bigramsByPrev = new Map();
-        flatTrigrams = new Map();
-        trigramsByPair = new Map();
-        suggestionDismissals = Object.create(null);
-        dismissalsByPrefix = new Map();
-        if (saveDismissalsTimer) {
-          clearTimeout(saveDismissalsTimer);
-          saveDismissalsTimer = null;
-        }
-        autocorrectLog = [];
-        typingStats = createEmptyTypingStats();
-        rebuildPersonalKeyDiscounts({ resetVersion: true });
-        if (saveTypingStatsTimer) {
-          clearTimeout(saveTypingStatsTimer);
-          saveTypingStatsTimer = null;
-        }
-        engineLatencySumMs = 0;
-        engineLatencyCount = 0;
-        e2eLatencySumMs = 0;
-        e2eLatencyCount = 0;
-        resetUsageMetricsState();
-        rebuildUserDictCache();
-        rebuildIgnoredWordsCache();
-        rebuildSuppressedAutocorrectsCache();
-        invalidateQueryCache();
-        clearIndexSnapshotsIDB().catch(() => {});
-        bgSettings = SETTINGS_MOD.mergeSettings({});
-        sendResponse({ ok: true });
+      .then(async () => {
+        const res = await performFullReset();
+        sendResponse(res);
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });

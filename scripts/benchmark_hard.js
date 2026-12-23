@@ -335,8 +335,18 @@ async function runHardBenchmark() {
   console.log(`\n[Hard Benchmark v2] Слов: ${stats.totalWords}, кейсов опечаток: ${HARD_TYPO_CASES.length}, слов FP: ${VALID_HARD_WORDS.length}, фраз FP: ${VALID_CONTEXT_PHRASES.length}\n`);
 
   let typoHits = 0;
+  let apiErrors = 0;
   const typoFails = [];
   const groupStats = Object.create(null);
+
+  function checkApiOk(res, label) {
+    if (!res || res.ok !== true) {
+      apiErrors += 1;
+      console.error(`  [API ERROR] ${label}: ${JSON.stringify(res)}`);
+      return false;
+    }
+    return true;
+  }
 
   for (const tc of HARD_TYPO_CASES) {
     if (!groupStats[tc.group]) groupStats[tc.group] = { pass: 0, total: 0 };
@@ -348,8 +358,9 @@ async function runHardBenchmark() {
       prevWord: tc.prevWord || '',
       prev2Word: tc.prev2Word || ''
     });
+    checkApiOk(res, `HARD_TYPO("${tc.word}")`);
 
-    const actual = res && res.autocorrect ? res.autocorrect : null;
+    const actual = res && res.ok === true && res.autocorrect ? res.autocorrect : null;
     const ok = actual === tc.expected && (!tc.replacePrevWord || Boolean(res.replacePrevWord));
     if (ok) {
       typoHits += 1;
@@ -376,7 +387,8 @@ async function runHardBenchmark() {
   const fpList = [];
   for (const vw of VALID_HARD_WORDS) {
     const r = await send({ type: 'T9_AUTOCORRECT', word: vw });
-    const actual = r && r.autocorrect ? applyCaseSimple(r.autocorrect, vw) : null;
+    checkApiOk(r, `VALID_HARD_WORDS("${vw}")`);
+    const actual = r && r.ok === true && r.autocorrect ? applyCaseSimple(r.autocorrect, vw) : null;
     if (actual && actual !== vw) {
       fpWordCount += 1;
       fpList.push({ label: vw, got: actual });
@@ -385,8 +397,9 @@ async function runHardBenchmark() {
 
   let fpCtxCount = 0;
   for (const vc of VALID_CONTEXT_PHRASES) {
-    const r = await send({ type: 'T9_AUTOCORRECT', word: vc.word, prevWord: vc.prevWord });
-    if (r && r.autocorrect && r.autocorrect.toLowerCase() !== vc.word.toLowerCase()) {
+    const r = await send({ type: 'T9_AUTOCORRECT', word: vc.word, prevWord: vc.prevWord, prev2Word: vc.prev2Word || '' });
+    checkApiOk(r, `VALID_CONTEXT_PHRASES("${vc.prevWord} ${vc.word}")`);
+    if (r && r.ok === true && r.autocorrect && r.autocorrect.toLowerCase() !== vc.word.toLowerCase()) {
       fpCtxCount += 1;
       fpList.push({ label: `${vc.prevWord} + ${vc.word}`, got: r.autocorrect });
     }
@@ -437,9 +450,10 @@ async function runHardBenchmark() {
   console.log(`  ${'personal_model'.padEnd(18)}: ${personalPassed}/${personalTotal}`);
 
   console.log('\n=== ИТОГОВЫЕ МЕТРИКИ (HARD V2) ===');
-  console.log(`Точность на сложных опечатках : ${typoHits}/${HARD_TYPO_CASES.length} (${typoAcc.toFixed(1)}%) [цель >= 92.0%]`);
+  console.log(`Точность на сложных опечатках : ${typoHits}/${HARD_TYPO_CASES.length} (${typoAcc.toFixed(1)}%) [цель = ${HARD_TYPO_CASES.length}/${HARD_TYPO_CASES.length}]`);
   console.log(`Ложные срабатывания (слова/конт): ${totalFp}/${totalFpChecks} (${fpRate.toFixed(1)}%) [цель = 0.0%]`);
   console.log(`Персональная модель (adj+_omit) : ${personalPassed}/${personalTotal}`);
+  console.log(`Сбои API (ok !== true)          : ${apiErrors} [цель = 0]`);
 
   if (typoFails.length > 0) {
     console.log(`\n=== ПРОВАЛЫ (${typoFails.length}) ===`);
@@ -454,7 +468,7 @@ async function runHardBenchmark() {
     }
   }
 
-  if (typoAcc < 92 || totalFp > 0 || personalPassed < personalTotal) {
+  if (apiErrors > 0 || typoHits < HARD_TYPO_CASES.length || totalFp > 0 || personalPassed < personalTotal) {
     process.exitCode = 1;
   }
 }

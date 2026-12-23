@@ -26,16 +26,20 @@
     if (!suppressedRulesListEl || !suppressedRulesCountEl) return;
     const map = currentSuppressedAutocorrects || {};
     const active = [];
+    let pending = 0;
     for (const key of Object.keys(map)) {
       const entry = map[key];
       if (entry && entry.suppressed && entry.original) {
         active.push({ key, ...entry });
+      } else if (entry && entry.undoCount === 1) {
+        pending += 1;
       }
     }
     active.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
-    suppressedRulesCountEl.textContent = pluralize(active.length, 'правило', 'правила', 'правил');
-    if (btnClearSuppressedRulesEl) btnClearSuppressedRulesEl.disabled = active.length === 0;
+    suppressedRulesCountEl.textContent = 'Активных запретов — ' + active.length +
+      ' · пар с одной отменой без запрета — ' + pending + '. История адаптации хранится отдельно от серии v2.';
+    if (btnClearSuppressedRulesEl) btnClearSuppressedRulesEl.disabled = active.length + pending === 0;
     suppressedRulesListEl.textContent = '';
 
     if (active.length === 0) {
@@ -96,7 +100,7 @@
       }
     }
     if (diagAutocorrectSummaryEl) {
-      diagAutocorrectSummaryEl.textContent = `${total} / 50 (отменено: ${undoneCount})`;
+      diagAutocorrectSummaryEl.textContent = `Последние ${total} / 50 · отменено ${undoneCount}`;
     }
     renderSuppressedRules();
     if (!autocorrectLogBodyEl) return;
@@ -136,7 +140,8 @@
       const statusTd = document.createElement('td');
       const badge = document.createElement('span');
       badge.className = `diag-badge ${item.undoneByBackspace ? 'is-undone' : 'is-ok'}`;
-      badge.textContent = item.undoneByBackspace ? 'Отменено Backspace' : 'Принято';
+      badge.textContent = item.undoneByBackspace ? 'Отменено Backspace'
+        : item.lateEdited ? 'Поздняя правка (≤10 с)' : 'Без отмены Backspace';
       statusTd.appendChild(badge);
 
       const actionTd = document.createElement('td');
@@ -231,10 +236,34 @@
     diagNeuralEl.textContent = `${sizeNote}${vocab.toLocaleString('ru-RU')} слов · ${dimNote}${srcNote}`;
   }
 
+  function renderSemanticGate(gate) {
+    const volume = document.getElementById('diag-gate-volume');
+    const undo = document.getElementById('diag-gate-undo');
+    const late = document.getElementById('diag-gate-late');
+    if (!gate || !gate.comparable || gate.seriesVersion !== 2) {
+      volume.textContent = 'Нет данных серии v2';
+      undo.textContent = late.textContent = '—';
+      return;
+    }
+    const { eligibleApplied: n, undone, lateEdited, minRequiredApplied, maxRevertRate } = gate;
+    const status = ok => ok ? 'выполнено' : 'не выполнено';
+    const share = count => {
+      if (!n) return 'нет данных';
+      const percent = 100 * count / n;
+      const digits = count / n < maxRevertRate && percent.toFixed(1) === (100 * maxRevertRate).toFixed(1) ? 3 : 1;
+      return count + '/' + n + ' (' + percent.toFixed(digits).replace('.', ',') + '%)';
+    };
+    volume.textContent = 'Автозамены ' + n + '/' + minRequiredApplied + ' · ' + status(n >= minRequiredApplied);
+    undo.textContent = 'Отмены Backspace ' + share(undone) + ' · нужно < ' + maxRevertRate * 100 +
+      '% · ' + status(n > 0 && undone / n < maxRevertRate);
+    late.textContent = 'Поздние правки за 10 с — ' + lateEdited + ' · вместе с отменами ' + share(undone + lateEdited);
+  }
+
   function renderUsageMetricsDiag(metrics) {
+    renderSemanticGate(metrics && metrics.semanticGate);
     if (!diagUsageEl) return;
     if (!metrics || typeof metrics !== 'object') {
-      diagUsageEl.textContent = 'Accept: — · Revert BS: — · BS + поздн. (≤10 с): —';
+      diagUsageEl.textContent = 'Accept: — · Автозамены (без сниппетов): — · Поздн. (≤10 с): —';
       if (diagUsageSubEl) {
         diagUsageSubEl.textContent = 'пока нет данных (счётчики не накапливаются в инкогнито)';
       }
@@ -250,14 +279,28 @@
     const dismissed = Number(sug.dismissed) || 0;
 
     const acTotals = metrics.autocorrectTotals || {};
-    const applied = Number(acTotals.applied) || 0;
-    const undone = Number(acTotals.undone) || 0;
-    const lateEdited = Number(acTotals.lateEdited) || 0;
+    const byType = metrics.autocorrect || {};
+    // Основная доля отмен считается СТРОГО по автозаменам без сниппетов и пунктуации (D3).
+    const coreApplied =
+      acTotals.nonSnippetApplied !== undefined
+        ? Number(acTotals.nonSnippetApplied) || 0
+        : Number(acTotals.coreApplied) || 0;
+    const coreUndone =
+      acTotals.nonSnippetUndone !== undefined
+        ? Number(acTotals.nonSnippetUndone) || 0
+        : Number(acTotals.coreUndone) || 0;
+    const coreLateEdited =
+      acTotals.nonSnippetLateEdited !== undefined
+        ? Number(acTotals.nonSnippetLateEdited) || 0
+        : Number(acTotals.coreLateEdited) || 0;
+
+    const snippetRow = byType.snippet || { applied: acTotals.snippetApplied || 0, undone: acTotals.snippetUndone || 0, lateEdited: acTotals.snippetLateEdited || 0 };
+    const punctRow = byType.punctuation || { applied: acTotals.punctuationApplied || 0, undone: acTotals.punctuationUndone || 0, lateEdited: acTotals.punctuationLateEdited || 0 };
 
     const acceptStr = shown > 0 ? `${((accepted / shown) * 100).toFixed(1)}% (${accepted}/${shown})` : '—';
-    const revertStr = applied > 0 ? `${((undone / applied) * 100).toFixed(1)}% (${undone}/${applied})` : '—';
-    const editCombined = undone + lateEdited;
-    const editStr = applied > 0 ? `${((editCombined / applied) * 100).toFixed(1)}% (${editCombined}/${applied})` : '—';
+    const revertStr = coreApplied > 0 ? `${((coreUndone / coreApplied) * 100).toFixed(1)}% (${coreUndone}/${coreApplied})` : '—';
+    const editCombined = coreUndone + coreLateEdited;
+    const editStr = coreApplied > 0 ? `${((editCombined / coreApplied) * 100).toFixed(1)}% (${editCombined}/${coreApplied})` : '—';
 
     diagUsageEl.textContent = `Accept: ${acceptStr} · Revert BS: ${revertStr} · BS + поздн. (≤10 с): ${editStr}`;
 
@@ -271,13 +314,20 @@
         const v = Number(src[k]) || 0;
         if (v > 0) srcParts.push(`${k}:${v}`);
       }
+      if (src.unknown) srcParts.push('неизвестно ' + src.unknown);
+      for (const [type, label] of [['inline', 'Ghost в строке'], ['chip', 'Ghost рядом'], ['popup', 'Плашка']]) {
+        const row = metrics.views?.[type];
+        if (row && row.shown) {
+          parts.push(label + ' — показов ' + row.shown + ', принято ' + row.accepted +
+            ', закрыто ' + row.closed + ', продолжили ввод ' + row.continued);
+        }
+      }
       if (srcParts.length > 0) {
         parts.push(`источники ${srcParts.join(', ')}`);
       }
 
-      const byType = metrics.autocorrect || {};
       const typeParts = [];
-      for (const t of ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph', 'snippet']) {
+      for (const t of ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph']) {
         const row = byType[t];
         if (!row) continue;
         const a = Number(row.applied) || 0;
@@ -288,11 +338,43 @@
         }
       }
       if (typeParts.length > 0) {
-        parts.push(`типы: ${typeParts.join(', ')}`);
+        parts.push(`автозамены: ${typeParts.join(', ')}`);
+      }
+
+      const snA = Number(snippetRow.applied) || 0;
+      const snU = Number(snippetRow.undone) || 0;
+      if (snA > 0 || snU > 0) {
+        parts.push(`сниппеты ${snU}/${snA}`);
+      }
+
+      const puA = Number(punctRow.applied) || 0;
+      const puU = Number(punctRow.undone) || 0;
+      const puL = Number(punctRow.lateEdited) || 0;
+      if (puA > 0 || puU > 0 || puL > 0) {
+        parts.push(puL > 0 ? `пунктуация ${puU}/${puA} (поздн. ${puL})` : `пунктуация ${puU}/${puA}`);
+      }
+
+      if (coreLateEdited > 0) {
+        parts.push(`поздн. правки ${coreLateEdited}`);
       }
 
       const lat = metrics.latency || {};
-      if ((Number(lat.count) || 0) > 0) {
+      const latParts = [];
+      if (lat.engine && (Number(lat.engine.count) || 0) > 0) {
+        latParts.push(`движок p50 ${lat.engine.p50Label || '—'}/p95 ${lat.engine.p95Label || '—'} (n=${lat.engine.count})`);
+      }
+      if (lat.client && (Number(lat.client.count) || 0) > 0) {
+        latParts.push(`ответ p50 ${lat.client.p50Label || '—'}/p95 ${lat.client.p95Label || '—'} (n=${lat.client.count})`);
+      }
+      if (lat.ready && (Number(lat.ready.count) || 0) > 0) {
+        latParts.push(`готовн. p50 ${lat.ready.p50Label || '—'}/p95 ${lat.ready.p95Label || '—'}`);
+      }
+      if (lat.render && (Number(lat.render.count) || 0) > 0) {
+        latParts.push(`отобр. p50 ${lat.render.p50Label || '—'}/p95 ${lat.render.p95Label || '—'}`);
+      }
+      if (latParts.length > 0) {
+        parts.push(`задержки: ${latParts.join('; ')}`);
+      } else if ((Number(lat.count) || 0) > 0) {
         parts.push(`задержка p50 ${lat.p50Label || '—'} / p95 ${lat.p95Label || '—'}`);
       }
 
@@ -522,12 +604,31 @@
     }
   }
 
+  function renderSpeedPeriod(el, speed) {
+    if (!speed) {
+      el.textContent = 'Пока нет замеров';
+      return;
+    }
+    const seconds = Math.round(speed.activeMs / 1000);
+    const rate = key => speed.activeMs
+      ? speed[key + 'Cpm'] + ' зн/мин · ' + speed[key + 'Wpm'].toLocaleString('ru-RU') + ' WPM'
+      : '—';
+    el.textContent = [
+      'Активное время ' + Math.floor(seconds / 60) + ' мин ' + seconds % 60 + ' с',
+      'Вручную ' + speed.manual + ' зн. · ' + rate('manual'),
+      'Итого ' + speed.output + ' зн. · ' + rate('output'),
+      'Из подсказок ' + speed.suggested + ' зн.'
+    ].join('\n');
+  }
+
   function renderTypingStats(stats) {
     const s = stats && typeof stats === 'object' ? stats : null;
     const today = (s && s.today) || { corrections: 0, suggestions: 0, charsSaved: 0 };
     const week = (s && s.last7Days) || { corrections: 0, suggestions: 0, charsSaved: 0 };
     const all = (s && s.allTime) || { corrections: 0, suggestions: 0, charsSaved: 0, undos: 0 };
-    const avgCpm = (s && Number(s.avgCpm)) || 0;
+    renderSpeedPeriod(document.getElementById('speed-today'), today.speed);
+    renderSpeedPeriod(document.getElementById('speed-week'), week.speed);
+    const avgCpm = week.speed?.activeMs ? week.speed.manualCpm : (s && Number(s.avgCpm)) || 0;
     const speedSamples = (s && Number(s.speedSamplesCount)) || 0;
 
     if (statTodayValEl) {
@@ -553,7 +654,7 @@
     }
     if (statSpeedSubEl) {
       statSpeedSubEl.textContent =
-        speedSamples > 0
+        week.speed?.activeMs ? 'вручную за 7 дней' : speedSamples > 0
           ? `замеров: ${speedSamples} (скольз. окно)`
           : 'наберите серию текста';
     }

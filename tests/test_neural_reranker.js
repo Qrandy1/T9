@@ -6,6 +6,7 @@ const vm = require('vm');
 const zlib = require('zlib');
 const assert = require('assert');
 const { createRuntimeHarness, MockDocument, MockEvent } = require('./helpers/mock_env');
+const { checkExpectation } = require('./helpers/known_failures');
 
 const ROOT = process.argv[2] || path.resolve(__dirname, '..');
 const sources = {};
@@ -468,8 +469,15 @@ async function runTests() {
   assert(qOn.suggestions.includes('invoice'), `Expected "invoice" in suggestions, got ${JSON.stringify(qOn.suggestions)}`);
   console.log('✓ neuralRerank toggle & cache-key isolation verified');
 
-  // 6. Content script 8-word leftContext extraction
-  const harness = createRuntimeHarness(ROOT, { storage: sharedStorage });
+  // 6. Content script 8-word leftContext extraction & verified initialStorage propagation
+  const harness = createRuntimeHarness(ROOT, {
+    initialStorage: { ...sharedStorage, neuralRerank: true }
+  });
+  await harness.flush(40);
+  const storedCfg1 = await harness.clientChrome.storage.local.get(['neuralRerank', 'semanticRerank']);
+  assert.strictEqual(storedCfg1.neuralRerank, true, 'initialStorage must apply neuralRerank=true');
+  assert.strictEqual(storedCfg1.semanticRerank, true, 'initialStorage must apply semanticRerank=true');
+
   const ta = harness.doc.createElement('textarea');
   harness.doc.body.appendChild(ta);
   ta.focus();
@@ -491,8 +499,21 @@ async function runTests() {
     ['we', 'really', 'need', 'to', 'deploy', 'the', 'new', 'server'],
     `Expected 8 ordered leftContext words, got ${JSON.stringify(lastQ.leftContext)}`
   );
-  assert.strictEqual(lastQ.neuralRerank, true, 'content.js must forward neuralRerank setting');
-  console.log('✓ Content script 8-word leftContext extraction verified');
+  assert.strictEqual(lastQ.neuralRerank, true, 'content.js must forward neuralRerank=true setting');
+
+  // Verify toggling neuralRerank=false via storage actually changes the observable request path
+  await harness.clientChrome.storage.local.set({ neuralRerank: false });
+  await harness.flush(30);
+  const storedCfg2 = await harness.clientChrome.storage.local.get(['neuralRerank']);
+  assert.strictEqual(storedCfg2.neuralRerank, false, 'storage.set must persist neuralRerank=false');
+  ta.value = 'we really need to deploy the new server upd';
+  ta.selectionStart = ta.selectionEnd = ta.value.length;
+  ta.dispatchEvent(new MockEvent('input', { bubbles: true }));
+  await harness.flush(90);
+  const lastQOff = captured[captured.length - 1];
+  assert(lastQOff && lastQOff.prefix === 'upd', 'Expected fresh T9_QUERY after prefix update');
+  assert.strictEqual(lastQOff.neuralRerank, false, 'Toggling neuralRerank=false must change forwarded T9_QUERY flag');
+  console.log('✓ Content script 8-word leftContext extraction & initialStorage toggle propagation verified');
 
   // 7. Graceful degradation on missing & corrupted neural_lm.bin.gz
   const missingBg = createBgEnv(
@@ -716,6 +737,26 @@ async function runTests() {
   });
   assert(nComposeNext.composePhrase && nComposeNext.composePhrase.indexOf(' ') > 0, `Expected 2-word composePhrase for "looking forward", got ${JSON.stringify(nComposeNext)}`);
 
+  const nComposeNextPlease = await bg2.clientChrome.runtime.sendMessage({
+    type: 'T9_NEXT_WORD',
+    prev2Word: 'please',
+    prevWord: 'send',
+    leftContext: ['please', 'send'],
+    ghostCompose: true,
+    limit: 5
+  });
+  assert(nComposeNextPlease && nComposeNextPlease.ok === true, `API failure on T9_NEXT_WORD "please send": ${JSON.stringify(nComposeNextPlease)}`);
+  checkExpectation(
+    'neural_compose_please_send',
+    () => {
+      assert(
+        nComposeNextPlease.composePhrase && nComposeNextPlease.composePhrase.indexOf(' ') > 0,
+        `Expected 2-word composePhrase for "please send", got ${JSON.stringify(nComposeNextPlease)}`
+      );
+    },
+    { suite: 'test_neural_reranker.js' }
+  );
+
   const nComposeNext2 = await bg2.clientChrome.runtime.sendMessage({
     type: 'T9_NEXT_WORD',
     prev2Word: 'let',
@@ -724,12 +765,20 @@ async function runTests() {
     ghostCompose: true,
     limit: 5
   });
+  assert(nComposeNext2 && nComposeNext2.ok === true, `API failure on T9_NEXT_WORD "let me": ${JSON.stringify(nComposeNext2)}`);
   assert(nComposeNext2.composePhrase && nComposeNext2.composePhrase.indexOf(' ') > 0, `Expected 2-word composePhrase for "let me", got ${JSON.stringify(nComposeNext2)}`);
 
   const ghostHarness = createRuntimeHarness(ROOT, {
-    storage: { ...sharedStorage, popupLayout: 'ghost', ghostCompose: true, insertSpaceAfterAccept: true, learningEnabled: false }
+    initialStorage: { ...sharedStorage, popupLayout: 'ghost', ghostCompose: true, insertSpaceAfterAccept: true, learningEnabled: false }
   });
   await ghostHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const ghostCfg1 = await ghostHarness.clientChrome.storage.local.get(['popupLayout', 'ghostCompose', 'insertSpaceAfterAccept', 'learningEnabled']);
+  assert.strictEqual(ghostCfg1.popupLayout, 'ghost', 'ghostHarness must apply popupLayout=ghost');
+  assert.strictEqual(ghostCfg1.ghostCompose, true, 'ghostHarness must apply ghostCompose=true');
+  assert.strictEqual(ghostCfg1.insertSpaceAfterAccept, true, 'ghostHarness must apply insertSpaceAfterAccept=true');
+  assert.strictEqual(ghostCfg1.learningEnabled, false, 'ghostHarness must apply learningEnabled=false');
+
+  const stBeforeGhost1 = await ghostHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
   const gTa = ghostHarness.doc.createElement('textarea');
   ghostHarness.doc.body.appendChild(gTa);
   gTa.focus();
@@ -745,12 +794,45 @@ async function runTests() {
   gTa.dispatchEvent(new MockEvent('keydown', { key: 'ArrowRight', ctrlKey: true, cancelable: true, bubbles: true }));
   await ghostHarness.flush(40);
   assert.strictEqual(gTa.value, `schedule a ${firstComposeWord} `, `Ctrl+ArrowRight must accept only word 1 + space, got "${gTa.value}"`);
+  const stAfterGhost1 = await ghostHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  assert.strictEqual(
+    stAfterGhost1.boostCount,
+    stBeforeGhost1.boostCount,
+    'learningEnabled=false in initialStorage must not add new userBoosts entries'
+  );
+  assert(
+    !(ghostHarness.storageData.userBoosts && ghostHarness.storageData.userBoosts[firstComposeWord.toLowerCase()]),
+    `learningEnabled=false must not boost accepted word "${firstComposeWord}"`
+  );
+
+  // Verify disabling ghostCompose changes observable DOM path (no .t9-rest-tail)
+  const noComposeHarness = createRuntimeHarness(ROOT, {
+    initialStorage: { ...sharedStorage, popupLayout: 'ghost', ghostCompose: false, insertSpaceAfterAccept: true, learningEnabled: false }
+  });
+  await noComposeHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const ncCfg = await noComposeHarness.clientChrome.storage.local.get(['ghostCompose']);
+  assert.strictEqual(ncCfg.ghostCompose, false, 'noComposeHarness must apply ghostCompose=false');
+  const ncTa = noComposeHarness.doc.createElement('textarea');
+  noComposeHarness.doc.body.appendChild(ncTa);
+  ncTa.focus();
+  ncTa.value = 'schedule a me';
+  ncTa.selectionStart = ncTa.selectionEnd = ncTa.value.length;
+  ncTa.dispatchEvent(new MockEvent('input', { bubbles: true }));
+  await noComposeHarness.flush(150);
+  const ncHost = noComposeHarness.doc.getElementById('ru-t9-extension-host');
+  assert(ncHost && ncHost.shadowRoot, 'Ghost popup host must exist when ghostCompose=false');
+  const ncTail = ncHost.shadowRoot.querySelector('.t9-rest-tail');
+  assert(!ncTail || !ncTail.textContent.trim(), `ghostCompose=false must NOT render 2-word .t9-rest-tail, got "${ncTail && ncTail.textContent}"`);
 
   // Tab accepts full 2-word compose phrase (fresh harness without sessionTopicWords['meeting'])
   const ghostHarness2 = createRuntimeHarness(ROOT, {
-    storage: { ...sharedStorage, popupLayout: 'ghost', ghostCompose: true, insertSpaceAfterAccept: true, learningEnabled: false }
+    initialStorage: { ...sharedStorage, popupLayout: 'ghost', ghostCompose: true, insertSpaceAfterAccept: true, learningEnabled: false }
   });
   await ghostHarness2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const ghostCfg2 = await ghostHarness2.clientChrome.storage.local.get(['popupLayout', 'ghostCompose', 'learningEnabled']);
+  assert.strictEqual(ghostCfg2.popupLayout, 'ghost');
+  assert.strictEqual(ghostCfg2.ghostCompose, true);
+  assert.strictEqual(ghostCfg2.learningEnabled, false);
   const gTa2 = ghostHarness2.doc.createElement('textarea');
   ghostHarness2.doc.body.appendChild(gTa2);
   gTa2.focus();

@@ -216,6 +216,12 @@ class MockElement extends MockNode {
       this.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = s;
     }
   }
+  removeAttribute(k) {
+    delete this._attrs[k];
+    if (k.startsWith('data-')) {
+      delete this.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())];
+    }
+  }
   getAttribute(k) {
     return Object.prototype.hasOwnProperty.call(this._attrs, k) ? this._attrs[k] : null;
   }
@@ -451,9 +457,14 @@ function loadSourcesAndCheck(rootDir, files) {
 }
 
 function createRuntimeHarness(rootDir, opts = {}) {
+  if (opts && Object.prototype.hasOwnProperty.call(opts, 'storage')) {
+    throw new Error('createRuntimeHarness: unsupported option "storage"; pass "initialStorage" instead');
+  }
   const storageData = clone(opts.initialStorage || {});
   const storageListeners = [];
   const bgMessageListeners = [];
+  // Необязательный отправитель клиентских сообщений (например, { tab: { incognito: true } }).
+  const clientSender = opts.sender && typeof opts.sender === 'object' ? opts.sender : {};
   const sources = loadSourcesAndCheck(
     rootDir,
     opts.files || [
@@ -489,7 +500,7 @@ function createRuntimeHarness(rootDir, opts = {}) {
             };
             let handled = false;
             for (const fn of bgMessageListeners) {
-              if (fn(msg, {}, finish) === true) handled = true;
+              if (fn(msg, clientSender, finish) === true) handled = true;
             }
             if (!handled && !settled) {
               reject(new Error('Unhandled runtime message: ' + msg.type));

@@ -542,6 +542,7 @@ async function run() {
       initialized: Boolean(fObj.__RU_T9_INITIALIZED__),
       focusinCount: (fDoc._listeners.focusin || []).length,
       keydownCount: (fDoc._listeners.keydown || []).length,
+      window: fWin,
       getStorageGets: () => storageGets,
       doc: fDoc
     };
@@ -552,6 +553,27 @@ async function run() {
   assert.strictEqual(tinyFrame.initialized, false, 'Tiny iframe must not initialize content runtime');
   assert.strictEqual(tinyFrame.focusinCount, 0, 'Tiny iframe must attach 0 listeners');
   assert.strictEqual(tinyFrame.getStorageGets(), 0, 'Tiny iframe must make 0 storage calls');
+
+  let onResize;
+  const widget = testFrameInit({
+    isSubframe: true, innerWidth: 1, innerHeight: 250,
+    addEventListener(type, cb) { if (type === 'resize') onResize = cb; },
+    removeEventListener(type, cb) { if (type === 'resize' && cb === onResize) onResize = null; }
+  });
+  assert.strictEqual(typeof onResize, 'function');
+  onResize();
+  assert.strictEqual(widget.getStorageGets(), 0);
+  assert.strictEqual((widget.doc._listeners.focusin || []).length, 0);
+  widget.window.innerWidth = 600;
+  onResize();
+  assert.strictEqual(onResize, null, 'Stop watching resize once the frame is usable');
+  assert.strictEqual(widget.doc._listeners.focusin.length, 1);
+  assert.strictEqual(widget.getStorageGets(), 0, 'Growing a frame must not read storage before focus');
+  const inside = widget.doc.createElement('textarea');
+  widget.doc.body.appendChild(inside);
+  inside.focus();
+  assert.strictEqual(widget.getStorageGets(), 1);
+  assert.strictEqual(widget.doc._listeners.keydown.length, 1);
 
   const hiddenFrame = testFrameInit({
     isSubframe: true,

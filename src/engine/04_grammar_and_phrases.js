@@ -289,7 +289,7 @@
   const EN_CONTRACTION_S_RE = /^(?:it|he|she|that|there|what|who|let|here)'s$/;
   const EN_VERB_SUFFIX_RE = /(?:ize|ise|ify)$/;
   const EN_VOWEL_H_RE = /^(?:hour|honest|honor|honour|heir)/;
-  const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|unit|unio|uniq|unif|univ|unanim|util|utop|ukule|uran|euro|euphem|euphor|eulog|euthan|ewe)/;
+  const EN_CONSONANT_U_RE = /^(?:user|use[dfgl]|usag|usab|usual|usurp|unit|unio|uniq|unif|univ|unicor|unilat|unison|unanim|utens|util|utop|uter|ukule|uran|urol|eu|ewe)/;
   const EN_CONSONANT_ONE_RE = /^(?:one(?:s|-|$)|once$)/;
   const EN_PLURAL_EXCEPT_RE = /(?:ss|us|is|ous|ics|news|series|species|lens|bus|gas|plus|basis|crisis|thesis|status|campus|bonus|virus|focus|atlas|canvas|chaos)$/;
   const EN_IRREGULAR_PLURALS = new Set([
@@ -2184,7 +2184,7 @@
     return out;
   }
 
-  function findSemanticPrefixCandidates(ctxVec, normPrefix, embeddings, langId, maxResults, ruMorph) {
+  function findSemanticPrefixCandidates(ctxVec, normPrefix, embeddings, langId, maxResults, ruMorph, isNumeralSlot) {
     if (!ctxVec || !normPrefix || !embeddings || !embeddings.vectors || !embeddings.words) return [];
     if (langId !== 'ru' && langId !== 'en') return [];
     const pLen = normPrefix.length;
@@ -2230,9 +2230,12 @@
       }
     }
 
-    const minCos = pLen === 1 ? SEMANTIC_PREFIX1_MIN_COS : SEMANTIC_PREFIX2_MIN_COS;
+    let minCos = pLen === 1 ? SEMANTIC_PREFIX1_MIN_COS : SEMANTIC_PREFIX2_MIN_COS;
+    if (pLen === 2 && langId === 'ru' && isNumeralSlot) {
+      minCos = T9_WEIGHTS.SEMANTIC_PREFIX2_RU_NUMERAL_MIN_COS;
+    }
     const maxScan = Math.min(bucket.length, pLen === 1 ? SEMANTIC_PREFIX1_MAX_SCAN : SEMANTIC_PREFIX2_MAX_SCAN);
-    const cap = Math.max(1, Math.min(Number(maxResults) || 4, 8));
+    const cap = Math.max(1, Math.min(Number(maxResults) || 4, T9_WEIGHTS.PREFIX_SEM_FLOOR_RU_STRONG_SLOT_CAP));
     const lim4 = dim - 3;
     const top = [];
 

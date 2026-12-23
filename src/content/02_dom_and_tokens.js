@@ -211,6 +211,8 @@
     if (!EN_TO_RU_LAYOUT_CHARS_RE.test(token)) return null;
     if (!/[a-zA-Z]/.test(token) || !EN_TO_RU_LAYOUT_PUNCT_RE.test(token)) return null;
     if (PURE_WORD_RE.test(token)) return null;
+    // A period after a mapped -иш/-еш is a delimiter, not the letter ю.
+    if (/[bt]i[.,]$/i.test(token)) return null;
 
     if (
       settings.ignoreUrlsAndTags &&

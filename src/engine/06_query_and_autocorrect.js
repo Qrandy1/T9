@@ -223,12 +223,8 @@
     'become', 'became', 'very', 'quite', 'seriously', 'mentally', 'terminally', 'critically',
     'really', 'still', 'too', 'so', 'was', 'were', 'is', 'are', 'am', 'been', 'being', 'chronically'
   ]);
-  const LOOKBACK_EN_ITS_FOLLOW = new Set([
-    'a', 'an', 'not', 'been', 'going', 'very', 'really', 'quite', 'pretty', 'so', 'too', 'just',
-    'almost', 'already', 'still', 'fine', 'okay', 'ok', 'great', 'good', 'nice', 'true', 'clear',
-    'hard', 'easy', 'possible', 'impossible', 'important', 'better', 'best', 'worth', 'about',
-    'working', 'done', 'ready', 'over', 'me', 'you', 'him', 'her', 'us', 'them'
-  ]);
+  // Adjectives and adverbs can start a possessive phrase ("its very best").
+  const LOOKBACK_EN_ITS_FOLLOW = new Set(['a', 'an', 'been']);
   const LOOKBACK_EN_ITS_BLOCK_PREV2 = new Set([
     'in', 'on', 'at', 'by', 'for', 'with', 'of', 'to', 'from', 'into', 'about', 'under', 'over',
     'through', 'beyond', 'despite', 'without', 'within', 'around', 'among', 'between'
@@ -255,8 +251,8 @@
     'figure', 'list', 'set', 'item', 'block', 'case', 'vitamin', 'model', 'series', 'phase', 'stage'
   ]);
   const LOOKBACK_RU_VSE_TO_VSYO_FOLLOW = new Set([
-    'равно', 'ещё', 'еще', 'время', 'больше', 'меньше', 'хорошо', 'отлично', 'понятно', 'готово',
-    'верно', 'правильно', 'нормально', 'супер', 'ок', 'окей', 'просто', 'сложно', 'ясно',
+    'равно', 'ещё', 'еще', 'время', 'больше', 'меньше', 'отлично', 'понятно', 'готово',
+    'верно', 'нормально', 'супер', 'ок', 'окей', 'просто', 'сложно', 'ясно',
     'получилось', 'работает', 'прошло', 'прекрасно', 'успешно', 'норм', 'остальное'
   ]);
   const LOOKBACK_RU_EXACT_JOINS = Object.freeze({
@@ -310,7 +306,6 @@
     bv: 'им',
     jy: 'он',
     ns: 'ты',
-    vs: 'мы',
     ds: 'вы',
     nj: 'то',
     lf: 'да',
@@ -945,7 +940,7 @@
     const keyboardProximity = opts.keyboardProximity !== undefined ? opts.keyboardProximity !== false : settings.keyboardProximity !== false;
     const normQuery = normalizeWithFold(lowerQuery, foldCfg);
     const ignoreUppercaseOpt = opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false;
-    const skipUppercase = ignoreUppercaseOpt && isProtectedUppercaseToken(trimmedRaw);
+    const skipUppercase = isMixedCaseToken(trimmedRaw) || (ignoreUppercaseOpt && isProtectedUppercaseToken(trimmedRaw));
     const shorthandWords =
       !skipUppercase && lowerQuery.length >= 2 && lowerQuery.length <= 12
         ? getShorthandSuggestions(lowerQuery, { yoMode, hyphenSupport }, context, index.activeLangSet)
@@ -1154,6 +1149,7 @@
     const ignoreUppercaseOpt =
       opts.ignoreUppercase !== undefined ? Boolean(opts.ignoreUppercase) : settings.ignoreUppercase !== false;
 
+    const mixedCase = isMixedCaseToken(trimmedRaw);
     if (ignoreUppercaseOpt && isProtectedUppercaseToken(trimmedRaw)) {
       if (canCache) {
         queryCache.set(cacheKey, { autocorrect: null, autocorrectReason: null });
@@ -1163,6 +1159,7 @@
 
     // Проверка 1: склейка случайного дубля слова подряд ("я я" -> "я", "the the" -> "the").
     if (
+      !mixedCase &&
       allowTypos &&
       prevWord &&
       prevWord === lowerQuery &&
@@ -1191,7 +1188,7 @@
 
     // Проверка 2: склейка разорванного пробелом слова ("при вет" -> "привет", "по жалуйста" -> "пожалуйста").
     const userDictObj = context.userDict || {};
-    if (allowTypos && prevWord) {
+    if (!mixedCase && allowTypos && prevWord) {
       const joinedWord = tryJoinBrokenSpaceWords(
         index,
         prev2Word,
@@ -1235,7 +1232,7 @@
         context,
         foldCfg
       );
-      if (lookback) {
+      if (lookback && (!mixedCase || lookback.prevReplacement)) {
         if (canCache) {
           queryCache.set(cacheKey, {
             autocorrect: lookback.autocorrect,
@@ -1254,6 +1251,10 @@
           tookMs: performance.now() - startedAt
         };
       }
+    }
+
+    if (mixedCase) {
+      return { ok: true, autocorrect: null, autocorrectReason: null, cached: false, tookMs: performance.now() - startedAt };
     }
 
     const aggressivenessFast = opts.aggressiveness || settings.autocorrectAggressiveness || 'normal';

@@ -35,6 +35,7 @@ const BUNDLES = {
     'src/engine/07_translit_and_exports.js'
   ],
   'background.js': [
+    'src/shared/01_contextual_punctuation.js',
     'src/background/01_state_and_caches.js',
     'src/background/02_typing_stats.js',
     'src/background/03_adaptive_and_storage.js',
@@ -43,12 +44,14 @@ const BUNDLES = {
     'src/background/06_message_handlers.js'
   ],
   'content.js': [
+    'src/shared/01_contextual_punctuation.js',
     'src/content/01_config_and_state.js',
     'src/content/02_dom_and_tokens.js',
     'src/content/03_inline_calc.js',
     'src/content/04_caret_and_editing.js',
     'src/content/05_popup_ui.js',
     'src/content/06_selection_toolbar.js',
+    'src/content/06b_typing_speed.js',
     'src/content/07_suggestions_and_actions.js',
     'src/content/08_autocorrect_and_events.js'
   ],
@@ -109,7 +112,20 @@ function renderBundle(outFile) {
     }
     return fs.readFileSync(absPath, 'utf8').replace(/\r\n/g, '\n').replace(/\n+$/, '');
   });
-  return `${header}\n${chunks.join('\n')}\n`;
+  const source = chunks.join('\n') + '\n';
+  if (outFile !== 'content.js') return header + '\n' + source;
+
+  // This script is parsed in every matching frame. Preserve names and syntax
+  // for diagnostics, with line breaks for readable browser stack traces.
+  const {code} = require('esbuild').transformSync(source, {
+    sourcefile: outFile,
+    minifyWhitespace: true,
+    treeShaking: false,
+    charset: 'utf8',
+    legalComments: 'inline',
+    lineLimit: 140
+  });
+  return header + '\n' + code;
 }
 
 function assembleAll(options = {}) {

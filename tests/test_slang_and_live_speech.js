@@ -143,6 +143,53 @@ async function run() {
   }
   console.log('✓ Unseen 4-5 char slang-like distant-substitution guard passed');
 
+  // 17.6-B DEV. The same contexts must work with empty and full learning tables.
+  const keep = [
+    'ответить чатботу', 'через маркетплейсы', 'включая аутлеты', 'мало времени',
+    'мы пофиксили', 'вижу Сашу', 'сегодня завтра', 'мы рофлили', 'новые чатботы',
+    'купить ремни', 'тестирую Telegram', 'напишу Марине', 'на маркетплейсе',
+    'через аутлеты', 'проверю чатбота', 'приду вовремя'
+  ];
+  const fix = [
+    ['мало времни', 'времени'], ['приеду затвра', 'завтра'], ['отправь првиет', 'привет'],
+    ['надо сдеалть', 'сделать'], ['здесь сегдоня', 'сегодня'], ['отправил сообщние', 'сообщение'],
+    ['уже вобщем', 'в общем'], ['я незнаю', 'не знаю'], ['работаю вчате', 'в чате']
+  ];
+  async function checkPairs() {
+    for (const [phrase, expected] of [...keep.map(s => [s, null]), ...fix]) {
+      const [prevWord, word] = phrase.split(' ');
+      const result = await auto(word, {prevWord, protectSlang: true});
+      assert.strictEqual(result.autocorrect, expected, phrase + ' → ' + result.autocorrect);
+    }
+  }
+  await checkPairs();
+  const token = i => 'word' + String.fromCharCode(97 + Math.floor(i / 676), 97 + Math.floor(i / 26) % 26, 97 + i % 26);
+  for (let i = 0; i < 2000; i++) {
+    assert(ctx.recordBigramPair(token(i), 'next'));
+    if (i < 1500) assert(ctx.recordTrigramTriple('first', token(i), 'next'));
+  }
+  ctx.recordBigramPair(token(0), 'next');
+  ctx.recordTrigramTriple('first', token(0), 'next');
+  // Identical timestamps are possible on fast machines. Explicit ages make eviction deterministic.
+  vm.runInContext(`
+    for (const map of [flatBigrams, flatTrigrams]) {
+      const entries = map.values();
+      entries.next().value.updatedAt = 1;
+      entries.next().value.updatedAt = 2;
+    }
+  `, ctx);
+  ctx.recordBigramPair('fresh', 'next');
+  ctx.recordTrigramTriple('first', 'fresh', 'next');
+  for (const [rows, limit, index] of [[ctx.serializeBigrams(), 2000, 0], [ctx.serializeTrigrams(), 1500, 1]]) {
+    assert.strictEqual(rows.length, limit);
+    assert(rows.some(row => row[index] === token(0) && row.at(-2) === 2));
+    assert(!rows.some(row => row[index] === token(1)));
+    assert(rows.some(row => row[index] === 'fresh'));
+  }
+  vm.runInContext('invalidateQueryCache()', ctx);
+  await checkPairs();
+  console.log('✓ 17.6-B DEV: 0/16 false positives, 9/9 corrections with empty and full context; eviction verified');
+
   // 6. Dynamic toggle: protectSlang=false lifts slang/laughter block immediately without index rebuild
   await chrome.storage.local.set({ protectSlang: false });
   const offLaugh = await auto('ахахах', { protectSlang: false });

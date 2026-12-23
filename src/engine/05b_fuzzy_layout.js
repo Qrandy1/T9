@@ -426,6 +426,7 @@
       rawToken,
       isDoubleCapsToken: allowTypos && isAccidentalDoubleCaps(rawToken),
       isMidSentenceCapitalized: isMidSentenceProperNoun(rawToken, prevLower),
+      isTitleCaseWord: Boolean(rawToken && /^[А-ЯЁA-Z][а-яёa-z]{2,}$/.test(rawToken)),
       sessionWordsList: Array.isArray(opts.sessionWords) ? opts.sessionWords : [],
       nowMs: Number.isFinite(context.nowMs) ? context.nowMs : (Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now()),
       disabledScorers: normalizeDisabledScorers(opts.disabledScorers || context.disabledScorers),
@@ -594,11 +595,14 @@
     if (state.prevLower) {
       const wRuTsyaMinFreq = T9_WEIGHTS.FUZZY_RU_TSYA_MIN_FREQ;
       if (lowerQuery.endsWith('ться') && lowerQuery.length >= 6) {
+        // Preserve the infinitive through an intervening dative pronoun.
+        if (state.knownFreq > 0 && RU_DATIVE_IMPERSONAL_SUBJECTS.has(state.prevLower) && RU_INFINITIVE_TRIGGERS.has(state.prev2Lower)) {
+          return { autocorrect: null, extras: [] };
+        }
         const shouldBeFinite =
           RU_STRICT_FINITE_SUBJECTS.has(state.prevLower) ||
           (RU_DATIVE_IMPERSONAL_SUBJECTS.has(state.prevLower) &&
-            RU_DATIVE_IMPERSONAL_TSYA.has(lowerQuery) &&
-            (!state.prev2Lower || !RU_INFINITIVE_TRIGGERS.has(state.prev2Lower)));
+            RU_DATIVE_IMPERSONAL_TSYA.has(lowerQuery));
         if (shouldBeFinite) {
           const tsyaHit = pickBestIndexedWordForLang(
             index, normQuery.slice(0, -4) + 'тся', 'ru', state.strictYoEnabled, state.yoMode, ignoredWordsSet, state.hyphenSupport, foldCfg, userDict
@@ -952,6 +956,19 @@
     if (!converted || isIgnored(converted, ignoredWordsSet)) return { layoutWord, layoutPrefixWords };
 
     const convNorm = normalizeWithFold(converted, foldCfg);
+    // Missing final ь in a second-person verb typed on the Latin layout.
+    // Require Russian context (possibly still awaiting its own layout response).
+    if (anyMatch.id === 'en' && state.allowTypos && state.aggressiveness !== 'soft' &&
+        /^[а-яё]{2,}[еи]ш$/u.test(convNorm) && /^(?:как|ты|rfr|ns)$/u.test(state.prevLower) &&
+        !state.knownFreq && !userDict[state.lowerQuery] && !userDict[converted]) {
+      const verb = convNorm + 'ь';
+      const freq = getBestKnownFrequency(index, verb, verb, state.yoMode);
+      if (freq >= T9_WEIGHTS.LOOKBACK_RU_LAYOUT_MIN_FREQ && !isIgnored(verb, ignoredWordsSet) &&
+          !isAutocorrectSuppressed(state.lowerQuery, verb, state.context)) {
+        return {layoutWord: {word: verb, freq, reason: 'layout', missingSoftSign: true}, layoutPrefixWords};
+      }
+    }
+
     const exactLayoutIndices = lookupNormIndices(index, convNorm);
     if (exactLayoutIndices && exactLayoutIndices.length > 0) {
       const explicitExactIdx = converted !== convNorm ? findExactWordIndexByNorm(index, converted, convNorm) : -1;
@@ -1113,6 +1130,17 @@
 
     const ctxMatch = state.ctxLookup ? lookupContextMatch(state.ctxLookup, word, candNorm, state.foldCfg) : null;
     if (state.isMidSentenceCapitalized && !hasBoost && !ctxMatch && (adjCost > w.properMaxCost || effectiveFreq < w.properMinFreq)) return;
+    if (
+      state.isTitleCaseWord &&
+      !hasBoost &&
+      !ctxMatch &&
+      edits >= 2 &&
+      adjCost >= 1.45 &&
+      kindFlags !== 'phonetic' &&
+      kindFlags !== 'collapsed'
+    ) {
+      return;
+    }
 
     const costLimit = effectiveFreq >= w.highFreqCostThresh || ctxMatch ? state.thresholds.highFreqMaxCost : state.thresholds.maxCost;
     if (adjCost > costLimit && !hasBoost) return;
@@ -1630,7 +1658,7 @@
     const bestFuzzy = state.fuzzyCandidates[0] || null;
 
     if (layoutWord) {
-      if (!bestFuzzy || layoutWord.freq >= bestFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_VS_FUZZY_RATIO) {
+      if (layoutWord.missingSoftSign || !bestFuzzy || layoutWord.freq >= bestFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_VS_FUZZY_RATIO) {
         autocorrect = { word: layoutWord.word, reason: 'layout', freq: layoutWord.freq };
       }
     }

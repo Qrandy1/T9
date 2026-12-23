@@ -2,56 +2,168 @@ function isIncognitoSender(sender) {
   return Boolean(sender && sender.tab && sender.tab.incognito === true);
 }
 
+function isExtensionOwnUrlBg(rawUrl) {
+  if (!rawUrl) return false;
+  if (/^(?:chrome-extension|moz-extension):\/\//i.test(String(rawUrl))) return true;
+  if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function') {
+    try {
+      const base = chrome.runtime.getURL('');
+      return Boolean(base && String(rawUrl).startsWith(base));
+    } catch (_) {}
+  }
+  return false;
+}
+
+function isIncognitoWebSender(sender) {
+  return isIncognitoSender(sender) && !isExtensionOwnUrlBg(sender && sender.url);
+}
+
+function getSiteKeyFromUrlBg(rawUrl) {
+  if (!rawUrl) return '';
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol === 'http:' || url.protocol === 'https:') {
+      return url.hostname.toLowerCase().replace(/^www\./, '');
+    }
+    if (url.protocol === 'file:') {
+      return 'local-file';
+    }
+    return '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function matchesAnySitePatternBg(siteKey, patterns) {
+  if (!siteKey || !Array.isArray(patterns)) return false;
+  for (let i = 0; i < patterns.length; i += 1) {
+    if (SETTINGS_MOD.matchSitePattern(siteKey, patterns[i])) return true;
+  }
+  return false;
+}
+
+function isSiteKeyAllowedByBgSettings(siteKey) {
+  if (!bgSettings.enabled) return false;
+  if (bgSettings.siteFilterMode === 'whitelist') {
+    if (!siteKey) return false;
+    return matchesAnySitePatternBg(siteKey, bgSettings.allowedSites);
+  }
+  if (siteKey && matchesAnySitePatternBg(siteKey, bgSettings.disabledSites)) {
+    return false;
+  }
+  return true;
+}
+
+function evaluateSenderSitePolicy(sender) {
+  const tabUrl = sender && sender.tab && typeof sender.tab.url === 'string' ? sender.tab.url : '';
+  const frameUrl = sender && typeof sender.url === 'string' ? sender.url : '';
+  const isSubframe = Boolean(sender && typeof sender.frameId === 'number' && sender.frameId > 0);
+  if (isExtensionOwnUrlBg(tabUrl) || (!tabUrl && isExtensionOwnUrlBg(frameUrl))) {
+    return { allowed: true, topAllowed: true, frameAllowed: true, isSubframe };
+  }
+  const topKey = getSiteKeyFromUrlBg(tabUrl);
+  const frameKey = getSiteKeyFromUrlBg(frameUrl);
+  if (!topKey && !frameKey) {
+    return { allowed: true, topAllowed: true, frameAllowed: true, isSubframe };
+  }
+  const topAllowed = topKey ? isSiteKeyAllowedByBgSettings(topKey) : true;
+  const frameAllowed = frameKey ? isSiteKeyAllowedByBgSettings(frameKey) : topAllowed;
+  return {
+    allowed: topAllowed && frameAllowed,
+    topAllowed,
+    frameAllowed,
+    isSubframe
+  };
+}
+
+if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.onRemoved && typeof chrome.tabs.onRemoved.addListener === 'function') {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    if (typeof tabId === 'number') {
+      clearIncognitoScope(`tab:${tabId}`);
+    }
+  });
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message !== 'object') {
     return false;
   }
   const incognito = isIncognitoSender(sender);
+  const incognitoWeb = isIncognitoWebSender(sender);
+  const incognitoOverrides = incognito ? getIncognitoOverrides(sender) : null;
+
+  if (message.type === 'T9_GET_SITE_POLICY') {
+    loadUserData()
+      .then(() => {
+        const policy = evaluateSenderSitePolicy(sender);
+        sendResponse({
+          ok: true,
+          allowed: policy.allowed,
+          topAllowed: policy.topAllowed,
+          frameAllowed: policy.frameAllowed,
+          isSubframe: policy.isSubframe,
+          incognito
+        });
+      })
+      .catch((err) => {
+        sendResponse({ ok: false, allowed: false, topAllowed: false, frameAllowed: false, incognito, error: String(err) });
+      });
+    return true;
+  }
 
   if (message.type === 'T9_QUERY') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(async (index) => {
+        const readyWaitMs = performance.now() - readyStartedAt;
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', suggestions: [], autocorrect: null, tookMs: 0 });
+          return;
+        }
         if (message.waitSymSpell && index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
         }
-        const res = querySuggestions(index, message.prefix, message.limit, {
-          prevWord: message.prevWord,
-          prev2Word: message.prev2Word,
-          prev3Word: message.prev3Word,
-          prev4Word: message.prev4Word,
-          leftContext: message.leftContext,
-          prevPunct: message.prevPunct,
-          prevClauseWord: message.prevClauseWord,
-          isBOS: message.isBOS,
-          sessionWords: message.sessionWords,
-          fullWord: message.fullWord,
-          topicWords: message.topicWords,
-          allowAutocorrect: message.allowAutocorrect,
-          allowTypos: message.allowTypos,
-          allowLayout: message.allowLayout,
-          autoYo: message.autoYo,
-          yoMode: message.yoMode,
-          minAutocorrectLength: message.minAutocorrectLength,
-          aggressiveness: message.aggressiveness,
-          keyboardProximity: message.keyboardProximity,
-          adaptiveAutocorrect: message.adaptiveAutocorrect,
-          hyphenSupport: message.hyphenSupport,
-          ignoreUppercase: message.ignoreUppercase,
-          protectSlang: message.protectSlang,
-          translitSuggestions: message.translitSuggestions,
-          semanticRerank: message.semanticRerank,
-          neuralRerank: message.neuralRerank,
-          siteHost: message.siteHost,
-          siteStyleAdaptation: message.siteStyleAdaptation,
-          ghostCompose: message.ghostCompose,
-          priorityLanguage: message.priorityLanguage,
-          layoutDirection: message.layoutDirection,
-          nowMs: message.nowMs,
-          disabledScorers: message.disabledScorers
-        });
+        const res = runWithIncognitoOverrides(incognitoOverrides, () =>
+          querySuggestions(index, message.prefix, message.limit, {
+            prevWord: message.prevWord,
+            prev2Word: message.prev2Word,
+            prev3Word: message.prev3Word,
+            prev4Word: message.prev4Word,
+            leftContext: message.leftContext,
+            prevPunct: message.prevPunct,
+            prevClauseWord: message.prevClauseWord,
+            isBOS: message.isBOS,
+            sessionWords: message.sessionWords,
+            fullWord: message.fullWord,
+            topicWords: message.topicWords,
+            allowAutocorrect: message.allowAutocorrect,
+            allowTypos: message.allowTypos,
+            allowLayout: message.allowLayout,
+            autoYo: message.autoYo,
+            yoMode: message.yoMode,
+            minAutocorrectLength: message.minAutocorrectLength,
+            aggressiveness: message.aggressiveness,
+            keyboardProximity: message.keyboardProximity,
+            adaptiveAutocorrect: message.adaptiveAutocorrect,
+            hyphenSupport: message.hyphenSupport,
+            ignoreUppercase: message.ignoreUppercase,
+            protectSlang: message.protectSlang,
+            translitSuggestions: message.translitSuggestions,
+            semanticRerank: message.semanticRerank,
+            neuralRerank: message.neuralRerank,
+            siteHost: message.siteHost,
+            siteStyleAdaptation: message.siteStyleAdaptation,
+            ghostCompose: message.ghostCompose,
+            priorityLanguage: message.priorityLanguage,
+            layoutDirection: message.layoutDirection,
+            nowMs: message.nowMs,
+            disabledScorers: message.disabledScorers
+          })
+        );
         if (!incognito) {
           recordEngineLatency(res && res.tookMs);
-          recordUsageLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_QUERY');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_QUERY', Boolean(res && res.cached));
         }
         debugLog('T9_QUERY', message.prefix, '-> suggestions:', res.suggestions, 'autocorrect:', res.autocorrect);
         sendResponse(res);
@@ -64,47 +176,56 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_AUTOCORRECT') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(async (index) => {
+        const readyWaitMs = performance.now() - readyStartedAt;
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', autocorrect: null, tookMs: 0 });
+          return;
+        }
         if (message.waitSymSpell && index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
         }
-        const res = queryAutocorrectOnly(index, message.word, {
-          prevWord: message.prevWord,
-          prev2Word: message.prev2Word,
-          prev3Word: message.prev3Word,
-          prev4Word: message.prev4Word,
-          leftContext: message.leftContext,
-          prevPunct: message.prevPunct,
-          prevClauseWord: message.prevClauseWord,
-          isBOS: message.isBOS,
-          sessionWords: message.sessionWords,
-          topicWords: message.topicWords,
-          allowTypos: message.allowTypos,
-          allowLayout: message.allowLayout,
-          autoYo: message.autoYo,
-          yoMode: message.yoMode,
-          minAutocorrectLength: message.minAutocorrectLength,
-          aggressiveness: message.aggressiveness,
-          keyboardProximity: message.keyboardProximity,
-          adaptiveAutocorrect: message.adaptiveAutocorrect,
-          hyphenSupport: message.hyphenSupport,
-          ignoreUppercase: message.ignoreUppercase,
-          protectSlang: message.protectSlang,
-          translitSuggestions: message.translitSuggestions,
-          semanticRerank: message.semanticRerank,
-          neuralRerank: message.neuralRerank,
-          siteHost: message.siteHost,
-          siteStyleAdaptation: message.siteStyleAdaptation,
-          ghostCompose: message.ghostCompose,
-          priorityLanguage: message.priorityLanguage,
-          layoutDirection: message.layoutDirection,
-          nowMs: message.nowMs,
-          disabledScorers: message.disabledScorers
-        });
+        const res = runWithIncognitoOverrides(incognitoOverrides, () =>
+          queryAutocorrectOnly(index, message.word, {
+            prevWord: message.prevWord,
+            prev2Word: message.prev2Word,
+            prev3Word: message.prev3Word,
+            prev4Word: message.prev4Word,
+            leftContext: message.leftContext,
+            prevPunct: message.prevPunct,
+            prevClauseWord: message.prevClauseWord,
+            isBOS: message.isBOS,
+            sessionWords: message.sessionWords,
+            topicWords: message.topicWords,
+            allowTypos: message.allowTypos,
+            allowLayout: message.allowLayout,
+            autoYo: message.autoYo,
+            yoMode: message.yoMode,
+            minAutocorrectLength: message.minAutocorrectLength,
+            aggressiveness: message.aggressiveness,
+            keyboardProximity: message.keyboardProximity,
+            adaptiveAutocorrect: message.adaptiveAutocorrect,
+            hyphenSupport: message.hyphenSupport,
+            ignoreUppercase: message.ignoreUppercase,
+            protectSlang: message.protectSlang,
+            translitSuggestions: message.translitSuggestions,
+            semanticRerank: message.semanticRerank,
+            neuralRerank: message.neuralRerank,
+            siteHost: message.siteHost,
+            siteStyleAdaptation: message.siteStyleAdaptation,
+            ghostCompose: message.ghostCompose,
+            priorityLanguage: message.priorityLanguage,
+            layoutDirection: message.layoutDirection,
+            nowMs: message.nowMs,
+            disabledScorers: message.disabledScorers
+          })
+        );
         if (!incognito) {
           recordEngineLatency(res && res.tookMs);
-          recordUsageLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_AUTOCORRECT');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_AUTOCORRECT', Boolean(res && res.cached));
         }
         debugLog('T9_AUTOCORRECT', message.word, '->', res.autocorrect, res.autocorrectReason);
         sendResponse(res);
@@ -118,38 +239,52 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'T9_FIX_SELECTION') {
     ensureReady()
       .then(async (index) => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', fixedText: String(message.text || ''), changedCount: 0 });
+          return;
+        }
         if (index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
         }
         const startedAt = performance.now();
-        const result = fixSelectedText(index, message.text, {
-          allowTypos: message.allowTypos,
-          allowLayout: message.allowLayout,
-          autoYo: message.autoYo,
-          yoMode: message.yoMode,
-          minAutocorrectLength: message.minAutocorrectLength,
-          aggressiveness: message.aggressiveness,
-          keyboardProximity: message.keyboardProximity,
-          adaptiveAutocorrect: message.adaptiveAutocorrect,
-          hyphenSupport: message.hyphenSupport,
-          ignoreUppercase: message.ignoreUppercase,
-          ignoreWordsWithDigits: message.ignoreWordsWithDigits,
-          protectSlang: message.protectSlang,
-          translitSuggestions: message.translitSuggestions,
-          semanticRerank: message.semanticRerank,
-          neuralRerank: message.neuralRerank,
-          siteHost: message.siteHost,
-          siteStyleAdaptation: message.siteStyleAdaptation,
-          ghostCompose: message.ghostCompose,
-          priorityLanguage: message.priorityLanguage,
-          layoutDirection: message.layoutDirection,
-          smartRussianCommas: message.smartRussianCommas,
-          sessionWords: message.sessionWords
-        });
+        const result = runWithIncognitoOverrides(incognitoOverrides, () =>
+          fixSelectedText(index, message.text, {
+            allowTypos: message.allowTypos,
+            allowLayout: message.allowLayout,
+            autoYo: message.autoYo,
+            yoMode: message.yoMode,
+            minAutocorrectLength: message.minAutocorrectLength,
+            aggressiveness: message.aggressiveness,
+            keyboardProximity: message.keyboardProximity,
+            adaptiveAutocorrect: message.adaptiveAutocorrect,
+            hyphenSupport: message.hyphenSupport,
+            ignoreUppercase: message.ignoreUppercase,
+            ignoreWordsWithDigits: message.ignoreWordsWithDigits,
+            protectSlang: message.protectSlang,
+            translitSuggestions: message.translitSuggestions,
+            semanticRerank: message.semanticRerank,
+            neuralRerank: message.neuralRerank,
+            siteHost: message.siteHost,
+            siteStyleAdaptation: message.siteStyleAdaptation,
+            ghostCompose: message.ghostCompose,
+            priorityLanguage: message.priorityLanguage,
+            layoutDirection: message.layoutDirection,
+            smartRussianCommas: message.smartRussianCommas,
+            typographySpaces: message.typographySpaces,
+            typographyQuotes: message.typographyQuotes,
+            typographyEllipsis: message.typographyEllipsis,
+            typographyDash: message.typographyDash,
+            typographyRanges: message.typographyRanges,
+            punctuationOnly: Boolean(message.punctuationOnly),
+            enabledLanguages: message.enabledLanguages,
+            sessionWords: message.sessionWords
+          })
+        );
         sendResponse({
           ok: true,
           fixedText: result.fixedText,
           changedCount: result.changedCount,
+          edits: Array.isArray(result.edits) ? result.edits : [],
           tookMs: performance.now() - startedAt
         });
       })
@@ -162,19 +297,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'T9_TRANSLIT_SELECTION') {
     ensureReady()
       .then(async (index) => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', transliteratedText: String(message.text || ''), changedCount: 0 });
+          return;
+        }
         if (index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
         }
         const startedAt = performance.now();
-        const result = ENGINE.transliterateTextToRu(
-          index,
-          message.text,
-          {
-            yoMode: message.yoMode,
-            hyphenSupport: message.hyphenSupport,
-            protectSlang: message.protectSlang
-          },
-          getEngineContext()
+        const result = runWithIncognitoOverrides(incognitoOverrides, () =>
+          ENGINE.transliterateTextToRu(
+            index,
+            message.text,
+            {
+              yoMode: message.yoMode,
+              hyphenSupport: message.hyphenSupport,
+              protectSlang: message.protectSlang
+            },
+            getEngineContext()
+          )
         );
         sendResponse({
           ok: true,
@@ -197,10 +338,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'T9_FIND_LAYOUT_SPAN') {
     ensureReady()
       .then((index) => {
-        const startIdx = findLayoutSwitchStart(
-          index,
-          String(message.lineText || ''),
-          message.layoutDirection
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', startIdx: -1 });
+          return;
+        }
+        const startIdx = runWithIncognitoOverrides(incognitoOverrides, () =>
+          findLayoutSwitchStart(
+            index,
+            String(message.lineText || ''),
+            message.layoutDirection
+          )
         );
         sendResponse({ ok: true, startIdx });
       })
@@ -211,9 +358,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_NEXT_WORD') {
+    const readyStartedAt = performance.now();
     ensureReady()
       .then(() => {
-        sendResponse(
+        const readyWaitMs = performance.now() - readyStartedAt;
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, blocked: true, reason: 'site_disabled', suggestions: [], tookMs: 0 });
+          return;
+        }
+        const res = runWithIncognitoOverrides(incognitoOverrides, () =>
           queryNextWordSuggestions(
             message.prevWord,
             message.limit,
@@ -237,6 +390,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           )
         );
+        if (!incognito) {
+          recordEngineLatency(res && res.tookMs);
+          recordUsageLatencyStage('ready', readyWaitMs, 'T9_NEXT_WORD');
+          recordUsageLatencyStage('engine', res && res.tookMs, 'T9_NEXT_WORD', Boolean(res && res.cached));
+        }
+        sendResponse(res);
       })
       .catch((err) => {
         sendResponse({ ok: false, suggestions: [], tookMs: 0, error: String(err) });
@@ -251,6 +410,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     ensureReady()
       .then(() => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, added: false, reason: 'site_disabled' });
+          return;
+        }
+        if (message.source === 'undo' && !bgSettings.learnOnUndo) {
+          sendResponse({ ok: false, added: false, reason: 'learn_on_undo_disabled' });
+          return;
+        }
         const res = addWordToUserDict(message.word, message.source || 'undo', !bgSettings.ignoreWordsWithDigits);
         sendResponse({ ok: res.added, ...res });
       })
@@ -267,27 +434,42 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     ensureReady()
       .then(() => {
-        const tokens = String(message.word || '').trim().split(/\s+/).filter(Boolean);
-        let p2 = message.prev2Word || '';
-        let p1 = message.prevWord || '';
-        for (let i = 0; i < tokens.length; i += 1) {
-          const tok = tokens[i];
-          recordSelectionBoost(tok);
-          clearDismissalsForWord(tok);
-          if (p1) {
-            recordBigramPair(p1, tok);
-            if (p2) {
-              recordTrigramTriple(p2, p1, tok);
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, skipped: 'site_disabled' });
+          return;
+        }
+        const actionId = message.actionId ? String(message.actionId) : '';
+        if (actionId && (learningActionLedger.has(actionId) || cancelledActionIds.has(actionId))) {
+          sendResponse({ ok: true, duplicate: true });
+          return;
+        }
+        const mutations = actionId ? [] : null;
+        if (bgSettings.learningEnabled) {
+          const tokens = String(message.word || '').trim().split(/\s+/).filter(Boolean);
+          let p2 = message.prev2Word || '';
+          let p1 = message.prevWord || '';
+          for (let i = 0; i < tokens.length; i += 1) {
+            const tok = tokens[i];
+            recordSelectionBoost(tok, mutations);
+            clearDismissalsForWord(tok);
+            if (p1) {
+              recordBigramPair(p1, tok, mutations);
+              if (p2) {
+                recordTrigramTriple(p2, p1, tok, mutations);
+              }
             }
+            p2 = p1;
+            p1 = tok;
           }
-          p2 = p1;
-          p1 = tok;
+        }
+        if (actionId) {
+          storeLearningAction(actionId, mutations);
         }
         if (message.acceptedSuggestion !== false) {
           recordSuggestionAcceptedToStats(message.charsSaved || 0, Date.now());
           recordUsageSuggestionAccepted(message.rank, message.source);
         }
-        sendResponse({ ok: true });
+        sendResponse({ ok: true, recordedMutations: mutations ? mutations.length : undefined });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });
@@ -302,8 +484,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     loadUserData()
       .then(() => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, recorded: false, reason: 'site_disabled' });
+          return;
+        }
+        if (!message.afterUndo) recordUsageSuggestionDismissed(1);
+        if (!bgSettings.learningEnabled) {
+          sendResponse({ ok: true, recorded: false, count: 0, key: '', reason: 'learning_disabled' });
+          return;
+        }
         const res = recordSuggestionDismissal(message.prefix, message.word);
-        recordUsageSuggestionDismissed(1);
         sendResponse({ ok: Boolean(res && res.recorded), ...res });
       })
       .catch((err) => {
@@ -319,6 +509,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     ensureReady()
       .then(() => {
+        const actionId = message.actionId ? String(message.actionId) : '';
+        if (actionId) {
+          const rb = rollbackLearningAction(actionId);
+          sendResponse({ ok: true, ...rb });
+          return;
+        }
         rollbackSelectionLearning(message.word, message.prevWord, message.prev2Word);
         sendResponse({ ok: true });
       })
@@ -335,6 +531,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     ensureReady()
       .then((index) => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, learned: false, skipped: 'site_disabled' });
+          return;
+        }
         const res = handleCommittedWord(
           index,
           message.word,
@@ -343,7 +543,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           {
             prev2Word: message.prev2Word,
             learningEnabled: message.learningEnabled,
-            autoLearnThreshold: message.autoLearnThreshold
+            autoLearnThreshold: message.autoLearnThreshold,
+            actionId: message.actionId
           }
         );
         sendResponse({ ok: true, ...res });
@@ -355,6 +556,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_USER_DICT_ADD') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, added: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const res = addWordToUserDict(message.word, 'manual', !bgSettings.ignoreWordsWithDigits || Boolean(message.allowDigits));
@@ -367,6 +572,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_USER_DICT_BULK_ADD') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const rawList = Array.isArray(message.words) ? message.words : [];
@@ -403,6 +612,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_USER_DICT_REMOVE') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const word = String(message.word || '').trim().toLowerCase();
@@ -419,6 +632,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_USER_DICT_CLEAR') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         userDict = Object.create(null);
@@ -427,7 +644,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         invalidateQueryCache();
         persistUserDictImmediate();
         if (chrome.storage && chrome.storage.local) {
-          chrome.storage.local.set({ unknownCounts: {} });
+          storageLocalSetAsync({ unknownCounts: {} }, storageResetEpoch).catch(() => {});
         }
         sendResponse({ ok: true, userDict });
       })
@@ -438,10 +655,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_IGNORED_ADD') {
+    if (incognitoWeb) {
+      const tempRes = addIncognitoIgnoredWord(sender, message.word);
+      sendResponse({ ok: tempRes.added, ...tempRes });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const res = addIgnoredWord(message.word);
-        sendResponse({ ok: res.added, ...res, ignoredWords });
+        sendResponse({ ok: res.added, ...res, temporary: false, persisted: Boolean(res.added), ignoredWords });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });
@@ -450,6 +672,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_IGNORED_REMOVE') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const word = String(message.word || '').trim().toLowerCase();
@@ -457,7 +683,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         rebuildIgnoredWordsCache();
         invalidateQueryCache();
         if (chrome.storage && chrome.storage.local) {
-          chrome.storage.local.set({ ignoredWords: { ...ignoredWords } });
+          storageLocalSetAsync({ ignoredWords: { ...ignoredWords } }, storageResetEpoch).catch(() => {});
         }
         sendResponse({ ok: true, ignoredWords });
       })
@@ -468,13 +694,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_IGNORED_CLEAR') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         ignoredWords = Object.create(null);
         rebuildIgnoredWordsCache();
         invalidateQueryCache();
         if (chrome.storage && chrome.storage.local) {
-          chrome.storage.local.set({ ignoredWords: {} });
+          storageLocalSetAsync({ ignoredWords: {} }, storageResetEpoch).catch(() => {});
         }
         sendResponse({ ok: true, ignoredWords });
       })
@@ -485,6 +715,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_NGRAM_REMOVE') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         const kind = message.kind === 'trigram' ? 'trigram' : 'bigram';
@@ -499,7 +733,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             rebuildTrigramCache(nextTris);
             invalidateQueryCache();
             if (chrome.storage && chrome.storage.local) {
-              chrome.storage.local.set({ userTrigrams: nextTris });
+              storageLocalSetAsync({ userTrigrams: nextTris }, storageResetEpoch).catch(() => {});
             }
           }
         } else if (prev && next) {
@@ -508,7 +742,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           rebuildBigramCache(nextBis);
           invalidateQueryCache();
           if (chrome.storage && chrome.storage.local) {
-            chrome.storage.local.set({ userBigrams: nextBis });
+            storageLocalSetAsync({ userBigrams: nextBis }, storageResetEpoch).catch(() => {});
           }
         }
         sendResponse({ ok: true, userBigrams: serializeBigrams(), userTrigrams: serializeTrigrams() });
@@ -520,6 +754,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_NGRAMS_CLEAR') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
       .then(() => {
         flatBigrams = new Map();
@@ -528,7 +766,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         trigramsByPair = new Map();
         invalidateQueryCache();
         if (chrome.storage && chrome.storage.local) {
-          chrome.storage.local.set({ userBigrams: [], userTrigrams: [] });
+          storageLocalSetAsync({ userBigrams: [], userTrigrams: [] }, storageResetEpoch).catch(() => {});
         }
         sendResponse({ ok: true, userBigrams: [], userTrigrams: [] });
       })
@@ -545,6 +783,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     loadUserData()
       .then(() => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, entry: null, skipped: 'site_disabled' });
+          return;
+        }
         const record = appendAutocorrectLog(message);
         sendResponse({ ok: Boolean(record), entry: record });
       })
@@ -563,19 +805,47 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       });
       return false;
     }
-    loadUserData()
+    ensureReady()
       .then(() => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({
+            ok: false,
+            adaptive: { suppressedNow: false, undoCount: 0, key: '' },
+            skipped: 'site_disabled'
+          });
+          return;
+        }
+        const targetId = message.id ? String(message.id) : '';
+        const actionId = message.actionId ? String(message.actionId) : targetId;
+        if ((targetId && isAutocorrectUndoDuplicate(targetId)) || (actionId && isAutocorrectUndoDuplicate(actionId))) {
+          sendResponse({
+            ok: false,
+            duplicate: true,
+            rolledBack: false,
+            adaptive: getCurrentAdaptiveState(message.original, message.replaced)
+          });
+          return;
+        }
+        if (targetId) markUndoIdProcessed(targetId);
+        if (actionId && actionId !== targetId) markUndoIdProcessed(actionId);
+
         const updated = markAutocorrectLogUndone(
-          message.id,
+          targetId,
           message.original,
           message.replaced,
           message.reason
         );
+        const rollbackRes = actionId ? rollbackLearningAction(actionId) : { rolledBack: false, revertedCount: 0 };
         const adaptive =
           bgSettings.adaptiveAutocorrect !== false
             ? recordAutocorrectUndoAdaptive(message.original, message.replaced)
             : { suppressedNow: false, undoCount: 0, key: '' };
-        sendResponse({ ok: updated, adaptive });
+        sendResponse({
+          ok: updated || Boolean(rollbackRes.rolledBack),
+          rolledBack: Boolean(rollbackRes.rolledBack),
+          revertedCount: rollbackRes.revertedCount || 0,
+          adaptive
+        });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });
@@ -584,6 +854,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_SUPPRESS_AUTOCORRECT') {
+    if (incognitoWeb) {
+      const tempSup = addIncognitoSuppressedAutocorrect(
+        sender,
+        message.original,
+        message.replaced,
+        message.mode
+      );
+      sendResponse({
+        ok: Boolean(tempSup),
+        key: tempSup ? tempSup.key : '',
+        temporary: true,
+        persisted: false,
+        scope: 'incognito'
+      });
+      return false;
+    }
     loadUserData()
       .then(() => {
         const res = addSuppressedAutocorrect(
@@ -595,6 +881,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({
           ok: Boolean(res),
           key: res ? res.key : '',
+          temporary: false,
+          persisted: Boolean(res),
           suppressedAutocorrects: { ...suppressedAutocorrects }
         });
       })
@@ -605,6 +893,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_UNSUPPRESS_AUTOCORRECT') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
       .then(() => {
         const removed = removeSuppressedAutocorrect(message.key, message.original);
@@ -621,6 +913,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_CLEAR_SUPPRESSED_AUTOCORRECTS') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
       .then(() => {
         suppressedAutocorrects = Object.create(null);
@@ -636,6 +932,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_CLEAR_AUTOCORRECT_LOG') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
       .then(() => {
         autocorrectLog = [];
@@ -649,21 +949,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_REPORT_LATENCY') {
-    if (!incognito) {
-      if (Array.isArray(message.samples)) {
+    if (!incognito && evaluateSenderSitePolicy(sender).allowed) {
+      if (Array.isArray(message.entries)) {
+        for (let i = 0; i < message.entries.length; i += 1) {
+          const item = message.entries[i];
+          if (!item || typeof item !== 'object') continue;
+          const stage = item.stage === 'render' ? 'render' : 'client';
+          const ms = Number(item.ms);
+          if (!Number.isFinite(ms) || ms < 0 || ms >= 60000) continue;
+          if (stage === 'client') recordE2ELatency(ms);
+          recordUsageLatencyStage(stage, ms, item.msgType);
+        }
+      } else if (Array.isArray(message.samples)) {
         for (let i = 0; i < message.samples.length; i += 1) {
           recordE2ELatency(message.samples[i]);
-          recordUsageLatency(message.samples[i]);
+          recordUsageLatencyStage('client', message.samples[i], message.msgType);
         }
       } else if (typeof message.sumMs === 'number' && typeof message.count === 'number' && message.count > 0) {
+        // Агрегат среднего НЕ помещается в перцентильную гистограмму (D3: исключить искажение p50/p95).
         if (Number.isFinite(message.sumMs) && message.sumMs >= 0) {
           e2eLatencySumMs += message.sumMs;
           e2eLatencyCount += message.count;
-          recordUsageLatency(message.sumMs / message.count);
         }
       } else if (typeof message.ms === 'number') {
-        recordE2ELatency(message.ms);
-        recordUsageLatency(message.ms);
+        const stage = message.stage === 'render' ? 'render' : 'client';
+        if (stage === 'client') recordE2ELatency(message.ms);
+        recordUsageLatencyStage(stage, message.ms, message.msgType);
       }
     }
     sendResponse({
@@ -681,9 +992,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     loadUserData()
-      .then(() => {
+      .then(async () => {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, skipped: 'site_disabled' });
+          return;
+        }
         const kind = String(message.kind || '');
-        if (kind === 'suggestion_shown') {
+        if (kind === 'suggestion_view') {
+          recordSuggestionView(message.surface, message.event);
+        } else if (kind === 'suggestion_shown') {
           recordUsageSuggestionShown(message.count || 1);
         } else if (kind === 'suggestion_accepted') {
           recordUsageSuggestionAccepted(message.rank, message.source);
@@ -693,8 +1010,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           recordUsageAutocorrectApplied(message.id || '', 'snippet', true);
         } else if (kind === 'snippet_undone') {
           recordUsageAutocorrectUndone(message.id || '', 'snippet', true);
+        } else if (kind === 'punctuation_applied') {
+          recordUsageAutocorrectApplied(message.id || '', 'punctuation', false);
+        } else if (kind === 'punctuation_undone') {
+          const rec = recentAutocorrectMetricMap.get(message.id);
+          if (recordUsageAutocorrectUndone(message.id || '', 'punctuation', false) &&
+              rec && rec.type === 'punctuation') await countPunctuationUndo(message.rule);
+        } else if (kind === 'punctuation_late_edit') {
+          recordUsageAutocorrectLateEdit(message.id || '', 'punctuation', '', '');
         } else if (kind === 'autocorrect_late_edit') {
-          recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '');
+          const row = message.id && autocorrectLog.find(item => item.id === message.id);
+          if ((!row || (!row.undoneByBackspace && !row.lateEdited)) &&
+              recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '') && row) {
+            row.lateEdited = true;
+            await persistAutocorrectLog();
+          }
         }
         sendResponse({ ok: true });
       })
@@ -705,10 +1035,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_CLEAR_USAGE_METRICS') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
-      .then(() => {
+      .then(async () => {
         resetUsageMetricsState();
-        persistUsageMetricsImmediate();
+        await persistUsageMetricsImmediate();
         sendResponse({ ok: true, usageMetrics: computeUsageMetricsSummary() });
       })
       .catch((err) => {
@@ -724,7 +1058,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     loadUserData()
       .then(() => {
-        if (Array.isArray(message.speedBursts)) {
+        if (!evaluateSenderSitePolicy(sender).allowed) {
+          sendResponse({ ok: false, skipped: 'site_disabled' });
+          return;
+        }
+        if (message.speed) recordTypingSpeed(message.speed);
+        if (bgSettings.typingSpeedEnabled && Array.isArray(message.speedBursts)) {
           for (let i = 0; i < message.speedBursts.length; i += 1) {
             const b = message.speedBursts[i];
             if (b && typeof b === 'object') {
@@ -732,7 +1071,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           }
         }
-        if (typeof message.chars === 'number' && typeof message.durationMs === 'number') {
+        if (bgSettings.typingSpeedEnabled && typeof message.chars === 'number' && typeof message.durationMs === 'number') {
           recordSpeedBurstToStats(message.chars, message.durationMs, message.at);
         }
         const sugCount = Math.max(0, Math.min(20, Number(message.suggestionsAccepted) || 0));
@@ -751,13 +1090,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_CLEAR_TYPING_STATS') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
-      .then(() => {
+      .then(async () => {
         typingStats = createEmptyTypingStats();
         resetUsageMetricsState();
         rebuildPersonalKeyDiscounts({ resetVersion: true });
-        persistTypingStatsImmediate();
-        persistUsageMetricsImmediate();
+        await persistTypingStatsImmediate();
+        await persistUsageMetricsImmediate();
         sendResponse({
           ok: true,
           typingStats: computeTypingStatsSummary(),
@@ -771,6 +1114,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_REMOVE_PERSONAL_KEY_PAIR') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     loadUserData()
       .then(() => {
         const removed = removePersonalKeyPair(message.typed, message.expected);
@@ -790,8 +1137,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_CLEAR_STATS') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
-      .then(() => {
+      .then(async () => {
+        cancelAllPendingPersistTimers();
         userBoosts = Object.create(null);
         userBoostTimestamps = Object.create(null);
         rebuildUserBoostsCache();
@@ -802,35 +1154,39 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         trigramsByPair = new Map();
         suggestionDismissals = Object.create(null);
         dismissalsByPrefix = new Map();
-        if (saveDismissalsTimer) {
-          clearTimeout(saveDismissalsTimer);
-          saveDismissalsTimer = null;
-        }
         autocorrectLog = [];
         typingStats = createEmptyTypingStats();
         resetUsageMetricsState();
+        learningActionLedger.clear();
+        undoneActionIds.clear();
+        cancelledActionIds.clear();
         rebuildPersonalKeyDiscounts({ resetVersion: true });
-        if (saveTypingStatsTimer) {
-          clearTimeout(saveTypingStatsTimer);
-          saveTypingStatsTimer = null;
-        }
         engineLatencySumMs = 0;
         engineLatencyCount = 0;
         e2eLatencySumMs = 0;
         e2eLatencyCount = 0;
         invalidateQueryCache();
-        if (chrome.storage && chrome.storage.local) {
-          chrome.storage.local.set({
-            userBoosts: {},
-            userBoostTimestamps: {},
-            unknownCounts: {},
-            userBigrams: [],
-            userTrigrams: [],
-            suggestionDismissals: {},
-            autocorrectLog: [],
-            typingStats: serializeTypingStats(),
-            usageMetrics: serializeUsageMetrics()
-          });
+        pendingSelfTypingStatsWrites += 1;
+        pendingSelfUsageMetricsWrites += 1;
+        try {
+          await storageLocalSetAsync(
+            {
+              userBoosts: {},
+              userBoostTimestamps: {},
+              unknownCounts: {},
+              userBigrams: [],
+              userTrigrams: [],
+              suggestionDismissals: {},
+              autocorrectLog: [],
+              punctuationUndoCounts: {},
+              typingStats: serializeTypingStats(),
+              usageMetrics: serializeUsageMetrics()
+            },
+            storageResetEpoch
+          );
+        } finally {
+          pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
+          pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
         }
         sendResponse({ ok: true });
       })
@@ -841,44 +1197,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === 'T9_FULL_RESET') {
+    if (incognitoWeb) {
+      sendResponse({ ok: false, reason: 'incognito' });
+      return false;
+    }
     ensureReady()
-      .then(() => {
-        userDict = Object.create(null);
-        ignoredWords = Object.create(null);
-        suppressedAutocorrects = Object.create(null);
-        userBoosts = Object.create(null);
-        userBoostTimestamps = Object.create(null);
-        rebuildUserBoostsCache();
-        unknownCounts = Object.create(null);
-        flatBigrams = new Map();
-        bigramsByPrev = new Map();
-        flatTrigrams = new Map();
-        trigramsByPair = new Map();
-        suggestionDismissals = Object.create(null);
-        dismissalsByPrefix = new Map();
-        if (saveDismissalsTimer) {
-          clearTimeout(saveDismissalsTimer);
-          saveDismissalsTimer = null;
-        }
-        autocorrectLog = [];
-        typingStats = createEmptyTypingStats();
-        rebuildPersonalKeyDiscounts({ resetVersion: true });
-        if (saveTypingStatsTimer) {
-          clearTimeout(saveTypingStatsTimer);
-          saveTypingStatsTimer = null;
-        }
-        engineLatencySumMs = 0;
-        engineLatencyCount = 0;
-        e2eLatencySumMs = 0;
-        e2eLatencyCount = 0;
-        resetUsageMetricsState();
-        rebuildUserDictCache();
-        rebuildIgnoredWordsCache();
-        rebuildSuppressedAutocorrectsCache();
-        invalidateQueryCache();
-        clearIndexSnapshotsIDB().catch(() => {});
-        bgSettings = SETTINGS_MOD.mergeSettings({});
-        sendResponse({ ok: true });
+      .then(async () => {
+        const res = await performFullReset();
+        sendResponse(res);
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });

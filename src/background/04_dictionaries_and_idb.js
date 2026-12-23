@@ -180,32 +180,41 @@ async function readNgramsCacheFromIDB(cacheKey) {
   });
 }
 
-async function writeNgramsCacheToIDB(cacheKey, buffer, compressedBytes) {
-  const db = await openIndexCacheDB();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
-      tx.objectStore(INDEX_CACHE_STORE_NAME).put({
-        cacheKey,
-        schema: NGRAMS_CACHE_SCHEMA,
-        buffer,
-        compressedBytes: Number(compressedBytes) || 0,
-        savedAt: Date.now()
-      });
-      tx.oncomplete = () => {
-        try { db.close(); } catch (_) {}
-        resolve(true);
-      };
-      tx.onerror = () => {
+async function writeNgramsCacheToIDB(cacheKey, buffer, compressedBytes, expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+  const p = (async () => {
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+    const db = await openIndexCacheDB();
+    if (!db) return false;
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) {
+      try { db.close(); } catch (_) {}
+      return false;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+        tx.objectStore(INDEX_CACHE_STORE_NAME).put({
+          cacheKey,
+          schema: NGRAMS_CACHE_SCHEMA,
+          buffer,
+          compressedBytes: Number(compressedBytes) || 0,
+          savedAt: Date.now()
+        });
+        tx.oncomplete = () => {
+          try { db.close(); } catch (_) {}
+          resolve(true);
+        };
+        tx.onerror = () => {
+          try { db.close(); } catch (_) {}
+          resolve(false);
+        };
+      } catch (_) {
         try { db.close(); } catch (_) {}
         resolve(false);
-      };
-    } catch (_) {
-      try { db.close(); } catch (_) {}
-      resolve(false);
-    }
-  });
+      }
+    });
+  })();
+  return trackIdbWritePromise(p);
 }
 
 function loadCorpusNgrams() {
@@ -252,7 +261,8 @@ function loadCorpusNgrams() {
       corpusNgramsBytes = Number(item.compressedBytes) || 0;
       corpusNgramsFromCache = false;
       corpusNgramsLoadMs = performance.now() - t0;
-      writeNgramsCacheToIDB(NGRAMS_CACHE_KEY, item.buffer, corpusNgramsBytes).catch(() => {});
+      const ngramsWriteEpoch = storageResetEpoch;
+      writeNgramsCacheToIDB(NGRAMS_CACHE_KEY, item.buffer, corpusNgramsBytes, ngramsWriteEpoch).catch(() => {});
       debugLog(
         `[T9] Бинарные N-граммы загружены: биграмм ${parsed.biKeyCount} (${parsed.biEntryCount}), триграмм ${parsed.triKeyCount} (${parsed.triEntryCount}), Verb->Obj ${parsed.voKeyCount} (${parsed.voEntryCount}) за ${corpusNgramsLoadMs.toFixed(1)} мс`
       );
@@ -345,32 +355,41 @@ async function readRuMorphFromIDB(cacheKey) {
   });
 }
 
-async function writeRuMorphToIDB(cacheKey, buffer, compressedBytes) {
-  const db = await openIndexCacheDB();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
-      tx.objectStore(INDEX_CACHE_STORE_NAME).put({
-        cacheKey,
-        schema: RU_MORPH_CACHE_SCHEMA,
-        buffer,
-        compressedBytes: Number(compressedBytes) || 0,
-        savedAt: Date.now()
-      });
-      tx.oncomplete = () => {
-        try { db.close(); } catch (_) {}
-        resolve(true);
-      };
-      tx.onerror = () => {
+async function writeRuMorphToIDB(cacheKey, buffer, compressedBytes, expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+  const p = (async () => {
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+    const db = await openIndexCacheDB();
+    if (!db) return false;
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) {
+      try { db.close(); } catch (_) {}
+      return false;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+        tx.objectStore(INDEX_CACHE_STORE_NAME).put({
+          cacheKey,
+          schema: RU_MORPH_CACHE_SCHEMA,
+          buffer,
+          compressedBytes: Number(compressedBytes) || 0,
+          savedAt: Date.now()
+        });
+        tx.oncomplete = () => {
+          try { db.close(); } catch (_) {}
+          resolve(true);
+        };
+        tx.onerror = () => {
+          try { db.close(); } catch (_) {}
+          resolve(false);
+        };
+      } catch (_) {
         try { db.close(); } catch (_) {}
         resolve(false);
-      };
-    } catch (_) {
-      try { db.close(); } catch (_) {}
-      resolve(false);
-    }
-  });
+      }
+    });
+  })();
+  return trackIdbWritePromise(p);
 }
 
 function loadRuMorph() {
@@ -413,7 +432,8 @@ function loadRuMorph() {
       ruMorph = parsed;
       ruMorphBytes = Number(item.compressedBytes) || 0;
       ruMorphFromCache = false;
-      writeRuMorphToIDB(RU_MORPH_CACHE_KEY, item.buffer, ruMorphBytes).catch(() => {});
+      const morphWriteEpoch = storageResetEpoch;
+      writeRuMorphToIDB(RU_MORPH_CACHE_KEY, item.buffer, ruMorphBytes, morphWriteEpoch).catch(() => {});
       debugLog(
         `[T9] Морфопакет RU загружен: сущ. ${parsed.nounLemmaCount}, прил. ${parsed.adjLemmaCount}, основ гл. ${parsed.verbStemCount}`
       );
@@ -459,32 +479,41 @@ async function readNeuralLmFromIDB(cacheKey) {
   });
 }
 
-async function writeNeuralLmToIDB(cacheKey, buffer, compressedBytes) {
-  const db = await openIndexCacheDB();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
-      tx.objectStore(INDEX_CACHE_STORE_NAME).put({
-        cacheKey,
-        schema: NEURAL_LM_CACHE_SCHEMA,
-        buffer,
-        compressedBytes: Number(compressedBytes) || 0,
-        savedAt: Date.now()
-      });
-      tx.oncomplete = () => {
-        try { db.close(); } catch (_) {}
-        resolve(true);
-      };
-      tx.onerror = () => {
+async function writeNeuralLmToIDB(cacheKey, buffer, compressedBytes, expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+  const p = (async () => {
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+    const db = await openIndexCacheDB();
+    if (!db) return false;
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) {
+      try { db.close(); } catch (_) {}
+      return false;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+        tx.objectStore(INDEX_CACHE_STORE_NAME).put({
+          cacheKey,
+          schema: NEURAL_LM_CACHE_SCHEMA,
+          buffer,
+          compressedBytes: Number(compressedBytes) || 0,
+          savedAt: Date.now()
+        });
+        tx.oncomplete = () => {
+          try { db.close(); } catch (_) {}
+          resolve(true);
+        };
+        tx.onerror = () => {
+          try { db.close(); } catch (_) {}
+          resolve(false);
+        };
+      } catch (_) {
         try { db.close(); } catch (_) {}
         resolve(false);
-      };
-    } catch (_) {
-      try { db.close(); } catch (_) {}
-      resolve(false);
-    }
-  });
+      }
+    });
+  })();
+  return trackIdbWritePromise(p);
 }
 
 function loadNeuralLm() {
@@ -540,7 +569,8 @@ function loadNeuralLm() {
       neuralLmBytes = Number(item.compressedBytes) || 0;
       neuralLmFromCache = false;
       neuralLmLoadMs = performance.now() - fetchStartedAt;
-      writeNeuralLmToIDB(NEURAL_LM_CACHE_KEY, item.buffer, neuralLmBytes).catch(() => {});
+      const neuralWriteEpoch = storageResetEpoch;
+      writeNeuralLmToIDB(NEURAL_LM_CACHE_KEY, item.buffer, neuralLmBytes, neuralWriteEpoch).catch(() => {});
       debugLog(
         `[T9] Нейрореранкер загружен: ${parsed.vocabSize} слов (RU: ${parsed.ruCount}, EN: ${parsed.enCount}, dim=${parsed.dim}) за ${neuralLmLoadMs.toFixed(1)} мс`
       );
@@ -610,47 +640,67 @@ async function readIndexSnapshotFromIDB(cacheKey) {
   });
 }
 
-async function writeIndexSnapshotToIDB(cacheKey, payload) {
-  const db = await openIndexCacheDB();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
-      const store = tx.objectStore(INDEX_CACHE_STORE_NAME);
-      store.put({ ...payload, cacheKey, schema: INDEX_SNAPSHOT_SCHEMA, savedAt: Date.now() });
-      tx.oncomplete = () => {
-        try { db.close(); } catch (_) {}
-        resolve(true);
-      };
-      tx.onerror = () => {
+async function writeIndexSnapshotToIDB(cacheKey, payload, expectedEpoch) {
+  if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+  const p = (async () => {
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
+    const db = await openIndexCacheDB();
+    if (!db) return false;
+    if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) {
+      try { db.close(); } catch (_) {}
+      return false;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(INDEX_CACHE_STORE_NAME);
+        store.put({ ...payload, cacheKey, schema: INDEX_SNAPSHOT_SCHEMA, savedAt: Date.now() });
+        tx.oncomplete = () => {
+          try { db.close(); } catch (_) {}
+          resolve(true);
+        };
+        tx.onerror = () => {
+          try { db.close(); } catch (_) {}
+          resolve(false);
+        };
+      } catch (_) {
         try { db.close(); } catch (_) {}
         resolve(false);
-      };
-    } catch (_) {
-      try { db.close(); } catch (_) {}
-      resolve(false);
-    }
-  });
+      }
+    });
+  })();
+  return trackIdbWritePromise(p);
 }
 
 async function clearIndexSnapshotsIDB() {
+  if (typeof indexedDB === 'undefined' || !indexedDB || typeof indexedDB.open !== 'function') {
+    return { ok: true, skipped: true, cleared: false };
+  }
   const db = await openIndexCacheDB();
-  if (!db) return false;
+  if (!db) {
+    return { ok: false, cleared: false, error: 'Failed to open IndexedDB cache' };
+  }
   return new Promise((resolve) => {
     try {
       const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
       tx.objectStore(INDEX_CACHE_STORE_NAME).clear();
       tx.oncomplete = () => {
         try { db.close(); } catch (_) {}
-        resolve(true);
+        resolve({ ok: true, cleared: true });
       };
       tx.onerror = () => {
+        const errMsg = tx.error ? String(tx.error) : 'IndexedDB clear transaction failed';
         try { db.close(); } catch (_) {}
-        resolve(false);
+        resolve({ ok: false, cleared: false, error: errMsg });
       };
-    } catch (_) {
+      tx.onabort = () => {
+        const errMsg = tx.error ? String(tx.error) : 'IndexedDB clear transaction aborted';
+        try { db.close(); } catch (_) {}
+        resolve({ ok: false, cleared: false, error: errMsg });
+      };
+    } catch (err) {
       try { db.close(); } catch (_) {}
-      resolve(false);
+      resolve({ ok: false, cleared: false, error: String(err) });
     }
   });
 }
@@ -782,15 +832,20 @@ async function loadDictionaries(targetLangIds, gen) {
   index.loadedFromCache = false;
 
   // Асинхронно сохраняем снапшот в IndexedDB (без дублирующего norms — он быстро восстанавливается при пробуждении).
-  writeIndexSnapshotToIDB(snapshotKey, {
-    words: index.words,
-    freqs: index.freqs,
-    wordLangIdx: index.wordLangIdx,
-    sortedIndices: index.sortedIndices,
-    langCounts,
-    dictBytes: totalDictBytes,
-    dictBytesByLang
-  }).catch(() => {});
+  const snapWriteEpoch = storageResetEpoch;
+  writeIndexSnapshotToIDB(
+    snapshotKey,
+    {
+      words: index.words,
+      freqs: index.freqs,
+      wordLangIdx: index.wordLangIdx,
+      sortedIndices: index.sortedIndices,
+      langCounts,
+      dictBytes: totalDictBytes,
+      dictBytesByLang
+    },
+    snapWriteEpoch
+  ).catch(() => {});
 
   debugLog(
     `[T9] Базовый индекс готов (${cleanIds.join(',')}): ${index.totalWords} слов (RU: ${index.ruWords}, EN: ${index.enWords}), распаковка: ${index.decompressMs.toFixed(1)} мс, базовый старт: ${index.loadTimeMs.toFixed(1)} мс (горячее ядро SymSpell готово, остаток фоном)`
