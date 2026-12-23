@@ -732,14 +732,14 @@
   root.T9_PUNCTUATION_RULES = { analyze, apply, findAtBoundary, ruleId, ruleIds, suppressionLimit };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.T9_PUNCTUATION_RULES;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
-(function () {
+(function initializeContent() {
   'use strict';
 
   if (globalThis.__RU_T9_INITIALIZED__) {
     return;
   }
 
-  // Пропускаем скрытые и слишком маленькие iframe (< 50x20 px) до любых аллокаций и слушателей
+  // До появления видимого iframe не читаем настройки и не слушаем ввод.
   function isTinyOrHiddenSubframe() {
     if (typeof window === 'undefined') return false;
     let isSubframe = false;
@@ -784,7 +784,16 @@
   }
 
   if (isTinyOrHiddenSubframe()) {
+    if (globalThis.__RU_T9_SKIPPED_SUBFRAME__) return;
     globalThis.__RU_T9_SKIPPED_SUBFRAME__ = true;
+    // Embedded chat widgets often start at 1px. Re-enter the same lazy bootstrap
+    // once the viewport grows, including in cross-origin frames.
+    window.addEventListener('resize', function checkFrameSize() {
+      if (isTinyOrHiddenSubframe()) return;
+      window.removeEventListener('resize', checkFrameSize);
+      delete globalThis.__RU_T9_SKIPPED_SUBFRAME__;
+      initializeContent();
+    });
     return;
   }
 

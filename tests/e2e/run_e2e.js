@@ -452,6 +452,12 @@ async function main() {
       { kind: 'prosemirror', file: 'prosemirror.html', typoInput: 'сегдоня', typoExpected: 'сегодня' }
     ];
 
+    const framesOnly = process.argv.includes('--frames-only');
+    if (firefox && framesOnly) {
+      context = await require('./firefox').launchFirefox(path.join(ROOT, 'dist', 'firefox'));
+      await require('./frames').resizedFrameCases(context, baseUrl);
+      return;
+    }
     if (firefox && process.argv.includes('--ghost-bench')) {
       await require('../../scripts/benchmark_ghost').runGhostBenchmark(
         require('./firefox').launchFirefox, baseUrl, path.join(ROOT, 'dist', 'firefox'));
@@ -497,12 +503,22 @@ async function main() {
       serviceWorker = await context.waitForEvent('serviceworker', { timeout: 20000 });
     }
     await waitForExtensionReady(serviceWorker);
+    if (framesOnly) {
+      await require('./frames').resizedFrameCases(context, baseUrl);
+      return;
+    }
     if (process.argv.includes('--layout-only')) {
       await require('./layout').layoutCases(context, baseUrl, readEditorState, serviceWorker);
       return;
     }
     if (!profileOnly) {
       await require('./cache').cacheCases(context, serviceWorker);
+      await serviceWorker.evaluate(() => chrome.storage.local.set({learningEnabled: false}));
+      try {
+        await require('./frames').resizedFrameCases(context, baseUrl);
+      } finally {
+        await serviceWorker.evaluate(() => performFullReset());
+      }
 
       await require('./reliability').runReliability({
         context, serviceWorker, baseUrl, fixtures, readEditorState, waitForVisibleT9Ui, setPopupLayout
