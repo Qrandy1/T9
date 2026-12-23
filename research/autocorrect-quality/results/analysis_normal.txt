@@ -1,0 +1,359 @@
+=== FAILURE COUNTS ===
+
+common_typos: 14 {"FN":11,"FN_wrong":3}
+  subcats: {"curated_frequent_misspelling:FN":9,"phonetic_confusion:FN_wrong":3,"phonetic_confusion:FN":2}
+
+missing_transposed_letters: 6 {"FN_wrong":5,"FN":1}
+  subcats: {"adjacent_transposition:FN_wrong":1,"missing_letter:FN_wrong":4,"missing_letter:FN":1}
+
+adjacent_key_errors: 4 {"FN_wrong":4}
+  subcats: {"neighbor_key_substitution:FN_wrong":4}
+
+doubled_letters: 3 {"FN_wrong":3}
+  subcats: {"extra_doubled_letter:FN_wrong":2,"stuck_key_triple:FN_wrong":1}
+
+colloquial_slang: 11 {"FN_wrong":1,"FN":1,"FP":9}
+  subcats: {"conversational_typo:FN_wrong":1,"conversational_typo:FN":1,"slang_protected:FP":9}
+
+technical_vocabulary: 54 {"FN":29,"FN_wrong":9,"FP":16}
+  subcats: {"technical_term_typo:FN":29,"technical_term_typo:FN_wrong":9,"technical_term_valid_en:FP":15,"technical_term_valid_ru:FP":1}
+
+anglicisms_brands: 22 {"FN":3,"FN_wrong":1,"FP":18}
+  subcats: {"loanword_typo:FN":3,"loanword_typo:FN_wrong":1,"brand_or_anglicism_valid:FP":16,"loanword_valid_ru:FP":2}
+
+russian_morphology: 32 {"FN":25,"FN_wrong":4,"FP":3}
+  subcats: {"esh_soft_sign:FN":7,"esh_soft_sign:FN_wrong":4,"prepositional_case:FN":8,"tsya_infinitive:FN":10,"case_form_valid:FP":2,"tricky_valid_form:FP":1}
+
+joined_split_words: 31 {"FN_wrong":22,"FN":8,"FP":1}
+  subcats: {"broken_space_join:FN_wrong":22,"broken_space_join:FN":5,"glued_phrase:FN":3,"valid_separate_pair:FP":1}
+
+mixed_layout: 6 {"FN_wrong":3,"FP":3}
+  subcats: {"ru_typed_on_en_layout:FN_wrong":3,"mixed_script_identifier:FP":1,"valid_latin_word:FP":2}
+
+context_ambiguous_words: 35 {"FN":35}
+  subcats: {"fixed_collocation_case:FN":11,"valid_word_wrong_case_in_context:FN":24}
+
+correct_no_change: 4 {"FP":4}
+  subcats: {"proper_name_or_place:FP":3,"short_valid_word:FP":1}
+
+=== SAMPLE FAILURES BY CATEGORY ===
+
+--- common_typos (14) ---
+  [curated_frequent_misspelling|FN] count=9
+    асиметрия -> асимметрия || got: "асиметрия" (none)
+    дермантин -> дерматин || got: "дермантин" (none)
+    интелегент -> интеллигент || got: "интелегент" (none)
+    калиграфия -> каллиграфия || got: "калиграфия" (none)
+    компроментировать -> компрометировать || got: "компроментировать" (none)
+    комформизм -> конформизм || got: "комформизм" (none)
+    константировать -> констатировать || got: "константировать" (none)
+    прицендент -> прецедент || got: "прицендент" (none)
+    туббуретка -> табуретка || got: "туббуретка" (none)
+  [phonetic_confusion|FN_wrong] count=3
+    биспокоят -> беспокоят || got: "беспокоит" (typo)
+    песпокоить -> беспокоить || got: "беспокоит" (typo)
+    markengs -> markings || got: "markets" (typo)
+  [phonetic_confusion|FN] count=2
+    invadi -> invade || got: "invadi" (none)
+    pabysit -> babysit || got: "pabysit" (none)
+
+--- missing_transposed_letters (6) ---
+  [adjacent_transposition|FN_wrong] count=1
+    tsaty -> tasty || got: "stay" (typo)
+  [missing_letter|FN_wrong] count=4
+    мгистр -> магистр || got: "мистер" (typo)
+    сбеал -> сбежал || got: "сделал" (typo)
+    badwin -> baldwin || got: "bad win" (typo)
+    milestoe -> milestone || got: "miles toe" (typo)
+  [missing_letter|FN] count=1
+    chimpanze -> chimpanzee || got: "chimpanze" (none)
+
+--- adjacent_key_errors (4) ---
+  [neighbor_key_substitution|FN_wrong] count=4
+    выяанять -> выяснять || got: "выяснить" (typo)
+    знаяил -> значил || got: "значит" (typo)
+    прежставит -> представит || got: "представить" (typo)
+    syture -> suture || got: "sure" (typo)
+
+--- doubled_letters (3) ---
+  [extra_doubled_letter|FN_wrong] count=2
+    наастоящей -> настоящей || got: "настоящий" (typo)
+    ramppage -> rampage || got: "ramp page" (typo)
+  [stuck_key_triple|FN_wrong] count=1
+    талииии -> талии || got: "тали" (typo)
+
+--- colloquial_slang (11) ---
+  [conversational_typo|FN_wrong] count=1
+    someow -> somehow || got: "some ow" (typo)
+  [conversational_typo|FN] count=1
+    whateve -> whatever || got: "whateve" (none)
+  [slang_protected|FP] count=9
+    апнуть -> <no change> || got: "кинуть" (typo)
+    байтить -> <no change> || got: "банить" (typo)
+    видосик -> <no change> || got: "видоса" (typo)
+    влог -> <no change> || got: "слог" (typo)
+    мемчик -> <no change> || got: "мячик" (typo)
+    постить -> <no change> || got: "платить" (typo)
+    рандом -> <no change> || got: "рядом" (typo)
+    тиктокер -> <no change> || got: "тиктоке" (typo)
+    ютубер -> <no change> || got: "ютубе" (typo)
+
+--- technical_vocabulary (54) ---
+  [technical_term_typo|FN] count=29
+    авторизаця -> авторизация || got: "авторизаця" (none)
+    асинхроннсть -> асинхронность || got: "асинхроннсть" (none)
+    баланировщик -> балансировщик || got: "баланировщик" (none)
+    бнадлер -> бандлер || got: "бнадлер" (none)
+    валидировние -> валидирование || got: "валидировние" (none)
+    виртуаизация -> виртуализация || got: "виртуаизация" (none)
+    кмпилятор -> компилятор || got: "кмпилятор" (none)
+    лагентност -> лагентность || got: "лагентност" (none)
+    логиование -> логирование || got: "логиование" (none)
+    маршрутзатор -> маршрутизатор || got: "маршрутзатор" (none)
+    микропроцессо -> микропроцессор || got: "микропроцессо" (none)
+    монторинг -> мониторинг || got: "монторинг" (none)
+    отказоусойчивость -> отказоустойчивость || got: "отказоусойчивость" (none)
+    планровщик -> планировщик || got: "планровщик" (none)
+  [technical_term_typo|FN_wrong] count=9
+    кешировани -> кеширование || got: "кешировать" (typo)
+    отлачик -> отладчик || got: "отличие" (typo)
+    сбощик -> сборщик || got: "столик" (typo)
+    aggreation -> aggregation || got: "aggression" (typo)
+    benchmarkig -> benchmarking || got: "benchmark" (typo)
+    debuger -> debugger || got: "debug" (typo)
+    shardin -> sharding || got: "sharon" (typo)
+    thrughput -> throughput || got: "throughout" (typo)
+    traspiler -> transpiler || got: "trailer" (typo)
+  [technical_term_valid_en|FP] count=15
+    bitbucket -> <no change> || got: "bit bucket" (typo)
+    containerd -> <no change> || got: "containers" (typo)
+    dagster -> <no change> || got: "daughter" (typo)
+    databricks -> <no change> || got: "data bricks" (typo)
+    etcd -> <no change> || got: "etc" (typo)
+    laravel -> <no change> || got: "larvae" (typo)
+    localstack -> <no change> || got: "local stack" (typo)
+    magento -> <no change> || got: "magneto" (typo)
+    minio -> <no change> || got: "mini" (typo)
+    ollama -> <no change> || got: "llama" (typo)
+    qdrant -> <no change> || got: "quadrant" (typo)
+    quarkus -> <no change> || got: "quarks" (typo)
+    redshift -> <no change> || got: "red shift" (typo)
+    trino -> <no change> || got: "think" (typo)
+  [technical_term_valid_ru|FP] count=1
+    индексация -> <no change> || got: "индексации" (typo)
+
+--- anglicisms_brands (22) ---
+  [loanword_typo|FN] count=3
+    комьнити -> комьюнити || got: "комьнити" (none)
+    митп -> митап || got: "митп" (none)
+    фрилан -> фриланс || got: "фрилан" (none)
+  [loanword_typo|FN_wrong] count=1
+    куебре -> кубере || got: "кубер" (typo)
+  [brand_or_anglicism_valid|FP] count=16
+    Citroen -> <no change> || got: "citron" (typo)
+    Dior -> <no change> || got: "door" (typo)
+    Jira -> <no change> || got: "kira" (typo)
+    Levi's -> <no change> || got: "let's" (typo)
+    Lipton -> <no change> || got: "lip ton" (typo)
+    Philips -> <no change> || got: "phillips" (typo)
+    Photoshop -> <no change> || got: "photo shop" (typo)
+    Pinterest -> <no change> || got: "interest" (typo)
+    Prada -> <no change> || got: "parade" (typo)
+    Reddit -> <no change> || got: "credit" (typo)
+    Samsung -> <no change> || got: "sam sung" (typo)
+    Sony -> <no change> || got: "song" (typo)
+    Ubuntu -> <no change> || got: "bunty" (typo)
+    VSCode -> <no change> || got: "score" (typo)
+  [loanword_valid_ru|FP] count=2
+    лоукост -> <no change> || got: "ловкость" (typo)
+    мокап -> <no change> || got: "пока" (typo)
+
+--- russian_morphology (32) ---
+  [esh_soft_sign|FN] count=7
+    возбуждаеш -> возбуждаешь || got: "возбуждаеш" (none)
+    воюеш -> воюешь || got: "воюеш" (none)
+    дариш -> даришь || got: "дариш" (none)
+    злиш -> злишь || got: "злиш" (none)
+    ловиш -> ловишь || got: "ловиш" (none)
+    плывеш -> плывешь || got: "плывеш" (none)
+    уступиш -> уступишь || got: "уступиш" (none)
+  [esh_soft_sign|FN_wrong] count=4
+    мыслиш -> мыслишь || got: "мысли" (typo)
+    служиш -> служишь || got: "служил" (typo)
+    создаеш -> создаешь || got: "создал" (typo)
+    установиш -> установишь || got: "установил" (typo)
+  [prepositional_case|FN] count=8
+    подобно аудитория -> аудитории || got: "подобно аудитория" (none)
+    о жизнь -> жизни || got: "о жизнь" (none)
+    о запись -> записи || got: "о запись" (none)
+    возле коллекция -> коллекции || got: "возле коллекция" (none)
+    с покупка -> покупкой || got: "с покупка" (none)
+    подобно презентация -> презентации || got: "подобно презентация" (none)
+    подобно редакция -> редакции || got: "подобно редакция" (none)
+    с сад -> садом || got: "с сад" (none)
+  [tsya_infinitive|FN] count=10
+    люблю мучится -> мучиться || got: "люблю мучится" (none)
+    готов оглянутся -> оглянуться || got: "готов оглянутся" (none)
+    надо позабавится -> позабавиться || got: "надо позабавится" (none)
+    пора положится -> положиться || got: "пора положится" (none)
+    хотим пригнутся -> пригнуться || got: "хотим пригнутся" (none)
+    умею развалится -> развалиться || got: "умею развалится" (none)
+    готова сдвинутся -> сдвинуться || got: "готова сдвинутся" (none)
+    начали строится -> строиться || got: "начали строится" (none)
+    решил удивится -> удивиться || got: "решил удивится" (none)
+    хочу хранится -> храниться || got: "хочу хранится" (none)
+  [case_form_valid|FP] count=2
+    согласно браузеру -> <no change> || got: "согласно браузеры" (typo)
+    до роутера -> <no change> || got: "до роутер" (typo)
+  [tricky_valid_form|FP] count=1
+    веера -> <no change> || got: "вечера" (typo)
+
+--- joined_split_words (31) ---
+  [broken_space_join|FN_wrong] count=22
+    созд адим -> создадим || got: "созд адам" (typo)
+    контраб андой -> контрабандой || got: "контраб надо" (typo)
+    назы ваться -> называться || got: "назы взяться" (typo)
+    пос вятить -> посвятить || got: "пос видит" (typo)
+    на глости -> наглости || got: "на гости" (typo)
+    уб ежали -> убежали || got: "уб если" (typo)
+    св етлые -> светлые || got: "св теле" (typo)
+    невозмо жного -> невозможного || got: "невозмо этого" (typo)
+    подра зумеваю -> подразумеваю || got: "подра замечаю" (typo)
+    наста иваешь -> настаиваешь || got: "наста имеешь" (typo)
+    багажн ике -> багажнике || got: "багажн иске" (typo)
+    пр имерь -> примерь || got: "пр иметь" (typo)
+    приг лашены -> приглашены || got: "приг лишены" (typo)
+    зе леным -> зеленым || got: "зе личным" (typo)
+  [broken_space_join|FN] count=5
+    прико нчу -> прикончу || got: "прико нчу" (none)
+    дор ожка -> дорожка || got: "дор ожка" (none)
+    сп окойствия -> спокойствия || got: "сп окойствия" (none)
+    ли шилась -> лишилась || got: "ли шилась" (none)
+    выспат ься -> выспаться || got: "выспат ься" (none)
+  [glued_phrase|FN] count=3
+    вконцеконцов -> в конце концов || got: "вконцеконцов" (none)
+    надаче -> на даче || got: "надаче" (none)
+    онинепоняли -> они не поняли || got: "онинепоняли" (none)
+  [valid_separate_pair|FP] count=1
+    благодаря компоненту -> <no change> || got: "благодаря компоненты" (typo)
+
+--- mixed_layout (6) ---
+  [ru_typed_on_en_layout|FN_wrong] count=3
+    lbdfy -> диван || got: "lady" (typo)
+    levfz -> думая || got: "level" (typo)
+    rheue -> кругу || got: "there" (typo)
+  [mixed_script_identifier|FP] count=1
+    Linux -> <no change> || got: "linus" (typo)
+  [valid_latin_word|FP] count=2
+    replicaset -> <no change> || got: "replicate" (typo)
+    resolver -> <no change> || got: "resolved" (typo)
+
+--- context_ambiguous_words (35) ---
+  [fixed_collocation_case|FN] count=11
+    внести вклада -> вклад || got: "внести вклада" (none)
+    уделить внимания -> внимание || got: "уделить внимания" (none)
+    проявить заботы -> заботу || got: "проявить заботы" (none)
+    иметь значений -> значение || got: "иметь значений" (none)
+    проявлять интереса -> интерес || got: "проявлять интереса" (none)
+    одержать победе -> победу || got: "одержать победе" (none)
+    принести пользы -> пользу || got: "принести пользы" (none)
+    потерпеть поражением -> поражение || got: "потерпеть поражением" (none)
+    оказать услуга -> услугу || got: "оказать услуга" (none)
+    достичь успех -> успеха || got: "достичь успех" (none)
+    принимать участия -> участие || got: "принимать участия" (none)
+  [valid_word_wrong_case_in_context|FN] count=24
+    о браузера -> браузере || got: "о браузера" (none)
+    без вопросу -> вопроса || got: "без вопросу" (none)
+    для городу -> города || got: "для городу" (none)
+    без группе -> группы || got: "без группе" (none)
+    перед заказа -> заказом || got: "перед заказа" (none)
+    против инструменту -> инструмента || got: "против инструменту" (none)
+    против квартире -> квартиры || got: "против квартире" (none)
+    вопреки комнаты -> комнате || got: "вопреки комнаты" (none)
+    о маршрута -> маршруте || got: "о маршрута" (none)
+    около месту -> места || got: "около месту" (none)
+    о механизма -> механизме || got: "о механизма" (none)
+    согласно модуля -> модулю || got: "согласно модуля" (none)
+    навстречу описания -> описанию || got: "навстречу описания" (none)
+    против оплате -> оплаты || got: "против оплате" (none)
+
+--- correct_no_change (4) ---
+  [proper_name_or_place|FP] count=3
+    Нева -> <no change> || got: "неа" (typo)
+    Обь -> <no change> || got: "обо" (typo)
+    Тверь -> <no change> || got: "тварь" (typo)
+  [short_valid_word|FP] count=1
+    име -> <no change> || got: "имя" (typo)
+
+=== OVERALL WRONG-TARGET REPLACEMENTS ===
+count 55
+[["биспокоят->беспокоит",1],["песпокоить->беспокоит",1],["markengs->markets",1],["tsaty->stay",1],["мгистр->мистер",1],["сбеал->сделал",1],["badwin->bad win",1],["milestoe->miles toe",1],["выяанять->выяснить",1],["знаяил->значит",1],["прежставит->представить",1],["syture->sure",1],["наастоящей->настоящий",1],["ramppage->ramp page",1],["талииии->тали",1],["someow->some ow",1],["кешировани->кешировать",1],["отлачик->отличие",1],["сбощик->столик",1],["aggreation->aggression",1],["benchmarkig->benchmark",1],["debuger->debug",1],["shardin->sharon",1],["thrughput->throughout",1],["traspiler->trailer",1],["куебре->кубер",1],["мыслиш->мысли",1],["служиш->служил",1],["создаеш->создал",1],["установиш->установил",1],["адим->адам",1],["андой->надо",1],["ваться->взяться",1],["вятить->видит",1],["глости->гости",1],["ежали->если",1],["етлые->теле",1],["жного->этого",1],["зумеваю->замечаю",1],["иваешь->имеешь",1]]
+
+=== FALSE POSITIVES ===
+  colloquial_slang/slang_protected: апнуть -> "кинуть" (typo)
+  colloquial_slang/slang_protected: байтить -> "банить" (typo)
+  colloquial_slang/slang_protected: видосик -> "видоса" (typo)
+  colloquial_slang/slang_protected: влог -> "слог" (typo)
+  colloquial_slang/slang_protected: мемчик -> "мячик" (typo)
+  colloquial_slang/slang_protected: постить -> "платить" (typo)
+  colloquial_slang/slang_protected: рандом -> "рядом" (typo)
+  colloquial_slang/slang_protected: тиктокер -> "тиктоке" (typo)
+  colloquial_slang/slang_protected: ютубер -> "ютубе" (typo)
+  technical_vocabulary/technical_term_valid_en: bitbucket -> "bit bucket" (typo)
+  technical_vocabulary/technical_term_valid_en: containerd -> "containers" (typo)
+  technical_vocabulary/technical_term_valid_en: dagster -> "daughter" (typo)
+  technical_vocabulary/technical_term_valid_en: databricks -> "data bricks" (typo)
+  technical_vocabulary/technical_term_valid_en: etcd -> "etc" (typo)
+  technical_vocabulary/technical_term_valid_en: laravel -> "larvae" (typo)
+  technical_vocabulary/technical_term_valid_en: localstack -> "local stack" (typo)
+  technical_vocabulary/technical_term_valid_en: magento -> "magneto" (typo)
+  technical_vocabulary/technical_term_valid_en: minio -> "mini" (typo)
+  technical_vocabulary/technical_term_valid_en: ollama -> "llama" (typo)
+  technical_vocabulary/technical_term_valid_en: qdrant -> "quadrant" (typo)
+  technical_vocabulary/technical_term_valid_en: quarkus -> "quarks" (typo)
+  technical_vocabulary/technical_term_valid_en: redshift -> "red shift" (typo)
+  technical_vocabulary/technical_term_valid_en: trino -> "think" (typo)
+  technical_vocabulary/technical_term_valid_en: wordpress -> "word press" (typo)
+  technical_vocabulary/technical_term_valid_ru: индексация -> "индексации" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Citroen -> "citron" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Dior -> "door" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Jira -> "kira" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Levi's -> "let's" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Lipton -> "lip ton" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Philips -> "phillips" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Photoshop -> "photo shop" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Pinterest -> "interest" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Prada -> "parade" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Reddit -> "credit" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Samsung -> "sam sung" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Sony -> "song" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Ubuntu -> "bunty" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: VSCode -> "score" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Wildberries -> "wild berries" (typo)
+  anglicisms_brands/brand_or_anglicism_valid: Xbox -> "box" (typo)
+  anglicisms_brands/loanword_valid_ru: лоукост -> "ловкость" (typo)
+  anglicisms_brands/loanword_valid_ru: мокап -> "пока" (typo)
+  russian_morphology/case_form_valid: согласно браузеру -> "согласно браузеры" (typo)
+  russian_morphology/case_form_valid: до роутера -> "до роутер" (typo)
+  russian_morphology/tricky_valid_form: веера -> "вечера" (typo)
+  joined_split_words/valid_separate_pair: благодаря компоненту -> "благодаря компоненты" (typo)
+  mixed_layout/mixed_script_identifier: Linux -> "linus" (typo)
+  mixed_layout/valid_latin_word: replicaset -> "replicate" (typo)
+  mixed_layout/valid_latin_word: resolver -> "resolved" (typo)
+  correct_no_change/proper_name_or_place: Нева -> "неа" (typo)
+  correct_no_change/proper_name_or_place: Обь -> "обо" (typo)
+  correct_no_change/proper_name_or_place: Тверь -> "тварь" (typo)
+  correct_no_change/short_valid_word: име -> "имя" (typo)
+
+=== AMBIGUOUS CHANGED ===
+  rc-amb-048 common_typos/accepted_spelling_variant: блоггер -> "блогер" (typo)
+
+=== ENGINE REASONS vs OUTCOMES ===
+{
+  "typo": 559,
+  "(none)": 929,
+  "yo": 5,
+  "context": 17,
+  "join": 8,
+  "layout": 62
+}
