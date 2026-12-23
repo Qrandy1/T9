@@ -214,6 +214,15 @@
                 </select>
               </label>
 
+              <div class="toggle-row">
+                <span class="toggle-text">
+                  <span class="toggle-title">Отмена правил пунктуации</span>
+                  <span class="toggle-sub">При включённых обучении и адаптации три отмены отключают группу правил при вводе. Хранятся только счётчики.</span>
+                  <span class="toggle-sub" id="punctuation-reset-status" role="status"></span>
+                </span>
+                <button type="button" class="btn-secondary btn-compact" id="btn-reset-punctuation">Сбросить отмены</button>
+              </div>
+
               <label class="toggle-row" for="opt-typography-spaces">
                 <span class="toggle-text">
                   <span class="toggle-title">Пробелы у знаков препинания</span>
@@ -1036,6 +1045,12 @@
                 <strong class="diag-value" id="diag-autocorrect-summary">—</strong>
               </div>
               <div class="diag-tile diag-tile-wide">
+                <span class="diag-label">Условия допуска смысловых замен · серия v2 без сниппетов и пунктуации</span>
+                <strong class="diag-value" id="diag-gate-volume">—</strong>
+                <strong class="diag-value" id="diag-gate-undo">—</strong>
+                <span class="stats-kpi-sub" id="diag-gate-late">—</span>
+              </div>
+              <div class="diag-tile diag-tile-wide">
                 <span class="diag-label">Полезность и качество (только числа, без слов и инкогнито)</span>
                 <strong class="diag-value" id="diag-usage">—</strong>
                 <span class="stats-kpi-sub" id="diag-usage-sub">пока нет данных</span>
@@ -1045,9 +1060,9 @@
             <div class="diag-log-toolbar">
               <label class="check-pill" for="filter-undone-only">
                 <input type="checkbox" id="filter-undone-only">
-                <span>Только отменённые (Backspace)</span>
+                <span>Только отменённые Backspace из последних 50</span>
               </label>
-              <button type="button" class="btn-secondary btn-compact" id="btn-copy-undone-json">Скопировать отменённые в JSON</button>
+              <button type="button" class="btn-secondary btn-compact" id="btn-copy-undone-json">Скопировать отмены из последних 50 в JSON</button>
               <button type="button" class="btn-secondary btn-compact" id="btn-clear-autocorrect-log">Очистить журнал</button>
             </div>
             <div class="feedback" id="diag-feedback"></div>
@@ -1073,7 +1088,7 @@
                   <h3>Защищено от автозамены</h3>
                   <p class="sub-hint" id="suppressed-rules-count">0 правил</p>
                 </div>
-                <button type="button" class="btn-secondary btn-compact" id="btn-clear-suppressed-rules">Очистить правила</button>
+                <button type="button" class="btn-secondary btn-compact" id="btn-clear-suppressed-rules">Сбросить запреты и историю адаптации</button>
               </div>
               <ul class="words-list suppressed-rules-list" id="suppressed-rules-list"></ul>
             </div>

@@ -641,9 +641,23 @@ async function runTests() {
     `✓ Текущие правила: TP ${report.summary.overall.tp}, FP ${report.summary.overall.fp}, FN ${report.summary.overall.fn}; отмена ${report.undo.restored}/${report.undo.checked}; гейт ${report.gate.ok ? 'PASS' : `FAIL (${report.gate.violations.length})`}`
   );
 
+  // Count separate undo actions across fields, without storing phrases.
+  await liveEnv.clientChrome.storage.local.set({learningEnabled: true, adaptiveAutocorrect: true});
+  const sample = 'Я думаю что завтра ';
+  for (let n = 1; n <= 3; n++) {
+    const undo = await typingRunner.undoCheck(sample, 4);
+    assert(undo.restored && !undo.retrigger);
+    await tick(80);
+    assert.strictEqual(JSON.stringify(liveEnv.storageData.punctuationUndoCounts), JSON.stringify({subordinate: n}));
+  }
+  assert.strictEqual((await typingRunner.typeThrough(sample)).output, sample);
+  assert.strictEqual((await typingRunner.typeThrough('Конечно ')).output, 'Конечно, ');
+  await liveEnv.clientChrome.storage.local.set({punctuationUndoCounts: {}});
+  assert.strictEqual((await typingRunner.typeThrough(sample)).output, 'Я думаю, что завтра ');
+
   // 4. Инкогнито: запятая ставится, но счётчики пунктуации не накапливаются.
   const env = createRuntimeHarness(ROOT, {
-    initialStorage: Object.assign({}, bench.ISOLATION_SETTINGS),
+    initialStorage: Object.assign({}, bench.ISOLATION_SETTINGS, {learningEnabled: true}),
     sender: { tab: { incognito: true } }
   });
   await env.sendBgMessage({ type: 'T9_STATS', waitSymSpell: true });
@@ -659,7 +673,9 @@ async function runTests() {
   inp.dispatchEvent(spaceEv);
   assert.strictEqual(spaceEv.defaultPrevented, true, 'В инкогнито запятая должна ставиться');
   assert.strictEqual(inp.value, 'Я хотел пойти, а ');
+  inp.dispatchEvent(new MockEvent('keydown', {key: 'Backspace', bubbles: true, cancelable: true}));
   await tick(1400);
+  assert(!env.storageData.punctuationUndoCounts);
   const stats = await env.sendBgMessage({ type: 'T9_STATS' });
   assert.strictEqual(
     stats.usageMetrics.autocorrectTotals.punctuationApplied,

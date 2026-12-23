@@ -26,16 +26,20 @@
     if (!suppressedRulesListEl || !suppressedRulesCountEl) return;
     const map = currentSuppressedAutocorrects || {};
     const active = [];
+    let pending = 0;
     for (const key of Object.keys(map)) {
       const entry = map[key];
       if (entry && entry.suppressed && entry.original) {
         active.push({ key, ...entry });
+      } else if (entry && entry.undoCount === 1) {
+        pending += 1;
       }
     }
     active.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
-    suppressedRulesCountEl.textContent = pluralize(active.length, 'правило', 'правила', 'правил');
-    if (btnClearSuppressedRulesEl) btnClearSuppressedRulesEl.disabled = active.length === 0;
+    suppressedRulesCountEl.textContent = 'Активных запретов — ' + active.length +
+      ' · пар с одной отменой без запрета — ' + pending + '. История адаптации хранится отдельно от серии v2.';
+    if (btnClearSuppressedRulesEl) btnClearSuppressedRulesEl.disabled = active.length + pending === 0;
     suppressedRulesListEl.textContent = '';
 
     if (active.length === 0) {
@@ -96,7 +100,7 @@
       }
     }
     if (diagAutocorrectSummaryEl) {
-      diagAutocorrectSummaryEl.textContent = `${total} / 50 (отменено: ${undoneCount})`;
+      diagAutocorrectSummaryEl.textContent = `Последние ${total} / 50 · отменено ${undoneCount}`;
     }
     renderSuppressedRules();
     if (!autocorrectLogBodyEl) return;
@@ -136,7 +140,8 @@
       const statusTd = document.createElement('td');
       const badge = document.createElement('span');
       badge.className = `diag-badge ${item.undoneByBackspace ? 'is-undone' : 'is-ok'}`;
-      badge.textContent = item.undoneByBackspace ? 'Отменено Backspace' : 'Принято';
+      badge.textContent = item.undoneByBackspace ? 'Отменено Backspace'
+        : item.lateEdited ? 'Поздняя правка (≤10 с)' : 'Без отмены Backspace';
       statusTd.appendChild(badge);
 
       const actionTd = document.createElement('td');
@@ -231,7 +236,31 @@
     diagNeuralEl.textContent = `${sizeNote}${vocab.toLocaleString('ru-RU')} слов · ${dimNote}${srcNote}`;
   }
 
+  function renderSemanticGate(gate) {
+    const volume = document.getElementById('diag-gate-volume');
+    const undo = document.getElementById('diag-gate-undo');
+    const late = document.getElementById('diag-gate-late');
+    if (!gate || !gate.comparable || gate.seriesVersion !== 2) {
+      volume.textContent = 'Нет данных серии v2';
+      undo.textContent = late.textContent = '—';
+      return;
+    }
+    const { eligibleApplied: n, undone, lateEdited, minRequiredApplied, maxRevertRate } = gate;
+    const status = ok => ok ? 'выполнено' : 'не выполнено';
+    const share = count => {
+      if (!n) return 'нет данных';
+      const percent = 100 * count / n;
+      const digits = count / n < maxRevertRate && percent.toFixed(1) === (100 * maxRevertRate).toFixed(1) ? 3 : 1;
+      return count + '/' + n + ' (' + percent.toFixed(digits).replace('.', ',') + '%)';
+    };
+    volume.textContent = 'Автозамены ' + n + '/' + minRequiredApplied + ' · ' + status(n >= minRequiredApplied);
+    undo.textContent = 'Отмены Backspace ' + share(undone) + ' · нужно < ' + maxRevertRate * 100 +
+      '% · ' + status(n > 0 && undone / n < maxRevertRate);
+    late.textContent = 'Поздние правки за 10 с — ' + lateEdited + ' · вместе с отменами ' + share(undone + lateEdited);
+  }
+
   function renderUsageMetricsDiag(metrics) {
+    renderSemanticGate(metrics && metrics.semanticGate);
     if (!diagUsageEl) return;
     if (!metrics || typeof metrics !== 'object') {
       diagUsageEl.textContent = 'Accept: — · Автозамены (без сниппетов): — · Поздн. (≤10 с): —';

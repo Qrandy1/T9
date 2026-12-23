@@ -289,8 +289,8 @@
   let currentIsMidWord = false;
   let dismissedSignature = null;
   let undoneSignature = null;
-  let undonePunctuationSignature = null;
-  let undonePunctuationEl = null;
+  let punctuationUndoCounts = {};
+  let punctuationExceptions = new WeakMap();
   let lastAutocorrect = null;
   let lastAcceptedSuggestion = null;
   let lastAutoInsertedSpace = null; // { kind, el, caretAfterSpace }
@@ -690,8 +690,9 @@
       return;
     }
     try {
-      chrome.storage.local.get({ ...DEFAULT_SETTINGS, userSnippets: {}, ignoredWords: {} }, (items) => {
+      chrome.storage.local.get({ ...DEFAULT_SETTINGS, userSnippets: {}, ignoredWords: {}, punctuationUndoCounts: {} }, (items) => {
         if (chrome.runtime && chrome.runtime.lastError) return;
+        punctuationUndoCounts = items.punctuationUndoCounts || {};
         settings = normalizeSettings(items);
         rebuildLanguagePatterns();
         rebuildSnippetsMap(items ? items.userSnippets : {});
@@ -715,7 +716,10 @@
         let sitePolicyChanged = false;
         for (let i = 0; i < keys.length; i += 1) {
           const k = keys[i];
-          if (k === 'userSnippets') {
+          if (k === 'punctuationUndoCounts') {
+            punctuationUndoCounts = changes[k].newValue || {};
+            if (!Object.keys(punctuationUndoCounts).length) punctuationExceptions = new WeakMap();
+          } else if (k === 'userSnippets') {
             rebuildSnippetsMap(changes.userSnippets.newValue);
           } else if (k === 'ignoredWords') {
             rebuildIgnoredWordsSet(changes.ignoredWords.newValue);

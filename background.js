@@ -2,6 +2,14 @@
 (function initContextualPunctuation(root) {
   'use strict';
 
+  // Stable identifiers only. Neither the sentence nor the displayed explanation is persisted.
+  const ruleIds = Object.freeze(['intro', 'conjunction', 'subordinate', 'contrast',
+    'enumeration', 'participle', 'adverbial', 'ellipsis', 'spaces', 'quotes', 'ranges', 'dash']);
+  const suppressionLimit = 3;
+  function ruleId(edit) {
+    return edit.category === 'typography' ? edit.subtype : edit.category;
+  }
+
   const WORD_RE = /[а-яё]+(?:-[а-яё]+)*/giu;
   const SUBORDINATORS = new Set([
     'что', 'чтобы', 'чтоб', 'как', 'когда', 'где', 'куда', 'откуда', 'почему', 'зачем',
@@ -603,6 +611,7 @@
     let last = -1;
     for (const edit of edits) {
       if (opts.punctuationMode === 'careful' && !['intro', 'contrast'].includes(edit.category)) continue;
+      if (opts.skipRule && opts.skipRule(ruleId(edit))) continue;
       if (edit.start === last) continue;
       unique.push(edit);
       last = edit.start;
@@ -636,6 +645,7 @@
           source.slice(openingIntro.end, closingIntro.start) + closingIntro.replacement;
         const replacement = introReplacement + source.slice(closingIntro.end);
         return {
+          components: [openingIntro, closingIntro],
           start: openingIntro.start,
           end: source.length,
           replaceLen: source.length - openingIntro.start,
@@ -668,6 +678,7 @@
       }
       const primary = typographyEdits[typographyEdits.length - 1];
       return {
+        components: relevant,
         start: firstStart,
         end: source.length,
         replaceLen: source.length - firstStart,
@@ -718,7 +729,7 @@
     return null;
   }
 
-  root.T9_PUNCTUATION_RULES = { analyze, apply, findAtBoundary };
+  root.T9_PUNCTUATION_RULES = { analyze, apply, findAtBoundary, ruleId, ruleIds, suppressionLimit };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.T9_PUNCTUATION_RULES;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 'use strict';
@@ -778,6 +789,7 @@ const FULL_RESET_USER_KEYS = [
   'unknownCounts',
   'userSnippets',
   'autocorrectLog',
+  'punctuationUndoCounts',
   'suggestionDismissals',
   'typingStats',
   'usageMetrics'
@@ -1435,6 +1447,7 @@ function normalizeAutocorrectLogList(rawList) {
       replaced,
       prevWord: item.prevWord ? String(item.prevWord) : '',
       undoneByBackspace: Boolean(item.undoneByBackspace),
+      lateEdited: item.lateEdited === true,
       timestamp: Number(item.timestamp) || Date.now()
     });
   }
@@ -2598,6 +2611,31 @@ function computeUsageMetricsSummary() {
     }
   };
 }
+// Serialize read-modify-write across tabs. Keep only capped counters for known rules.
+let punctuationWrite = Promise.resolve();
+function countPunctuationUndo(rule) {
+  const rules = globalThis.T9_PUNCTUATION_RULES;
+  if (!rules.ruleIds.includes(rule) || !bgSettings.adaptiveAutocorrect || !bgSettings.learningEnabled) return;
+  const epoch = storageResetEpoch;
+  punctuationWrite = punctuationWrite.catch(() => {}).then(async () => {
+    const stored = await new Promise((resolve, reject) => {
+      chrome.storage.local.get({ punctuationUndoCounts: {} }, data => {
+        if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+        else resolve(data.punctuationUndoCounts || {});
+      });
+    });
+    const counts = {};
+    for (const id of rules.ruleIds) {
+      const n = stored[id];
+      if (Number.isInteger(n) && n > 0) counts[id] = Math.min(n, rules.suppressionLimit);
+    }
+    if (counts[rule] >= rules.suppressionLimit) return;
+    counts[rule] = (counts[rule] || 0) + 1;
+    await storageLocalSetAsync({ punctuationUndoCounts: counts }, epoch);
+  });
+  return punctuationWrite;
+}
+
 function persistAutocorrectLog() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
   return storageLocalSetAsync({ autocorrectLog: autocorrectLog.slice() }, storageResetEpoch).catch(() => {});
@@ -3199,6 +3237,7 @@ function buildFullResetPayload() {
       unknownCounts: {},
       userSnippets: {},
       autocorrectLog: [],
+      punctuationUndoCounts: {},
       suggestionDismissals: {},
       typingStats: {
         version: emptyStats.version,
@@ -7848,7 +7887,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     loadUserData()
-      .then(() => {
+      .then(async () => {
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, skipped: 'site_disabled' });
           return;
@@ -7867,11 +7906,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } else if (kind === 'punctuation_applied') {
           recordUsageAutocorrectApplied(message.id || '', 'punctuation', false);
         } else if (kind === 'punctuation_undone') {
-          recordUsageAutocorrectUndone(message.id || '', 'punctuation', false);
+          const rec = recentAutocorrectMetricMap.get(message.id);
+          if (recordUsageAutocorrectUndone(message.id || '', 'punctuation', false) &&
+              rec && rec.type === 'punctuation') await countPunctuationUndo(message.rule);
         } else if (kind === 'punctuation_late_edit') {
           recordUsageAutocorrectLateEdit(message.id || '', 'punctuation', '', '');
         } else if (kind === 'autocorrect_late_edit') {
-          recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '');
+          const row = message.id && autocorrectLog.find(item => item.id === message.id);
+          if ((!row || (!row.undoneByBackspace && !row.lateEdited)) &&
+              recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '') && row) {
+            row.lateEdited = true;
+            await persistAutocorrectLog();
+          }
         }
         sendResponse({ ok: true });
       })
@@ -8024,6 +8070,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               userTrigrams: [],
               suggestionDismissals: {},
               autocorrectLog: [],
+              punctuationUndoCounts: {},
               typingStats: serializeTypingStats(),
               usageMetrics: serializeUsageMetrics()
             },

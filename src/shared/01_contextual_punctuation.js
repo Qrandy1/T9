@@ -1,6 +1,14 @@
 (function initContextualPunctuation(root) {
   'use strict';
 
+  // Stable identifiers only. Neither the sentence nor the displayed explanation is persisted.
+  const ruleIds = Object.freeze(['intro', 'conjunction', 'subordinate', 'contrast',
+    'enumeration', 'participle', 'adverbial', 'ellipsis', 'spaces', 'quotes', 'ranges', 'dash']);
+  const suppressionLimit = 3;
+  function ruleId(edit) {
+    return edit.category === 'typography' ? edit.subtype : edit.category;
+  }
+
   const WORD_RE = /[а-яё]+(?:-[а-яё]+)*/giu;
   const SUBORDINATORS = new Set([
     'что', 'чтобы', 'чтоб', 'как', 'когда', 'где', 'куда', 'откуда', 'почему', 'зачем',
@@ -602,6 +610,7 @@
     let last = -1;
     for (const edit of edits) {
       if (opts.punctuationMode === 'careful' && !['intro', 'contrast'].includes(edit.category)) continue;
+      if (opts.skipRule && opts.skipRule(ruleId(edit))) continue;
       if (edit.start === last) continue;
       unique.push(edit);
       last = edit.start;
@@ -635,6 +644,7 @@
           source.slice(openingIntro.end, closingIntro.start) + closingIntro.replacement;
         const replacement = introReplacement + source.slice(closingIntro.end);
         return {
+          components: [openingIntro, closingIntro],
           start: openingIntro.start,
           end: source.length,
           replaceLen: source.length - openingIntro.start,
@@ -667,6 +677,7 @@
       }
       const primary = typographyEdits[typographyEdits.length - 1];
       return {
+        components: relevant,
         start: firstStart,
         end: source.length,
         replaceLen: source.length - firstStart,
@@ -717,6 +728,6 @@
     return null;
   }
 
-  root.T9_PUNCTUATION_RULES = { analyze, apply, findAtBoundary };
+  root.T9_PUNCTUATION_RULES = { analyze, apply, findAtBoundary, ruleId, ruleIds, suppressionLimit };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.T9_PUNCTUATION_RULES;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

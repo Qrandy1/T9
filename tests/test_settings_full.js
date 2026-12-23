@@ -788,6 +788,11 @@ async function runTests() {
   await tick(40);
   assert(capturedConsole.some((c) => c[0] === 'info'), 'debug=true must emit diagnostic console.info logs');
 
+  await clientStorage.set({punctuationUndoCounts: {subordinate: 3}});
+  optDoc.getElementById('btn-reset-punctuation').click();
+  await tick(20);
+  assert.strictEqual(Object.keys(storageData.punctuationUndoCounts).length, 0);
+
   // Test Tab 7: Diagnostics grid, autocorrectLog filter & Copy Undone JSON
   await clientStorage.set({
     autocorrectLog: [
@@ -807,9 +812,12 @@ async function runTests() {
   optDoc.getElementById('btn-copy-undone-json').click();
   await tick(20);
   const copiedUndone = JSON.parse(copiedClipboardStr);
-  assert.strictEqual(copiedUndone.length, 1);
-  assert.strictEqual(copiedUndone[0].original, 'вайп');
-  assert.strictEqual(copiedUndone[0].undoneByBackspace, true);
+  assert.strictEqual(copiedUndone.scope, 'recentAutocorrectLog');
+  assert.strictEqual(copiedUndone.limit, 50);
+  assert.strictEqual(copiedUndone.sampled, 2);
+  assert.strictEqual(copiedUndone.undone.length, 1);
+  assert.strictEqual(copiedUndone.undone[0].original, 'вайп');
+  assert.strictEqual(copiedUndone.undone[0].undoneByBackspace, true);
 
   // Test Simple / Expert UI mode toggle in options.js
   assert.strictEqual(optDoc.documentElement.getAttribute('data-ui-mode'), 'simple');

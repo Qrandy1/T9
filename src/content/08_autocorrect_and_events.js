@@ -574,6 +574,47 @@
     return true;
   }
 
+  function rememberPunctuationUndo(edit) {
+    const previous = punctuationExceptions.get(edit.el) || [];
+    punctuationExceptions.set(edit.el, previous.concat(edit.punctuationSignatures).slice(-32));
+    cancelPendingLateEdit(edit.punctuationMetricId);
+    sendBackgroundMessage({
+      type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone',
+      id: edit.punctuationMetricId, rule: edit.punctuationRule
+    }, () => {});
+  }
+
+  // Observe native history after the browser has restored the text. Do not
+  // issue a replacement here: that would discard the browser's redo stack.
+  const punctuationHistory = new WeakMap();
+  function observePunctuationUndo(target) {
+    if (!target) return;
+    const edit = lastAutocorrect || punctuationHistory.get(target.el);
+    if (!edit || !edit.isComma || target.el !== edit.el) return;
+    if (target.kind === 'input') {
+      const unit = inputHistory.get(target.el);
+      if (!unit || target.el.value !== unit.before || unit.start !== edit.start + edit.originalWord.length) return;
+    } else {
+      const sel = getSelectionForNode(edit.el);
+      if (!sel || !sel.rangeCount) return;
+      const range = sel.getRangeAt(0);
+      if (!edit.el.contains(range.endContainer)) return;
+      const end = range.cloneRange();
+      end.collapse(false);
+      const restored = collectBackwardSegments(edit.el, end, 140)
+        .map(s => s.text).join('').replace(/\u00A0/g, ' ');
+      if (restored.slice(-140) !== edit.beforeCaret) return;
+      if (!sel.isCollapsed) sel.collapseToEnd();
+    }
+    // A redo followed by another undo restores the same temporary selection.
+    // Restore the caret each time but count this transaction only once.
+    if (punctuationHistory.get(edit.el) !== edit) {
+      punctuationHistory.set(edit.el, edit);
+      rememberPunctuationUndo(edit);
+    }
+    hideAutocorrectToast(true);
+  }
+
   function tryUndoLastAutocorrect(target, options = {}) {
     const fromToastClick = Boolean(options && options.fromToastClick);
     if (!fromToastClick && !settings.backspaceUndoEnabled) return false;
@@ -597,28 +638,25 @@
       const preservedCaret = fromToastClick
         ? el.selectionStart + (restored.length - expectedSlice.length)
         : undefined;
-      if (!replaceInputFieldText(
+      const restore = () => replaceInputFieldText(
         el,
         restored,
         lastAutocorrect.start,
         lastAutocorrect.endWithTrigger,
         preservedCaret
-      )) return false;
+      );
+      if (!(lastAutocorrect.isComma ? withPunctuationScroll(el, restore) : restore())) return false;
 
       const originalWord = lastAutocorrect.originalWord;
       const replacedWord = lastAutocorrect.replacedWord;
       const undoLogId = lastAutocorrect.logId;
       const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
-      const undoPunctId = lastAutocorrect.punctuationMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
-      if (isComma && commaUndoSig) {
-        undonePunctuationSignature = commaUndoSig;
-        undonePunctuationEl = el;
-      }
+      if (isComma) rememberPunctuationUndo(lastAutocorrect);
       undoneSignature =
         isComma && commaUndoSig
           ? commaUndoSig
@@ -634,11 +672,6 @@
       if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
           { type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_undone', id: undoSnippetId },
-          () => {}
-        );
-      } else if (isComma && undoPunctId) {
-        sendBackgroundMessage(
-          { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone', id: undoPunctId },
           () => {}
         );
       } else if (!wasSnippet && !isComma) {
@@ -708,16 +741,14 @@
       const undoLogId = lastAutocorrect.logId;
       const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
-      const undoPunctId = lastAutocorrect.punctuationMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
-      if (isComma && commaUndoSig) {
-        undonePunctuationSignature = commaUndoSig;
-        undonePunctuationEl = target.el;
-      }
-      if (!replaceContentEditableText(target.el, undoRange, restored + rawTypedAfter)) return false;
+      if (isComma && undoRange.startContainer !== undoRange.endContainer) return false;
+      const restore = () => replaceContentEditableText(target.el, undoRange, restored + rawTypedAfter);
+      if (!(isComma ? withPunctuationScroll(target.el, restore) : restore())) return false;
+      if (isComma) rememberPunctuationUndo(lastAutocorrect);
 
       const ceToken = !isComma ? getContentEditableTokenBeforeCursor(target.el) : null;
       undoneSignature = isComma && commaUndoSig ? commaUndoSig : ceToken ? getFieldSignature(target, ceToken) : null;
@@ -732,11 +763,6 @@
       if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
           { type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_undone', id: undoSnippetId },
-          () => {}
-        );
-      } else if (isComma && undoPunctId) {
-        sendBackgroundMessage(
-          { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone', id: undoPunctId },
           () => {}
         );
       } else if (!wasSnippet && !isComma) {
@@ -804,12 +830,20 @@
       return;
     }
 
+    if (target && event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') {
+      punctuationHistory.delete(target.el);
+      if (punctuationExceptions.has(target.el) &&
+          !(target.kind === 'input' ? target.el.value : target.el.textContent)) {
+        punctuationExceptions.delete(target.el);
+      }
+    }
     if (target && target.kind === 'input') restoreInputSelection(target.el, event.inputType);
     if (
       event.inputType === 'historyUndo' ||
       event.inputType === 'historyRedo' ||
       event.inputType === 'insertFromPaste'
     ) {
+      if (event.inputType === 'historyUndo') observePunctuationUndo(target);
       checkPendingLateEdits(target);
       latestRequestId += 1;
       latestAutocorrectRequestId += 1;

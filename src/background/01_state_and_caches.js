@@ -55,6 +55,7 @@ const FULL_RESET_USER_KEYS = [
   'unknownCounts',
   'userSnippets',
   'autocorrectLog',
+  'punctuationUndoCounts',
   'suggestionDismissals',
   'typingStats',
   'usageMetrics'
@@ -712,6 +713,7 @@ function normalizeAutocorrectLogList(rawList) {
       replaced,
       prevWord: item.prevWord ? String(item.prevWord) : '',
       undoneByBackspace: Boolean(item.undoneByBackspace),
+      lateEdited: item.lateEdited === true,
       timestamp: Number(item.timestamp) || Date.now()
     });
   }

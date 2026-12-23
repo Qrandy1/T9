@@ -360,6 +360,12 @@ async function runTests() {
   vm.runInContext(env.sources['languages.js'] + '\n' + env.sources['settings.js'] + '\n' + env.sources['options.js'], optCtx);
   await waitUntil(() => optDoc.getElementById('diag-usage').textContent.includes('75.0%'), 800);
 
+  assert.strictEqual(env.storageData.autocorrectLog.find(row => row.id === 'm-2').lateEdited, true);
+  assert(!env.storageData.autocorrectLog.find(row => row.id === 'm-1').lateEdited);
+  const statuses = () => Array.from(optDoc.getElementById('autocorrect-log-body').childNodes,
+    tr => tr.childNodes[3].childNodes[0].textContent);
+  assert(statuses().includes('Поздняя правка (≤10 с)'));
+  assert(statuses().includes('Без отмены Backspace'));
   const diagText = optDoc.getElementById('diag-usage').textContent;
   assert(diagText.includes('Accept: 75.0% (3/4)'), `Unexpected #diag-usage text: "${diagText}"`);
   // Primary revert rate excludes snippets (5 core autocorrects: 1 undone, 1 lateEdited => 20.0% and 40.0%)
@@ -444,10 +450,40 @@ async function runTests() {
   assert.strictEqual(v1Normalized.autocorrect.typo.applied, 0, 'Legacy v1 autocorrects must NEVER merge into v2 semantic gate');
   assert.strictEqual(v1Normalized.latency.engine.count, 0, 'Legacy v1 mixed latency must NEVER merge into v2');
 
-  // Restore original 4-shown scenario for export/import checks below
-  await env.send({ type: 'T9_CLEAR_USAGE_METRICS' });
-  await env.send({ type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_shown', count: 4 });
-  await tick(1300);
+  // 17.6-A: the full series and the most recent 50 entries have independent lifetimes.
+  const gateText = part => optDoc.getElementById('diag-gate-' + part).textContent;
+  for (const [applied, undone, eligible] of [[499, 9, false], [500, 9, true], [500, 10, false]]) {
+    await env.normalClient.storage.local.set({usageMetrics: {version: 2, autocorrect: {
+      typo: {applied, undone, lateEdited: 20}, snippet: {applied: 300}, punctuation: {applied: 70}
+    }}});
+    const gate = (await env.send({type: 'T9_STATS'})).usageMetrics.semanticGate;
+    assert.strictEqual(gate.eligible, eligible);
+    btnRefreshDiag.click();
+    await waitUntil(() => gateText('undo').includes(undone + '/' + applied + ' ('), 1000);
+    assert.strictEqual(gateText('volume').endsWith('· выполнено'), applied >= 500);
+    assert.strictEqual(gateText('undo').endsWith('· выполнено'), undone / applied < 0.02);
+  }
+  await env.send({type: 'T9_CLEAR_AUTOCORRECT_LOG'});
+  const fixture = {version: 2, suggestions: {shown: 4}, autocorrect: {
+    typo: {applied: 78, undone: 11, lateEdited: 7}, layout: {applied: 1},
+    'ru-morph': {applied: 2}, punctuation: {applied: 7}
+  }};
+  await env.normalClient.storage.local.set({usageMetrics: fixture, autocorrectLog: Array.from({length: 50},
+    (_, i) => ({id: 'fixture-' + i, original: 'a', replaced: 'b', undoneByBackspace: i < 6}))});
+  btnRefreshDiag.click();
+  await waitUntil(() => gateText('volume').includes('81/500'), 1000);
+  assert(gateText('undo').includes('11/81 (13,6%)'));
+  assert(gateText('late').includes('10 с — 7'));
+  assert(gateText('late').includes('18/81 (22,2%)'));
+  const filter = optDoc.getElementById('filter-undone-only');
+  filter.checked = true;
+  filter.dispatchEvent(new MockEvent('change', {bubbles: true}));
+  assert.strictEqual(optDoc.getElementById('autocorrect-log-body').childNodes.length, 6);
+  await env.send({type: 'T9_CLEAR_AUTOCORRECT_LOG'});
+  assert.strictEqual((await env.send({type: 'T9_STATS'})).usageMetrics.semanticGate.eligibleApplied, 81);
+  assert.strictEqual(env.storageData.autocorrectLog.length, 0);
+  // Export and restore only the numeric fixture.
+  await tick(30);
 
   // Selective export EXCLUDES when unchecked
   const expCb = optDoc.getElementById('exp-usage-metrics');
@@ -476,6 +512,11 @@ async function runTests() {
   btnImport.dispatchEvent(new MockEvent('change', { bubbles: true }));
   await waitUntil(() => Boolean(env.storageData.usageMetrics && env.storageData.usageMetrics.suggestions && env.storageData.usageMetrics.suggestions.shown === 4), 800);
   assert.strictEqual((await env.send({ type: 'T9_STATS' })).usageMetrics.suggestions.shown, 4, 'Import must restore usageMetrics');
+
+  const restoredGate = (await env.send({type: 'T9_STATS'})).usageMetrics.semanticGate;
+  assert.deepStrictEqual([restoredGate.eligibleApplied, restoredGate.undone, restoredGate.lateEdited], [81, 11, 7]);
+  assert.strictEqual(env.storageData.autocorrectLog.length, 0);
+  assert(!('autocorrectLog' in inclObj.data));
 
   // Verify T9_CLEAR_TYPING_STATS and T9_FULL_RESET clear usageMetrics
   await env.send({ type: 'T9_CLEAR_TYPING_STATS' });

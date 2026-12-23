@@ -142,6 +142,7 @@ async function runReliability({context, serviceWorker, baseUrl, fixtures, readEd
     await require('./fields').fieldCases(check, serviceWorker, fixtures);
     await serviceWorker.evaluate(() => chrome.storage.local.set({learningEnabled: false}));
   }
+  if (serviceWorker) await require('./punctuation').punctuationCases(check, serviceWorker);
   const kinds = fixtures.map(f => f.kind);
   if (serviceWorker) kinds.push('react');
   await require('./history').historyCases(check, kinds, commands);

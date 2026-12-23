@@ -91,6 +91,12 @@
   optAutoCapEl.addEventListener('change', () =>
     savePatch({ autoCapitalize: optAutoCapEl.checked })
   );
+  document.getElementById('btn-reset-punctuation').addEventListener('click', () => {
+    chrome.storage.local.set({ punctuationUndoCounts: {} }, () => {
+      document.getElementById('punctuation-reset-status').textContent = chrome.runtime.lastError
+        ? 'Не удалось сбросить отмены' : 'Все группы правил снова доступны';
+    });
+  });
   optSmartRuCommasEl.addEventListener('change', () =>
     savePatch({ smartRussianCommas: optSmartRuCommasEl.value !== 'off', punctuationMode: optSmartRuCommasEl.value })
   );
@@ -1023,14 +1029,14 @@
           timestamp: item.timestamp || 0,
           isoTime: item.timestamp ? new Date(item.timestamp).toISOString() : ''
         }));
-      const jsonText = JSON.stringify(undone, null, 2);
+      const jsonText = JSON.stringify({
+        scope: 'recentAutocorrectLog', limit: 50, sampled: currentAutocorrectLog.length, undone
+      }, null, 2);
 
       const finishOk = () => {
         setFeedback(
           diagFeedbackEl,
-          undone.length > 0
-            ? `Скопировано отменённых автозамен: ${undone.length}`
-            : 'Отменённых автозамен нет (скопирован пустой список [])',
+          `Скопировано отмен: ${undone.length} из последних ${currentAutocorrectLog.length} записей журнала`,
           'ok'
         );
       };

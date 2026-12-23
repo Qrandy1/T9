@@ -1,3 +1,28 @@
+// Serialize read-modify-write across tabs. Keep only capped counters for known rules.
+let punctuationWrite = Promise.resolve();
+function countPunctuationUndo(rule) {
+  const rules = globalThis.T9_PUNCTUATION_RULES;
+  if (!rules.ruleIds.includes(rule) || !bgSettings.adaptiveAutocorrect || !bgSettings.learningEnabled) return;
+  const epoch = storageResetEpoch;
+  punctuationWrite = punctuationWrite.catch(() => {}).then(async () => {
+    const stored = await new Promise((resolve, reject) => {
+      chrome.storage.local.get({ punctuationUndoCounts: {} }, data => {
+        if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+        else resolve(data.punctuationUndoCounts || {});
+      });
+    });
+    const counts = {};
+    for (const id of rules.ruleIds) {
+      const n = stored[id];
+      if (Number.isInteger(n) && n > 0) counts[id] = Math.min(n, rules.suppressionLimit);
+    }
+    if (counts[rule] >= rules.suppressionLimit) return;
+    counts[rule] = (counts[rule] || 0) + 1;
+    await storageLocalSetAsync({ punctuationUndoCounts: counts }, epoch);
+  });
+  return punctuationWrite;
+}
+
 function persistAutocorrectLog() {
   if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
   return storageLocalSetAsync({ autocorrectLog: autocorrectLog.slice() }, storageResetEpoch).catch(() => {});
@@ -599,6 +624,7 @@ function buildFullResetPayload() {
       unknownCounts: {},
       userSnippets: {},
       autocorrectLog: [],
+      punctuationUndoCounts: {},
       suggestionDismissals: {},
       typingStats: {
         version: emptyStats.version,

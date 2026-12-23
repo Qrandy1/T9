@@ -1235,9 +1235,26 @@
     return true;
   }
 
-  function computeSmartRussianCommaEdit(rawBeforeCaret) {
-    if (!rawBeforeCaret || !globalThis.T9_PUNCTUATION_RULES) return null;
-    return globalThis.T9_PUNCTUATION_RULES.findAtBoundary(rawBeforeCaret.replace(/\u00A0/g, ' '), {
+  function withPunctuationScroll(el, change) {
+    const top = el.scrollTop;
+    const left = el.scrollLeft;
+    try {
+      return change();
+    } finally {
+      if (el.scrollTop !== top) el.scrollTop = top;
+      if (el.scrollLeft !== left) el.scrollLeft = left;
+    }
+  }
+
+  function computeSmartRussianCommaEdit(rawBeforeCaret, el, base = 0) {
+    const rules = globalThis.T9_PUNCTUATION_RULES;
+    if (!rawBeforeCaret || !rules) return null;
+    const before = rawBeforeCaret.replace(/\u00A0/g, ' ');
+    const exceptions = punctuationExceptions.get(el);
+    const signature = (id, start) => [id, base + start, before.slice(Math.max(0, start - 16), start)].join(':');
+    const edit = rules.findAtBoundary(before, {
+      skipRule: id => settings.adaptiveAutocorrect && settings.learningEnabled &&
+        punctuationUndoCounts[id] >= rules.suppressionLimit,
       punctuationMode: settings.punctuationMode,
       typographySpaces: settings.typographySpaces !== false,
       typographyQuotes: settings.typographyQuotes !== false,
@@ -1245,6 +1262,12 @@
       typographyDash: settings.typographyDash !== false,
       typographyRanges: settings.typographyRanges !== false
     });
+    if (!edit || edit.action === 'suggest') return null;
+    edit.signatures = (edit.components || [edit]).map(part => signature(rules.ruleId(part), part.start));
+    // Reject the complete transaction so undo cannot expose the other half of a paired rule.
+    if (exceptions && edit.signatures.some(key => exceptions.includes(key))) return null;
+    edit.ruleId = rules.ruleId(edit);
+    return edit;
   }
 
   function tryApplySmartRussianComma(target) {
@@ -1261,22 +1284,14 @@
       const val = el.value || '';
       const windowStart = Math.max(0, caret - 140);
       const before = val.slice(windowStart, caret);
-      const edit = computeSmartRussianCommaEdit(before);
-      if (!edit || edit.action === 'suggest') return false;
+      const edit = computeSmartRussianCommaEdit(before, el, windowStart);
+      if (!edit) return false;
 
       const editStart = caret - edit.replaceLen;
-      const signatureContext = val.slice(Math.max(windowStart, editStart - 16), editStart);
-      const commaSig = `in:${editStart}:comma:${edit.category || 'rule'}:${edit.reason || ''}:${signatureContext}`;
-      if (undonePunctuationEl && undonePunctuationEl !== el) {
-        undonePunctuationSignature = null;
-        undonePunctuationEl = null;
-      }
-      if (undonePunctuationEl === el && undonePunctuationSignature === commaSig) return false;
-      if (undoneSignature === commaSig) return false;
 
       if (composing || !isTargetFocused(target) || el.value !== val ||
           el.selectionStart !== caret || el.selectionEnd !== caret) return false;
-      if (!replaceInputFieldText(el, `${edit.replacement} `, editStart, caret)) return false;
+      if (!withPunctuationScroll(el, () => replaceInputFieldText(el, `${edit.replacement} `, editStart, caret))) return false;
       const punctId = `punct-${Date.now()}-${++autocorrectLogSeq}`;
       sendBackgroundMessage(
         { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_applied', id: punctId },
@@ -1295,12 +1310,12 @@
         triggerChar: ' ',
         isSnippet: false,
         isComma: true,
-        undoSigOverride: commaSig,
+        undoSigOverride: edit.signatures[0],
+        punctuationSignatures: edit.signatures,
+        punctuationRule: edit.ruleId,
         start: editStart,
         endWithTrigger: editStart + edit.replacement.length + 1
       };
-      undonePunctuationSignature = null;
-      undonePunctuationEl = null;
       dismissedSignature = null;
       undoneSignature = null;
       debugLog('Умная запятая:', edit.displayFrom, '→', edit.displayTo);
@@ -1317,28 +1332,20 @@
     const offset = caretRange.startOffset;
     const segments = collectBackwardSegments(target.el, caretRange, 140);
     if (segments.length === 0) return false;
-    const before = segments.map((s) => s.text).join('');
-    const edit = computeSmartRussianCommaEdit(before);
-    if (!edit || edit.action === 'suggest') return false;
-
-    const editStart = Math.max(0, before.length - edit.replaceLen);
-    const signatureContext = before.slice(Math.max(0, editStart - 16), editStart);
-    const commaSig = `ce:${editStart}:comma:${edit.category || 'rule'}:${edit.reason || ''}:${signatureContext}`;
-    if (undonePunctuationEl && undonePunctuationEl !== target.el) {
-      undonePunctuationSignature = null;
-      undonePunctuationEl = null;
-    }
-    if (undonePunctuationEl === target.el && undonePunctuationSignature === commaSig) return false;
-    if (undoneSignature === commaSig) return false;
+    const prefix = segments.map((s) => s.text).join('');
+    const before = prefix.slice(-140);
+    const edit = computeSmartRussianCommaEdit(before, target.el, prefix.length - before.length);
+    if (!edit) return false;
 
     const live = getSelectionForNode(target.el);
     if (composing || !isTargetFocused(target) || !live || !live.isCollapsed ||
         !live.rangeCount || live.getRangeAt(0).startContainer !== anchor ||
         live.getRangeAt(0).startOffset !== offset ||
-        collectBackwardSegments(target.el, caretRange, 140).map(s => s.text).join('') !== before) return false;
+        collectBackwardSegments(target.el, caretRange, 140).map(s => s.text).join('').slice(-140) !== before) return false;
     const targetRange = buildRangeForSuffix(segments, caretRange, edit.replaceLen);
-    if (!targetRange) return false;
-    if (!replaceContentEditableText(target.el, targetRange, `${edit.replacement} `)) return false;
+    // Replacing a formatted span with plain text would strip its inline markup.
+    if (!targetRange || targetRange.startContainer !== targetRange.endContainer) return false;
+    if (!withPunctuationScroll(target.el, () => replaceContentEditableText(target.el, targetRange, `${edit.replacement} `))) return false;
     const punctId = `punct-${Date.now()}-${++autocorrectLogSeq}`;
     sendBackgroundMessage(
       { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_applied', id: punctId },
@@ -1348,6 +1355,7 @@
     lastAutocorrect = {
       logId: punctId,
       punctuationMetricId: punctId,
+      beforeCaret: before.replace(/\u00A0/g, ' '),
       reason: 'punctuation',
       kind: 'contenteditable',
       el: target.el,
@@ -1357,10 +1365,10 @@
       triggerChar: ' ',
       isSnippet: false,
       isComma: true,
-      undoSigOverride: commaSig
+      undoSigOverride: edit.signatures[0],
+      punctuationSignatures: edit.signatures,
+      punctuationRule: edit.ruleId
     };
-    undonePunctuationSignature = null;
-    undonePunctuationEl = null;
     dismissedSignature = null;
     undoneSignature = null;
     debugLog('Умная запятая (CE):', edit.displayFrom, '→', edit.displayTo);

@@ -992,7 +992,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     loadUserData()
-      .then(() => {
+      .then(async () => {
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, skipped: 'site_disabled' });
           return;
@@ -1011,11 +1011,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } else if (kind === 'punctuation_applied') {
           recordUsageAutocorrectApplied(message.id || '', 'punctuation', false);
         } else if (kind === 'punctuation_undone') {
-          recordUsageAutocorrectUndone(message.id || '', 'punctuation', false);
+          const rec = recentAutocorrectMetricMap.get(message.id);
+          if (recordUsageAutocorrectUndone(message.id || '', 'punctuation', false) &&
+              rec && rec.type === 'punctuation') await countPunctuationUndo(message.rule);
         } else if (kind === 'punctuation_late_edit') {
           recordUsageAutocorrectLateEdit(message.id || '', 'punctuation', '', '');
         } else if (kind === 'autocorrect_late_edit') {
-          recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '');
+          const row = message.id && autocorrectLog.find(item => item.id === message.id);
+          if ((!row || (!row.undoneByBackspace && !row.lateEdited)) &&
+              recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '') && row) {
+            row.lateEdited = true;
+            await persistAutocorrectLog();
+          }
         }
         sendResponse({ ok: true });
       })
@@ -1168,6 +1175,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               userTrigrams: [],
               suggestionDismissals: {},
               autocorrectLog: [],
+              punctuationUndoCounts: {},
               typingStats: serializeTypingStats(),
               usageMetrics: serializeUsageMetrics()
             },

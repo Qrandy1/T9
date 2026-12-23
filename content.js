@@ -2,6 +2,14 @@
 (function initContextualPunctuation(root) {
   'use strict';
 
+  // Stable identifiers only. Neither the sentence nor the displayed explanation is persisted.
+  const ruleIds = Object.freeze(['intro', 'conjunction', 'subordinate', 'contrast',
+    'enumeration', 'participle', 'adverbial', 'ellipsis', 'spaces', 'quotes', 'ranges', 'dash']);
+  const suppressionLimit = 3;
+  function ruleId(edit) {
+    return edit.category === 'typography' ? edit.subtype : edit.category;
+  }
+
   const WORD_RE = /[а-яё]+(?:-[а-яё]+)*/giu;
   const SUBORDINATORS = new Set([
     'что', 'чтобы', 'чтоб', 'как', 'когда', 'где', 'куда', 'откуда', 'почему', 'зачем',
@@ -603,6 +611,7 @@
     let last = -1;
     for (const edit of edits) {
       if (opts.punctuationMode === 'careful' && !['intro', 'contrast'].includes(edit.category)) continue;
+      if (opts.skipRule && opts.skipRule(ruleId(edit))) continue;
       if (edit.start === last) continue;
       unique.push(edit);
       last = edit.start;
@@ -636,6 +645,7 @@
           source.slice(openingIntro.end, closingIntro.start) + closingIntro.replacement;
         const replacement = introReplacement + source.slice(closingIntro.end);
         return {
+          components: [openingIntro, closingIntro],
           start: openingIntro.start,
           end: source.length,
           replaceLen: source.length - openingIntro.start,
@@ -668,6 +678,7 @@
       }
       const primary = typographyEdits[typographyEdits.length - 1];
       return {
+        components: relevant,
         start: firstStart,
         end: source.length,
         replaceLen: source.length - firstStart,
@@ -718,7 +729,7 @@
     return null;
   }
 
-  root.T9_PUNCTUATION_RULES = { analyze, apply, findAtBoundary };
+  root.T9_PUNCTUATION_RULES = { analyze, apply, findAtBoundary, ruleId, ruleIds, suppressionLimit };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.T9_PUNCTUATION_RULES;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 (function () {
@@ -1012,8 +1023,8 @@
   let currentIsMidWord = false;
   let dismissedSignature = null;
   let undoneSignature = null;
-  let undonePunctuationSignature = null;
-  let undonePunctuationEl = null;
+  let punctuationUndoCounts = {};
+  let punctuationExceptions = new WeakMap();
   let lastAutocorrect = null;
   let lastAcceptedSuggestion = null;
   let lastAutoInsertedSpace = null; // { kind, el, caretAfterSpace }
@@ -1413,8 +1424,9 @@
       return;
     }
     try {
-      chrome.storage.local.get({ ...DEFAULT_SETTINGS, userSnippets: {}, ignoredWords: {} }, (items) => {
+      chrome.storage.local.get({ ...DEFAULT_SETTINGS, userSnippets: {}, ignoredWords: {}, punctuationUndoCounts: {} }, (items) => {
         if (chrome.runtime && chrome.runtime.lastError) return;
+        punctuationUndoCounts = items.punctuationUndoCounts || {};
         settings = normalizeSettings(items);
         rebuildLanguagePatterns();
         rebuildSnippetsMap(items ? items.userSnippets : {});
@@ -1438,7 +1450,10 @@
         let sitePolicyChanged = false;
         for (let i = 0; i < keys.length; i += 1) {
           const k = keys[i];
-          if (k === 'userSnippets') {
+          if (k === 'punctuationUndoCounts') {
+            punctuationUndoCounts = changes[k].newValue || {};
+            if (!Object.keys(punctuationUndoCounts).length) punctuationExceptions = new WeakMap();
+          } else if (k === 'userSnippets') {
             rebuildSnippetsMap(changes.userSnippets.newValue);
           } else if (k === 'ignoredWords') {
             rebuildIgnoredWordsSet(changes.ignoredWords.newValue);
@@ -7657,9 +7672,26 @@
     return true;
   }
 
-  function computeSmartRussianCommaEdit(rawBeforeCaret) {
-    if (!rawBeforeCaret || !globalThis.T9_PUNCTUATION_RULES) return null;
-    return globalThis.T9_PUNCTUATION_RULES.findAtBoundary(rawBeforeCaret.replace(/\u00A0/g, ' '), {
+  function withPunctuationScroll(el, change) {
+    const top = el.scrollTop;
+    const left = el.scrollLeft;
+    try {
+      return change();
+    } finally {
+      if (el.scrollTop !== top) el.scrollTop = top;
+      if (el.scrollLeft !== left) el.scrollLeft = left;
+    }
+  }
+
+  function computeSmartRussianCommaEdit(rawBeforeCaret, el, base = 0) {
+    const rules = globalThis.T9_PUNCTUATION_RULES;
+    if (!rawBeforeCaret || !rules) return null;
+    const before = rawBeforeCaret.replace(/\u00A0/g, ' ');
+    const exceptions = punctuationExceptions.get(el);
+    const signature = (id, start) => [id, base + start, before.slice(Math.max(0, start - 16), start)].join(':');
+    const edit = rules.findAtBoundary(before, {
+      skipRule: id => settings.adaptiveAutocorrect && settings.learningEnabled &&
+        punctuationUndoCounts[id] >= rules.suppressionLimit,
       punctuationMode: settings.punctuationMode,
       typographySpaces: settings.typographySpaces !== false,
       typographyQuotes: settings.typographyQuotes !== false,
@@ -7667,6 +7699,12 @@
       typographyDash: settings.typographyDash !== false,
       typographyRanges: settings.typographyRanges !== false
     });
+    if (!edit || edit.action === 'suggest') return null;
+    edit.signatures = (edit.components || [edit]).map(part => signature(rules.ruleId(part), part.start));
+    // Reject the complete transaction so undo cannot expose the other half of a paired rule.
+    if (exceptions && edit.signatures.some(key => exceptions.includes(key))) return null;
+    edit.ruleId = rules.ruleId(edit);
+    return edit;
   }
 
   function tryApplySmartRussianComma(target) {
@@ -7683,22 +7721,14 @@
       const val = el.value || '';
       const windowStart = Math.max(0, caret - 140);
       const before = val.slice(windowStart, caret);
-      const edit = computeSmartRussianCommaEdit(before);
-      if (!edit || edit.action === 'suggest') return false;
+      const edit = computeSmartRussianCommaEdit(before, el, windowStart);
+      if (!edit) return false;
 
       const editStart = caret - edit.replaceLen;
-      const signatureContext = val.slice(Math.max(windowStart, editStart - 16), editStart);
-      const commaSig = `in:${editStart}:comma:${edit.category || 'rule'}:${edit.reason || ''}:${signatureContext}`;
-      if (undonePunctuationEl && undonePunctuationEl !== el) {
-        undonePunctuationSignature = null;
-        undonePunctuationEl = null;
-      }
-      if (undonePunctuationEl === el && undonePunctuationSignature === commaSig) return false;
-      if (undoneSignature === commaSig) return false;
 
       if (composing || !isTargetFocused(target) || el.value !== val ||
           el.selectionStart !== caret || el.selectionEnd !== caret) return false;
-      if (!replaceInputFieldText(el, `${edit.replacement} `, editStart, caret)) return false;
+      if (!withPunctuationScroll(el, () => replaceInputFieldText(el, `${edit.replacement} `, editStart, caret))) return false;
       const punctId = `punct-${Date.now()}-${++autocorrectLogSeq}`;
       sendBackgroundMessage(
         { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_applied', id: punctId },
@@ -7717,12 +7747,12 @@
         triggerChar: ' ',
         isSnippet: false,
         isComma: true,
-        undoSigOverride: commaSig,
+        undoSigOverride: edit.signatures[0],
+        punctuationSignatures: edit.signatures,
+        punctuationRule: edit.ruleId,
         start: editStart,
         endWithTrigger: editStart + edit.replacement.length + 1
       };
-      undonePunctuationSignature = null;
-      undonePunctuationEl = null;
       dismissedSignature = null;
       undoneSignature = null;
       debugLog('Умная запятая:', edit.displayFrom, '→', edit.displayTo);
@@ -7739,28 +7769,20 @@
     const offset = caretRange.startOffset;
     const segments = collectBackwardSegments(target.el, caretRange, 140);
     if (segments.length === 0) return false;
-    const before = segments.map((s) => s.text).join('');
-    const edit = computeSmartRussianCommaEdit(before);
-    if (!edit || edit.action === 'suggest') return false;
-
-    const editStart = Math.max(0, before.length - edit.replaceLen);
-    const signatureContext = before.slice(Math.max(0, editStart - 16), editStart);
-    const commaSig = `ce:${editStart}:comma:${edit.category || 'rule'}:${edit.reason || ''}:${signatureContext}`;
-    if (undonePunctuationEl && undonePunctuationEl !== target.el) {
-      undonePunctuationSignature = null;
-      undonePunctuationEl = null;
-    }
-    if (undonePunctuationEl === target.el && undonePunctuationSignature === commaSig) return false;
-    if (undoneSignature === commaSig) return false;
+    const prefix = segments.map((s) => s.text).join('');
+    const before = prefix.slice(-140);
+    const edit = computeSmartRussianCommaEdit(before, target.el, prefix.length - before.length);
+    if (!edit) return false;
 
     const live = getSelectionForNode(target.el);
     if (composing || !isTargetFocused(target) || !live || !live.isCollapsed ||
         !live.rangeCount || live.getRangeAt(0).startContainer !== anchor ||
         live.getRangeAt(0).startOffset !== offset ||
-        collectBackwardSegments(target.el, caretRange, 140).map(s => s.text).join('') !== before) return false;
+        collectBackwardSegments(target.el, caretRange, 140).map(s => s.text).join('').slice(-140) !== before) return false;
     const targetRange = buildRangeForSuffix(segments, caretRange, edit.replaceLen);
-    if (!targetRange) return false;
-    if (!replaceContentEditableText(target.el, targetRange, `${edit.replacement} `)) return false;
+    // Replacing a formatted span with plain text would strip its inline markup.
+    if (!targetRange || targetRange.startContainer !== targetRange.endContainer) return false;
+    if (!withPunctuationScroll(target.el, () => replaceContentEditableText(target.el, targetRange, `${edit.replacement} `))) return false;
     const punctId = `punct-${Date.now()}-${++autocorrectLogSeq}`;
     sendBackgroundMessage(
       { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_applied', id: punctId },
@@ -7770,6 +7792,7 @@
     lastAutocorrect = {
       logId: punctId,
       punctuationMetricId: punctId,
+      beforeCaret: before.replace(/\u00A0/g, ' '),
       reason: 'punctuation',
       kind: 'contenteditable',
       el: target.el,
@@ -7779,10 +7802,10 @@
       triggerChar: ' ',
       isSnippet: false,
       isComma: true,
-      undoSigOverride: commaSig
+      undoSigOverride: edit.signatures[0],
+      punctuationSignatures: edit.signatures,
+      punctuationRule: edit.ruleId
     };
-    undonePunctuationSignature = null;
-    undonePunctuationEl = null;
     dismissedSignature = null;
     undoneSignature = null;
     debugLog('Умная запятая (CE):', edit.displayFrom, '→', edit.displayTo);
@@ -8365,6 +8388,47 @@
     return true;
   }
 
+  function rememberPunctuationUndo(edit) {
+    const previous = punctuationExceptions.get(edit.el) || [];
+    punctuationExceptions.set(edit.el, previous.concat(edit.punctuationSignatures).slice(-32));
+    cancelPendingLateEdit(edit.punctuationMetricId);
+    sendBackgroundMessage({
+      type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone',
+      id: edit.punctuationMetricId, rule: edit.punctuationRule
+    }, () => {});
+  }
+
+  // Observe native history after the browser has restored the text. Do not
+  // issue a replacement here: that would discard the browser's redo stack.
+  const punctuationHistory = new WeakMap();
+  function observePunctuationUndo(target) {
+    if (!target) return;
+    const edit = lastAutocorrect || punctuationHistory.get(target.el);
+    if (!edit || !edit.isComma || target.el !== edit.el) return;
+    if (target.kind === 'input') {
+      const unit = inputHistory.get(target.el);
+      if (!unit || target.el.value !== unit.before || unit.start !== edit.start + edit.originalWord.length) return;
+    } else {
+      const sel = getSelectionForNode(edit.el);
+      if (!sel || !sel.rangeCount) return;
+      const range = sel.getRangeAt(0);
+      if (!edit.el.contains(range.endContainer)) return;
+      const end = range.cloneRange();
+      end.collapse(false);
+      const restored = collectBackwardSegments(edit.el, end, 140)
+        .map(s => s.text).join('').replace(/\u00A0/g, ' ');
+      if (restored.slice(-140) !== edit.beforeCaret) return;
+      if (!sel.isCollapsed) sel.collapseToEnd();
+    }
+    // A redo followed by another undo restores the same temporary selection.
+    // Restore the caret each time but count this transaction only once.
+    if (punctuationHistory.get(edit.el) !== edit) {
+      punctuationHistory.set(edit.el, edit);
+      rememberPunctuationUndo(edit);
+    }
+    hideAutocorrectToast(true);
+  }
+
   function tryUndoLastAutocorrect(target, options = {}) {
     const fromToastClick = Boolean(options && options.fromToastClick);
     if (!fromToastClick && !settings.backspaceUndoEnabled) return false;
@@ -8388,28 +8452,25 @@
       const preservedCaret = fromToastClick
         ? el.selectionStart + (restored.length - expectedSlice.length)
         : undefined;
-      if (!replaceInputFieldText(
+      const restore = () => replaceInputFieldText(
         el,
         restored,
         lastAutocorrect.start,
         lastAutocorrect.endWithTrigger,
         preservedCaret
-      )) return false;
+      );
+      if (!(lastAutocorrect.isComma ? withPunctuationScroll(el, restore) : restore())) return false;
 
       const originalWord = lastAutocorrect.originalWord;
       const replacedWord = lastAutocorrect.replacedWord;
       const undoLogId = lastAutocorrect.logId;
       const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
-      const undoPunctId = lastAutocorrect.punctuationMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
-      if (isComma && commaUndoSig) {
-        undonePunctuationSignature = commaUndoSig;
-        undonePunctuationEl = el;
-      }
+      if (isComma) rememberPunctuationUndo(lastAutocorrect);
       undoneSignature =
         isComma && commaUndoSig
           ? commaUndoSig
@@ -8425,11 +8486,6 @@
       if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
           { type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_undone', id: undoSnippetId },
-          () => {}
-        );
-      } else if (isComma && undoPunctId) {
-        sendBackgroundMessage(
-          { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone', id: undoPunctId },
           () => {}
         );
       } else if (!wasSnippet && !isComma) {
@@ -8499,16 +8555,14 @@
       const undoLogId = lastAutocorrect.logId;
       const undoActionId = lastAutocorrect.actionId || undoLogId;
       const undoSnippetId = lastAutocorrect.snippetMetricId;
-      const undoPunctId = lastAutocorrect.punctuationMetricId;
       const undoReason = lastAutocorrect.reason || '';
       const wasSnippet = lastAutocorrect.isSnippet;
       const isComma = Boolean(lastAutocorrect.isComma);
       const commaUndoSig = lastAutocorrect.undoSigOverride || null;
-      if (isComma && commaUndoSig) {
-        undonePunctuationSignature = commaUndoSig;
-        undonePunctuationEl = target.el;
-      }
-      if (!replaceContentEditableText(target.el, undoRange, restored + rawTypedAfter)) return false;
+      if (isComma && undoRange.startContainer !== undoRange.endContainer) return false;
+      const restore = () => replaceContentEditableText(target.el, undoRange, restored + rawTypedAfter);
+      if (!(isComma ? withPunctuationScroll(target.el, restore) : restore())) return false;
+      if (isComma) rememberPunctuationUndo(lastAutocorrect);
 
       const ceToken = !isComma ? getContentEditableTokenBeforeCursor(target.el) : null;
       undoneSignature = isComma && commaUndoSig ? commaUndoSig : ceToken ? getFieldSignature(target, ceToken) : null;
@@ -8523,11 +8577,6 @@
       if (wasSnippet && undoSnippetId) {
         sendBackgroundMessage(
           { type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_undone', id: undoSnippetId },
-          () => {}
-        );
-      } else if (isComma && undoPunctId) {
-        sendBackgroundMessage(
-          { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_undone', id: undoPunctId },
           () => {}
         );
       } else if (!wasSnippet && !isComma) {
@@ -8595,12 +8644,20 @@
       return;
     }
 
+    if (target && event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') {
+      punctuationHistory.delete(target.el);
+      if (punctuationExceptions.has(target.el) &&
+          !(target.kind === 'input' ? target.el.value : target.el.textContent)) {
+        punctuationExceptions.delete(target.el);
+      }
+    }
     if (target && target.kind === 'input') restoreInputSelection(target.el, event.inputType);
     if (
       event.inputType === 'historyUndo' ||
       event.inputType === 'historyRedo' ||
       event.inputType === 'insertFromPaste'
     ) {
+      if (event.inputType === 'historyUndo') observePunctuationUndo(target);
       checkPendingLateEdits(target);
       latestRequestId += 1;
       latestAutocorrectRequestId += 1;
