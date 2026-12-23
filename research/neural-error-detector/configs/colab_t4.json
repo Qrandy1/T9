@@ -50,6 +50,14 @@
     "feature_mlp": {
       "hidden_dim": 128,
       "dropout": 0.1
+    },
+    "hybrid_cnn_mlp": {
+      "emb_dim": 40,
+      "channels": [128, 192, 256],
+      "kernels": [3, 5, 7],
+      "char_dim": 192,
+      "feat_dim": 96,
+      "dropout": 0.15
     }
   },
   "export": {

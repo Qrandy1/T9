@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
 from ned.common import read_json, write_json
 from ned.export import predict_logits
 from ned.features import FEATURE_NAMES, EngineFeatureExtractor, apply_standardizer, extract_matrix
-from ned.models import build_model
+from ned.models import FEATURE_ARCHS, HYBRID_ARCHS, build_model
 from ned.splits import load_and_verify_dataset, read_jsonl
 from ned.vocab import VOCAB_SIZE, encode
 
@@ -45,9 +45,15 @@ def measure_run(run_dir: Path, data_dir: Path, iters: int = 200) -> dict:
         tokens = tokens[::step][:64]
     tokens = tokens or ["привет", "hello"]
 
-    if arch in ("feature_logreg", "feature_mlp"):
+    needs_features = arch in FEATURE_ARCHS or arch in HYBRID_ARCHS
+    if needs_features:
         extractor = EngineFeatureExtractor()
-        model = build_model(arch, model_cfg, feature_dim=len(FEATURE_NAMES), vocab_size=VOCAB_SIZE)
+        model = build_model(
+            arch,
+            model_cfg,
+            feature_dim=len(FEATURE_NAMES),
+            vocab_size=VOCAB_SIZE,
+        )
         model.load_state_dict(ckpt["model_state"])
         model.eval()
         std = ckpt.get("feature_standardizer") or {}
@@ -55,9 +61,14 @@ def measure_run(run_dir: Path, data_dir: Path, iters: int = 200) -> dict:
         # warmup
         for i in range(10):
             tok = tokens[i % len(tokens)]
+            raw = [extractor.extract(tok)]
+            xf = torch.tensor(apply_standardizer(raw, means, stds), dtype=torch.float32)
             with torch.no_grad():
-                x = torch.tensor(apply_standardizer([extractor.extract(tok)], means, stds), dtype=torch.float32)
-                model(x)
+                if arch in HYBRID_ARCHS:
+                    ids = torch.tensor([encode(tok, max_len=max_len)], dtype=torch.long)
+                    model(ids, xf)
+                else:
+                    model(xf)
         ext_times: list[float] = []
         total_times: list[float] = []
         fwd_times: list[float] = []
@@ -66,9 +77,13 @@ def measure_run(run_dir: Path, data_dir: Path, iters: int = 200) -> dict:
             t0 = time.perf_counter()
             raw = [extractor.extract(tok)]
             t1 = time.perf_counter()
-            x = torch.tensor(apply_standardizer(raw, means, stds), dtype=torch.float32)
+            xf = torch.tensor(apply_standardizer(raw, means, stds), dtype=torch.float32)
             with torch.no_grad():
-                model(x)
+                if arch in HYBRID_ARCHS:
+                    ids = torch.tensor([encode(tok, max_len=max_len)], dtype=torch.long)
+                    model(ids, xf)
+                else:
+                    model(xf)
             t2 = time.perf_counter()
             ext_times.append((t1 - t0) * 1000.0)
             fwd_times.append((t2 - t1) * 1000.0)

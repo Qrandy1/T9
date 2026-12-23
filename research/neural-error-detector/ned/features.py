@@ -21,7 +21,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from .common import DATA_DIR
+from .common import DATA_DIR, sha256_text
 from .keyboard import (
     EN_ALPHABET,
     RU_ALPHABET,
@@ -70,6 +70,9 @@ FEATURE_NAMES = [
     "neighbor_fix_best_freq_log",
     "neighbor_fix_count_log",
 ]
+
+FEATURES_VERSION = "ned-features-v1"
+FEATURE_NAMES_HASH = sha256_text("\n".join([FEATURES_VERSION] + FEATURE_NAMES))
 
 _SEG_RE = re.compile(r"[A-Za-zА-Яа-яЁё]+")
 _VOWELS = set("аеёиоуыэюяaeiouy")

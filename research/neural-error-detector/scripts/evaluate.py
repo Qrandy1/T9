@@ -19,7 +19,7 @@ from ned.calibration import calibration_report
 from ned.common import write_json
 from ned.export import predict_logits
 from ned.features import FEATURE_NAMES, EngineFeatureExtractor, apply_standardizer, extract_matrix
-from ned.models import build_model
+from ned.models import FEATURE_ARCHS, HYBRID_ARCHS, build_model
 from ned.splits import load_and_verify_dataset
 from ned.train import dataset_manifest_hash, slice_metrics, validate_checkpoint
 from ned.vocab import VOCAB_SIZE
@@ -44,23 +44,35 @@ def main() -> int:
     target_fpr = float(training_cfg.get("target_fpr", 0.02))
     target_fprs = tuple(sorted(training_cfg.get("target_fprs", [0.01, 0.02, 0.05])))
 
-    if arch in ("feature_logreg", "feature_mlp"):
+    needs_features = arch in FEATURE_ARCHS or arch in HYBRID_ARCHS
+    feats: dict[str, torch.Tensor] = {}
+    if needs_features:
         extractor = EngineFeatureExtractor()
         std = ckpt.get("feature_standardizer") or {}
         means = std.get("means")
         stds = std.get("stds")
         if means is None or stds is None:
-            raise RuntimeError("feature checkpoint is missing feature_standardizer")
-        feats = {}
+            raise RuntimeError("checkpoint is missing feature_standardizer")
         for split in ("val", "test"):
             raw = extract_matrix([r["token"] for r in splits[split]], extractor)
             feats[split] = torch.tensor(apply_standardizer(raw, means, stds), dtype=torch.float32)
+    if arch in FEATURE_ARCHS:
         model = build_model(arch, model_cfg, feature_dim=len(FEATURE_NAMES), vocab_size=VOCAB_SIZE)
         model.load_state_dict(ckpt["model_state"])
         model.eval()
         with torch.no_grad():
             val_logits = model(feats["val"]).cpu().numpy().astype(np.float64)
             test_logits = model(feats["test"]).cpu().numpy().astype(np.float64)
+    elif arch in HYBRID_ARCHS:
+        model = build_model(arch, model_cfg, feature_dim=len(FEATURE_NAMES), vocab_size=VOCAB_SIZE)
+        model.load_state_dict(ckpt["model_state"])
+        model.eval()
+        val_logits = predict_logits(
+            model, [r["token"] for r in splits["val"]], max_len=max_len, features=feats["val"]
+        )
+        test_logits = predict_logits(
+            model, [r["token"] for r in splits["test"]], max_len=max_len, features=feats["test"]
+        )
     else:
         model = build_model(arch, model_cfg, vocab_size=VOCAB_SIZE)
         model.load_state_dict(ckpt["model_state"])

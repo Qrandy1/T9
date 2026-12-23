@@ -252,6 +252,11 @@ def evaluate_logits(
     }
 
 
+def _fpr_key(target_fpr: float) -> str:
+    """Stable key preserving 0.005 vs 0.01 (unlike fixed 2-decimal rounding)."""
+    return f"{float(target_fpr):g}"
+
+
 def calibration_report(
     val_logits: np.ndarray,
     val_labels: np.ndarray,
@@ -263,8 +268,11 @@ def calibration_report(
     """Fit temperature + conservative threshold on validation, score the test split."""
     t_val = fit_temperature(val_logits, val_labels)
     val_probs = sigmoid(np.asarray(val_logits) / t_val)
-    thresholds = {f"{tf:.2f}": threshold_for_target_fpr(val_labels, val_probs, tf) for tf in target_fprs}
-    primary_t = thresholds[f"{primary_target_fpr:.2f}"]
+    thresholds = {_fpr_key(tf): threshold_for_target_fpr(val_labels, val_probs, tf) for tf in target_fprs}
+    primary_key = _fpr_key(primary_target_fpr)
+    if primary_key not in thresholds:
+        thresholds[primary_key] = threshold_for_target_fpr(val_labels, val_probs, primary_target_fpr)
+    primary_t = thresholds[primary_key]
     return {
         "temperature": float(t_val),
         "primary_target_fpr": float(primary_target_fpr),

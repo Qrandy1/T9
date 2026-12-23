@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Re-export a trained CharCNN checkpoint to INT8 T9ED and evaluate quantized accuracy."""
+"""Re-export a trained CharCNN / Hybrid checkpoint to INT8 T9ED and evaluate it."""
 
 from __future__ import annotations
 
@@ -17,8 +17,14 @@ if str(ROOT) not in sys.path:
 
 from ned.calibration import calibration_report, evaluate_logits
 from ned.common import ensure_dir, write_json
-from ned.export import export_charcnn_t9ed, make_probe_tokens, predict_logits
-from ned.models import build_model, count_parameters, estimate_int8_size_bytes
+from ned.export import (
+    export_charcnn_t9ed,
+    export_hybrid_t9ed,
+    make_probe_tokens,
+    predict_logits,
+)
+from ned.features import FEATURE_NAMES, EngineFeatureExtractor, apply_standardizer, extract_matrix
+from ned.models import FEATURE_ARCHS, HYBRID_ARCHS, build_model, count_parameters, estimate_int8_size_bytes
 from ned.splits import load_and_verify_dataset
 from ned.train import (
     dataset_manifest_hash,
@@ -47,25 +53,46 @@ def main() -> int:
     arch = str(ckpt.get("arch"))
     model_cfg = dict(ckpt.get("model_cfg") or {})
     validate_checkpoint(ckpt, arch=arch, model_cfg=model_cfg, manifest_hash=mhash)
-    if arch != "char_cnn":
-        raise SystemExit("export_int8.py supports the chosen char_cnn architecture; got " + arch)
+    if arch not in ("char_cnn", "hybrid_cnn_mlp"):
+        raise SystemExit("export_int8.py supports char_cnn and hybrid_cnn_mlp; got " + arch)
 
     config = ckpt.get("config") or {}
     training_cfg = config.get("training") or {}
     max_len = int(config.get("max_len", 36))
     target_fpr = float(args.target_fpr if args.target_fpr is not None else training_cfg.get("target_fpr", 0.02))
-    target_fprs = tuple(sorted(args.target_fprs if args.target_fprs else training_cfg.get("target_fprs", [0.01, 0.02, 0.05])))
-
-    model = build_model(arch, model_cfg, vocab_size=VOCAB_SIZE)
-    model.load_state_dict(ckpt["model_state"])
-    model.eval()
+    target_fprs = tuple(
+        sorted(args.target_fprs if args.target_fprs else training_cfg.get("target_fprs", [0.01, 0.02, 0.05]))
+    )
 
     val_tokens = [r["token"] for r in splits["val"]]
     test_tokens = [r["token"] for r in splits["test"]]
     val_labels = np.asarray([int(r["label"]) for r in splits["val"]], dtype=np.int64)
     test_labels = np.asarray([int(r["label"]) for r in splits["test"]], dtype=np.int64)
-    val_logits = predict_logits(model, val_tokens, max_len=max_len)
-    test_logits = predict_logits(model, test_tokens, max_len=max_len)
+
+    needs_features = arch in FEATURE_ARCHS or arch in HYBRID_ARCHS
+    extractor = EngineFeatureExtractor() if needs_features else None
+    standardizer = ckpt.get("feature_standardizer") if needs_features else None
+    feature_tensors: dict[str, torch.Tensor] = {}
+    raw_features: dict[str, list[list[float]]] = {}
+    if needs_features:
+        if not standardizer:
+            raise RuntimeError("checkpoint is missing feature_standardizer")
+        means, stds = standardizer["means"], standardizer["stds"]
+        for split in ("val", "test"):
+            raw = extract_matrix([r["token"] for r in splits[split]], extractor)
+            raw_features[split] = raw
+            feature_tensors[split] = torch.tensor(apply_standardizer(raw, means, stds), dtype=torch.float32)
+
+    model = build_model(arch, model_cfg, feature_dim=len(FEATURE_NAMES) if needs_features else 0, vocab_size=VOCAB_SIZE)
+    model.load_state_dict(ckpt["model_state"])
+    model.eval()
+
+    if arch == "hybrid_cnn_mlp":
+        val_logits = predict_logits(model, val_tokens, max_len=max_len, features=feature_tensors["val"])
+        test_logits = predict_logits(model, test_tokens, max_len=max_len, features=feature_tensors["test"])
+    else:
+        val_logits = predict_logits(model, val_tokens, max_len=max_len)
+        test_logits = predict_logits(model, test_tokens, max_len=max_len)
     cal = calibration_report(
         val_logits,
         val_labels,
@@ -77,28 +104,48 @@ def main() -> int:
     temperature = float(cal["temperature"])
     threshold = float(cal["primary_threshold"])
     probe_tokens = make_probe_tokens(splits, limit=72)
-    rep = export_charcnn_t9ed(
-        model,
-        out_path,
-        calibration={
-            "temperature": temperature,
-            "threshold": threshold,
-            "target_fpr": target_fpr,
-            "thresholds_by_target_fpr": cal["thresholds_by_target_fpr"],
-        },
-        probe_tokens=probe_tokens,
-        max_len=max_len,
-        metadata={
-            "seed": int(ckpt.get("seed", 0)),
-            "best_epoch": int(ckpt.get("best_epoch", -1)),
-            "dataset_manifest_hash": mhash,
-            "vocab_order_sha256": VOCAB_HASH,
-            "parameter_count": count_parameters(model),
-        },
-    )
+    calibration_payload = {
+        "temperature": temperature,
+        "threshold": threshold,
+        "target_fpr": target_fpr,
+        "thresholds_by_target_fpr": cal["thresholds_by_target_fpr"],
+    }
+    meta = {
+        "seed": int(ckpt.get("seed", 0)),
+        "best_epoch": int(ckpt.get("best_epoch", -1)),
+        "dataset_manifest_hash": mhash,
+        "vocab_order_sha256": VOCAB_HASH,
+        "parameter_count": count_parameters(model),
+    }
+    if arch == "hybrid_cnn_mlp":
+        assert extractor is not None and standardizer is not None
+        raw_probe = extract_matrix(probe_tokens, extractor)
+        rep = export_hybrid_t9ed(
+            model,
+            out_path,
+            standardizer=standardizer,
+            calibration=calibration_payload,
+            probe_tokens=probe_tokens,
+            probe_raw_features=raw_probe,
+            max_len=max_len,
+            metadata=meta,
+        )
+    else:
+        rep = export_charcnn_t9ed(
+            model,
+            out_path,
+            calibration=calibration_payload,
+            probe_tokens=probe_tokens,
+            max_len=max_len,
+            metadata=meta,
+        )
     deq = rep.pop("dequantized_model")
-    q_val_logits = predict_logits(deq, val_tokens, max_len=max_len)
-    q_test_logits = predict_logits(deq, test_tokens, max_len=max_len)
+    if arch == "hybrid_cnn_mlp":
+        q_val_logits = predict_logits(deq, val_tokens, max_len=max_len, features=feature_tensors["val"])
+        q_test_logits = predict_logits(deq, test_tokens, max_len=max_len, features=feature_tensors["test"])
+    else:
+        q_val_logits = predict_logits(deq, val_tokens, max_len=max_len)
+        q_test_logits = predict_logits(deq, test_tokens, max_len=max_len)
     # Deployment uses the FP32-calibrated temperature/threshold that were
     # embedded into model.t9ed; do not re-tune on test or on quantized val.
     q_test_eval = evaluate_logits(q_test_logits, test_labels, temperature=temperature, threshold=threshold)
@@ -109,12 +156,7 @@ def main() -> int:
         "max_len": max_len,
         "parameter_count": count_parameters(model),
         "estimated_int8_bytes": estimate_int8_size_bytes(model),
-        "calibration": {
-            "temperature": temperature,
-            "threshold": threshold,
-            "target_fpr": target_fpr,
-            "thresholds_by_target_fpr": cal["thresholds_by_target_fpr"],
-        },
+        "calibration": calibration_payload,
         "export": rep,
         "fp32_test": cal["test"],
         "quantized_test": q_test_eval,

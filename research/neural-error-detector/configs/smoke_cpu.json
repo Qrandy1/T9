@@ -17,7 +17,7 @@
     "patience": 2,
     "min_delta": 0.0005,
     "target_fpr": 0.02,
-    "target_fprs": [0.01, 0.02, 0.05]
+    "target_fprs": [0.005, 0.01, 0.02, 0.05]
   },
   "models": {
     "char_cnn": {
@@ -49,6 +49,14 @@
     },
     "feature_mlp": {
       "hidden_dim": 64,
+      "dropout": 0.1
+    },
+    "hybrid_cnn_mlp": {
+      "emb_dim": 24,
+      "channels": [32, 48, 64],
+      "kernels": [3, 5, 7],
+      "char_dim": 48,
+      "feat_dim": 48,
       "dropout": 0.1
     }
   },

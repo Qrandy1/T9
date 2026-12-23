@@ -1,5 +1,6 @@
-/* Vanilla JS runtime for the Neural Error Detector T9ED v1 (CharCNN, INT8).
+/* Vanilla JS runtime for the Neural Error Detector T9ED v1/v2 (INT8).
  *
+ * v1: CharCNN only.  v2: Hybrid CNN + engine-feature MLP (36 features).
  * Works in browsers and Node (CommonJS).  Pure JS, zero dependencies, no eval,
  * fully local inference.  See ../ARCHITECTURE.md for integration notes.
  */
@@ -13,7 +14,8 @@
   'use strict';
 
   const MAGIC = [0x54, 0x39, 0x45, 0x44]; // "T9ED"
-  const VERSION = 1;
+  const VERSION_1 = 1;
+  const VERSION_2 = 2;
   const PAD_ID = 0;
   const UNK_ID = 1;
   const BOS_ID = 2;
@@ -46,7 +48,7 @@
   }
 
   class T9ErrorDetector {
-    constructor(buffer) {
+    constructor(buffer, options) {
       const u8 = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
       if (u8.byteLength < 10) throw new Error('T9ED: file too short');
       const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
@@ -54,25 +56,38 @@
         if (u8[i] !== MAGIC[i]) throw new Error('T9ED: bad magic');
       }
       const version = dv.getUint16(4, true);
-      if (version !== VERSION) throw new Error('T9ED: unsupported version ' + version);
+      if (version !== VERSION_1 && version !== VERSION_2) {
+        throw new Error('T9ED: unsupported version ' + version);
+      }
       const headerLen = dv.getUint32(6, true);
       if (10 + headerLen > u8.byteLength) throw new Error('T9ED: truncated header');
       const headerBytes = u8.subarray(10, 10 + headerLen);
       const headerText = new TextDecoder('utf-8').decode(headerBytes);
       const header = JSON.parse(headerText);
-      if (header.format !== 'T9ED' || header.arch !== 'char_cnn' || header.pooling !== 'max_avg') {
+      if (header.format !== 'T9ED' || header.pooling !== 'max_avg') {
         throw new Error('T9ED: unsupported model header');
       }
+      const expectedArch = version === VERSION_1 ? 'char_cnn' : 'hybrid_cnn_mlp';
+      if (header.arch !== expectedArch) {
+        throw new Error('T9ED: arch ' + header.arch + ' does not match version ' + version);
+      }
+      this.version = version;
+      this.arch = header.arch;
       this.header = header;
       this.maxLen = header.max_len | 0;
       this.embDim = header.emb_dim | 0;
-      this.hiddenDim = header.hidden_dim | 0;
       this.temperature = Number((header.calibration && header.calibration.temperature) || 1.0);
       this.threshold = Number((header.calibration && header.calibration.threshold) || 0.5);
       this.targetFpr = header.calibration ? header.calibration.target_fpr : null;
       this.vocabSize = header.vocab.length;
       this.charToId = new Map();
       for (let i = 0; i < header.vocab.length; i += 1) this.charToId.set(header.vocab[i], i);
+      this.featureExtractor =
+        options && options.featureExtractor
+          ? options.featureExtractor
+          : options && typeof options.extract === 'function'
+            ? options
+            : null;
 
       let off = 10 + headerLen;
       const total = u8.byteLength;
@@ -83,6 +98,23 @@
         const v = dv.getFloat32(off, true);
         off += 4;
         return v;
+      };
+      const readRows = (rows, cols, what) => {
+        const count = rows * cols;
+        need(count + 8 * rows, what);
+        const wOff = off;
+        off += count;
+        const scales = new Float32Array(rows);
+        for (let i = 0; i < rows; i += 1) scales[i] = readF32();
+        const bias = new Float32Array(rows);
+        for (let i = 0; i < rows; i += 1) bias[i] = readF32();
+        const weights = new Float32Array(count);
+        for (let r = 0; r < rows; r += 1) {
+          const sc = scales[r];
+          const base = r * cols;
+          for (let j = 0; j < cols; j += 1) weights[base + j] = dv.getInt8(wOff + base + j) * sc;
+        }
+        return { rows, cols, weights, bias };
       };
 
       // Embedding: int8 [V, E] then float32 scales [V]
@@ -111,52 +143,30 @@
         if (inC !== this.embDim) {
           throw new Error('T9ED: unsupported conv input channels');
         }
-        const wCount = outC * inC * k;
-        need(wCount + 4 * outC * 2, 'conv' + li);
-        const wRawOff = off;
-        off += wCount;
-        const scales = new Float32Array(outC);
-        for (let o = 0; o < outC; o += 1) scales[o] = readF32();
-        const bias = new Float32Array(outC);
-        for (let o = 0; o < outC; o += 1) bias[o] = readF32();
-        const weights = new Float32Array(wCount);
-        for (let o = 0; o < outC; o += 1) {
-          const sc = scales[o];
-          const rowBase = o * inC * k;
-          for (let j = 0; j < inC * k; j += 1) {
-            weights[rowBase + j] = dv.getInt8(wRawOff + rowBase + j) * sc;
-          }
-        }
-        this.convs.push({ inC, outC, k, weights, bias, pad: (k - 1) >> 1 });
+        const mat = readRows(outC, inC * k, 'conv' + li);
+        this.convs.push({ inC, outC, k, weights: mat.weights, bias: mat.bias, pad: (k - 1) >> 1 });
       }
-
       const pooledDim = 2 * this.convs.reduce((acc, c) => acc + c.outC, 0);
 
-      // fc1
-      const fc1Count = this.hiddenDim * pooledDim;
-      need(fc1Count + 4 * this.hiddenDim * 2, 'fc1');
-      let wOff = off;
-      off += fc1Count;
-      const fc1Scales = new Float32Array(this.hiddenDim);
-      for (let i = 0; i < this.hiddenDim; i += 1) fc1Scales[i] = readF32();
-      this.fc1Bias = new Float32Array(this.hiddenDim);
-      for (let i = 0; i < this.hiddenDim; i += 1) this.fc1Bias[i] = readF32();
-      this.fc1W = new Float32Array(fc1Count);
-      for (let r = 0; r < this.hiddenDim; r += 1) {
-        const sc = fc1Scales[r];
-        const base = r * pooledDim;
-        for (let j = 0; j < pooledDim; j += 1) this.fc1W[base + j] = dv.getInt8(wOff + base + j) * sc;
+      if (version === VERSION_1) {
+        this.hiddenDim = header.hidden_dim | 0;
+        this.fc1 = readRows(this.hiddenDim, pooledDim, 'fc1');
+        this.fc2 = readRows(1, this.hiddenDim, 'fc2');
+      } else {
+        this.charDim = header.char_dim | 0;
+        this.featDim = header.feat_dim | 0;
+        this.featureDim = header.feature_dim | 0;
+        this.featureNames = header.feature_names || [];
+        const std = header.feature_standardizer || {};
+        this.featureMeans = Float32Array.from(std.means || []);
+        this.featureStds = Float32Array.from(std.stds || []);
+        if (this.featureMeans.length !== this.featureDim || this.featureStds.length !== this.featureDim) {
+          throw new Error('T9ED v2: invalid feature standardizer');
+        }
+        this.charProj = readRows(this.charDim, pooledDim, 'char_proj');
+        this.featFc1 = readRows(this.featDim, this.featureDim, 'feat_fc1');
+        this.head = readRows(1, this.charDim + this.featDim, 'head');
       }
-
-      // fc2
-      const fc2Count = this.hiddenDim;
-      need(fc2Count + 4 * 2, 'fc2');
-      wOff = off;
-      off += fc2Count;
-      const fc2Scale = readF32();
-      this.fc2Bias = readF32();
-      this.fc2W = new Float32Array(fc2Count);
-      for (let j = 0; j < fc2Count; j += 1) this.fc2W[j] = dv.getInt8(wOff + j) * fc2Scale;
 
       if (off !== total) throw new Error('T9ED: trailing bytes ' + (total - off));
     }
@@ -173,7 +183,7 @@
       return ids;
     }
 
-    forwardLogit(ids) {
+    _charPooled(ids) {
       const L = ids.length;
       const E = this.embDim;
       const embX = new Array(E);
@@ -182,7 +192,6 @@
         const row = ids[t] * E;
         for (let c = 0; c < E; c += 1) embX[c][t] = this.emb[row + c];
       }
-
       const pooledParts = [];
       for (let li = 0; li < this.convs.length; li += 1) {
         const conv = this.convs[li];
@@ -212,23 +221,59 @@
         }
         pooledParts.push(...maxParts, ...avgParts);
       }
-
-      const h = new Float32Array(this.hiddenDim);
-      const P = pooledParts.length;
-      for (let i = 0; i < this.hiddenDim; i += 1) {
-        let acc = this.fc1Bias[i];
-        const base = i * P;
-        for (let j = 0; j < P; j += 1) acc += pooledParts[j] * this.fc1W[base + j];
-        h[i] = gelu(acc);
-      }
-      let logit = this.fc2Bias;
-      for (let j = 0; j < this.hiddenDim; j += 1) logit += h[j] * this.fc2W[j];
-      return logit;
+      return pooledParts;
     }
 
-    predict(token) {
+    _forwardLinear(input, layer) {
+      const out = new Float32Array(layer.rows);
+      for (let i = 0; i < layer.rows; i += 1) {
+        let acc = layer.bias[i];
+        const base = i * layer.cols;
+        for (let j = 0; j < layer.cols; j += 1) acc += input[j] * layer.weights[base + j];
+        out[i] = acc;
+      }
+      return out;
+    }
+
+    forwardLogit(ids, rawFeatures) {
+      const pooledParts = this._charPooled(ids);
+      if (this.version === VERSION_1) {
+        const pre = this._forwardLinear(pooledParts, this.fc1);
+        const h = new Float32Array(pre.length);
+        for (let i = 0; i < pre.length; i += 1) h[i] = gelu(pre[i]);
+        return this._forwardLinear(h, this.fc2)[0];
+      }
+      if (!rawFeatures || rawFeatures.length !== this.featureDim) {
+        throw new Error('T9ED v2: expected ' + this.featureDim + ' raw features');
+      }
+      const preChar = this._forwardLinear(pooledParts, this.charProj);
+      const charH = new Float32Array(preChar.length);
+      for (let i = 0; i < preChar.length; i += 1) charH[i] = gelu(preChar[i]);
+      const std = new Float32Array(this.featureDim);
+      for (let j = 0; j < this.featureDim; j += 1) {
+        std[j] = (Number(rawFeatures[j]) - this.featureMeans[j]) / this.featureStds[j];
+      }
+      const preFeat = this._forwardLinear(std, this.featFc1);
+      const featH = new Float32Array(preFeat.length);
+      for (let i = 0; i < preFeat.length; i += 1) featH[i] = gelu(preFeat[i]);
+      const fused = new Float32Array(charH.length + featH.length);
+      fused.set(charH, 0);
+      fused.set(featH, charH.length);
+      return this._forwardLinear(fused, this.head)[0];
+    }
+
+    predict(token, rawFeatures) {
       const ids = this.encode(token);
-      const logit = this.forwardLogit(ids);
+      let feats = rawFeatures;
+      if (this.version === VERSION_2 && feats === undefined) {
+        if (!this.featureExtractor) {
+          throw new Error(
+            'T9ED v2: pass raw 36 features or construct T9ErrorDetector(buf, { featureExtractor })'
+          );
+        }
+        feats = this.featureExtractor.extract(token);
+      }
+      const logit = this.forwardLogit(ids, feats);
       const probability = sigmoid(logit / this.temperature);
       return {
         token: String(token || ''),
@@ -240,12 +285,15 @@
       };
     }
 
-    predictBatch(tokens) {
+    predictBatch(tokens, featureRows) {
       const out = new Array(tokens.length);
-      for (let i = 0; i < tokens.length; i += 1) out[i] = this.predict(tokens[i]);
+      for (let i = 0; i < tokens.length; i += 1) {
+        const row = featureRows ? featureRows[i] : undefined;
+        out[i] = this.predict(tokens[i], row);
+      }
       return out;
     }
   }
 
-  return { T9ErrorDetector, sigmoid, gelu, VERSION };
+  return { T9ErrorDetector, sigmoid, gelu, VERSION: VERSION_2, VERSIONS: [VERSION_1, VERSION_2] };
 });

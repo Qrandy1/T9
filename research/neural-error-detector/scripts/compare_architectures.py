@@ -75,6 +75,16 @@ def _row_from_metrics(arch: str, m: dict[str, Any], wall_sec: float) -> dict[str
             else None
         ),
         "fp32_vs_int8_max_abs_logit_diff_test": (m.get("quantized") or {}).get("max_abs_logit_diff_test"),
+        "recall_at_target_fpr": {
+            name: {
+                "threshold": m["calibration"]["thresholds_by_target_fpr"].get(name),
+                "recall": sweep["metrics"]["recall"],
+                "fpr": sweep["metrics"]["fpr"],
+                "precision": sweep["metrics"]["precision"],
+                "f1": sweep["metrics"]["f1"],
+            }
+            for name, sweep in (m["final_metrics"]["fp32"].get("test_threshold_sweep") or {}).items()
+        },
         "model_state_sha256": m["training"]["model_state_sha256"],
     }
 
@@ -96,8 +106,24 @@ def to_markdown(payload: dict[str, Any]) -> str:
             f"{_fmt(f['roc_auc'])} | {_fmt(f['average_precision'])} | {_fmt(f['ece'])} | {_fmt(f['nll'])} | "
             f"{_fmt(r['threshold'])} | {r['best_epoch']} | {r['wall_sec']:.1f} |"
         )
+    lines.append(
+        "All rows use the same generated train/validation/test split, seed, target validation FPR, batch size and epoch budget; test is evaluated once after validation-only calibration/threshold selection. "
+        "The table below reports test Recall at thresholds selected on validation for target FPR 0.5%, 1% and 2% (when present in config)."
+    )
     lines.append("")
-    lines.append("All rows use the same generated train/validation/test split, seed, target validation FPR, batch size and epoch budget; test is evaluated once after validation-only calibration/threshold selection.")
+    lines.append("| Architecture | R@valFPR0.5% | R@valFPR1% | R@valFPR2% | Thresholds (0.5/1/2%) |")
+    lines.append("|---|---:|---:|---:|---|")
+    for r in rows:
+        rat = r.get("recall_at_target_fpr") or {}
+
+        def _rec(name: str) -> str:
+            return _fmt(rat[name]["recall"]) if name in rat else "—"
+
+        th = "/".join(
+            _fmt(r["thresholds_by_target_fpr"].get(name), 4) if name in r["thresholds_by_target_fpr"] else "—"
+            for name in ("0.005", "0.01", "0.02")
+        )
+        lines.append(f"| `{r['arch']}` | {_rec('0.005')} | {_rec('0.01')} | {_rec('0.02')} | {th} |")
     return "\n".join(lines) + "\n"
 
 
@@ -142,7 +168,7 @@ def main() -> int:
             data_dir=str(data_dir),
             out_dir=str(out_dir),
             resume=False,
-            export=bool(args.export_charcnn and arch == "char_cnn"),
+            export=bool(args.export_charcnn and arch in ("char_cnn", "hybrid_cnn_mlp")),
             epochs_override=args.epochs,
             seed_override=args.seed,
         )

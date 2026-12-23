@@ -31,9 +31,15 @@ from .common import (
     stable_uint64,
     write_json,
 )
-from .export import export_charcnn_t9ed, make_probe_tokens, predict_logits
+from .export import (
+    export_charcnn_t9ed,
+    export_hybrid_t9ed,
+    make_probe_tokens,
+    predict_logits,
+)
 from .features import (
     FEATURE_NAMES,
+    FEATURE_NAMES_HASH,
     EngineFeatureExtractor,
     apply_standardizer,
     extract_matrix,
@@ -42,6 +48,8 @@ from .features import (
 from .generator import generate_and_save
 from .models import (
     ARCHITECTURES,
+    FEATURE_ARCHS,
+    HYBRID_ARCHS,
     build_model,
     count_parameters,
     estimate_int8_size_bytes,
@@ -50,7 +58,7 @@ from .models import (
 from .splits import load_and_verify_dataset
 from .vocab import PAD_ID, VOCAB_HASH, VOCAB_SIZE, encode
 
-CHECKPOINT_VERSION = 1
+CHECKPOINT_VERSION = 2
 
 
 def dataset_manifest_hash(manifest: dict[str, Any]) -> str:
@@ -139,9 +147,10 @@ def _evaluate_model(
         for start in range(0, len(records), batch_size):
             batch_recs = records[start : start + batch_size]
             y = torch.tensor([float(r["label"]) for r in batch_recs], dtype=torch.float32)
-            if arch in ("feature_logreg", "feature_mlp"):
+            if arch in FEATURE_ARCHS:
                 assert feature_x is not None
                 x = feature_x[start : start + batch_size]
+                logits = model(x)
             else:
                 assert encoded is not None
                 seqs = encoded[start : start + batch_size]
@@ -149,7 +158,11 @@ def _evaluate_model(
                 x = torch.zeros((len(seqs), t), dtype=torch.long)
                 for i, s in enumerate(seqs):
                     x[i, : len(s)] = torch.tensor(s, dtype=torch.long)
-            logits = model(x)
+                if arch in HYBRID_ARCHS:
+                    assert feature_x is not None
+                    logits = model(x, feature_x[start : start + batch_size])
+                else:
+                    logits = model(x)
             loss = criterion(logits, y)
             total_loss += float(loss.item())
             total_n += len(batch_recs)
@@ -222,6 +235,15 @@ def validate_checkpoint(
         raise RuntimeError(
             f"Checkpoint vocab order hash mismatch: saved={ckpt.get('vocab_order_sha256')!r}, current={VOCAB_HASH!r}"
         )
+    if arch in FEATURE_ARCHS or arch in HYBRID_ARCHS:
+        if ckpt.get("feature_order_sha256") != FEATURE_NAMES_HASH:
+            raise RuntimeError(
+                "Checkpoint feature order hash mismatch: "
+                f"saved={ckpt.get('feature_order_sha256')!r}, current={FEATURE_NAMES_HASH!r}"
+            )
+        std = ckpt.get("feature_standardizer")
+        if not isinstance(std, dict) or not std.get("means") or not std.get("stds"):
+            raise RuntimeError("Checkpoint is missing feature_standardizer")
 
 
 def slice_metrics(
@@ -275,6 +297,7 @@ def train_from_config(
     epochs_override: int | None = None,
     seed_override: int | None = None,
     verbose: bool = True,
+    epoch_callback: Any | None = None,
 ) -> dict[str, Any]:
     if arch not in ARCHITECTURES:
         raise ValueError(f"unknown architecture {arch}; choose from {ARCHITECTURES}")
@@ -310,7 +333,9 @@ def train_from_config(
     feature_dim = 0
     feature_tensors: dict[str, torch.Tensor] | None = None
     standardizer: dict[str, Any] | None = None
-    if arch in ("feature_logreg", "feature_mlp"):
+    needs_features = arch in FEATURE_ARCHS or arch in HYBRID_ARCHS
+    extractor: EngineFeatureExtractor | None = None
+    if needs_features:
         extractor = EngineFeatureExtractor()
         feature_tensors, standardizer = _prepare_feature_matrices(splits, extractor)
         feature_dim = len(FEATURE_NAMES)
@@ -320,7 +345,7 @@ def train_from_config(
     criterion = nn.BCEWithLogitsLoss()
 
     encoded: dict[str, list[list[int]]] = {}
-    if arch not in ("feature_logreg", "feature_mlp"):
+    if arch not in FEATURE_ARCHS:
         for split in ("train", "val", "test"):
             encoded[split] = _encode_records(splits[split], max_len=max_len)
 
@@ -379,7 +404,8 @@ def train_from_config(
                 "model_cfg": model_cfg,
                 "max_len": max_len,
             },
-            "feature_standardizer": standardizer if arch in ("feature_logreg", "feature_mlp") else None,
+            "feature_order_sha256": FEATURE_NAMES_HASH if needs_features else None,
+            "feature_standardizer": standardizer if needs_features else None,
             "rng_state": _rng_snapshot(),
         }
         atomic_torch_save(payload, path)
@@ -402,13 +428,19 @@ def train_from_config(
         for b_idx, idxs in enumerate(batches):
             optimizer.zero_grad(set_to_none=True)
             y = _labels_tensor(train_records, idxs)
-            if arch in ("feature_logreg", "feature_mlp"):
+            if arch in FEATURE_ARCHS:
                 assert train_features is not None
                 x = train_features[torch.from_numpy(idxs)]
+                logits = model(x)
             else:
                 assert train_encoded is not None
                 x = _collate_char(train_encoded, idxs)
-            logits = model(x)
+                if arch in HYBRID_ARCHS:
+                    assert train_features is not None
+                    xf = train_features[torch.from_numpy(idxs)]
+                    logits = model(x, xf)
+                else:
+                    logits = model(x)
             loss = criterion(logits, y)
             loss.backward()
             if grad_clip > 0:
@@ -459,6 +491,19 @@ def train_from_config(
         _save_ckpt(last_path, epoch + 1)
         if improved:
             _save_ckpt(best_path, epoch + 1)
+        if epoch_callback is not None:
+            epoch_callback(
+                {
+                    "epoch": epoch + 1,
+                    "epochs": epochs,
+                    "history": copy.deepcopy(history),
+                    "train_loss": train_loss,
+                    "val_loss": val_loss,
+                    "best_val_loss": best_val_loss,
+                    "best_epoch": best_epoch,
+                    "improved": improved,
+                }
+            )
         if epochs_without_improvement >= patience:
             if verbose:
                 print(f"[early-stop] no val_loss improvement for {patience} epoch(s)", flush=True)
@@ -505,8 +550,10 @@ def train_from_config(
     export_info: dict[str, Any] | None = None
     quantized_eval: dict[str, Any] | None = None
     if export:
-        if arch != "char_cnn":
-            raise ValueError("T9ED INT8 export is implemented for the chosen char_cnn architecture; got " + arch)
+        if arch not in ("char_cnn", "hybrid_cnn_mlp"):
+            raise ValueError(
+                "T9ED INT8 export is implemented for char_cnn and hybrid_cnn_mlp; got " + arch
+            )
         calibration_payload = {
             "temperature": temperature,
             "threshold": primary_threshold,
@@ -514,28 +561,50 @@ def train_from_config(
             "thresholds_by_target_fpr": cal["thresholds_by_target_fpr"],
         }
         probe_tokens = make_probe_tokens(splits, limit=72)
-        rep = export_charcnn_t9ed(
-            model,
-            out / "model.t9ed",
-            calibration=calibration_payload,
-            probe_tokens=probe_tokens,
-            max_len=max_len,
-            metadata={
-                "seed": seed,
-                "best_epoch": best_epoch,
-                "dataset_manifest_hash": manifest_hash,
-                "vocab_order_sha256": VOCAB_HASH,
-                "parameter_count": count_parameters(model),
-                "training_config": train_cfg,
-            },
-        )
+        export_meta = {
+            "seed": seed,
+            "best_epoch": best_epoch,
+            "dataset_manifest_hash": manifest_hash,
+            "vocab_order_sha256": VOCAB_HASH,
+            "parameter_count": count_parameters(model),
+            "training_config": train_cfg,
+        }
+        if arch == "char_cnn":
+            rep = export_charcnn_t9ed(
+                model,
+                out / "model.t9ed",
+                calibration=calibration_payload,
+                probe_tokens=probe_tokens,
+                max_len=max_len,
+                metadata=export_meta,
+            )
+        else:
+            assert extractor is not None and standardizer is not None
+            raw_probe = extract_matrix(probe_tokens, extractor)
+            export_meta["feature_order_sha256"] = FEATURE_NAMES_HASH
+            rep = export_hybrid_t9ed(
+                model,
+                out / "model.t9ed",
+                standardizer=standardizer,
+                calibration=calibration_payload,
+                probe_tokens=probe_tokens,
+                probe_raw_features=raw_probe,
+                max_len=max_len,
+                metadata=export_meta,
+            )
         deq_model = rep.pop("dequantized_model")
-        q_test_logits = predict_logits(
-            deq_model, [r["token"] for r in splits["test"]], max_len=max_len
-        )
-        q_val_logits = predict_logits(
-            deq_model, [r["token"] for r in splits["val"]], max_len=max_len
-        )
+        test_tokens = [r["token"] for r in splits["test"]]
+        val_tokens = [r["token"] for r in splits["val"]]
+        if arch == "hybrid_cnn_mlp":
+            q_test_logits = predict_logits(
+                deq_model, test_tokens, max_len=max_len, features=feature_tensors["test"]
+            )
+            q_val_logits = predict_logits(
+                deq_model, val_tokens, max_len=max_len, features=feature_tensors["val"]
+            )
+        else:
+            q_test_logits = predict_logits(deq_model, test_tokens, max_len=max_len)
+            q_val_logits = predict_logits(deq_model, val_tokens, max_len=max_len)
         # Evaluate the exported quantized model with the same temperature and
         # threshold that are embedded in model.t9ed (selected on FP32 val).
         q_test_eval = evaluate_logits(
@@ -576,6 +645,7 @@ def train_from_config(
         "dataset_manifest_hash": manifest_hash,
         "vocab_order_sha256": VOCAB_HASH,
         "vocab_size": VOCAB_SIZE,
+        "feature_order_sha256": FEATURE_NAMES_HASH if needs_features else None,
         "feature_dim": feature_dim or None,
         "feature_names": list(FEATURE_NAMES) if feature_dim else None,
         "dataset": {
