@@ -62,13 +62,73 @@ async function run() {
   assert.equal(await show('доб текст', 'добрый день', 3), 'hidden');
   assert.equal(key('Tab'), false);
   assert.equal(editor.value, 'доб текст');
+  // Firefox can end composition immediately before a final input. Both
+  // orders must issue exactly one query for the committed token.
+  for (const finalInput of [true, false]) {
+    messages.length = 0;
+    event('compositionstart', {});
+    editor.value = 'доб';
+    editor.setSelectionRange(3, 3);
+    event('input', {inputType:'insertCompositionText', isComposing:true, data:'доб'});
+    event('compositionend', {data:'доб'});
+    if (finalInput) event('input', {inputType:'insertCompositionText', data:'доб'});
+    await tick(50);
+    assert.equal(messages.filter(m => m.type === 'T9_QUERY' && m.prefix === 'доб').length, 1);
+  }
   await set({ghostDisplay: 'auto'});
   assert.equal(await show('доб текст', 'добрый день', 3), 'chip');
   await set({popupLayout: 'vertical', ghostDisplay: 'long'});
   await show('доб', 'добрый');
   assert.equal(key('Tab'), true);
   assert.equal(editor.value, 'добрый ');
+  await delayedLayout();
   console.log('✓ Ghost display, threshold, chip fallback, native keys, correction and list independence');
+}
+
+async function delayedLayout() {
+  const {doc, clientChrome} = createRuntimeHarness(process.argv[2] || path.resolve(__dirname, '..'), {
+    initialStorage: {ghostDisplay:'inline', autoCapitalize:false, learningEnabled:false}
+  });
+  const replies = [];
+  clientChrome.runtime.sendMessage = (m, reply) => {
+    if (m.type === 'T9_AUTOCORRECT' && m.word === 'уверены') {
+      assert.equal(m.prevWord, 'yt');
+      replies.push(() => reply({ok:true, autocorrect:'не уверены', autocorrectReason:'lookback',
+        prevReplacement:'не', replacePrevWord:true}));
+    } else reply({ok:true, suggestions:[]});
+  };
+  const el = doc.createElement('textarea');
+  doc.body.appendChild(el);
+  el.focus();
+  await tick(50);
+  const input = (text, inputType = 'insertText') => {
+    el.value = text;
+    el.setSelectionRange(text.length, text.length);
+    el.dispatchEvent(new MockEvent('input', {bubbles:true, inputType}));
+  };
+  const space = () => {
+    el.dispatchEvent(new MockEvent('keydown', {key:' ', bubbles:true, cancelable:true}));
+    input(el.value + ' ');
+  };
+  const raw = 'мы yt уверены';
+  for (const scenario of ['append', 'edit', 'selection', 'delete', 'blur']) {
+    input(raw);
+    space();
+    assert.equal(replies.length, 1);
+    if (scenario === 'append') {
+      input(el.value + 'снова');
+      space(); // A newer request finishes first.
+    } else if (scenario === 'edit') input('вы yt уверены с');
+    else if (scenario === 'selection') el.setSelectionRange(3, 5);
+    else if (scenario === 'delete') input(raw, 'deleteContentBackward');
+    else doc.body.focus();
+    const state = () => [el.value, el.selectionStart, el.selectionEnd];
+    const before = state();
+    replies.shift()();
+    const expected = 'мы не уверены снова ';
+    assert.deepEqual(state(), scenario === 'append' ? [expected, expected.length, expected.length] : before, scenario);
+  }
+  console.log('✓ Late layout reply, newer trigger, changed context, selection, deletion and focus');
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; });

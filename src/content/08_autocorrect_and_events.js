@@ -290,7 +290,8 @@
           (response.prevReplacement && /^[a-z]{1,2}$/.test(wordInfo.prevWord || '') &&
            /^[а-яё]+$/iu.test(response.prevReplacement)));
         const delayed = autoReqId !== latestAutocorrectRequestId;
-        if (delayed && (!layout || epoch !== layoutEpoch || composing ||
+        if (delayed && !layout) return;
+        if (layout && (epoch !== layoutEpoch || composing ||
             !settings.autocorrectLayout || performance.now() - autoStartedAt > 1500)) return;
         if (!isExtensionActiveOnSite(target.el)) return;
         if (!settings.autocorrectTypos && !settings.autocorrectLayout && !wantYo) {
@@ -331,7 +332,7 @@
             caretNow < expectedEnd ||
             caretNow > expectedEnd + FAST_TYPING_ASYNC_MAX_AFTER ||
             val.slice(wordInfo.start, expectedEnd) !== expectedSlice ||
-            (!replacePrevWord && expectedContextPrefix !== null &&
+            ((!replacePrevWord || layout) && expectedContextPrefix !== null &&
              !sameContext(val.slice(Math.max(0, wordInfo.start - 48), wordInfo.start), expectedContextPrefix, layout))
           ) {
             return;
@@ -414,7 +415,8 @@
         const segments = collectBackwardSegments(
           target.el,
           caretRange,
-          prevExtraLen + baseSuffix.length + FAST_TYPING_ASYNC_MAX_AFTER + 4
+          prevExtraLen + baseSuffix.length + FAST_TYPING_ASYNC_MAX_AFTER + (layout ? 32 : 4),
+          layout ? 12 : 3
         );
         const rawBack = segments.map((s) => s.text).join('');
         const normBack = rawBack.replace(/\u00A0/g, ' ');
@@ -423,9 +425,11 @@
           ? normBack.length - baseSuffix.length
           : normBack.lastIndexOf(baseSuffix);
         if (baseIdx < 0) return;
-        if (delayed && wordInfo.blockSignatureText) {
+        if (layout && wordInfo.blockSignatureText) {
           const left = wordInfo.blockSignatureText.slice(0, -wordInfo.prefix.length);
-          if (!sameContext(normBack.slice(Math.max(0, baseIdx - left.length), baseIdx), left, layout)) return;
+          const actual = normBack.slice(Math.max(0, baseIdx - left.length), baseIdx)
+            .replace(/[\u200B-\u200D\uFEFF]/g, ' ');
+          if (!sameContext(actual, left, layout)) return;
         }
 
         const afterLen = normBack.length - (baseIdx + baseSuffix.length);
@@ -1820,7 +1824,9 @@
       const n = countChars(event.data);
       recordSpeed(target, n, n - session.selected);
     }
-    updateForTarget(target, { ignoreDismissed: true });
+    // Firefox may deliver the final non-composing input after compositionend.
+    // Its request supersedes this fallback, so only one query enters the queue.
+    refreshAfterRender(target);
   }
 
   function activateRuntime() {

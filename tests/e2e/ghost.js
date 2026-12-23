@@ -144,6 +144,48 @@ async function geometry(page, baseUrl, kind, shadow) {
   console.log('[PASS] Ghost wrapping, nested scroll, resize, zoom and hidden keys', label);
 }
 
+function readPlainEditor() {
+  const el = document.getElementById('editor');
+  const text = (el.value ?? el.textContent).replace(/\u00a0/g, ' ');
+  const focused = document.activeElement === el;
+  if (!el.isContentEditable) return [text, el.selectionStart, el.selectionEnd, focused];
+  const range = getSelection().getRangeAt(0);
+  const offset = (node, pos) => {
+    if (!el.contains(node)) return -1;
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    r.setEnd(node, pos);
+    return r.toString().length;
+  };
+  return [text, offset(range.startContainer, range.startOffset), offset(range.endContainer, range.endOffset), focused];
+}
+
+async function layoutBurst(page, baseUrl, kind) {
+  await page.goto(baseUrl + '/' + kind + '.html');
+  await page.waitForTimeout(300);
+  await page.click('#editor');
+  await page.waitForTimeout(350);
+  const kb = page.keyboard;
+  for (const suffix of ['', 'с', 'снова ', '', 'с', 'снова ']) {
+    await kb.press('Control+a');
+    await kb.press('Backspace');
+    for (const word of ['мы', 'yt', 'уверены']) {
+      await kb.insertText(word);
+      await kb.press('Space');
+    }
+    if (suffix) await kb.insertText(suffix.trim());
+    if (suffix.endsWith(' ')) await kb.press('Space');
+    const expected = 'мы не уверены ' + suffix;
+    await page.waitForFunction(expected => {
+      const el = document.getElementById('editor');
+      return (el.value ?? el.textContent).replace(/\u00a0/g, ' ') === expected;
+    }, expected, {timeout:1500});
+    await frames(page);
+    assert.deepEqual(await page.evaluate(readPlainEditor), [expected, expected.length, expected.length, true]);
+  }
+  console.log('[PASS] Six layout bursts with and without a following word', kind);
+}
+
 async function ghostCases(baseUrl, {context, serviceWorker, firefoxDir}) {
   const settings = {popupLayout:'ghost', ghostDisplay:'inline', learningEnabled:false, autoCapitalize:false};
   const run = async profile => {
@@ -153,6 +195,7 @@ async function ghostCases(baseUrl, {context, serviceWorker, firefoxDir}) {
     try {
       for (const kind of ['textarea', 'contenteditable']) await geometry(page, baseUrl, kind, false);
       await geometry(page, baseUrl, 'textarea', true);
+      for (const kind of ['textarea', 'contenteditable']) await layoutBurst(page, baseUrl, kind);
       assert.deepEqual(errors, []);
     } finally { await page.close(); }
   };
