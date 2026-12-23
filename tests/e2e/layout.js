@@ -146,6 +146,42 @@ async function clipboardCases(context, baseUrl, worker) {
         await check('abc🙂', 4, 4);
         await kb.press('Backspace');
         await check('abc', 3, 4);
+        const select = (start, end) => el.evaluate((e, [a, b]) => {
+          if (e.setSelectionRange) return e.setSelectionRange(a, b);
+          const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          let pos = 0;
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            if (a >= pos && a <= pos + node.length) range.setStart(node, a - pos);
+            if (b <= pos + node.length) {
+              range.setEnd(node, b - pos);
+              break;
+            }
+            pos += node.length;
+          }
+          getSelection().removeAllRanges();
+          getSelection().addRange(range);
+        }, [start, end]);
+        await kb.press('Control+v');
+        await kb.press('Control+z');
+        await check('abc', 3, 4);
+        await kb.press('Control+Shift+z');
+        await check('abc' + paste, 3, 4);
+        await select(3, 503);
+        await kb.press('Backspace');
+        await check('abc', 3, 4);
+        await kb.press('Control+z');
+        await check('abc' + paste, 3, 4);
+        await select(103, 403);
+        await kb.press('Backspace');
+        await check('abc' + paste.slice(0, 200), 3, 4);
+        await select(2, 103);
+        await kb.insertText('y');
+        await check('aby' + paste.slice(0, 100), 3, 5);
+        await select(3, 103);
+        await kb.press('Backspace');
+        await check('aby', 3, 5);
         console.log('[PASS] Clipboard, grouped undo/redo and emoji', kind);
       } finally { await page.close(); }
     }

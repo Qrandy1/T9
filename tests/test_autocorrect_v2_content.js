@@ -293,6 +293,40 @@ async function run() {
   const bgClient = makeChrome(false);
   await bgClient.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
 
+  // Use the full background dictionaries and the committed-word path.
+  async function checkCorrection(phrase, expected = null, aggressiveness = 'normal') {
+    const [word, prevWord, prev2Word, prev3Word] = phrase.split(' ').reverse();
+    const result = await bgClient.runtime.sendMessage({
+      type: 'T9_AUTOCORRECT', word, prevWord, prev2Word, prev3Word, aggressiveness
+    });
+    assert.strictEqual(result.ok, true, phrase);
+    assert.strictEqual(result.autocorrect, expected, phrase);
+    assert.ok(!result.replacePrevWord, phrase);
+  }
+  for (const phrase of [
+    'сделать выводы', 'получить результаты', 'принять решения', 'играть роли',
+    'не принимать участия', 'не иметь значения', 'не получить поддержки', 'не задать вопросов',
+    'оказывать услуги', 'достичь успехов', 'не принимать решений', 'не принять решение',
+    'не оказывать помощь', 'не удалось получить результата', 'нельзя сделать вывода',
+    'о стену', 'об угол', 'с голову', 'размером с дом'
+  ]) {
+    await checkCorrection(phrase);
+    await checkCorrection(phrase, null, 'strict');
+  }
+  await checkCorrection('оказывать услугам', 'услуги');
+  await checkCorrection('получить результатам', 'результаты');
+  await checkCorrection('принять решению', 'решение');
+  await checkCorrection('достичь успехом', 'успеха');
+  await checkCorrection('перед встреча', 'встречей');
+
+  for (const phrase of ['процик райзен', 'прям гипер', 'с промтом', 'в дзшке', 'в лсшке', 'в дискордике', 'в репке']) {
+    for (const mode of ['soft', 'normal', 'strict']) await checkCorrection(phrase, null, mode);
+  }
+  await checkCorrection('сревер', 'сервер');
+  await checkCorrection('открой бразуер', 'браузер');
+  await checkCorrection('малако', 'молоко');
+  await checkCorrection('привеик', 'привет');
+
   const doc = new MockDocument();
   class MockInput extends MockElement { constructor(d) { super('input', d); } }
   const origCreate = doc.createElement.bind(doc);

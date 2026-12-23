@@ -241,7 +241,7 @@
     SPLIT_EN_APOS_RIGHT_MIN_FREQ: 2000, // Мин. частота правой части EN-склейки с апострофом
     SPLIT_MORPH_L1_LEFT_MIN_FREQ: 50000, // Мин. частота 1-буквенной левой части морфо-склейки (кврачу)
     SPLIT_MORPH_L3_LEFT_MIN_FREQ: 10000, // Мин. частота 2-3-буквенной левой части морфо-склейки
-    SPLIT_MORPH_RIGHT_MIN_FREQ: 350, // Мин. частота правой части морфо-склейки
+    SPLIT_MORPH_RIGHT_MIN_FREQ: 200, // Мин. частота правой части морфо-склейки
     SPLIT_PLAIN_L1_LEFT_MIN_FREQ: 50000, // Мин. частота 1-буквенной левой части обычной склейки
     SPLIT_PLAIN_L1_RIGHT_MIN_FREQ: 3000, // Мин. частота правой части 1-буквенной обычной склейки
     SPLIT_PLAIN_L2_MIN_FREQ: 15000, // Мин. частота половин при длине части <=2 без биграммы
@@ -256,10 +256,10 @@
     SPLIT_RANK_BONUS_EN_APOS: 1.45, // Бонус восстановления EN-апострофа в ранге разделения склейки
     FUZZY_DOUBLE_CAPS_MIN_FREQ: 100, // Мин. частота слова для автоисправления случайного ДВойного капса
     FUZZY_STRICT_YO_DEFER_MAX_FREQ: 200, // Макс. частота ё-формы, ниже которой strict-yo уступает контексту
-    FUZZY_RU_SOFTSIGN_MIN_FREQ: 300, // Мин. частота формы с «ь» (-еш/-иш -> -ешь/-ишь)
+    FUZZY_RU_SOFTSIGN_MIN_FREQ: 20, // Мин. частота формы с «ь» (-еш/-иш -> -ешь/-ишь)
     FUZZY_RU_SOFTSIGN_RATIO: 8, // Мин. превосходство частоты формы с «ь» над исходной
     FUZZY_RU_TSA_MIN_FREQ: 100, // Мин. частота глагола для исправления фонетического -тса
-    FUZZY_RU_TSYA_MIN_FREQ: 200, // Мин. частота глагола для контекстной правки -тся <-> -ться
+    FUZZY_RU_TSYA_MIN_FREQ: 50, // Мин. частота глагола для контекстной правки -тся <-> -ться
     FUZZY_RU_HYPHEN_KNOWN_MAX_FREQ: 500, // Макс. частота слитной формы для восстановления дефиса (чтото -> что-то)
     FUZZY_RU_HYPHEN_MIN_FREQ_KNOWN: 300, // Мин. частота дефисной формы, если слитная известна
     FUZZY_RU_HYPHEN_MIN_FREQ_UNKNOWN: 80, // Мин. частота дефисной формы, если слитная неизвестна
@@ -353,6 +353,15 @@
     FUZZY_EN_APOS_BONUS: 0.85, // Лог-бонус точного восстановления пропущенного EN-апострофа (dont -> don't)
     FUZZY_HIGH_FREQ_COST_THRESHOLD: 20000, // Порог частоты, открывающий highFreqMaxCost
     FUZZY_SCORE_COST_SLOPE: 2.45, // Вес штрафа adjCost в итоговом fuzzy-скоре
+    FUZZY_EDGE_EDIT_BONUS: 0.55, // Бонус уверенности для 1-замены в первой/последней букве при точном остальном совпадении
+    FUZZY_OOV_PREFIX_DOM_FACTOR: 1.0, // Фактор доминирования префикса для уверенной 1-edit правки OOV-слова
+    FUZZY_EN_RARE_SUB_FREQ: 3000, // Редкая цель при замене согласной внутри английского слова
+    FUZZY_EN_RARE_SUB_GAP: 1, // Отрыв при конкурирующих одиночных правках
+    FUZZY_RU_PAIR_MIN_FREQ: 2000, // Две раздельные замены внутри слова с одной соседней клавишей
+    FUZZY_RU_PAIR_FAR_MIN_FREQ: 5000, // Дополнительный запас для далёкой клавиши
+    FUZZY_RU_PAIR_SCORE_GAP: 1, // Отрыв от следующей отличающейся цели
+    FUZZY_RU_PAIR_MIN_SCORE: 0.5, // Минимум даже при единственном кандидате
+    FUZZY_VALID_FORM_LEMMA_MIN_FREQ: 10, // Мин. частота леммы для защиты корректной редкой словоформы из словаря
     FUZZY_GUARD_DISTANT_SAME_COST: 1.15, // Анти-FP: мин. стоимость дальней замены той же длины (4..6)
     FUZZY_GUARD_DISTANT_SAME_MAX_FREQ: 250000, // Анти-FP: макс. частота блокируемой дальней замены той же длины
     FUZZY_GUARD_DISTANT_SHORT_COST: 0.85, // Анти-FP: мин. стоимость укорачивания короткого (<=5) слова
@@ -389,10 +398,13 @@
     FUZZY_SPLIT_PENALTY_STRONG: 0.25, // Штраф за разделение склейки с сильным сигналом (биграмма/морфо)
     FUZZY_SPLIT_PENALTY_SINGLE_HEAD: 0.90, // Штраф за разделение 1-буквенной головы без сильного сигнала
     FUZZY_SPLIT_PENALTY_PLAIN: 0.50, // Штраф за обычное разделение склейки без биграммы
-    FUZZY_SPLIT_COMPETE_E1_MAX_COST: 0.55, // Порог стоимости сильного 1-edit слова, блокирующего бесбиграммный split
-    FUZZY_SPLIT_COMPETE_E1_MIN_FREQ: 20000, // Порог частоты сильного 1-edit слова, блокирующего бесбиграммный split
+    FUZZY_SPLIT_COMPETE_E1_MAX_COST: 0.80, // Порог стоимости сильного 1-edit слова, блокирующего split
+    FUZZY_SPLIT_COMPETE_E1_MIN_FREQ: 500, // Порог частоты сильного 1-edit слова, блокирующего split
     FUZZY_SPLIT_CTX_MULT_BG: 20, // Множитель contextFreq для биграммного/морфо-разделения склейки
     FUZZY_SPLIT_CTX_MULT_PLAIN: 2, // Множитель contextFreq для обычного разделения склейки
+    FUSED_TRIPLE_MIN_TOKEN_FREQ: 100, // Мин. частота каждого токена при разборе слитной фразы из 3 слов
+    FUSED_TRIPLE_SCORE_BASE: 0.15, // Базовый бонус кандидата разбора слитной фразы из 3 слов
+    FUSED_TRIPLE_CTX_MULT: 20, // Множитель contextFreq для разбора слитной фразы из 3 слов
     FUZZY_SPACEMISS_COMPETE_E1_COST: 0.90, // Порог стоимости 1-edit слова, блокирующего spacebar-miss split
     FUZZY_SPACEMISS_MORPH_K1_F1_MIN: 50000, // Мин. f1 для 1-буквенной головы морфо-spacebar-miss
     FUZZY_SPACEMISS_MORPH_K1_F2_MIN: 10000, // Мин. f2 для 1-буквенной головы морфо-spacebar-miss
@@ -413,13 +425,15 @@
     FUZZY_SESSION_TYPO_CTX_FREQ: 360000, // Условный contextFreq термина Session Vocabulary
     FUZZY_SESSION_TYPO_BONUS: 0.85, // Лог-бонус термина Session Vocabulary в fuzzy-скоре
     FUZZY_LAYOUT_VS_FUZZY_RATIO: 0.25, // Мин. доля частоты layout-кандидата от лучшего fuzzy для победы раскладки
+    FUZZY_LAYOUT_EXACT_MIN_FREQ: 500, // Мин. частота точного layout-слова для приоритета над fuzzy-опечаткой
+    FUZZY_LAYOUT_EXACT_VS_FUZZY_RATIO: 0.0001, // Доля частоты точного layout-слова от fuzzy при OOV-исходнике
     FUZZY_MISSING_LAST_MIN_FREQ: 10000, // Мин. частота слова при дописывании пропущенной последней буквы
     FUZZY_MISSING_LAST_HIGH_FREQ: 30000, // Порог высокой частоты для мягкого фактора доминирования последней буквы
     FUZZY_MISSING_LAST_DOM_HIGH: 1.35, // Фактор доминирования над префиксом для частой пропущенной последней буквы
     FUZZY_MISSING_LAST_DOM_MID: 2.5, // Фактор доминирования над префиксом для средней пропущенной последней буквы
 
     // === 7. 06_query_and_autocorrect: склейка пробела, lookback, fast-path, транслит ===
-    JOIN_OOV_HALF_MIN_FREQ: 1500, // Мин. частота склеенного слова, если одна из половин не в словаре
+    JOIN_OOV_HALF_MIN_FREQ: 250, // Мин. частота склеенного слова, если одна из половин не в словаре
     JOIN_RARE_HALF_MAX_FREQ: 150, // Макс. частота редкой половины для склейки разорванного слова
     JOIN_RARE_HALF_MIN_JOINED: 15000, // Мин. частота склеенного слова при редкой половине
     JOIN_RARE_HALF_RATIO: 250, // Кратность частоты склеенного слова над редкой половиной

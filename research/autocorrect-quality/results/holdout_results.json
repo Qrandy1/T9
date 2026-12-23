@@ -1,0 +1,1570 @@
+{
+  "meta": {
+    "generatedAt": "2026-12-23T16:50:44.970Z",
+    "dataset": "research/autocorrect-quality/data/holdout_cases.json",
+    "datasetName": "autocorrect-quality-holdout-closed",
+    "mode": "normal",
+    "holdout": true,
+    "node": "v26.13.1",
+    "engineStats": {
+      "totalWords": 570269,
+      "ruWords": 450219,
+      "enWords": 120050,
+      "symSpellReady": true,
+      "symSpellCpuMs": 1324,
+      "symSpellWallMs": 1575
+    },
+    "elapsedMs": 274.1,
+    "apiErrors": 0
+  },
+  "metrics": {
+    "definitions": {
+      "precision": "TP / (TP + FP_negative + FN_wrong)",
+      "recall": "TP / all positive cases",
+      "f1": "2PR/(P+R)",
+      "fpr": "FP_negative / all negative cases"
+    },
+    "overall": {
+      "total": 300,
+      "positives": 129,
+      "negatives": 171,
+      "tp": 92,
+      "fn": 22,
+      "fnWrong": 15,
+      "fp": 10,
+      "tn": 161,
+      "precision": 0.786325,
+      "recall": 0.713178,
+      "f1": 0.747967,
+      "fpr": 0.05848,
+      "precisionPct": 78.63,
+      "recallPct": 71.32,
+      "f1Pct": 74.8,
+      "fprPct": 5.85,
+      "latencyEngineMs": {
+        "p50": 0.44,
+        "p95": 3.244,
+        "p99": 5.864,
+        "max": 7.554
+      },
+      "latencyWallMs": {
+        "p50": 0.491,
+        "p95": 3.335,
+        "p99": 5.939,
+        "max": 7.613
+      }
+    },
+    "byCategory": {
+      "common_typos": {
+        "total": 25,
+        "positives": 15,
+        "negatives": 10,
+        "tp": 10,
+        "fn": 1,
+        "fnWrong": 4,
+        "fp": 0,
+        "tn": 10,
+        "precision": 0.714286,
+        "recall": 0.666667,
+        "f1": 0.689655,
+        "fpr": 0,
+        "precisionPct": 71.43,
+        "recallPct": 66.67,
+        "f1Pct": 68.97,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.822,
+          "p95": 2.716,
+          "p99": 4.532,
+          "max": 5.09
+        },
+        "latencyWallMs": {
+          "p50": 0.861,
+          "p95": 2.87,
+          "p99": 4.807,
+          "max": 5.402
+        }
+      },
+      "missing_transposed_letters": {
+        "total": 25,
+        "positives": 17,
+        "negatives": 8,
+        "tp": 16,
+        "fn": 0,
+        "fnWrong": 1,
+        "fp": 0,
+        "tn": 8,
+        "precision": 0.941176,
+        "recall": 0.941176,
+        "f1": 0.941176,
+        "fpr": 0,
+        "precisionPct": 94.12,
+        "recallPct": 94.12,
+        "f1Pct": 94.12,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.63,
+          "p95": 1.92,
+          "p99": 1.994,
+          "max": 2.004
+        },
+        "latencyWallMs": {
+          "p50": 0.661,
+          "p95": 1.972,
+          "p99": 2.04,
+          "max": 2.05
+        }
+      },
+      "adjacent_key_errors": {
+        "total": 25,
+        "positives": 17,
+        "negatives": 8,
+        "tp": 16,
+        "fn": 0,
+        "fnWrong": 1,
+        "fp": 0,
+        "tn": 8,
+        "precision": 0.941176,
+        "recall": 0.941176,
+        "f1": 0.941176,
+        "fpr": 0,
+        "precisionPct": 94.12,
+        "recallPct": 94.12,
+        "f1Pct": 94.12,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.681,
+          "p95": 2.138,
+          "p99": 2.244,
+          "max": 2.26
+        },
+        "latencyWallMs": {
+          "p50": 0.791,
+          "p95": 2.244,
+          "p99": 2.359,
+          "max": 2.376
+        }
+      },
+      "doubled_letters": {
+        "total": 25,
+        "positives": 15,
+        "negatives": 10,
+        "tp": 13,
+        "fn": 0,
+        "fnWrong": 2,
+        "fp": 0,
+        "tn": 10,
+        "precision": 0.866667,
+        "recall": 0.866667,
+        "f1": 0.866667,
+        "fpr": 0,
+        "precisionPct": 86.67,
+        "recallPct": 86.67,
+        "f1Pct": 86.67,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.388,
+          "p95": 2.882,
+          "p99": 3.216,
+          "max": 3.217
+        },
+        "latencyWallMs": {
+          "p50": 0.431,
+          "p95": 2.973,
+          "p99": 3.326,
+          "max": 3.331
+        }
+      },
+      "colloquial_slang": {
+        "total": 25,
+        "positives": 5,
+        "negatives": 20,
+        "tp": 5,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 3,
+        "tn": 17,
+        "precision": 0.625,
+        "recall": 1,
+        "f1": 0.769231,
+        "fpr": 0.15,
+        "precisionPct": 62.5,
+        "recallPct": 100,
+        "f1Pct": 76.92,
+        "fprPct": 15,
+        "latencyEngineMs": {
+          "p50": 0.04,
+          "p95": 1.631,
+          "p99": 5.77,
+          "max": 7.04
+        },
+        "latencyWallMs": {
+          "p50": 0.071,
+          "p95": 1.667,
+          "p99": 5.832,
+          "max": 7.111
+        }
+      },
+      "technical_vocabulary": {
+        "total": 25,
+        "positives": 10,
+        "negatives": 15,
+        "tp": 0,
+        "fn": 9,
+        "fnWrong": 1,
+        "fp": 2,
+        "tn": 13,
+        "precision": 0,
+        "recall": 0,
+        "f1": null,
+        "fpr": 0.133333,
+        "precisionPct": 0,
+        "recallPct": 0,
+        "f1Pct": null,
+        "fprPct": 13.33,
+        "latencyEngineMs": {
+          "p50": 0.44,
+          "p95": 2.889,
+          "p99": 3.318,
+          "max": 3.423
+        },
+        "latencyWallMs": {
+          "p50": 0.472,
+          "p95": 2.951,
+          "p99": 3.436,
+          "max": 3.559
+        }
+      },
+      "anglicisms_brands": {
+        "total": 25,
+        "positives": 7,
+        "negatives": 18,
+        "tp": 6,
+        "fn": 1,
+        "fnWrong": 0,
+        "fp": 4,
+        "tn": 14,
+        "precision": 0.6,
+        "recall": 0.857143,
+        "f1": 0.705882,
+        "fpr": 0.222222,
+        "precisionPct": 60,
+        "recallPct": 85.71,
+        "f1Pct": 70.59,
+        "fprPct": 22.22,
+        "latencyEngineMs": {
+          "p50": 0.463,
+          "p95": 1.431,
+          "p99": 1.579,
+          "max": 1.604
+        },
+        "latencyWallMs": {
+          "p50": 0.592,
+          "p95": 1.509,
+          "p99": 1.688,
+          "max": 1.721
+        }
+      },
+      "russian_morphology": {
+        "total": 25,
+        "positives": 12,
+        "negatives": 13,
+        "tp": 8,
+        "fn": 2,
+        "fnWrong": 2,
+        "fp": 0,
+        "tn": 13,
+        "precision": 0.8,
+        "recall": 0.666667,
+        "f1": 0.727273,
+        "fpr": 0,
+        "precisionPct": 80,
+        "recallPct": 66.67,
+        "f1Pct": 72.73,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.344,
+          "p95": 5.723,
+          "p99": 7.147,
+          "max": 7.554
+        },
+        "latencyWallMs": {
+          "p50": 0.39,
+          "p95": 5.798,
+          "p99": 7.209,
+          "max": 7.613
+        }
+      },
+      "joined_split_words": {
+        "total": 25,
+        "positives": 12,
+        "negatives": 13,
+        "tp": 6,
+        "fn": 2,
+        "fnWrong": 4,
+        "fp": 0,
+        "tn": 13,
+        "precision": 0.6,
+        "recall": 0.5,
+        "f1": 0.545455,
+        "fpr": 0,
+        "precisionPct": 60,
+        "recallPct": 50,
+        "f1Pct": 54.55,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 1.232,
+          "p95": 4.142,
+          "p99": 4.758,
+          "max": 4.944
+        },
+        "latencyWallMs": {
+          "p50": 1.339,
+          "p95": 4.211,
+          "p99": 4.817,
+          "max": 4.998
+        }
+      },
+      "mixed_layout": {
+        "total": 25,
+        "positives": 12,
+        "negatives": 13,
+        "tp": 12,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 1,
+        "tn": 12,
+        "precision": 0.923077,
+        "recall": 1,
+        "f1": 0.96,
+        "fpr": 0.076923,
+        "precisionPct": 92.31,
+        "recallPct": 100,
+        "f1Pct": 96,
+        "fprPct": 7.69,
+        "latencyEngineMs": {
+          "p50": 0.182,
+          "p95": 0.515,
+          "p99": 0.553,
+          "max": 0.562
+        },
+        "latencyWallMs": {
+          "p50": 0.235,
+          "p95": 0.638,
+          "p99": 0.7,
+          "max": 0.712
+        }
+      },
+      "context_ambiguous_words": {
+        "total": 25,
+        "positives": 7,
+        "negatives": 18,
+        "tp": 0,
+        "fn": 7,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 18,
+        "precision": null,
+        "recall": 0,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": 0,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.318,
+          "p95": 2.843,
+          "p99": 5.671,
+          "max": 6.545
+        },
+        "latencyWallMs": {
+          "p50": 0.344,
+          "p95": 2.951,
+          "p99": 5.744,
+          "max": 6.603
+        }
+      },
+      "correct_no_change": {
+        "total": 25,
+        "positives": 0,
+        "negatives": 25,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 25,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.094,
+          "p95": 3.035,
+          "p99": 4.301,
+          "max": 4.592
+        },
+        "latencyWallMs": {
+          "p50": 0.118,
+          "p95": 3.089,
+          "p99": 4.331,
+          "max": 4.619
+        }
+      }
+    },
+    "bySubcategory": {
+      "common_typos/phonetic_confusion": {
+        "total": 15,
+        "positives": 15,
+        "negatives": 0,
+        "tp": 10,
+        "fn": 1,
+        "fnWrong": 4,
+        "fp": 0,
+        "tn": 0,
+        "precision": 0.714286,
+        "recall": 0.666667,
+        "f1": 0.689655,
+        "fpr": null,
+        "precisionPct": 71.43,
+        "recallPct": 66.67,
+        "f1Pct": 68.97,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 0.865,
+          "p95": 3.463,
+          "p99": 4.764,
+          "max": 5.09
+        },
+        "latencyWallMs": {
+          "p50": 0.909,
+          "p95": 3.667,
+          "p99": 5.055,
+          "max": 5.402
+        }
+      },
+      "common_typos/valid_tricky_word": {
+        "total": 10,
+        "positives": 0,
+        "negatives": 10,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 10,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.184,
+          "p95": 2.065,
+          "p99": 2.269,
+          "max": 2.32
+        },
+        "latencyWallMs": {
+          "p50": 0.235,
+          "p95": 2.144,
+          "p99": 2.333,
+          "max": 2.381
+        }
+      },
+      "missing_transposed_letters/adjacent_transposition": {
+        "total": 2,
+        "positives": 2,
+        "negatives": 0,
+        "tp": 2,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 0,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "fpr": null,
+        "precisionPct": 100,
+        "recallPct": 100,
+        "f1Pct": 100,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 0.496,
+          "p95": 0.616,
+          "p99": 0.627,
+          "max": 0.63
+        },
+        "latencyWallMs": {
+          "p50": 0.544,
+          "p95": 0.649,
+          "p99": 0.659,
+          "max": 0.661
+        }
+      },
+      "missing_transposed_letters/missing_letter": {
+        "total": 15,
+        "positives": 15,
+        "negatives": 0,
+        "tp": 14,
+        "fn": 0,
+        "fnWrong": 1,
+        "fp": 0,
+        "tn": 0,
+        "precision": 0.933333,
+        "recall": 0.933333,
+        "f1": 0.933333,
+        "fpr": null,
+        "precisionPct": 93.33,
+        "recallPct": 93.33,
+        "f1Pct": 93.33,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 0.788,
+          "p95": 1.975,
+          "p99": 1.998,
+          "max": 2.004
+        },
+        "latencyWallMs": {
+          "p50": 0.856,
+          "p95": 2.021,
+          "p99": 2.044,
+          "max": 2.05
+        }
+      },
+      "missing_transposed_letters/valid_tricky_word": {
+        "total": 8,
+        "positives": 0,
+        "negatives": 8,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 8,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.133,
+          "p95": 1.189,
+          "p99": 1.639,
+          "max": 1.751
+        },
+        "latencyWallMs": {
+          "p50": 0.191,
+          "p95": 1.284,
+          "p99": 1.717,
+          "max": 1.825
+        }
+      },
+      "adjacent_key_errors/neighbor_key_substitution": {
+        "total": 17,
+        "positives": 17,
+        "negatives": 0,
+        "tp": 16,
+        "fn": 0,
+        "fnWrong": 1,
+        "fp": 0,
+        "tn": 0,
+        "precision": 0.941176,
+        "recall": 0.941176,
+        "f1": 0.941176,
+        "fpr": null,
+        "precisionPct": 94.12,
+        "recallPct": 94.12,
+        "f1Pct": 94.12,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 0.915,
+          "p95": 2.206,
+          "p99": 2.249,
+          "max": 2.26
+        },
+        "latencyWallMs": {
+          "p50": 1.036,
+          "p95": 2.319,
+          "p99": 2.365,
+          "max": 2.376
+        }
+      },
+      "adjacent_key_errors/valid_word_confusable_with_key_neighbor": {
+        "total": 8,
+        "positives": 0,
+        "negatives": 8,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 8,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.147,
+          "p95": 0.334,
+          "p99": 0.397,
+          "max": 0.413
+        },
+        "latencyWallMs": {
+          "p50": 0.215,
+          "p95": 0.4,
+          "p99": 0.461,
+          "max": 0.477
+        }
+      },
+      "doubled_letters/extra_doubled_letter": {
+        "total": 15,
+        "positives": 15,
+        "negatives": 0,
+        "tp": 13,
+        "fn": 0,
+        "fnWrong": 2,
+        "fp": 0,
+        "tn": 0,
+        "precision": 0.866667,
+        "recall": 0.866667,
+        "f1": 0.866667,
+        "fpr": null,
+        "precisionPct": 86.67,
+        "recallPct": 86.67,
+        "f1Pct": 86.67,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 0.79,
+          "p95": 3.215,
+          "p99": 3.217,
+          "max": 3.217
+        },
+        "latencyWallMs": {
+          "p50": 0.83,
+          "p95": 3.318,
+          "p99": 3.328,
+          "max": 3.331
+        }
+      },
+      "doubled_letters/legitimate_double_or_cluster": {
+        "total": 10,
+        "positives": 0,
+        "negatives": 10,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 10,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.076,
+          "p95": 0.188,
+          "p99": 0.231,
+          "max": 0.242
+        },
+        "latencyWallMs": {
+          "p50": 0.107,
+          "p95": 0.23,
+          "p99": 0.274,
+          "max": 0.284
+        }
+      },
+      "colloquial_slang/conversational_typo": {
+        "total": 5,
+        "positives": 5,
+        "negatives": 0,
+        "tp": 5,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 0,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "fpr": null,
+        "precisionPct": 100,
+        "recallPct": 100,
+        "f1Pct": 100,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 0.652,
+          "p95": 5.849,
+          "p99": 6.801,
+          "max": 7.04
+        },
+        "latencyWallMs": {
+          "p50": 0.698,
+          "p95": 5.914,
+          "p99": 6.872,
+          "max": 7.111
+        }
+      },
+      "colloquial_slang/slang_protected": {
+        "total": 20,
+        "positives": 0,
+        "negatives": 20,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 3,
+        "tn": 17,
+        "precision": 0,
+        "recall": null,
+        "f1": null,
+        "fpr": 0.15,
+        "precisionPct": 0,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 15,
+        "latencyEngineMs": {
+          "p50": 0.018,
+          "p95": 1.188,
+          "p99": 1.637,
+          "max": 1.749
+        },
+        "latencyWallMs": {
+          "p50": 0.046,
+          "p95": 1.241,
+          "p99": 1.673,
+          "max": 1.781
+        }
+      },
+      "technical_vocabulary/technical_term_typo": {
+        "total": 10,
+        "positives": 10,
+        "negatives": 0,
+        "tp": 0,
+        "fn": 9,
+        "fnWrong": 1,
+        "fp": 0,
+        "tn": 0,
+        "precision": 0,
+        "recall": 0,
+        "f1": null,
+        "fpr": null,
+        "precisionPct": 0,
+        "recallPct": 0,
+        "f1Pct": null,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 0.784,
+          "p95": 3.226,
+          "p99": 3.384,
+          "max": 3.423
+        },
+        "latencyWallMs": {
+          "p50": 0.843,
+          "p95": 3.329,
+          "p99": 3.513,
+          "max": 3.559
+        }
+      },
+      "technical_vocabulary/technical_term_valid_en": {
+        "total": 15,
+        "positives": 0,
+        "negatives": 15,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 2,
+        "tn": 13,
+        "precision": 0,
+        "recall": null,
+        "f1": null,
+        "fpr": 0.133333,
+        "precisionPct": 0,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 13.33,
+        "latencyEngineMs": {
+          "p50": 0.187,
+          "p95": 1.356,
+          "p99": 2.27,
+          "max": 2.498
+        },
+        "latencyWallMs": {
+          "p50": 0.216,
+          "p95": 1.421,
+          "p99": 2.335,
+          "max": 2.563
+        }
+      },
+      "anglicisms_brands/loanword_typo": {
+        "total": 7,
+        "positives": 7,
+        "negatives": 0,
+        "tp": 6,
+        "fn": 1,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 0,
+        "precision": 1,
+        "recall": 0.857143,
+        "f1": 0.923077,
+        "fpr": null,
+        "precisionPct": 100,
+        "recallPct": 85.71,
+        "f1Pct": 92.31,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 0.794,
+          "p95": 1.132,
+          "p99": 1.15,
+          "max": 1.155
+        },
+        "latencyWallMs": {
+          "p50": 0.848,
+          "p95": 1.2,
+          "p99": 1.206,
+          "max": 1.207
+        }
+      },
+      "anglicisms_brands/brand_or_anglicism_valid": {
+        "total": 10,
+        "positives": 0,
+        "negatives": 10,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 3,
+        "tn": 7,
+        "precision": 0,
+        "recall": null,
+        "f1": null,
+        "fpr": 0.3,
+        "precisionPct": 0,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 30,
+        "latencyEngineMs": {
+          "p50": 0.106,
+          "p95": 1.557,
+          "p99": 1.594,
+          "max": 1.604
+        },
+        "latencyWallMs": {
+          "p50": 0.157,
+          "p95": 1.659,
+          "p99": 1.708,
+          "max": 1.721
+        }
+      },
+      "anglicisms_brands/loanword_valid_ru": {
+        "total": 8,
+        "positives": 0,
+        "negatives": 8,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 1,
+        "tn": 7,
+        "precision": 0,
+        "recall": null,
+        "f1": null,
+        "fpr": 0.125,
+        "precisionPct": 0,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 12.5,
+        "latencyEngineMs": {
+          "p50": 0.393,
+          "p95": 0.911,
+          "p99": 0.921,
+          "max": 0.924
+        },
+        "latencyWallMs": {
+          "p50": 0.428,
+          "p95": 0.948,
+          "p99": 0.954,
+          "max": 0.956
+        }
+      },
+      "russian_morphology/esh_soft_sign": {
+        "total": 6,
+        "positives": 6,
+        "negatives": 0,
+        "tp": 3,
+        "fn": 1,
+        "fnWrong": 2,
+        "fp": 0,
+        "tn": 0,
+        "precision": 0.6,
+        "recall": 0.5,
+        "f1": 0.545455,
+        "fpr": null,
+        "precisionPct": 60,
+        "recallPct": 50,
+        "f1Pct": 54.55,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 1.294,
+          "p95": 3.795,
+          "p99": 4.35,
+          "max": 4.489
+        },
+        "latencyWallMs": {
+          "p50": 1.362,
+          "p95": 3.864,
+          "p99": 4.417,
+          "max": 4.556
+        }
+      },
+      "russian_morphology/prepositional_case": {
+        "total": 1,
+        "positives": 1,
+        "negatives": 0,
+        "tp": 0,
+        "fn": 1,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 0,
+        "precision": null,
+        "recall": 0,
+        "f1": null,
+        "fpr": null,
+        "precisionPct": null,
+        "recallPct": 0,
+        "f1Pct": null,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 1.599,
+          "p95": 1.599,
+          "p99": 1.599,
+          "max": 1.599
+        },
+        "latencyWallMs": {
+          "p50": 1.668,
+          "p95": 1.668,
+          "p99": 1.668,
+          "max": 1.668
+        }
+      },
+      "russian_morphology/tsya_infinitive": {
+        "total": 5,
+        "positives": 5,
+        "negatives": 0,
+        "tp": 5,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 0,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "fpr": null,
+        "precisionPct": 100,
+        "recallPct": 100,
+        "f1Pct": 100,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 5.183,
+          "p95": 7.215,
+          "p99": 7.486,
+          "max": 7.554
+        },
+        "latencyWallMs": {
+          "p50": 5.262,
+          "p95": 7.277,
+          "p99": 7.546,
+          "max": 7.613
+        }
+      },
+      "russian_morphology/case_form_valid": {
+        "total": 2,
+        "positives": 0,
+        "negatives": 2,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 2,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.846,
+          "p95": 0.997,
+          "p99": 1.01,
+          "max": 1.014
+        },
+        "latencyWallMs": {
+          "p50": 0.901,
+          "p95": 1.047,
+          "p99": 1.06,
+          "max": 1.063
+        }
+      },
+      "russian_morphology/esh_valid": {
+        "total": 4,
+        "positives": 0,
+        "negatives": 4,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 4,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.08,
+          "p95": 0.103,
+          "p99": 0.106,
+          "max": 0.107
+        },
+        "latencyWallMs": {
+          "p50": 0.104,
+          "p95": 0.142,
+          "p99": 0.147,
+          "max": 0.149
+        }
+      },
+      "russian_morphology/tricky_valid_form": {
+        "total": 4,
+        "positives": 0,
+        "negatives": 4,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 4,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.058,
+          "p95": 0.069,
+          "p99": 0.07,
+          "max": 0.07
+        },
+        "latencyWallMs": {
+          "p50": 0.08,
+          "p95": 0.092,
+          "p99": 0.093,
+          "max": 0.093
+        }
+      },
+      "russian_morphology/tsya_finite_or_infinitive_valid": {
+        "total": 3,
+        "positives": 0,
+        "negatives": 3,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 3,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.344,
+          "p95": 4.495,
+          "p99": 4.864,
+          "max": 4.957
+        },
+        "latencyWallMs": {
+          "p50": 0.39,
+          "p95": 4.546,
+          "p99": 4.915,
+          "max": 5.007
+        }
+      },
+      "joined_split_words/broken_space_join": {
+        "total": 6,
+        "positives": 6,
+        "negatives": 0,
+        "tp": 1,
+        "fn": 1,
+        "fnWrong": 4,
+        "fp": 0,
+        "tn": 0,
+        "precision": 0.2,
+        "recall": 0.166667,
+        "f1": 0.181818,
+        "fpr": null,
+        "precisionPct": 20,
+        "recallPct": 16.67,
+        "f1Pct": 18.18,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 1.576,
+          "p95": 3.283,
+          "p99": 3.628,
+          "max": 3.715
+        },
+        "latencyWallMs": {
+          "p50": 1.624,
+          "p95": 3.42,
+          "p99": 3.775,
+          "max": 3.864
+        }
+      },
+      "joined_split_words/glued_phrase": {
+        "total": 6,
+        "positives": 6,
+        "negatives": 0,
+        "tp": 5,
+        "fn": 1,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 0,
+        "precision": 1,
+        "recall": 0.833333,
+        "f1": 0.909091,
+        "fpr": null,
+        "precisionPct": 100,
+        "recallPct": 83.33,
+        "f1Pct": 90.91,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 1.481,
+          "p95": 2.952,
+          "p99": 3.18,
+          "max": 3.237
+        },
+        "latencyWallMs": {
+          "p50": 1.567,
+          "p95": 3.003,
+          "p99": 3.231,
+          "max": 3.288
+        }
+      },
+      "joined_split_words/valid_separate_pair": {
+        "total": 5,
+        "positives": 0,
+        "negatives": 5,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 5,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 1.17,
+          "p95": 4.142,
+          "p99": 4.164,
+          "max": 4.169
+        },
+        "latencyWallMs": {
+          "p50": 1.287,
+          "p95": 4.211,
+          "p99": 4.235,
+          "max": 4.241
+        }
+      },
+      "joined_split_words/valid_single_word_not_split": {
+        "total": 8,
+        "positives": 0,
+        "negatives": 8,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 8,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.541,
+          "p95": 4.113,
+          "p99": 4.778,
+          "max": 4.944
+        },
+        "latencyWallMs": {
+          "p50": 0.585,
+          "p95": 4.163,
+          "p99": 4.831,
+          "max": 4.998
+        }
+      },
+      "mixed_layout/en_typed_on_ru_layout": {
+        "total": 6,
+        "positives": 6,
+        "negatives": 0,
+        "tp": 6,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 0,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "fpr": null,
+        "precisionPct": 100,
+        "recallPct": 100,
+        "f1Pct": 100,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 0.241,
+          "p95": 0.447,
+          "p99": 0.473,
+          "max": 0.479
+        },
+        "latencyWallMs": {
+          "p50": 0.275,
+          "p95": 0.504,
+          "p99": 0.533,
+          "max": 0.54
+        }
+      },
+      "mixed_layout/ru_typed_on_en_layout": {
+        "total": 6,
+        "positives": 6,
+        "negatives": 0,
+        "tp": 6,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 0,
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "fpr": null,
+        "precisionPct": 100,
+        "recallPct": 100,
+        "f1Pct": 100,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 0.289,
+          "p95": 0.552,
+          "p99": 0.56,
+          "max": 0.562
+        },
+        "latencyWallMs": {
+          "p50": 0.361,
+          "p95": 0.699,
+          "p99": 0.709,
+          "max": 0.712
+        }
+      },
+      "mixed_layout/mixed_script_identifier": {
+        "total": 13,
+        "positives": 0,
+        "negatives": 13,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 1,
+        "tn": 12,
+        "precision": 0,
+        "recall": null,
+        "f1": null,
+        "fpr": 0.076923,
+        "precisionPct": 0,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 7.69,
+        "latencyEngineMs": {
+          "p50": 0.038,
+          "p95": 0.326,
+          "p99": 0.336,
+          "max": 0.338
+        },
+        "latencyWallMs": {
+          "p50": 0.066,
+          "p95": 0.35,
+          "p99": 0.36,
+          "max": 0.363
+        }
+      },
+      "context_ambiguous_words/valid_word_wrong_case_in_context": {
+        "total": 7,
+        "positives": 7,
+        "negatives": 0,
+        "tp": 0,
+        "fn": 7,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 0,
+        "precision": null,
+        "recall": 0,
+        "f1": null,
+        "fpr": null,
+        "precisionPct": null,
+        "recallPct": 0,
+        "f1Pct": null,
+        "fprPct": null,
+        "latencyEngineMs": {
+          "p50": 0.845,
+          "p95": 2.813,
+          "p99": 2.886,
+          "max": 2.905
+        },
+        "latencyWallMs": {
+          "p50": 0.909,
+          "p95": 2.913,
+          "p99": 3.003,
+          "max": 3.025
+        }
+      },
+      "context_ambiguous_words/correct_case_context": {
+        "total": 5,
+        "positives": 0,
+        "negatives": 5,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 5,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.249,
+          "p95": 1.431,
+          "p99": 1.621,
+          "max": 1.668
+        },
+        "latencyWallMs": {
+          "p50": 0.284,
+          "p95": 1.485,
+          "p99": 1.671,
+          "max": 1.717
+        }
+      },
+      "context_ambiguous_words/correct_tsya_context": {
+        "total": 13,
+        "positives": 0,
+        "negatives": 13,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 13,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.204,
+          "p95": 3.648,
+          "p99": 5.966,
+          "max": 6.545
+        },
+        "latencyWallMs": {
+          "p50": 0.227,
+          "p95": 3.688,
+          "p99": 6.02,
+          "max": 6.603
+        }
+      },
+      "correct_no_change/abbreviation": {
+        "total": 2,
+        "positives": 0,
+        "negatives": 2,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 2,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.012,
+          "p95": 0.014,
+          "p99": 0.014,
+          "max": 0.014
+        },
+        "latencyWallMs": {
+          "p50": 0.029,
+          "p95": 0.034,
+          "p99": 0.034,
+          "max": 0.034
+        }
+      },
+      "correct_no_change/hyphenated_word": {
+        "total": 1,
+        "positives": 0,
+        "negatives": 1,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 1,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.068,
+          "p95": 0.068,
+          "p99": 0.068,
+          "max": 0.068
+        },
+        "latencyWallMs": {
+          "p50": 0.084,
+          "p95": 0.084,
+          "p99": 0.084,
+          "max": 0.084
+        }
+      },
+      "correct_no_change/proper_name_or_place": {
+        "total": 10,
+        "positives": 0,
+        "negatives": 10,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 10,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.076,
+          "p95": 1.219,
+          "p99": 1.257,
+          "max": 1.266
+        },
+        "latencyWallMs": {
+          "p50": 0.098,
+          "p95": 1.246,
+          "p99": 1.285,
+          "max": 1.294
+        }
+      },
+      "correct_no_change/rare_valid_ru": {
+        "total": 9,
+        "positives": 0,
+        "negatives": 9,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 9,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.422,
+          "p95": 4.106,
+          "p99": 4.495,
+          "max": 4.592
+        },
+        "latencyWallMs": {
+          "p50": 0.532,
+          "p95": 4.14,
+          "p99": 4.523,
+          "max": 4.619
+        }
+      },
+      "correct_no_change/valid_en_word": {
+        "total": 3,
+        "positives": 0,
+        "negatives": 3,
+        "tp": 0,
+        "fn": 0,
+        "fnWrong": 0,
+        "fp": 0,
+        "tn": 3,
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "fpr": 0,
+        "precisionPct": null,
+        "recallPct": null,
+        "f1Pct": null,
+        "fprPct": 0,
+        "latencyEngineMs": {
+          "p50": 0.094,
+          "p95": 0.113,
+          "p99": 0.115,
+          "max": 0.115
+        },
+        "latencyWallMs": {
+          "p50": 0.118,
+          "p95": 0.151,
+          "p99": 0.154,
+          "max": 0.155
+        }
+      }
+    }
+  },
+  "reasonCounts": {
+    "typo": 102,
+    "(none)": 182,
+    "context": 2,
+    "yo": 1,
+    "join": 1,
+    "layout": 12
+  }
+}
