@@ -285,6 +285,31 @@ async function runTests() {
   assert.strictEqual((await typingRunner.typeThrough('Значит ты придёшь')).output, 'Значит ты придёшь');
   assert.strictEqual((await bench.runSelection(liveEnv, 'Он сказал что придёт')).output, 'Он сказал, что придёт');
   assert.strictEqual((await bench.runSelection(liveEnv, 'Привет Андрей как дела')).output, 'Привет Андрей как дела');
+  // 17.5-A.1: отдельная матрица, чтобы сохранить исторические знаменатели F.2.
+  const protectedChat = require('./helpers/punctuation_chat_cases');
+  assert.strictEqual(new Set(protectedChat).size, 180);
+  for (const text of protectedChat) {
+    const typed = await typingRunner.typeThrough(text);
+    assert(!typed.steps.some(step => step.changed), 'Преждевременная правка: ' + text);
+    assert.strictEqual(typed.output, text);
+    assert.strictEqual((await bench.runSelection(liveEnv, text)).output, text);
+    assert.strictEqual((await typingRunner.paste(text)).output, text);
+  }
+  for (const prefix of ['В общем', 'Если что', 'Я буду пока', 'Мы работаем раз', 'Я хочу что']) {
+    assert.notStrictEqual(punctuationRules.findAtBoundary(prefix)?.action, 'apply', prefix);
+  }
+  for (const [source, expected] of [
+    ['В общем мы закончили', 'В общем, мы закончили'],
+    ['Мы ждали пока он уйдёт', 'Мы ждали, пока он уйдёт'],
+    ['Я написал что мы готовы', 'Я написал, что мы готовы'],
+    ['Если что напиши мне', 'Если что, напиши мне'],
+    ['Может быть он вернётся', 'Может быть, он вернётся']
+  ]) {
+    assert.strictEqual((await typingRunner.typeThrough(source)).output, expected);
+    assert.strictEqual((await bench.runSelection(liveEnv, source)).output, expected);
+  }
+  assert.strictEqual(applyRule('Стол что стоит рядом', { isFiniteVerb: () => false }), 'Стол что стоит рядом');
+  console.log('✓ A.1: 180 защищённых фраз, три режима и положительные пары');
   const englishOnlyEnv = await bench.createEnv({ enabledLanguages: ['en'] });
   assert.strictEqual((await bench.runSelection(englishOnlyEnv, 'Он сказал что придёт')).output, 'Он сказал что придёт');
 

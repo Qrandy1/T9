@@ -27,7 +27,10 @@
     'я', 'ты', 'он', 'она', 'оно', 'мы', 'вы', 'они', 'это', 'всё', 'все',
     'кто', 'кто-то', 'кто-нибудь', 'никто', 'каждый'
   ]);
-  const NON_PREDICATE = new Set(['это']);
+  const NON_PREDICATE = new Set(['это', 'ему', 'мне', 'тут', 'поэтому', 'почему', 'потом', 'или', 'что', 'чтобы', 'если', 'где', 'раз', 'пока']);
+  const DIRECTIVES = new Set(['скажи', 'скажите', 'подскажи', 'подскажите', 'объясни', 'объясните', 'сделай', 'сделайте', 'покажи', 'покажите']);
+  const NEED_SUBJECT = new Set(['в общем', 'таким образом', 'может быть']);
+  const WAIT_FOR_RIGHT = new Set(['раз', 'пока', 'что', 'как']);
   const NO_COMMA_BEFORE_RELATIVE = new Set(['уже', 'это', 'вот', 'тут', 'там', 'каждый', 'первый']);
   const RELATIVE_PREPOSITIONS = new Set(['в', 'во', 'о', 'об', 'обо', 'на', 'с', 'со', 'к', 'ко']);
   const COPULA_FREE_PREDICATES = new Set([
@@ -223,14 +226,16 @@
   }
 
   function isVerb(word, opts) {
-    if (!word) return false;
+    if (!word || NON_PREDICATE.has(word.lower)) return false;
+    if (DIRECTIVES.has(word.lower)) return true;
     if (opts && typeof opts.isFiniteVerb === 'function') {
       try {
-        if (opts.isFiniteVerb(word.text)) return true;
+        const verdict = opts.isFiniteVerb(word.lower);
+        if (typeof verdict === 'boolean') return verdict;
       } catch (_) {}
     }
     // Conservative fallback when morphology is not available in the content script.
-    return /(?:ю|у|ешь|ишь|ет|ит|ут|ют|ат|ят|ем|им|ете|ите|лся|лась|лось|лись|л|ла|ло|ли|ся|сь)$/iu.test(word.lower);
+    return word.lower.length >= 3 && /(?:ю|у|ешь|ишь|ет|ит|ут|ют|ат|ят|ем|им|ете|ите|лся|лась|лось|лись|л|ла|ло|ли|ся|сь)$/iu.test(word.lower);
   }
 
   function hasPredicate(list, from, to, opts) {
@@ -312,8 +317,9 @@
     // Fixed conditional «если что» is an adverbial formula: its comma follows
     // the whole phrase, never separates «если» from «что».
     if (list.length >= 2 && list[0].lower === 'если' && list[1].lower === 'что') {
-      const after = source.slice(list[1].end);
-      if (/\s+\p{L}/u.test(after) || opts.atBoundary && list[1].end === source.length) {
+      // «Если что случится» и «если что, звони» имеют одинаковое начало.
+      if (list[2] && /^(?:звони|пиши|напиши|скажи|позвони|сообщи|заходи|спрашивай)(?:те)?$/u.test(list[2].lower) &&
+          /^\s+$/u.test(source.slice(list[1].end, list[2].start))) {
         addComma(edits, source, list[1].end, 'Устойчивое сочетание «если что»', 'subordinate');
       }
     }
@@ -333,6 +339,14 @@
         const endPos = last.end;
         const next = source.slice(endPos);
         const hasFollowing = /^\s+\p{L}/u.test(next);
+        const right = list[i + parts.length];
+        // Не отделять определение от существительного и сказуемое от дополнения.
+        if (NEED_SUBJECT.has(phrase) && !(right && PRONOUNS.has(right.lower))) continue;
+        if (!atClauseStart && phrase === 'кстати') continue;
+        if (!atClauseStart && phrase === 'по-моему' && (!right || right.lower !== 'не')) {
+          addHint(endPos, phrase, 'Возможное наречие образа действия', 'intro');
+          continue;
+        }
         const ambiguous = AMBIGUOUS_INTROS.has(fold(phrase));
         if (ambiguous) {
           const canResolveAtClauseStart = ['конечно', 'наверное', 'кажется', 'может быть'].includes(fold(phrase));
@@ -434,14 +448,28 @@
         })();
         const priorVerb = hasPredicate(list, leftStart, i, opts);
         const next = list[i + 1];
-        const followingVerb = next && hasClausePredicate(list, i + 1, Math.min(list.length, i + 7), opts);
+        let end = i + 1;
+        while (end < list.length && end <= i + 6 &&
+          !hasSentenceBoundary(source, list[end - 1].end, list[end].start)) end++;
+        const subject = end > i + 1 && PRONOUNS.has(next.lower);
+        // «Раз» после числительного и «пока» внутри составного сказуемого не открывают придаточное.
+        if (current.lower === 'раз' && (!subject || !isVerb(previous, opts))) continue;
+        if (current.lower === 'пока' && !subject &&
+            !(next && /^(?:жд|жда|подожд|дожд)/u.test(previous.lower) && isVerb(next, opts))) continue;
+        if (current.lower === 'что' && next && ['угодно', 'попало', 'придется'].includes(next.lower)) continue;
+        const acronymSubject = current.lower === 'что' && opts.atBoundary &&
+          /^\s+[A-Z]{2,}\d*$/u.test(source.slice(current.end));
+        const followingVerb = acronymSubject || next && (hasClausePredicate(list, i + 1, end, opts) ||
+          subject && opts.atBoundary && end === list.length && WAIT_FOR_RIGHT.has(current.lower));
         const clearHowClause = current.lower !== 'как' ||
           next && (PRONOUNS.has(next.lower) || /(?:ть|ться)$/iu.test(next.lower));
         const fixedComplement =
           current.lower === 'что' && ['есть', 'было', 'будет'].includes(previous.lower) ||
           current.lower.startsWith('котор') && ['уже', 'это', 'вот', 'тут', 'там'].includes(previous.lower);
         const fixedPurpose = current.lower === 'чтобы' && ['только', 'лишь'].includes(previous.lower);
-        const hasBoundaryContext = opts.atBoundary && i === list.length - 1 && current.lower !== 'как';
+        const hasBoundaryContext = opts.atBoundary && i === list.length - 1 &&
+          (!WAIT_FOR_RIGHT.has(current.lower) ||
+           current.lower === 'что' && /^(?:думаю|думаем|полагаю|полагаем)$/u.test(previous.lower));
         const relativeForm = current.lower.startsWith('котор') &&
           !NO_COMMA_BEFORE_RELATIVE.has(previous.lower);
         const relativeAtBoundary = relativeForm &&
@@ -4224,7 +4252,12 @@ function buildPunctuationRuleOptions(opts) {
     typographyEllipsis: o.typographyEllipsis !== undefined ? Boolean(o.typographyEllipsis) : bgSettings.typographyEllipsis !== false,
     typographyDash: o.typographyDash !== undefined ? Boolean(o.typographyDash) : bgSettings.typographyDash !== false,
     typographyRanges: o.typographyRanges !== undefined ? Boolean(o.typographyRanges) : bgSettings.typographyRanges !== false,
-    isFiniteVerb: (word) => Boolean(ruMorph && ENGINE.lookupRuVerb(word, ruMorph)),
+    isFiniteVerb: (word) => {
+      if (!ruMorph) return null;
+      if (ENGINE.lookupRuVerb(word, ruMorph)) return true;
+      if (ruMorph.nounMap.has(word) || ruMorph.adjMap.has(word)) return false;
+      return null;
+    },
     nominalReadings: (word) => ruMorph ? ENGINE.analyzeRuNominalWord(word, word.toLocaleLowerCase('ru').replace(/ё/g, 'е'), ruMorph) : null,
     nominalListCompatible: (items) => {
       if (!ruMorph || !Array.isArray(items) || items.length < 3) return false;

@@ -62,7 +62,12 @@ function buildPunctuationRuleOptions(opts) {
     typographyEllipsis: o.typographyEllipsis !== undefined ? Boolean(o.typographyEllipsis) : bgSettings.typographyEllipsis !== false,
     typographyDash: o.typographyDash !== undefined ? Boolean(o.typographyDash) : bgSettings.typographyDash !== false,
     typographyRanges: o.typographyRanges !== undefined ? Boolean(o.typographyRanges) : bgSettings.typographyRanges !== false,
-    isFiniteVerb: (word) => Boolean(ruMorph && ENGINE.lookupRuVerb(word, ruMorph)),
+    isFiniteVerb: (word) => {
+      if (!ruMorph) return null;
+      if (ENGINE.lookupRuVerb(word, ruMorph)) return true;
+      if (ruMorph.nounMap.has(word) || ruMorph.adjMap.has(word)) return false;
+      return null;
+    },
     nominalReadings: (word) => ruMorph ? ENGINE.analyzeRuNominalWord(word, word.toLocaleLowerCase('ru').replace(/ё/g, 'е'), ruMorph) : null,
     nominalListCompatible: (items) => {
       if (!ruMorph || !Array.isArray(items) || items.length < 3) return false;
