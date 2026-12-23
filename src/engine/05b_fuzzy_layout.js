@@ -1362,6 +1362,8 @@
       hasBigram: Boolean(ctxMatch),
       score,
       canAutocorrect,
+      needsRuEvidence: protectSlangOpt && langId === 'ru' && !state.knownFreq && !hasBoost && !ctxMatch &&
+        edits >= 2 && adjCost > 0.80 && kindFlags !== 'collapsed' && kindFlags !== 'rollover',
       edits,
       adjCost
     });
@@ -1780,6 +1782,23 @@
     }
   }
 
+  // Check only the winner, after split and prefix competition. Rejecting a
+  // weak rewrite must not promote a weaker candidate. 0.80 covers two swaps.
+  function uncertainRuRewrite(state, best) {
+    if (!best.needsRuEvidence) return false;
+    const source = state.normQuery;
+    const target = best.candNorm;
+    // Large relative changes and loss of a productive diminutive suffix
+    // are risky for names, abbreviations and informal speech.
+    if (source.length - target.length >= 2 &&
+        source.replace(/(?:чик|ик|шк)(?=(?:а|у|е|и|ом|ой|ам|ах|ами)?$)/, '') === target) return true;
+    if (best.edits * 4 < source.length) return false;
+    if (/(.)\1\1/u.test(source) || ruPhoneticKey(target) === state.queryPhonKey) return false;
+    // An intact stem with only the ending mistyped is stronger evidence.
+    const stemLength = Math.max(4, Math.ceil(source.length * 2 / 3));
+    return target.length <= stemLength || !target.startsWith(source.slice(0, stemLength));
+  }
+
   // Этап 5: выбор победителя автокоррекции (layout vs fuzzy, prefix dominance) и extras
   function finalizeFuzzyAutocorrect(state, layoutWord, layoutPrefixWords) {
     let autocorrect = null;
@@ -1822,7 +1841,7 @@
       }
     }
 
-    if (!autocorrect && bestFuzzy && bestFuzzy.canAutocorrect) {
+    if (!autocorrect && bestFuzzy && bestFuzzy.canAutocorrect && !uncertainRuRewrite(state, bestFuzzy)) {
       const bfNorm = bestFuzzy.candNorm || normalizeWithFold(bestFuzzy.word, state.foldCfg);
       const bestPrefixNorm =
         state.opts.bestPrefixWord ? normalizeWithFold(state.opts.bestPrefixWord, state.foldCfg) : '';

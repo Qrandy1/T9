@@ -319,6 +319,14 @@ async function run() {
   await checkCorrection('достичь успехом', 'успеха');
   await checkCorrection('перед встреча', 'встречей');
 
+  for (const phrase of ['процик райзен', 'прям гипер', 'с промтом', 'в дзшке', 'в лсшке', 'в дискордике']) {
+    for (const mode of ['soft', 'normal', 'strict']) await checkCorrection(phrase, null, mode);
+  }
+  await checkCorrection('сревер', 'сервер');
+  await checkCorrection('открой бразуер', 'браузер');
+  await checkCorrection('малако', 'молоко');
+  await checkCorrection('привеик', 'привет');
+
   const doc = new MockDocument();
   class MockInput extends MockElement { constructor(d) { super('input', d); } }
   const origCreate = doc.createElement.bind(doc);
