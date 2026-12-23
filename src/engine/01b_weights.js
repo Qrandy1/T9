@@ -419,6 +419,8 @@
     FUZZY_SESSION_TYPO_CTX_FREQ: 360000, // Условный contextFreq термина Session Vocabulary
     FUZZY_SESSION_TYPO_BONUS: 0.85, // Лог-бонус термина Session Vocabulary в fuzzy-скоре
     FUZZY_LAYOUT_VS_FUZZY_RATIO: 0.25, // Мин. доля частоты layout-кандидата от лучшего fuzzy для победы раскладки
+    FUZZY_LAYOUT_EXACT_MIN_FREQ: 500, // Мин. частота точного layout-слова для приоритета над fuzzy-опечаткой
+    FUZZY_LAYOUT_EXACT_VS_FUZZY_RATIO: 0.0001, // Доля частоты точного layout-слова от fuzzy при OOV-исходнике
     FUZZY_MISSING_LAST_MIN_FREQ: 10000, // Мин. частота слова при дописывании пропущенной последней буквы
     FUZZY_MISSING_LAST_HIGH_FREQ: 30000, // Порог высокой частоты для мягкого фактора доминирования последней буквы
     FUZZY_MISSING_LAST_DOM_HIGH: 1.35, // Фактор доминирования над префиксом для частой пропущенной последней буквы

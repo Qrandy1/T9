@@ -1052,14 +1052,14 @@
         layoutCandidateWord = index.strictYoMap.get(convNorm);
       }
       if (!isIgnored(layoutCandidateWord, ignoredWordsSet) && (state.hyphenSupport || layoutCandidateWord.indexOf('-') === -1)) {
-        layoutWord = { word: layoutCandidateWord, freq: index.freqs[idx], reason: 'layout' };
+        layoutWord = { word: layoutCandidateWord, freq: index.freqs[idx], reason: 'layout', exact: true };
       }
       return { layoutWord, layoutPrefixWords };
     }
 
     const userEntry = userDict[converted];
     if (userEntry && !isIgnored(userEntry.word, ignoredWordsSet)) {
-      return { layoutWord: { word: userEntry.word, freq: USER_DICT_BASE_WEIGHT, reason: 'layout' }, layoutPrefixWords };
+      return { layoutWord: { word: userEntry.word, freq: USER_DICT_BASE_WEIGHT, reason: 'layout', exact: true }, layoutPrefixWords };
     }
 
     const targetLang = state.reg && state.reg.languageMap ? state.reg.languageMap[anyMatch.layoutSwitchTarget] : null;
@@ -1806,7 +1806,18 @@
 
     if (layoutWord) {
       const layoutCompareFuzzy = bestFuzzy || allCandidates[0] || null;
-      if (layoutWord.missingSoftSign || !layoutCompareFuzzy || layoutWord.freq >= layoutCompareFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_VS_FUZZY_RATIO) {
+      const exactLayoutOverOovTypo = Boolean(
+        layoutWord.exact &&
+        state.knownFreq === 0 &&
+        layoutWord.freq >= T9_WEIGHTS.FUZZY_LAYOUT_EXACT_MIN_FREQ &&
+        (!layoutCompareFuzzy || layoutWord.freq >= layoutCompareFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_EXACT_VS_FUZZY_RATIO)
+      );
+      if (
+        layoutWord.missingSoftSign ||
+        exactLayoutOverOovTypo ||
+        !layoutCompareFuzzy ||
+        layoutWord.freq >= layoutCompareFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_VS_FUZZY_RATIO
+      ) {
         autocorrect = { word: layoutWord.word, reason: 'layout', freq: layoutWord.freq };
       }
     }
