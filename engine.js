@@ -608,10 +608,10 @@
     SPLIT_RANK_BONUS_EN_APOS: 1.45, // Бонус восстановления EN-апострофа в ранге разделения склейки
     FUZZY_DOUBLE_CAPS_MIN_FREQ: 100, // Мин. частота слова для автоисправления случайного ДВойного капса
     FUZZY_STRICT_YO_DEFER_MAX_FREQ: 200, // Макс. частота ё-формы, ниже которой strict-yo уступает контексту
-    FUZZY_RU_SOFTSIGN_MIN_FREQ: 300, // Мин. частота формы с «ь» (-еш/-иш -> -ешь/-ишь)
+    FUZZY_RU_SOFTSIGN_MIN_FREQ: 20, // Мин. частота формы с «ь» (-еш/-иш -> -ешь/-ишь)
     FUZZY_RU_SOFTSIGN_RATIO: 8, // Мин. превосходство частоты формы с «ь» над исходной
     FUZZY_RU_TSA_MIN_FREQ: 100, // Мин. частота глагола для исправления фонетического -тса
-    FUZZY_RU_TSYA_MIN_FREQ: 200, // Мин. частота глагола для контекстной правки -тся <-> -ться
+    FUZZY_RU_TSYA_MIN_FREQ: 50, // Мин. частота глагола для контекстной правки -тся <-> -ться
     FUZZY_RU_HYPHEN_KNOWN_MAX_FREQ: 500, // Макс. частота слитной формы для восстановления дефиса (чтото -> что-то)
     FUZZY_RU_HYPHEN_MIN_FREQ_KNOWN: 300, // Мин. частота дефисной формы, если слитная известна
     FUZZY_RU_HYPHEN_MIN_FREQ_UNKNOWN: 80, // Мин. частота дефисной формы, если слитная неизвестна
@@ -2443,7 +2443,10 @@
     'успел', 'успела', 'успели', 'забыл', 'забыла', 'забыли',
     'решил', 'решила', 'решили', 'попробуй', 'попробую', 'постараюсь',
     'планирую', 'собираюсь', 'придётся', 'придется', 'пришлось',
-    'удалось', 'получилось', 'пора', 'лучше', 'проще', 'сложно', 'трудно', 'важно', 'интересно', 'приятно'
+    'удалось', 'получилось', 'пора', 'лучше', 'проще', 'сложно', 'трудно', 'важно', 'интересно', 'приятно',
+    'люблю', 'любит', 'любим', 'любите', 'любят',
+    'умею', 'умеет', 'умеем', 'умеете', 'умеют',
+    'начинаю', 'продолжаю', 'перестал', 'перестала', 'перестали'
   ]);
 
   function getRuAdjectiveCaseAgreementMultiplier(prev2Lower, prevLower, rawWord) {
@@ -7300,9 +7303,12 @@
 
   const RU_MORPH_AC_STRICT_PREPS = new Set([
     'без', 'для', 'до', 'из', 'изо', 'от', 'ото', 'после',
-    'к', 'ко', 'при', 'об', 'обо', 'над', 'надо', 'перед', 'передо', 'между',
-    'благодаря', 'вопреки', 'согласно', 'навстречу',
-    'около', 'кроме', 'вместо', 'ради', 'среди', 'вокруг', 'мимо', 'против'
+    'около', 'кроме', 'вместо', 'насчет', 'ради', 'среди', 'вокруг', 'мимо', 'против', 'у',
+    'ввиду', 'вследствие', 'вдоль', 'возле', 'внутри', 'вне', 'напротив', 'поверх', 'посреди',
+    'сверх', 'путем', 'посредством', 'из-за', 'из-под',
+    'к', 'ко', 'благодаря', 'вопреки', 'согласно', 'навстречу', 'подобно', 'наперекор',
+    'при', 'об', 'обо', 'над', 'надо', 'перед', 'передо', 'между',
+    'про', 'через', 'сквозь'
   ]);
 
   const RU_MORPH_AC_DOUBLE_PREPS = new Set(['в', 'во', 'на', 'за', 'под', 'подо']);
@@ -7312,6 +7318,45 @@
     'тема', 'база', 'жиза', 'имба', 'чилл', 'хайп', 'вайб', 'кринж', 'рофл'
   ]);
 
+  const RU_MORPH_AC_DURATION_ACC_LEMMAS = new Set([
+    'год', 'месяц', 'неделя', 'день', 'час', 'минута', 'секунда',
+    'сутки', 'утро', 'вечер', 'ночь', 'лето', 'зима', 'весна', 'осень'
+  ]);
+
+  const RU_MORPH_AC_FIXED_COLLOCATIONS = Object.freeze({
+    внести: { вклад: RU_CASE_ACC },
+    вносить: { вклад: RU_CASE_ACC },
+    уделить: { внимание: RU_CASE_ACC },
+    уделять: { внимание: RU_CASE_ACC },
+    обратить: { внимание: RU_CASE_ACC },
+    обращать: { внимание: RU_CASE_ACC },
+    проявить: { забота: RU_CASE_ACC, интерес: RU_CASE_ACC },
+    проявлять: { забота: RU_CASE_ACC, интерес: RU_CASE_ACC },
+    иметь: { значение: RU_CASE_ACC },
+    одержать: { победа: RU_CASE_ACC },
+    одерживать: { победа: RU_CASE_ACC },
+    принести: { польза: RU_CASE_ACC },
+    приносить: { польза: RU_CASE_ACC },
+    потерпеть: { поражение: RU_CASE_ACC },
+    терпеть: { поражение: RU_CASE_ACC },
+    оказать: { услуга: RU_CASE_ACC, помощь: RU_CASE_ACC, влияние: RU_CASE_ACC, поддержка: RU_CASE_ACC },
+    оказывать: { услуга: RU_CASE_ACC, помощь: RU_CASE_ACC, влияние: RU_CASE_ACC, поддержка: RU_CASE_ACC },
+    достичь: { успех: RU_CASE_GEN },
+    достигать: { успех: RU_CASE_GEN },
+    добиться: { успех: RU_CASE_GEN },
+    принимать: { участие: RU_CASE_ACC, решение: RU_CASE_ACC },
+    принять: { участие: RU_CASE_ACC, решение: RU_CASE_ACC },
+    сыграть: { роль: RU_CASE_ACC },
+    играть: { роль: RU_CASE_ACC },
+    задать: { вопрос: RU_CASE_ACC },
+    задавать: { вопрос: RU_CASE_ACC },
+    выразить: { благодарность: RU_CASE_ACC },
+    выражать: { благодарность: RU_CASE_ACC },
+    получить: { поддержка: RU_CASE_ACC, результат: RU_CASE_ACC },
+    сделать: { вывод: RU_CASE_ACC, выбор: RU_CASE_ACC },
+    делать: { вывод: RU_CASE_ACC, выбор: RU_CASE_ACC }
+  });
+
   function resolveStrictMorphAutocorrectSlot(prev2Lower, prevLower, ruMorph) {
     if (!prevLower || !ruMorph) return null;
     const prevFolded = foldRuYo(prevLower);
@@ -7319,23 +7364,29 @@
 
     const slot = inferRuTargetSlot(prev2Lower, prevLower, ruMorph);
     if (!slot || !slot.readings || slot.readings.length === 0 || !slot.caseMask) return null;
-    // Требуется строго однозначный целевой падеж (ровно 1 установленный бит в caseMask)
-    if ((slot.caseMask & (slot.caseMask - 1)) !== 0) return null;
+    const hasUniqueCase = (slot.caseMask & (slot.caseMask - 1)) === 0;
 
     if (slot.source === 'prep') {
       if (RU_MORPH_AC_STRICT_PREPS.has(prevFolded)) {
+        return hasUniqueCase ? slot : null;
+      }
+      if ((prevFolded === 'с' || prevFolded === 'со') && slot.caseMask === (RU_CASE_INS | RU_CASE_GEN)) {
         return slot;
       }
-      if (prevFolded === 'о' && prev2Folded && typeof RU_O_PREP_PREV2 !== 'undefined' && RU_O_PREP_PREV2.has(prev2Lower)) {
+      if (
+        prevFolded === 'о' &&
+        hasUniqueCase &&
+        (!prev2Folded || (typeof RU_O_PREP_PREV2 !== 'undefined' && RU_O_PREP_PREV2.has(prev2Lower)))
+      ) {
         return slot;
       }
-      if (RU_MORPH_AC_DOUBLE_PREPS.has(prevFolded) && prev2Folded) {
+      if (RU_MORPH_AC_DOUBLE_PREPS.has(prevFolded) && prev2Folded && hasUniqueCase) {
         return slot;
       }
       return null;
     }
 
-    if (slot.prevIsAdj && slot.strength === 'strong' && slot.readings.length === 1) {
+    if (hasUniqueCase && slot.prevIsAdj && slot.strength === 'strong' && slot.readings.length === 1) {
       return slot;
     }
 
@@ -7343,17 +7394,29 @@
   }
 
   function canTriggerRuMorphCaseAutocorrectFast(prev2Lower, prevLower, normQuery, ruMorph) {
-    if (!ruMorph || !prevLower || !normQuery || normQuery.length < 4) return false;
+    if (!ruMorph || !prevLower || !normQuery || normQuery.length < 3) return false;
     const c0 = normQuery.charCodeAt(0);
     if (c0 < 1072 || c0 > 1105) return false;
-    if (!ruMorph.nounMap.has(normQuery)) return false;
+    if (!ruMorph.nounMap.has(normQuery)) {
+      if (!/^[а-я]+$/.test(normQuery)) return false;
+      const analysesFast = analyzeRuNominalWord(normQuery, normQuery, ruMorph);
+      if (!analysesFast) return false;
+      let hasNoun = false;
+      for (let i = 0; i < analysesFast.length; i += 1) {
+        if (analysesFast[i].pos === 'noun') {
+          hasNoun = true;
+          break;
+        }
+      }
+      if (!hasNoun) return false;
+    }
     return Boolean(resolveStrictMorphAutocorrectSlot(prev2Lower, prevLower, ruMorph));
   }
 
   function getRuMorphCaseAutocorrectCandidate(index, prev2Lower, prevLower, lowerQuery, normQuery, opts, ctx, foldCfg) {
     const context = ctx || {};
     const ruMorph = context.ruMorph;
-    if (!index || !ruMorph || !prevLower || !lowerQuery || !normQuery || normQuery.length < 4) {
+    if (!index || !ruMorph || !prevLower || !lowerQuery || !normQuery || normQuery.length < 3) {
       return null;
     }
     const settings = context.settings || {};
@@ -7385,22 +7448,76 @@
       return null;
     }
 
-    const nIdx = ruMorph.nounMap.get(folded);
-    if (nIdx === undefined) return null;
-    const meta = ruMorph.nounMeta[nIdx];
-    const isFixd = (meta & 32) !== 0;
-    if (isFixd) return null;
-
-    const slot = resolveStrictMorphAutocorrectSlot(prev2Lower, prevLower, ruMorph);
-    if (!slot) return null;
-
-    // Не трогаем, если слово уже частично совместимо со слотом или имеет чтение прилагательного
     const analyses = analyzeRuNominalWord(lowerQuery, folded, ruMorph);
     if (!analyses) return null;
+    let lemmaIdx = -1;
+    let hasSg = false;
+    let hasPl = false;
+    let inputHasAcc = false;
     for (let i = 0; i < analyses.length; i += 1) {
-      if (analyses[i].pos === 'adj') return null;
+      const a = analyses[i];
+      if (a.pos === 'adj') return null;
+      if (a.pos !== 'noun' || a.lemmaIdx < 0) continue;
+      if (lemmaIdx < 0) lemmaIdx = a.lemmaIdx;
+      if (a.numberMask & RU_NUM_SG) hasSg = true;
+      if (a.numberMask & RU_NUM_PL) hasPl = true;
+      if (a.caseMask & RU_CASE_ACC) inputHasAcc = true;
     }
-    if (scoreRuSlotAgreement(lowerQuery, slot, ruMorph) >= 0.5) return null;
+    if (lemmaIdx < 0) return null;
+    const meta = ruMorph.nounMeta[lemmaIdx];
+    if ((meta & 32) !== 0) return null;
+    const lemma = ruMorph.nounLemmas[lemmaIdx];
+    if (!lemma) return null;
+
+    const prevFolded = foldRuYo(prevLower);
+    const slot = resolveStrictMorphAutocorrectSlot(prev2Lower, prevLower, ruMorph);
+    let collocCase = 0;
+    if (
+      prevFolded &&
+      Object.prototype.hasOwnProperty.call(RU_MORPH_AC_FIXED_COLLOCATIONS, prevFolded)
+    ) {
+      const collocMap = RU_MORPH_AC_FIXED_COLLOCATIONS[prevFolded];
+      if (Object.prototype.hasOwnProperty.call(collocMap, lemma)) {
+        collocCase = collocMap[lemma];
+      }
+    }
+    if (!slot && !collocCase) return null;
+
+    // Не трогаем слово, если оно уже грамматически совместимо со слотом предлога
+    if (slot && scoreRuSlotAgreement(lowerQuery, slot, ruMorph) >= 0.5) return null;
+
+    let targetCase = collocCase;
+    let targetNumberMask = RU_NUM_SG;
+    let targetSource = 'colloc';
+    let useLoc2 = false;
+    if (collocCase) {
+      targetNumberMask = RU_NUM_SG;
+    } else {
+      targetCase = slot.caseMask;
+      if (prevFolded === 'с' || prevFolded === 'со') {
+        if (inputHasAcc && RU_MORPH_AC_DURATION_ACC_LEMMAS.has(lemma)) return null;
+        targetCase = RU_CASE_INS;
+      }
+      targetNumberMask = hasSg && !hasPl ? RU_NUM_SG : hasPl && !hasSg ? RU_NUM_PL : RU_NUM_ALL;
+      targetSource = slot.source;
+      useLoc2 = Boolean(slot.useLoc2);
+    }
+
+    const targetSlot = {
+      caseMask: targetCase,
+      primaryCase: targetCase,
+      genderMask: RU_GENDER_ALL,
+      numberMask: targetNumberMask,
+      animacyHint: RU_ANIM_ALL,
+      readings: [mkReading(targetCase, RU_GENDER_ALL, targetNumberMask, RU_ANIM_ALL)],
+      blocksVerb: true,
+      expectsNominal: true,
+      preferPl: (meta & 16) !== 0,
+      useLoc2,
+      strength: 'strong',
+      source: targetSource
+    };
+    if (collocCase && scoreRuSlotAgreement(lowerQuery, targetSlot, ruMorph) >= 0.5) return null;
 
     // Не исправляем, если исходная пара (prev, word) уже встречается в корпусных/пользовательских биграммах или триграммах
     const existingCtx = getContextMatchInfo(
@@ -7414,44 +7531,32 @@
     );
     if (existingCtx) return null;
 
-    const isPltm = (meta & 16) !== 0;
-    const inputNumBit = isPltm ? RU_NUM_PL : RU_NUM_SG;
-    const narrowReadings = [];
-    for (let i = 0; i < slot.readings.length; i += 1) {
-      const r = slot.readings[i];
-      if ((r.numberMask & inputNumBit) !== 0) {
-        narrowReadings.push({
-          caseMask: r.caseMask,
-          genderMask: r.genderMask,
-          numberMask: inputNumBit,
-          animMask: r.animMask
-        });
-      }
-    }
-    if (narrowReadings.length === 0) return null;
-
-    const narrowSlot = {
-      ...slot,
-      numberMask: inputNumBit,
-      preferPl: isPltm,
-      readings: narrowReadings
-    };
-
     const inflected = inflectRuToSlot(
-      folded,
-      narrowSlot,
+      lemma,
+      targetSlot,
       ruMorph,
       index,
       foldCfg,
-      { yoMode, hyphenSupport, maxForms: 2 },
+      { yoMode, hyphenSupport, maxForms: targetNumberMask === RU_NUM_ALL ? 4 : 2 },
       context
     );
-    if (inflected.length !== 1) return null;
+    if (!inflected || inflected.length === 0) return null;
 
-    const targetWord = inflected[0];
-    if (!targetWord || targetWord === lowerQuery) return null;
-    const targetFolded = foldRuYo(targetWord.toLowerCase());
-    if (!targetFolded || targetFolded === folded) return null;
+    let targetWord = '';
+    let ent = null;
+    for (let i = 0; i < inflected.length; i += 1) {
+      const candWord = inflected[i];
+      if (!candWord || candWord === lowerQuery) continue;
+      const candFolded = foldRuYo(candWord.toLowerCase());
+      if (!candFolded || candFolded === folded) continue;
+      const candEnt = validateRuWordEntryInIndex(candFolded, index, foldCfg, { yoMode, hyphenSupport }, context);
+      if (!candEnt || candEnt.freq < 30 || candEnt.word === lowerQuery) continue;
+      targetWord = candWord;
+      ent = candEnt;
+      break;
+    }
+    if (!targetWord || !ent) return null;
+    const targetFolded = foldRuYo(ent.word.toLowerCase());
 
     // Проверяем, что отличается только падежное окончание (общий стем >= 3 букв, diff суффикса <= 2/3)
     const minLen = Math.min(folded.length, targetFolded.length);
@@ -7461,9 +7566,6 @@
     }
     if (lcp < 3) return null;
     if (folded.length - lcp > 2 || targetFolded.length - lcp > 3) return null;
-
-    const ent = validateRuWordEntryInIndex(targetFolded, index, foldCfg, { yoMode, hyphenSupport }, context);
-    if (!ent || ent.freq < 100 || ent.word === lowerQuery) return null;
     if (typeof isAutocorrectSuppressed === 'function' && isAutocorrectSuppressed(lowerQuery, ent.word, context)) {
       return null;
     }
@@ -12725,7 +12827,11 @@
             return { autocorrect: { word: tsyaHit.word, reason: 'context', freq: tsyaHit.freq }, extras: [tsyaHit.word] };
           }
         }
-      } else if (lowerQuery.endsWith('тся') && lowerQuery.length >= 5 && RU_STRICT_INF_TRIGGERS.has(state.prevLower)) {
+      } else if (
+        lowerQuery.endsWith('тся') &&
+        lowerQuery.length >= 5 &&
+        (RU_STRICT_INF_TRIGGERS.has(state.prevLower) || RU_INFINITIVE_TRIGGERS.has(state.prevLower))
+      ) {
         const infHit = pickBestIndexedWordForLang(
           index, normQuery.slice(0, -3) + 'ться', 'ru', state.strictYoEnabled, state.yoMode, ignoredWordsSet, state.hyphenSupport, foldCfg, userDict
         );

@@ -676,7 +676,11 @@
             return { autocorrect: { word: tsyaHit.word, reason: 'context', freq: tsyaHit.freq }, extras: [tsyaHit.word] };
           }
         }
-      } else if (lowerQuery.endsWith('тся') && lowerQuery.length >= 5 && RU_STRICT_INF_TRIGGERS.has(state.prevLower)) {
+      } else if (
+        lowerQuery.endsWith('тся') &&
+        lowerQuery.length >= 5 &&
+        (RU_STRICT_INF_TRIGGERS.has(state.prevLower) || RU_INFINITIVE_TRIGGERS.has(state.prevLower))
+      ) {
         const infHit = pickBestIndexedWordForLang(
           index, normQuery.slice(0, -3) + 'ться', 'ru', state.strictYoEnabled, state.yoMode, ignoredWordsSet, state.hyphenSupport, foldCfg, userDict
         );
