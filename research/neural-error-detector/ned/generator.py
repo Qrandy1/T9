@@ -27,6 +27,10 @@ from .keyboard import (
     layout_convert,
     neighbors_for_char,
 )
+from .contextual import (
+    audit_contextual_records,
+    generate_contextual_records,
+)
 from .lexicon import (
     LexiconEntry,
     _valid_token,
@@ -202,28 +206,115 @@ def _apply_error_once(token: str, ops: list[str], rng: random.Random) -> tuple[s
     return cur, applied
 
 
+def _near_alpha_index(chars: list[str], center: int, rng: random.Random) -> int | None:
+    idxs = _alphabet_indices(chars)
+    if not idxs:
+        return None
+    idxs_sorted = sorted(idxs, key=lambda i: (abs(i - center), i))
+    window = idxs_sorted[: min(len(idxs_sorted), 4)]
+    return rng.choice(window)
+
+
+def _apply_fast_typing(token: str, rng: random.Random) -> tuple[str | None, list[str]]:
+    """Realistic rapid-typing burst: 2-3 nearby slips inside one burst window.
+
+    Unlike independent random edits, the positions are clustered around one
+    burst centre and operations model common fast-typing mistakes (adjacent
+    transposition/double tap, neighbour key, dropped/extra key).
+    """
+    for _ in range(16):
+        chars = list(token)
+        if not chars:
+            continue
+        center = rng.randrange(len(chars))
+        n_ops = 3 if rng.random() < 0.35 else 2
+        ops: list[str] = []
+        ok = True
+        for _step in range(n_ops):
+            alpha = _alphabet_indices(chars)
+            if not alpha:
+                ok = False
+                break
+            i = _near_alpha_index(chars, min(center, len(chars) - 1), rng)
+            if i is None:
+                ok = False
+                break
+            r = rng.random()
+            if r < 0.30:
+                # Adjacent transposition or double-tap near the burst.
+                if i + 1 < len(chars) and chars[i] != chars[i + 1] and (chars[i].isalpha() or chars[i + 1].isalpha()):
+                    chars[i], chars[i + 1] = chars[i + 1], chars[i]
+                    ops.append("transposition")
+                else:
+                    pos = i if rng.random() < 0.5 else i + 1
+                    chars.insert(pos, chars[i])
+                    ops.append("duplication")
+            elif r < 0.56:
+                # Neighbouring key substitution.
+                src = chars[i]
+                neigh = neighbors_for_char(src)
+                if neigh:
+                    repl = rng.choice(neigh)
+                else:
+                    repl = rng.choice(list(alphabet_for_char(src)))
+                if src.isupper():
+                    repl = repl.upper()
+                chars[i] = repl
+                ops.append("key_neighbor")
+            elif r < 0.78:
+                # Dropped character in the burst.
+                if len(chars) <= 2:
+                    pos = i
+                    src = chars[i]
+                    neigh = neighbors_for_char(src) or list(alphabet_for_char(src))
+                    ins = rng.choice(neigh)
+                    if src.isupper():
+                        ins = ins.upper()
+                    chars.insert(pos, ins)
+                    ops.append("insertion")
+                else:
+                    del chars[i]
+                    ops.append("deletion")
+            else:
+                # Extra key next to the burst position.
+                anchor = chars[i]
+                neigh = neighbors_for_char(anchor) or list(alphabet_for_char(anchor))
+                ins = rng.choice(neigh)
+                if anchor.isupper():
+                    ins = ins.upper()
+                pos = i if rng.random() < 0.5 else i + 1
+                chars.insert(pos, ins)
+                ops.append("insertion")
+            if len(chars) > _TOKEN_LEN_MAX:
+                ok = False
+                break
+        if not ok:
+            continue
+        out = "".join(chars)
+        if out == token or out.casefold() == token.casefold():
+            continue
+        if not (_TOKEN_LEN_MIN <= len(out) <= _TOKEN_LEN_MAX) or not _valid_token(out):
+            continue
+        if out.casefold() == token.casefold():
+            continue
+        return out, ops
+    return None, []
+
+
 def apply_error_with_ops(token: str, error_type: str, rng: random.Random) -> tuple[str | None, list[str]]:
     """Apply one synthetic error scenario; returns (token, applied operation list).
 
     ``multi_error`` combines 2-3 independent errors; ``fast_typing`` models a
-    rapid burst of slips (adjacent transposition/duplication, neighbour swaps,
-    dropped or extra characters).  Retries keep outputs valid and non-trivial.
+    rapid burst of nearby slips (adjacent transposition/duplication, neighbour
+    swaps, dropped or extra characters).  Retries keep outputs valid and
+    non-trivial.
     """
+    if error_type == "fast_typing":
+        return _apply_fast_typing(token, rng)
     for _ in range(16):
         if error_type == "multi_error":
             n_ops = 3 if rng.random() < 0.35 else 2
             ops = [rng.choice(MULTI_ERROR_TYPES) for _ in range(n_ops)]
-        elif error_type == "fast_typing":
-            n_ops = 3 if rng.random() < 0.35 else 2
-            ops = []
-            for _ in range(n_ops):
-                r = rng.random()
-                if r < 0.34:
-                    ops.append(rng.choice(("transposition", "duplication")))
-                elif r < 0.68:
-                    ops.append("key_neighbor")
-                else:
-                    ops.append(rng.choice(("deletion", "insertion")))
         elif error_type in SINGLE_ERROR_TYPES:
             ops = [error_type]
         else:
@@ -257,7 +348,7 @@ def _entries_by_category(entries: list[LexiconEntry]) -> dict[str, list[LexiconE
 
 
 def _balanced_category_quota(weights: dict[str, float], total: int, caps: dict[str, int]) -> dict[str, int]:
-    """Weighted quota capped per category by available unique-token capacity."""
+    """Weighted quota capped per category, water-filling leftover to categories with capacity."""
     if total <= 0 or not weights:
         return {}
     active = {k: float(v) for k, v in weights.items() if float(v) > 0.0 and caps.get(k, 0) > 0}
@@ -267,23 +358,30 @@ def _balanced_category_quota(weights: dict[str, float], total: int, caps: dict[s
     remaining = int(total)
     while remaining > 0 and active:
         round_q = weighted_quota(active, remaining)
-        progressed = False
+        progressed = 0
         for k in sorted(list(active)):
-            want = round_q.get(k, 0)
+            want = int(round_q.get(k, 0))
             room = int(caps.get(k, 0)) - out[k]
             take = min(want, room)
             if take > 0:
                 out[k] += take
                 remaining -= take
-                progressed = True
+                progressed += take
             if out[k] >= int(caps.get(k, 0)):
                 active.pop(k, None)
-        if not progressed:
-            break
-    if remaining > 0:
-        extra = weighted_quota({k: float(v) for k, v in weights.items() if float(v) > 0.0}, remaining)
-        for k, v in extra.items():
-            out[k] = out.get(k, 0) + int(v)
+        if progressed <= 0:
+            # Cast one slot to the active category with the highest weight that has room.
+            candidates = sorted(
+                (k for k in active if out[k] < caps.get(k, 0)),
+                key=lambda k: (-weights.get(k, 0.0), k),
+            )
+            if not candidates:
+                break
+            k = candidates[0]
+            out[k] += 1
+            remaining -= 1
+            if out[k] >= caps.get(k, 0):
+                active.pop(k, None)
     return out
 
 
@@ -324,14 +422,27 @@ def _sample_negatives(
             selected.append(e)
             taken += 1
     if len(selected) < n_neg:
-        # Tiny-corpus fallback: sample with replacement deterministically.
-        pool = sorted(entries_split, key=lambda e: stable_hash_hex(seed, "neg-repeat", split, e.family, e.token))
-        if not pool:
-            raise RuntimeError(f"no clean entries available for split {split}")
-        idx = 0
-        while len(selected) < n_neg:
-            selected.append(pool[idx % len(pool)])
-            idx += 1
+        # Top up from any still-unused unique clean tokens (no duplication); if
+        # the split genuinely has too little lexical diversity, fail loudly
+        # rather than silently repeating examples.
+        pool = sorted(
+            entries_split,
+            key=lambda e: stable_hash_hex(seed, "neg-fill", split, e.family, e.token),
+        )
+        for e in pool:
+            if len(selected) >= n_neg:
+                break
+            key = e.token.casefold()
+            if key in seen_tokens:
+                continue
+            seen_tokens.add(key)
+            selected.append(e)
+    if len(selected) < n_neg:
+        raise RuntimeError(
+            f"not enough unique clean tokens for split={split}: requested {n_neg}, "
+            f"available {len(seen_tokens)}; reduce requested dataset size or expand lexicon "
+            f"(no artificial duplication is performed)"
+        )
     return selected[:n_neg]
 
 
@@ -495,6 +606,8 @@ def generate_splits(
         for i, rec in enumerate(splits[split]):
             rec["id"] = f"{split}-{i:06d}"
     audit = audit_splits(splits)
+    contextual_records = generate_contextual_records(seed)
+    contextual_audit = audit_contextual_records(contextual_records)
     manifest = {
         "protocol_version": PROTOCOL_VERSION,
         "generator_version": GENERATOR_VERSION,
@@ -514,15 +627,22 @@ def generate_splits(
         "positive_category_policy": "mirrors actual negative category counts per split",
         "error_scenarios": {
             "multi_error": "2-3 independent character edits",
-            "fast_typing": "2-3 rapid slips biased to adjacent transposition/duplication/key-neighbour/drop",
+            "fast_typing": "2-3 nearby slips clustered around one burst centre (adjacent transposition/duplication, neighbour key, dropped/extra character)",
         },
+        "contextual_typos": contextual_audit,
+        "contextual_typos_policy": (
+            "context-disambiguated real-word typos are stored separately in contextual_typos.jsonl; "
+            "they are not mixed into token-only train/val/test because the same surface form is valid in another context"
+        ),
         "data_origin": (
-            "self-authored synthetic lexicons, nominative brand names and deterministic invented names; "
+            "self-authored synthetic RU/EN lexicons (expanded v3), nominative brand/model names, "
+            "deterministic invented names and a separate hand-contextualised real-word typo slice; "
             "no personal data, no external corpora"
         ),
         "excluded_reference_sets": list(FORBIDDEN_REFERENCE_PATHS),
         "forbidden_sources_used": False,
         "audit": audit,
+        "_contextual_records": contextual_records,
     }
     return splits, manifest
 

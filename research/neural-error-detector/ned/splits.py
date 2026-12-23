@@ -247,6 +247,20 @@ def save_dataset(
             "bytes": path.stat().st_size,
         }
     full_manifest = dict(manifest)
+    contextual_records = full_manifest.pop("_contextual_records", None)
+    if contextual_records is not None:
+        ctx_path = out / "contextual_typos.jsonl"
+        write_jsonl(ctx_path, contextual_records)
+        ctx_info = dict(full_manifest.get("contextual_typos") or {})
+        ctx_info.update(
+            {
+                "file": ctx_path.name,
+                "examples": len(contextual_records),
+                "sha256": sha256_file(ctx_path),
+                "bytes": ctx_path.stat().st_size,
+            }
+        )
+        full_manifest["contextual_typos"] = ctx_info
     full_manifest.update(
         {
             "protocol_version": PROTOCOL_VERSION,
@@ -288,6 +302,19 @@ def load_and_verify_dataset(data_dir: str | os.PathLike[str]) -> tuple[dict[str,
         splits[name] = read_jsonl(path)
         if len(splits[name]) != int(info["examples"]):
             raise RuntimeError(f"example count mismatch for {path}")
+    ctx_info = manifest.get("contextual_typos")
+    if isinstance(ctx_info, dict) and ctx_info.get("file"):
+        ctx_path = d / str(ctx_info["file"])
+        if not ctx_path.exists():
+            raise FileNotFoundError(f"missing contextual slice file: {ctx_path}")
+        if sha256_file(ctx_path) != ctx_info.get("sha256"):
+            raise RuntimeError(f"sha256 mismatch for {ctx_path}")
+        ctx_records = read_jsonl(ctx_path)
+        if len(ctx_records) != int(ctx_info.get("examples", -1)):
+            raise RuntimeError(f"example count mismatch for {ctx_path}")
+        for rec in ctx_records:
+            if "context" not in rec or rec["token"].casefold() not in rec["context"].casefold():
+                raise RuntimeError(f"invalid contextual record in {ctx_path}: {rec!r}")
     fresh_audit = audit_splits(splits)
     if fresh_audit["leakage_free"] is not True:
         raise RuntimeError("dataset failed leakage audit")

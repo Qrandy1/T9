@@ -26,6 +26,46 @@ def _ratio_map(records: list[dict], key: str, label: int) -> dict[str, int]:
     return dict(sorted(Counter(str(r.get(key, "")) for r in records if int(r["label"]) == label).items()))
 
 
+def _length_summary(records: list[dict]) -> dict:
+    vals = sorted(len(r["token"]) for r in records)
+    if not vals:
+        return {"n": 0, "mean": 0.0, "min": 0, "p50": 0.0, "p90": 0.0, "max": 0, "bins": {}}
+    n = len(vals)
+
+    def q(p: float) -> float:
+        idx = min(n - 1, max(0, int(round((n - 1) * p))))
+        return float(vals[int(idx)])
+
+    bins = {
+        "2-3": sum(1 for x in vals if 2 <= x <= 3),
+        "4-5": sum(1 for x in vals if 4 <= x <= 5),
+        "6-8": sum(1 for x in vals if 6 <= x <= 8),
+        "9-12": sum(1 for x in vals if 9 <= x <= 12),
+        "13+": sum(1 for x in vals if x >= 13),
+    }
+    return {
+        "n": n,
+        "mean": round(sum(vals) / n, 3),
+        "min": vals[0],
+        "p50": q(0.5),
+        "p90": q(0.9),
+        "max": vals[-1],
+        "bins": bins,
+    }
+
+
+def _script_bucket(token: str) -> str:
+    has_ru = any("а" <= ch.lower() <= "я" or ch.lower() == "ё" for ch in token)
+    has_en = any("a" <= ch.lower() <= "z" for ch in token)
+    if has_ru and has_en:
+        return "mixed"
+    if has_ru:
+        return "ru"
+    if has_en:
+        return "en"
+    return "other"
+
+
 def audit_quality(data_dir: str) -> dict:
     splits, manifest = load_and_verify_dataset(data_dir)
     out: dict = {
@@ -63,15 +103,23 @@ def audit_quality(data_dir: str) -> dict:
 
         tokens = [r["token"] for r in recs]
         cf = [t.casefold() for t in tokens]
+        exact_dup = len(tokens) - len(set(tokens))
         cf_dup = len(cf) - len(set(cf))
+        if exact_dup > 0:
+            warnings.append(f"{split}: {exact_dup} exact duplicate tokens within split")
         if cf_dup > 0:
             warnings.append(f"{split}: {cf_dup} casefold duplicate tokens within split")
         cf_labels: dict[str, set[int]] = {}
+        exact_labels: dict[str, set[int]] = {}
         for r in recs:
             cf_labels.setdefault(r["token"].casefold(), set()).add(int(r["label"]))
+            exact_labels.setdefault(r["token"], set()).add(int(r["label"]))
         conflicts = sum(1 for v in cf_labels.values() if len(v) > 1)
+        exact_conflicts = sum(1 for v in exact_labels.values() if len(v) > 1)
         if conflicts:
             warnings.append(f"{split}: {conflicts} tokens appear with conflicting labels")
+        if exact_conflicts:
+            warnings.append(f"{split}: {exact_conflicts} exact tokens appear with conflicting labels")
 
         unknown_chars = sorted({ch for t in tokens for ch in t if ch not in CHAR_TO_ID})
         truncated = 0
@@ -96,6 +144,15 @@ def audit_quality(data_dir: str) -> dict:
             "positive_error_count_distribution": dict(sorted(ops_counts.items())),
             "subcategories_negative": dict(sorted(Counter(r.get("subcategory", "") for r in neg).items())),
             "subcategories_positive": dict(sorted(Counter(r.get("subcategory", "") for r in pos).items())),
+            "length_by_class": {"0": _length_summary(neg), "1": _length_summary(pos)},
+            "script_by_class": {
+                "0": dict(sorted(Counter(_script_bucket(r["token"]) for r in neg).items())),
+                "1": dict(sorted(Counter(_script_bucket(r["token"]) for r in pos).items())),
+            },
+            "declared_language_by_class": {
+                "0": dict(sorted(Counter(r.get("language", "") for r in neg).items())),
+                "1": dict(sorted(Counter(r.get("language", "") for r in pos).items())),
+            },
             "tokenization": {
                 "max_token_length": max((len(t) for t in tokens), default=0),
                 "max_encoded_length_with_bos_eos": max_encoded,
@@ -107,7 +164,9 @@ def audit_quality(data_dir: str) -> dict:
                     if any(ch not in CHAR_TO_ID for ch in t)
                 ][:5],
                 "truncated_at_36": truncated,
+                "exact_duplicates_within_split": exact_dup,
                 "casefold_duplicates_within_split": cf_dup,
+                "exact_label_conflicts_within_split": exact_conflicts,
                 "label_conflicts_within_split": conflicts,
             },
         }
@@ -174,10 +233,13 @@ def audit_quality(data_dir: str) -> dict:
     else:
         out["feature_shortcut_audit"] = {"skipped": "engine dictionaries not present"}
 
+    out["contextual_typos"] = manifest.get("contextual_typos")
     out["tokenization_ok"] = all(
         v["tokenization"]["tokens_with_unknown_chars"] == 0
         and v["tokenization"]["truncated_at_36"] == 0
+        and v["tokenization"]["exact_duplicates_within_split"] == 0
         and v["tokenization"]["casefold_duplicates_within_split"] == 0
+        and v["tokenization"]["exact_label_conflicts_within_split"] == 0
         and v["tokenization"]["label_conflicts_within_split"] == 0
         for v in out["splits"].values()
     )
