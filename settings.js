@@ -78,6 +78,7 @@
     toastDurationMs: 1200, // 500..3000
 
     // 5. Словари и сниппеты
+    typingSpeedEnabled: true,
     learningEnabled: true,
     autoLearnThreshold: 2, // 1..5
     snippetsEnabled: true,
@@ -646,6 +647,7 @@
       toastDurationMs: clampInt(merged.toastDurationMs, 500, 3000, DEFAULT_SETTINGS.toastDurationMs),
 
       // 5. Словари и сниппеты
+      typingSpeedEnabled: merged.typingSpeedEnabled !== false,
       learningEnabled: merged.learningEnabled !== false,
       autoLearnThreshold: clampInt(merged.autoLearnThreshold, 1, 5, DEFAULT_SETTINGS.autoLearnThreshold),
       snippetsEnabled: merged.snippetsEnabled !== false,

@@ -136,6 +136,7 @@
         showKeyHints: true,
         showAutocorrectToast: true,
         toastDurationMs: 1200,
+        typingSpeedEnabled: true,
         learningEnabled: true,
         autoLearnThreshold: 2,
         snippetsEnabled: true,
@@ -333,6 +334,7 @@
   let latestRequestId = 0;
   let latestAutocorrectRequestId = 0;
   let pendingAutoTrigger = null;
+  let layoutEpoch = 0;
   let autocorrectLogSeq = 0;
   let selectionActionSeq = 0;
   let pendingLatencySumMs = 0;
@@ -343,11 +345,6 @@
   let pendingLateEditChecks = []; // RAM-only <= 10 s late-edit checks
   const LATE_EDIT_WINDOW_MS = 10000;
   const MAX_PENDING_LATE_EDITS = 16;
-  let typingBurstChars = 0;
-  let typingBurstStartMs = 0;
-  let typingBurstLastMs = 0;
-  let pendingSpeedBursts = [];
-  let typingStatsFlushTimer = null;
   let runtimeActivated = false;
   let settingsSyncInitialized = false;
   let ignoreScrollUntil = 0;
@@ -654,6 +651,7 @@
 
   function resetRuntimeState() {
     latestRequestId += 1;
+    layoutEpoch += 1;
     latestAutocorrectRequestId += 1;
     pendingAutoTrigger = null;
     mirrorStyleCache = null;
@@ -711,6 +709,10 @@
     if (chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName !== 'local') return;
+        if (changes.typingSpeedEnabled || changes.enabled ||
+            (changes.typingStats && !Object.keys(changes.typingStats.newValue?.daily || {}).length)) {
+          resetSpeedTracking();
+        }
         const patch = {};
         const keys = Object.keys(changes);
         let sitePolicyChanged = false;

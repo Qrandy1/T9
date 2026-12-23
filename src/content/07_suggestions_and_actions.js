@@ -74,6 +74,53 @@
     }
   }
 
+  // Count a painted suggestion separately from legacy query counters. A refresh
+  // of the same completion at the same word is still one impression.
+  let visibleView = null;
+  let viewTimer = null;
+
+  function reportView(surface, event) {
+    sendBackgroundMessage({type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_view', surface, event}, () => {});
+  }
+
+  function finishSuggestionView(event) {
+    if (!visibleView) return;
+    clearTimeout(viewTimer);
+    const cur = visibleView;
+    visibleView = null;
+    reportView(cur.surface, cur.typing ? 'continued' : event);
+  }
+
+  function continueSuggestionView() {
+    if (!visibleView) return;
+    visibleView.typing = true;
+    clearTimeout(viewTimer);
+    viewTimer = setTimeout(() => finishSuggestionView('continued'), 450);
+  }
+
+  function observeSuggestionView(target, info) {
+    const first = suggestions[0];
+    const request = activeUsagePopup;
+    if (!first || !request || !popupEl || !isOpen) return;
+    requestAnimationFrame(() => {
+      if (request !== activeUsagePopup || !isOpen || !isTargetFocused(target) ||
+          document.hidden || !popupEl || !popupEl.classList.contains('is-open')) return;
+      const rect = popupEl.getBoundingClientRect();
+      if (!rect.width || !rect.height || rect.right <= 0 || rect.bottom <= 0 ||
+          rect.left >= window.innerWidth || rect.top >= window.innerHeight) return;
+      const surface = popupEl.getAttribute('data-ghost-mode') || 'popup';
+      if (visibleView && visibleView.el === target.el && visibleView.start === info.start &&
+          visibleView.first === first && visibleView.surface === surface) {
+        clearTimeout(viewTimer);
+        visibleView.typing = false;
+        return;
+      }
+      finishSuggestionView('closed');
+      visibleView = {el: target.el, start: info.start, first, surface, typing: false};
+      reportView(surface, 'shown');
+    });
+  }
+
   function markUsagePopupShown(target, wordInfo, mode) {
     if (!target || !target.el || !wordInfo || isSensitiveField(target.el)) return;
     const sig =
@@ -92,71 +139,13 @@
   }
 
   function markUsagePopupClosed() {
+    if (visibleView && !visibleView.typing) finishSuggestionView('closed');
     if (!activeUsagePopup) return;
     const cur = activeUsagePopup;
     activeUsagePopup = null;
     if (!cur.accepted && !cur.dismissed) {
       cur.dismissed = true;
       sendBackgroundMessage({ type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_dismissed' }, () => {});
-    }
-  }
-
-  function flushTypingStats(finalizeActive = false) {
-    if (typingStatsFlushTimer) {
-      clearTimeout(typingStatsFlushTimer);
-      typingStatsFlushTimer = null;
-    }
-    if (finalizeActive && typingBurstChars >= 5) {
-      const durationMs = typingBurstLastMs - typingBurstStartMs;
-      if (durationMs >= 500 && durationMs <= 120000) {
-        pendingSpeedBursts.push({
-          chars: typingBurstChars,
-          durationMs,
-          at: typingBurstLastMs || Date.now()
-        });
-      }
-      typingBurstChars = 0;
-      typingBurstStartMs = 0;
-      typingBurstLastMs = 0;
-    }
-    if (pendingSpeedBursts.length === 0) return;
-    const bursts = pendingSpeedBursts.slice(0, 16);
-    pendingSpeedBursts = pendingSpeedBursts.slice(16);
-    sendBackgroundMessage({ type: 'T9_REPORT_TYPING_STATS', speedBursts: bursts }, () => {});
-  }
-
-  function recordTypingBurstActivity(target, event) {
-    if (!target || !target.el || isSensitiveField(target.el)) return;
-    const inputType = (event && event.inputType) || '';
-    if (inputType && inputType.startsWith('delete')) return;
-    const addedLen =
-      event && typeof event.data === 'string' && event.data.length > 0 && event.data.length <= 4
-        ? event.data.length
-        : 1;
-    const now = Date.now();
-    if (typingBurstStartMs > 0 && now - typingBurstLastMs > 2500) {
-      const durationMs = typingBurstLastMs - typingBurstStartMs;
-      if (typingBurstChars >= 5 && durationMs >= 500 && durationMs <= 120000) {
-        pendingSpeedBursts.push({ chars: typingBurstChars, durationMs, at: typingBurstLastMs });
-      }
-      typingBurstChars = 0;
-      typingBurstStartMs = 0;
-    }
-    if (typingBurstStartMs === 0) {
-      typingBurstStartMs = now;
-    }
-    typingBurstChars += addedLen;
-    typingBurstLastMs = now;
-
-    if (pendingSpeedBursts.length >= 4) {
-      flushTypingStats(false);
-      return;
-    }
-    if (!typingStatsFlushTimer) {
-      typingStatsFlushTimer = setTimeout(() => {
-        typingStatsFlushTimer = null;
-        flushTypingStats(true);
-      }, 2800);
     }
   }
 
@@ -403,6 +392,7 @@
             markUsagePopupShown(target, currentWordInfo, 'next');
             renderSuggestions('', `${searchMs.toFixed(2)} мс`);
             positionPopup(target, currentWordInfo.wordRange || null);
+            observeSuggestionView(target, currentWordInfo);
             reportRenderLatency(renderStartMs, 'T9_NEXT_WORD');
           }
         );
@@ -699,6 +689,7 @@
         }
         renderSuggestions(currentWordInfo.prefix, timingText);
         positionPopup(target, currentWordInfo.wordRange || null);
+        observeSuggestionView(target, currentWordInfo);
         reportRenderLatency(renderStartMs, 'T9_QUERY');
       });
     };
@@ -1039,6 +1030,11 @@
       ? replaceInputFieldText(acceptedTarget.el, insertText, wordInfo.start, wordInfo.end)
       : replaceContentEditableText(acceptedTarget.el, wordInfo.wordRange, insertText);
     if (!applied) return false;
+    const speedGain = isCalc ? 0 : countChars(insertText) - countChars(wordInfo.fullWord || originalPrefix);
+    if (!isCalc) {
+      finishSuggestionView('accepted');
+      recordSuggestionSpeed(acceptedTarget, speedGain);
+    }
 
     latestRequestId += 1;
     lastAutocorrect = null;
@@ -1121,6 +1117,7 @@
       word,
       appendSpace,
       insertedText: insertText,
+      speedGain,
       canBackspaceUndo,
       prevWord: wordInfo.prevWord || null,
       prev2Word: wordInfo.prev2Word || null,
@@ -1297,6 +1294,7 @@
         { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_applied', id: punctId },
         () => {}
       );
+      recordSpeed(target, 1, 1 + countChars(edit.replacement) - countChars(edit.originalSlice));
       recordPendingLateEdit(target, punctId, edit.replacement, 'punctuation', editStart);
       lastAutocorrect = {
         logId: punctId,
@@ -1351,6 +1349,7 @@
       { type: 'T9_RECORD_USAGE_EVENT', kind: 'punctuation_applied', id: punctId },
       () => {}
     );
+    recordSpeed(target, 1, 1 + countChars(edit.replacement) - countChars(edit.originalSlice));
     recordPendingLateEdit(target, punctId, edit.replacement, 'punctuation', -1);
     lastAutocorrect = {
       logId: punctId,

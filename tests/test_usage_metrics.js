@@ -251,7 +251,8 @@ async function runTests() {
   await env.sendIncognito({ type: 'T9_LOG_AUTOCORRECT', id: 'inc-ac-1', original: 'првиет', replaced: 'привет', reason: 'typo' });
   await env.sendIncognito({ type: 'T9_MARK_AUTOCORRECT_UNDO', id: 'inc-ac-1', original: 'првиет', replaced: 'привет', reason: 'typo' });
   await env.sendIncognito({ type: 'T9_REPORT_LATENCY', samples: [1.5, 2.5] });
-  await env.sendIncognito({ type: 'T9_REPORT_TYPING_STATS', suggestionsAccepted: 3, charsSaved: 12 });
+  await env.sendIncognito({ type: 'T9_REPORT_TYPING_STATS', suggestionsAccepted: 3, charsSaved: 12, speed: {manual: 300, activeMs: 60000} });
+  assert.strictEqual((await env.send({type: 'T9_STATS'})).typingStats.today.speed.manual, 0);
   await env.sendIncognito({ type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_shown', count: 5 });
   await env.sendIncognito({ type: 'T9_RECORD_USAGE_EVENT', kind: 'snippet_applied', id: 'inc-sn-1' });
   await env.sendIncognito({ type: 'T9_RECORD_USAGE_EVENT', kind: 'autocorrect_late_edit', id: 'inc-ac-1', reason: 'typo' });
@@ -450,6 +451,25 @@ async function runTests() {
   assert.strictEqual(v1Normalized.autocorrect.typo.applied, 0, 'Legacy v1 autocorrects must NEVER merge into v2 semantic gate');
   assert.strictEqual(v1Normalized.latency.engine.count, 0, 'Legacy v1 mixed latency must NEVER merge into v2');
 
+  // Legacy counters are independent. Two outcomes cannot be reconciled to unique views.
+  await env.normalClient.storage.local.set({usageMetrics: {
+    version: 2, suggestions: {shown: 4839, dismissed: 4830, acceptedRank1: 11}, sources: {ngram: 9}
+  }});
+  const historical = (await env.send({type: 'T9_STATS'})).usageMetrics;
+  assert.strictEqual(historical.sources.unknown, 2);
+  assert.strictEqual(historical.suggestions.dismissed + historical.suggestions.acceptedTotal -
+    historical.suggestions.shown, 2);
+  assert.strictEqual(historical.views.inline.shown, 0);
+  for (const surface of ['inline', 'chip', 'popup']) {
+    for (const event of ['shown', 'accepted', 'shown', 'continued', 'shown', 'closed']) {
+      await env.send({type: 'T9_RECORD_USAGE_EVENT', kind: 'suggestion_view', surface, event});
+    }
+  }
+  const splitViews = (await env.send({type: 'T9_STATS'})).usageMetrics.views;
+  for (const row of Object.values(splitViews)) {
+    assert.deepStrictEqual([row.shown, row.accepted, row.closed, row.continued], [3, 1, 1, 1]);
+  }
+
   // 17.6-A: the full series and the most recent 50 entries have independent lifetimes.
   const gateText = part => optDoc.getElementById('diag-gate-' + part).textContent;
   for (const [applied, undone, eligible] of [[499, 9, false], [500, 9, true], [500, 10, false]]) {
@@ -464,7 +484,7 @@ async function runTests() {
     assert.strictEqual(gateText('undo').endsWith('· выполнено'), undone / applied < 0.02);
   }
   await env.send({type: 'T9_CLEAR_AUTOCORRECT_LOG'});
-  const fixture = {version: 2, suggestions: {shown: 4}, autocorrect: {
+  const fixture = {version: 2, views: splitViews, suggestions: {shown: 4}, autocorrect: {
     typo: {applied: 78, undone: 11, lateEdited: 7}, layout: {applied: 1},
     'ru-morph': {applied: 2}, punctuation: {applied: 7}
   }};
@@ -517,6 +537,7 @@ async function runTests() {
   assert.deepStrictEqual([restoredGate.eligibleApplied, restoredGate.undone, restoredGate.lateEdited], [81, 11, 7]);
   assert.strictEqual(env.storageData.autocorrectLog.length, 0);
   assert(!('autocorrectLog' in inclObj.data));
+  assert.strictEqual((await env.send({type: 'T9_STATS'})).usageMetrics.views.popup.continued, 1);
 
   // Verify T9_CLEAR_TYPING_STATS and T9_FULL_RESET clear usageMetrics
   await env.send({ type: 'T9_CLEAR_TYPING_STATS' });

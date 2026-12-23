@@ -12977,6 +12977,19 @@
     if (!converted || isIgnored(converted, ignoredWordsSet)) return { layoutWord, layoutPrefixWords };
 
     const convNorm = normalizeWithFold(converted, foldCfg);
+    // Missing final ь in a second-person verb typed on the Latin layout.
+    // Require Russian context (possibly still awaiting its own layout response).
+    if (anyMatch.id === 'en' && state.allowTypos && state.aggressiveness !== 'soft' &&
+        /^[а-яё]{2,}[еи]ш$/u.test(convNorm) && /^(?:как|ты|rfr|ns)$/u.test(state.prevLower) &&
+        !state.knownFreq && !userDict[state.lowerQuery] && !userDict[converted]) {
+      const verb = convNorm + 'ь';
+      const freq = getBestKnownFrequency(index, verb, verb, state.yoMode);
+      if (freq >= T9_WEIGHTS.LOOKBACK_RU_LAYOUT_MIN_FREQ && !isIgnored(verb, ignoredWordsSet) &&
+          !isAutocorrectSuppressed(state.lowerQuery, verb, state.context)) {
+        return {layoutWord: {word: verb, freq, reason: 'layout', missingSoftSign: true}, layoutPrefixWords};
+      }
+    }
+
     const exactLayoutIndices = lookupNormIndices(index, convNorm);
     if (exactLayoutIndices && exactLayoutIndices.length > 0) {
       const explicitExactIdx = converted !== convNorm ? findExactWordIndexByNorm(index, converted, convNorm) : -1;
@@ -13666,7 +13679,7 @@
     const bestFuzzy = state.fuzzyCandidates[0] || null;
 
     if (layoutWord) {
-      if (!bestFuzzy || layoutWord.freq >= bestFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_VS_FUZZY_RATIO) {
+      if (layoutWord.missingSoftSign || !bestFuzzy || layoutWord.freq >= bestFuzzy.freq * T9_WEIGHTS.FUZZY_LAYOUT_VS_FUZZY_RATIO) {
         autocorrect = { word: layoutWord.word, reason: 'layout', freq: layoutWord.freq };
       }
     }

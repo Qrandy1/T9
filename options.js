@@ -1110,6 +1110,7 @@
     renderLivePreview();
 
     // Tab 5
+    document.getElementById('opt-typing-speed').checked = currentSettings.typingSpeedEnabled;
     optLearningEnabledEl.checked = currentSettings.learningEnabled;
     optLearnThresholdEl.value = String(currentSettings.autoLearnThreshold);
     valLearnThresholdEl.textContent = String(currentSettings.autoLearnThreshold);
@@ -1454,6 +1455,14 @@
         const v = Number(src[k]) || 0;
         if (v > 0) srcParts.push(`${k}:${v}`);
       }
+      if (src.unknown) srcParts.push('неизвестно ' + src.unknown);
+      for (const [type, label] of [['inline', 'Ghost в строке'], ['chip', 'Ghost рядом'], ['popup', 'Плашка']]) {
+        const row = metrics.views?.[type];
+        if (row && row.shown) {
+          parts.push(label + ' — показов ' + row.shown + ', принято ' + row.accepted +
+            ', закрыто ' + row.closed + ', продолжили ввод ' + row.continued);
+        }
+      }
       if (srcParts.length > 0) {
         parts.push(`источники ${srcParts.join(', ')}`);
       }
@@ -1736,12 +1745,31 @@
     }
   }
 
+  function renderSpeedPeriod(el, speed) {
+    if (!speed) {
+      el.textContent = 'Пока нет замеров';
+      return;
+    }
+    const seconds = Math.round(speed.activeMs / 1000);
+    const rate = key => speed.activeMs
+      ? speed[key + 'Cpm'] + ' зн/мин · ' + speed[key + 'Wpm'].toLocaleString('ru-RU') + ' WPM'
+      : '—';
+    el.textContent = [
+      'Активное время ' + Math.floor(seconds / 60) + ' мин ' + seconds % 60 + ' с',
+      'Вручную ' + speed.manual + ' зн. · ' + rate('manual'),
+      'Итого ' + speed.output + ' зн. · ' + rate('output'),
+      'Из подсказок ' + speed.suggested + ' зн.'
+    ].join('\n');
+  }
+
   function renderTypingStats(stats) {
     const s = stats && typeof stats === 'object' ? stats : null;
     const today = (s && s.today) || { corrections: 0, suggestions: 0, charsSaved: 0 };
     const week = (s && s.last7Days) || { corrections: 0, suggestions: 0, charsSaved: 0 };
     const all = (s && s.allTime) || { corrections: 0, suggestions: 0, charsSaved: 0, undos: 0 };
-    const avgCpm = (s && Number(s.avgCpm)) || 0;
+    renderSpeedPeriod(document.getElementById('speed-today'), today.speed);
+    renderSpeedPeriod(document.getElementById('speed-week'), week.speed);
+    const avgCpm = week.speed?.activeMs ? week.speed.manualCpm : (s && Number(s.avgCpm)) || 0;
     const speedSamples = (s && Number(s.speedSamplesCount)) || 0;
 
     if (statTodayValEl) {
@@ -1767,7 +1795,7 @@
     }
     if (statSpeedSubEl) {
       statSpeedSubEl.textContent =
-        speedSamples > 0
+        week.speed?.activeMs ? 'вручную за 7 дней' : speedSamples > 0
           ? `замеров: ${speedSamples} (скольз. окно)`
           : 'наберите серию текста';
     }
@@ -2235,6 +2263,13 @@
       suggestions.acceptedRank3Plus = safeInt(raw.suggestions.acceptedRank3Plus);
       suggestions.dismissed = safeInt(raw.suggestions.dismissed);
     }
+    const views = {};
+    for (const name of ['inline', 'chip', 'popup']) {
+      views[name] = {};
+      for (const key of ['shown', 'accepted', 'closed', 'continued']) {
+        views[name][key] = safeInt(raw.views?.[name]?.[key]);
+      }
+    }
     if (isPlainObject(raw.sources)) {
       for (const s of BACKUP_USAGE_SOURCES) sources[s] = safeInt(raw.sources[s]);
     }
@@ -2269,6 +2304,7 @@
       version: BACKUP_USAGE_VERSION,
       seriesVersion: BACKUP_USAGE_VERSION,
       legacySeriesDiscarded: Boolean(raw.legacySeriesDiscarded),
+      views,
       suggestions,
       sources,
       autocorrect,
@@ -2645,6 +2681,9 @@
         ? 'Не удалось сбросить отмены' : 'Все группы правил снова доступны';
     });
   });
+  document.getElementById('opt-typing-speed').addEventListener('change', event =>
+    savePatch({typingSpeedEnabled: event.target.checked})
+  );
   optSmartRuCommasEl.addEventListener('change', () =>
     savePatch({ smartRussianCommas: optSmartRuCommasEl.value !== 'off', punctuationMode: optSmartRuCommasEl.value })
   );

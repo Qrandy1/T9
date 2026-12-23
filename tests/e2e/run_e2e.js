@@ -452,6 +452,11 @@ async function main() {
       { kind: 'prosemirror', file: 'prosemirror.html', typoInput: 'сегдоня', typoExpected: 'сегодня' }
     ];
 
+    if (firefox && process.argv.includes('--layout-only')) {
+      context = await require('./firefox').launchFirefox(path.join(ROOT, 'dist', 'firefox'));
+      await require('./layout').layoutCases(context, baseUrl, readEditorState);
+      return;
+    }
     if (firefox) {
       // Each accepted next word changes the next prediction in this profile.
       for (const command of ['Control+ArrowRight', 'Alt+ArrowRight', 'Alt+2']) {
@@ -487,6 +492,10 @@ async function main() {
       serviceWorker = await context.waitForEvent('serviceworker', { timeout: 20000 });
     }
     await waitForExtensionReady(serviceWorker);
+    if (process.argv.includes('--layout-only')) {
+      await require('./layout').layoutCases(context, baseUrl, readEditorState, serviceWorker);
+      return;
+    }
     if (!profileOnly) {
       await require('./cache').cacheCases(context, serviceWorker);
 

@@ -488,7 +488,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, recorded: false, reason: 'site_disabled' });
           return;
         }
-        recordUsageSuggestionDismissed(1);
+        if (!message.afterUndo) recordUsageSuggestionDismissed(1);
         if (!bgSettings.learningEnabled) {
           sendResponse({ ok: true, recorded: false, count: 0, key: '', reason: 'learning_disabled' });
           return;
@@ -998,7 +998,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
         const kind = String(message.kind || '');
-        if (kind === 'suggestion_shown') {
+        if (kind === 'suggestion_view') {
+          recordSuggestionView(message.surface, message.event);
+        } else if (kind === 'suggestion_shown') {
           recordUsageSuggestionShown(message.count || 1);
         } else if (kind === 'suggestion_accepted') {
           recordUsageSuggestionAccepted(message.rank, message.source);
@@ -1060,7 +1062,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, skipped: 'site_disabled' });
           return;
         }
-        if (Array.isArray(message.speedBursts)) {
+        if (message.speed) recordTypingSpeed(message.speed);
+        if (bgSettings.typingSpeedEnabled && Array.isArray(message.speedBursts)) {
           for (let i = 0; i < message.speedBursts.length; i += 1) {
             const b = message.speedBursts[i];
             if (b && typeof b === 'object') {
@@ -1068,7 +1071,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           }
         }
-        if (typeof message.chars === 'number' && typeof message.durationMs === 'number') {
+        if (bgSettings.typingSpeedEnabled && typeof message.chars === 'number' && typeof message.durationMs === 'number') {
           recordSpeedBurstToStats(message.chars, message.durationMs, message.at);
         }
         const sugCount = Math.max(0, Math.min(20, Number(message.suggestionsAccepted) || 0));

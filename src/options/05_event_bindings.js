@@ -97,6 +97,9 @@
         ? 'Не удалось сбросить отмены' : 'Все группы правил снова доступны';
     });
   });
+  document.getElementById('opt-typing-speed').addEventListener('change', event =>
+    savePatch({typingSpeedEnabled: event.target.checked})
+  );
   optSmartRuCommasEl.addEventListener('change', () =>
     savePatch({ smartRussianCommas: optSmartRuCommasEl.value !== 'off', punctuationMode: optSmartRuCommasEl.value })
   );

@@ -829,6 +829,7 @@
     renderLivePreview();
 
     // Tab 5
+    document.getElementById('opt-typing-speed').checked = currentSettings.typingSpeedEnabled;
     optLearningEnabledEl.checked = currentSettings.learningEnabled;
     optLearnThresholdEl.value = String(currentSettings.autoLearnThreshold);
     valLearnThresholdEl.textContent = String(currentSettings.autoLearnThreshold);

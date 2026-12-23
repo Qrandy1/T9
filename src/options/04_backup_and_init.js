@@ -379,6 +379,13 @@
       suggestions.acceptedRank3Plus = safeInt(raw.suggestions.acceptedRank3Plus);
       suggestions.dismissed = safeInt(raw.suggestions.dismissed);
     }
+    const views = {};
+    for (const name of ['inline', 'chip', 'popup']) {
+      views[name] = {};
+      for (const key of ['shown', 'accepted', 'closed', 'continued']) {
+        views[name][key] = safeInt(raw.views?.[name]?.[key]);
+      }
+    }
     if (isPlainObject(raw.sources)) {
       for (const s of BACKUP_USAGE_SOURCES) sources[s] = safeInt(raw.sources[s]);
     }
@@ -413,6 +420,7 @@
       version: BACKUP_USAGE_VERSION,
       seriesVersion: BACKUP_USAGE_VERSION,
       legacySeriesDiscarded: Boolean(raw.legacySeriesDiscarded),
+      views,
       suggestions,
       sources,
       autocorrect,

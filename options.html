@@ -919,6 +919,24 @@
               </div>
             </div>
 
+            <label class="toggle-row" for="opt-typing-speed">
+              <span class="toggle-text">
+                <span class="toggle-title">Измерять скорость печати</span>
+                <span class="toggle-sub">Одно слово (WPM) — 5 знаков с пробелами. Паузы дольше 2,5 с, вставки и сниппеты не учитываются. Сброс статистики удаляет замеры.</span>
+              </span>
+              <span class="switch"><input type="checkbox" id="opt-typing-speed" checked><span class="slider"></span></span>
+            </label>
+            <div class="stats-kpi-grid speed-grid">
+              <div class="stats-kpi-tile">
+                <strong>Сегодня</strong>
+                <span id="speed-today" class="stats-kpi-sub"></span>
+              </div>
+              <div class="stats-kpi-tile">
+                <strong>За 7 дней</strong>
+                <span id="speed-week" class="stats-kpi-sub"></span>
+              </div>
+            </div>
+
             <div class="heatmap-block">
               <div class="heatmap-head">
                 <div>

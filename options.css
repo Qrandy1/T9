@@ -1287,6 +1287,17 @@ h2 {
   color: var(--muted);
 }
 
+.stats-kpi-grid.speed-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
+.speed-grid .stats-kpi-sub {
+  white-space: pre-line;
+  line-height: 1.7;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .heatmap-block {
   margin-top: 16px;
   padding-top: 14px;

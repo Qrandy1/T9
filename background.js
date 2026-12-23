@@ -767,6 +767,8 @@ const USAGE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'r
 const USAGE_AUTOCORRECT_TYPE_SET = new Set(USAGE_AUTOCORRECT_TYPES);
 const USAGE_CORE_AUTOCORRECT_TYPES = ['typo', 'layout', 'lookback', 'split/merge', 'ru-morph'];
 const USAGE_CORE_AUTOCORRECT_TYPE_SET = new Set(USAGE_CORE_AUTOCORRECT_TYPES);
+const VIEW_TYPES = ['inline', 'chip', 'popup'];
+const VIEW_EVENTS = ['shown', 'accepted', 'closed', 'continued'];
 const USAGE_SUGGESTION_SOURCES = ['neural', 'ngram', 'morph', 'userDict', 'session'];
 const USAGE_SUGGESTION_SOURCE_SET = new Set(USAGE_SUGGESTION_SOURCES);
 const USAGE_LATENCY_BOUNDS_MS = [0.5, 1, 2, 4, 8, 16, 32, 64, 128];
@@ -1494,6 +1496,7 @@ function normalizeTypingStats(raw) {
       const item = raw.daily[k];
       if (!item || typeof item !== 'object') continue;
       empty.daily[k] = {
+        ...(item.speed ? { speed: cleanSpeed(item.speed) } : {}),
         corrections: Math.max(0, Number(item.corrections) || 0),
         suggestions: Math.max(0, Number(item.suggestions) || 0),
         charsSaved: Math.max(0, Number(item.charsSaved) || 0)
@@ -1989,18 +1992,59 @@ function recordSpeedBurstToStats(chars, durationMs, timestamp) {
   return true;
 }
 
+function cleanSpeed(raw = {}) {
+  const integer = value => Number.isSafeInteger(value) ? value : 0;
+  return {
+    activeMs: Math.max(0, integer(raw.activeMs)),
+    manual: Math.max(0, integer(raw.manual)),
+    output: integer(raw.output),
+    suggested: integer(raw.suggested)
+  };
+}
+
+function addSpeedTotals(total, part) {
+  if (!part) return;
+  for (const key of Object.keys(total)) total[key] += part[key];
+}
+
+function recordTypingSpeed(batch) {
+  if (!bgSettings.typingSpeedEnabled || !batch || typeof batch !== 'object') return;
+  const day = getLocalDateKey(Date.now());
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const key = batch.day === getLocalDateKey(yesterday) ? batch.day : day;
+  const bucket = ensureDailyStatsBucket(key);
+  bucket.speed = cleanSpeed(bucket.speed);
+  addSpeedTotals(bucket.speed, cleanSpeed(batch));
+  schedulePersistTypingStats();
+}
+
+function speedSummary(values) {
+  const speed = cleanSpeed(values);
+  const rate = n => speed.activeMs ? Math.max(0, n) * 60000 / speed.activeMs : 0;
+  for (const key of ['manual', 'output']) {
+    speed[key + 'Cpm'] = Math.round(rate(speed[key]));
+    speed[key + 'Wpm'] = Math.round(rate(speed[key]) * 2) / 10;
+  }
+  return speed;
+}
+
 function computeTypingStatsSummary() {
   const now = Date.now();
   const todayKey = getLocalDateKey(now);
   const todayBucket = typingStats.daily[todayKey] || { corrections: 0, suggestions: 0, charsSaved: 0 };
 
+  const weekSpeed = cleanSpeed();
   let weekCorrections = 0;
   let weekSuggestions = 0;
   let weekCharsSaved = 0;
   for (let d = 0; d < 7; d += 1) {
-    const dk = getLocalDateKey(now - d * 86400000);
+    const date = new Date(now);
+    date.setDate(date.getDate() - d);
+    const dk = getLocalDateKey(date);
     const b = typingStats.daily[dk];
     if (b) {
+      addSpeedTotals(weekSpeed, b.speed);
       weekCorrections += b.corrections || 0;
       weekSuggestions += b.suggestions || 0;
       weekCharsSaved += b.charsSaved || 0;
@@ -2030,8 +2074,9 @@ function computeTypingStatsSummary() {
   }
 
   return {
-    today: { ...todayBucket },
+    today: { ...todayBucket, speed: speedSummary(todayBucket.speed) },
     last7Days: {
+      speed: speedSummary(weekSpeed),
       corrections: weekCorrections,
       suggestions: weekSuggestions,
       charsSaved: weekCharsSaved
@@ -2075,6 +2120,21 @@ function createEmptyMsgLatencyStats() {
   };
 }
 
+function normalizeSuggestionViews(raw) {
+  const views = {};
+  for (const type of VIEW_TYPES) {
+    views[type] = {};
+    for (const key of VIEW_EVENTS) views[type][key] = toSafeCount(raw?.[type]?.[key]);
+  }
+  return views;
+}
+
+function recordSuggestionView(type, event) {
+  if (!VIEW_TYPES.includes(type) || !VIEW_EVENTS.includes(event)) return;
+  usageMetrics.views[type][event] += 1;
+  schedulePersistUsageMetrics();
+}
+
 function createEmptyUsageMetrics() {
   const autocorrect = Object.create(null);
   for (let i = 0; i < USAGE_AUTOCORRECT_TYPES.length; i += 1) {
@@ -2092,6 +2152,7 @@ function createEmptyUsageMetrics() {
     version: USAGE_METRICS_VERSION,
     seriesVersion: USAGE_METRICS_VERSION,
     legacySeriesDiscarded: false,
+    views: normalizeSuggestionViews(),
     suggestions: {
       shown: 0,
       acceptedRank1: 0,
@@ -2158,6 +2219,7 @@ function normalizeUsageMetrics(raw) {
   }
 
   out.legacySeriesDiscarded = Boolean(raw.legacySeriesDiscarded);
+  out.views = normalizeSuggestionViews(raw.views);
 
   if (raw.suggestions && typeof raw.suggestions === 'object' && !Array.isArray(raw.suggestions)) {
     out.suggestions.shown = toSafeCount(raw.suggestions.shown);
@@ -2253,6 +2315,7 @@ function serializeUsageMetrics(sourceObj) {
       acceptedRank3Plus: toSafeCount(src.suggestions && src.suggestions.acceptedRank3Plus),
       dismissed: toSafeCount(src.suggestions && src.suggestions.dismissed)
     },
+    views: normalizeSuggestionViews(src.views),
     sources: sourcesOut,
     autocorrect: autocorrectOut,
     latency: {
@@ -2555,7 +2618,11 @@ function computeUsageMetricsSummary() {
       acceptedTotal
     },
     acceptRate,
-    sources: { ...snap.sources },
+    views: snap.views,
+    sources: {
+      ...snap.sources,
+      unknown: Math.max(0, acceptedTotal - Object.values(snap.sources).reduce((sum, n) => sum + n, 0))
+    },
     autocorrect: snap.autocorrect,
     autocorrectTotals: {
       applied: appliedTotal,
@@ -7383,7 +7450,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, recorded: false, reason: 'site_disabled' });
           return;
         }
-        recordUsageSuggestionDismissed(1);
+        if (!message.afterUndo) recordUsageSuggestionDismissed(1);
         if (!bgSettings.learningEnabled) {
           sendResponse({ ok: true, recorded: false, count: 0, key: '', reason: 'learning_disabled' });
           return;
@@ -7893,7 +7960,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
         const kind = String(message.kind || '');
-        if (kind === 'suggestion_shown') {
+        if (kind === 'suggestion_view') {
+          recordSuggestionView(message.surface, message.event);
+        } else if (kind === 'suggestion_shown') {
           recordUsageSuggestionShown(message.count || 1);
         } else if (kind === 'suggestion_accepted') {
           recordUsageSuggestionAccepted(message.rank, message.source);
@@ -7955,7 +8024,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, skipped: 'site_disabled' });
           return;
         }
-        if (Array.isArray(message.speedBursts)) {
+        if (message.speed) recordTypingSpeed(message.speed);
+        if (bgSettings.typingSpeedEnabled && Array.isArray(message.speedBursts)) {
           for (let i = 0; i < message.speedBursts.length; i += 1) {
             const b = message.speedBursts[i];
             if (b && typeof b === 'object') {
@@ -7963,7 +8033,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           }
         }
-        if (typeof message.chars === 'number' && typeof message.durationMs === 'number') {
+        if (bgSettings.typingSpeedEnabled && typeof message.chars === 'number' && typeof message.durationMs === 'number') {
           recordSpeedBurstToStats(message.chars, message.durationMs, message.at);
         }
         const sugCount = Math.max(0, Math.min(20, Number(message.suggestionsAccepted) || 0));

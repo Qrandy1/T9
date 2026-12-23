@@ -51,6 +51,7 @@ const BUNDLES = {
     'src/content/04_caret_and_editing.js',
     'src/content/05_popup_ui.js',
     'src/content/06_selection_toolbar.js',
+    'src/content/06b_typing_speed.js',
     'src/content/07_suggestions_and_actions.js',
     'src/content/08_autocorrect_and_events.js'
   ],
