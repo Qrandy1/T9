@@ -161,17 +161,20 @@ async function viewCases(context, baseUrl, worker, read) {
       return chrome.storage.local.set({popupLayout: 'ghost'});
     });
     for (const kind of ['textarea', 'contenteditable']) {
-      await page.goto(baseUrl + '/' + kind + '.html');
-      await page.click('#editor');
-      await page.waitForTimeout(450);
-      await kb.insertText('доб');
-      const ghost = page.locator('#ru-t9-extension-host .is-open[data-ghost-mode]');
-      await ghost.waitFor({state: 'visible', timeout: 5000});
-      await kb.press('Control+ArrowRight');
-      assert.deepEqual(await read(page, kind), {text: 'добрый ', caretStart: 7, caretEnd: 7});
-      await kb.press('Backspace');
-      assert.deepEqual(await read(page, kind), {text: 'доб', caretStart: 3, caretEnd: 3});
-      console.log('[PASS] Ctrl+Right accepts one word, Backspace restores prefix and caret', kind);
+      for (const [key, text] of [['Control+ArrowRight', 'добрый '], ['Tab', 'добрый день ']]) {
+        await page.goto(baseUrl + '/' + kind + '.html');
+        await page.click('#editor');
+        await page.waitForTimeout(450);
+        await kb.insertText('доб');
+        const ghost = page.locator('#ru-t9-extension-host .is-open[data-ghost-mode]');
+        await ghost.waitFor({state: 'visible', timeout: 5000});
+        await kb.press(key);
+        assert.deepEqual(await read(page, kind), {text, caretStart: text.length, caretEnd: text.length});
+        assert.ok(await page.locator('#editor').evaluate(el => el === document.activeElement));
+        await kb.press('Backspace');
+        assert.deepEqual(await read(page, kind), {text: 'доб', caretStart: 3, caretEnd: 3});
+        console.log('[PASS] Ghost acceptance, focus, caret and Backspace', kind, key);
+      }
     }
   } finally {
     await page.close();
