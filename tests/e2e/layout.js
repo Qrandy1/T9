@@ -182,6 +182,19 @@ async function viewCases(context, baseUrl, worker, read) {
         assert.deepEqual(await read(page, kind), {text: 'доб', caretStart: 3, caretEnd: 3});
         console.log('[PASS] Ghost acceptance, focus, caret and Backspace', kind, key);
       }
+      await page.goto(baseUrl + '/' + kind + '.html');
+      await page.click('#editor');
+      await page.waitForTimeout(450);
+      await kb.insertText('я текст');
+      await kb.press('Home');
+      await kb.press('ArrowRight');
+      await kb.insertText(' доб');
+      await page.locator('#ru-t9-extension-host .t9-popup.is-open').waitFor({state: 'visible', timeout: 5000});
+      const text = 'я доб текст';
+      assert.deepEqual(await read(page, kind), {text, caretStart: 5, caretEnd: 5});
+      await kb.press('Control+ArrowRight');
+      assert.deepEqual(await read(page, kind), {text, caretStart: 6, caretEnd: 6});
+      console.log('[PASS] Ctrl+Right moves to the next existing word without accepting', kind);
     }
   } finally {
     await page.close();
