@@ -26,6 +26,19 @@ async function run() {
     'сделать выводы', 'получить результаты', 'принять решения', 'играть роли', 'не принимать участия',
     'не иметь значения', 'не получить поддержки', 'не задать вопросов', 'в репке'
   ]) await check(phrase);
+  for (const phrase of [
+    'CMake', 'rustup', 'uvicorn', 'zsh', 'ngrok', 'код на шарпе', 'он в конфе', 'наш фронтендер',
+    'QBasic', 'PInvoke', 'RStudio', 'JMeter', 'GParted', 'ZBrush', 'QMake', 'OCaml',
+    'swc', 'gdb', 'ldd', 'lsp', 'npx', 'xclip', 'dwm', 'xargs', 'pylint', 'pytest', 'wget',
+    'axios', 'pygame', 'scipy', 'Django', 'Zotero', 'podman', 'Vite', 'Whisper', 'Gemma', 'Mixtral',
+    'на рейве', 'на тайпе', 'мой бэкендер', 'в админке', 'в джире', 'опытный фулстекер'
+  ]) await check(phrase);
+  for (const [phrase, expected] of [
+    ['HEllo', 'hello'], ['ПРивет', 'привет'], ['ghbdtn', 'привет'], ['recieve', 'receive'],
+    ['teh', 'the'], ['tommorow', 'tomorrow'], ['в окен', 'окне'], ['на рбаоте', 'работе'],
+    ['на рабте', 'работе'], ['в мсокве', 'москве']
+  ]) await check(phrase, expected);
+  console.log('✓ Technical names, inflections, case and genuine typos');
   console.log('✓ Two isolated substitutions and preservation of valid forms');
 }
 run().catch(err => { console.error(err); process.exitCode = 1; });

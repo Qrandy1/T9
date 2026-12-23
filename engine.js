@@ -707,6 +707,8 @@
     FUZZY_SCORE_COST_SLOPE: 2.45, // Вес штрафа adjCost в итоговом fuzzy-скоре
     FUZZY_EDGE_EDIT_BONUS: 0.55, // Бонус уверенности для 1-замены в первой/последней букве при точном остальном совпадении
     FUZZY_OOV_PREFIX_DOM_FACTOR: 1.0, // Фактор доминирования префикса для уверенной 1-edit правки OOV-слова
+    FUZZY_EN_RARE_SUB_FREQ: 3000, // Редкая цель при замене согласной внутри английского слова
+    FUZZY_EN_RARE_SUB_GAP: 1, // Отрыв при конкурирующих одиночных правках
     FUZZY_RU_PAIR_MIN_FREQ: 2000, // Две раздельные замены внутри слова с одной соседней клавишей
     FUZZY_RU_PAIR_FAR_MIN_FREQ: 5000, // Дополнительный запас для далёкой клавиши
     FUZZY_RU_PAIR_SCORE_GAP: 1, // Отрыв от следующей отличающейся цели
@@ -12707,6 +12709,11 @@
     state.inUser = isInUserDict(lowerQuery, normQuery, state.yoMode, state.context);
     state.knownFreq = getBestKnownFrequency(index, lowerQuery, normQuery, state.yoMode);
 
+    // Keep an unknown Pascal-style name intact. Double Shift is still
+    // corrected when the entire lower-case spelling is attested.
+    if (state.isDoubleCapsToken && !state.inUser && !state.knownFreq && /^[A-Z]/.test(rawToken)) {
+      return {autocorrect: null, extras: []};
+    }
     if (state.isDoubleCapsToken && (state.inUser || state.knownFreq >= T9_WEIGHTS.FUZZY_DOUBLE_CAPS_MIN_FREQ)) {
       let fixedWord = lowerQuery;
       if (
@@ -13531,6 +13538,8 @@
         Boolean(ctxMatch && adjCost <= w.ctxAutoMaxCost && effectiveFreq >= w.ctxAutoMinFreq) ||
         (effectiveFreq >= effectiveMinFreq && score >= effectiveAutoMinScore));
 
+    const unconfirmed = protectSlangOpt && !state.knownFreq && !hasBoost &&
+      kindFlags !== 'collapsed' && kindFlags !== 'rollover';
     state.fuzzyCandidates.push({
       word,
       candNorm,
@@ -13539,8 +13548,9 @@
       hasBigram: Boolean(ctxMatch),
       score,
       canAutocorrect,
-      needsRuEvidence: protectSlangOpt && langId === 'ru' && !state.knownFreq && !hasBoost && !ctxMatch &&
-        kindFlags !== 'collapsed' && kindFlags !== 'rollover',
+      checkEnShape: unconfirmed && langId === 'en' && !ctxMatch,
+      checkRuSuffix: unconfirmed && langId === 'ru' && (!ctxMatch || ctxMatch.tier.startsWith('corpus_')),
+      needsRuEvidence: unconfirmed && langId === 'ru' && !ctxMatch,
       edits,
       adjCost
     });
@@ -13959,6 +13969,58 @@
     }
   }
 
+  // Unknown commands and package names often lose a leading consonant
+  // or get rewritten to a much more frequent, unrelated short word.
+  function uncertainEnRewrite(state, best) {
+    const source = state.normQuery;
+    const target = best.candNorm;
+    if (!/^[a-z]+$/.test(source) || source.length > 7) return false;
+    if (source.length <= 4 && !/[aeiouy]/.test(source)) return true;
+    if (best.edits >= 2 && best.adjCost > 0.80 && !/(.)\1/.test(source)) return true;
+    if (source.slice(1) === target && source[0] !== source[1] && /^[^aeiouy]{2}/.test(source)) return true;
+    // A plausible stem with an internal consonant between vowels. Be
+    // conservative for uncommon targets, particularly with competing edits.
+    if (target.length !== source.length || best.edits !== 1 ||
+        best.freq >= T9_WEIGHTS.FUZZY_EN_RARE_SUB_FREQ) return false;
+    let i = 0;
+    while (i < source.length && source[i] === target[i]) i++;
+    if (i === 0 || i >= source.length - 1 || source.slice(i + 1) !== target.slice(i + 1) ||
+        !/[aeiouy]/.test(source[i - 1]) || !/[aeiouy]/.test(source[i + 1]) ||
+        /[aeiouy]/.test(source[i] + target[i])) return false;
+    return best.adjCost >= 0.75 || state.fuzzyCandidates.some(other => other.edits === 1 &&
+      other.candNorm !== target && best.score - other.score < T9_WEIGHTS.FUZZY_EN_RARE_SUB_GAP);
+  }
+
+  function plausibleRuDerivative(state, best) {
+    const source = state.normQuery;
+    const target = best.candNorm;
+    // Productive agent noun in -ер derived from a known stem. A dropped
+    // final consonant would turn it into the prepositional form of the base.
+    if (source.length >= 6 && source.endsWith('ер') && target.endsWith('е')) {
+      const base = target.slice(0, -1);
+      if (source.slice(0, -2).replace(/(.)\1/g, '$1') === base.replace(/(.)\1/g, '$1') &&
+          getBestKnownFrequency(state.index, base, base, state.yoMode)) return true;
+    }
+    // A corpus collocation after a preposition can overrule an equally
+    // plausible local case reading. Keep personal context authoritative.
+    const prep = RU_MORPH_PREPS[state.prevLower];
+    if (prep?.primaryCase !== RU_CASE_PRE || source.length < 5 || source.length > 8 ||
+        !/[бвгджзйклмнпрстфхцчшщ]е$/.test(source) || !/[аеиоуыэюя]/.test(source.slice(0, -2)) ||
+        /(.)\1/.test(source)) return false;
+    if (best.edits > 1) {
+      // Informal -ка formations often compete with an inflection of the base.
+      const base = source.slice(0, -2);
+      if (source.endsWith('ке') && target.startsWith(base) &&
+          getBestKnownFrequency(state.index, base, base, state.yoMode)) return true;
+      return !target.endsWith('е') && !isKnownValidRuWordForm(state, best.word, target, prep.caseMask);
+    }
+    // Preserve consonant clusters in short stems, but still fix swapped,
+    // missing or repeated letters.
+    if (!target.endsWith('е') || !/[бвгджзйклмнпрстфхцчшщ]{2}е$/.test(source)) return false;
+    const stem = source.slice(0, -2);
+    return target === stem + 'е' || (target.length === source.length && target.startsWith(stem));
+  }
+
   // Recover two isolated interior substitutions only when the winner also
   // repairs an unusual consonant cluster. A distant key needs more evidence.
   function confidentRuKeyPair(state, best) {
@@ -13990,7 +14052,9 @@
 
   // Check only the winner, after split and prefix competition. Rejecting a
   // weak rewrite must not promote a weaker candidate. 0.80 covers two swaps.
-  function uncertainRuRewrite(state, best) {
+  function uncertainFuzzyRewrite(state, best) {
+    if (best.checkEnShape) return uncertainEnRewrite(state, best);
+    if (best.checkRuSuffix && plausibleRuDerivative(state, best)) return true;
     if (!best.needsRuEvidence) return false;
     const source = state.normQuery;
     const target = best.candNorm;
@@ -14053,7 +14117,7 @@
       }
     }
 
-    if (!autocorrect && bestFuzzy && bestFuzzy.canAutocorrect && !uncertainRuRewrite(state, bestFuzzy)) {
+    if (!autocorrect && bestFuzzy && bestFuzzy.canAutocorrect && !uncertainFuzzyRewrite(state, bestFuzzy)) {
       const bfNorm = bestFuzzy.candNorm || normalizeWithFold(bestFuzzy.word, state.foldCfg);
       const bestPrefixNorm =
         state.opts.bestPrefixWord ? normalizeWithFold(state.opts.bestPrefixWord, state.foldCfg) : '';
