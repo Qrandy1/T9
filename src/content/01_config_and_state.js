@@ -662,6 +662,7 @@
   }
 
   function resetRuntimeState() {
+    pendingContinuation = null;
     latestRequestId += 1;
     layoutEpoch += 1;
     latestAutocorrectRequestId += 1;

@@ -405,11 +405,27 @@
     return spanRange;
   }
 
+  // Firefox can move a ProseMirror caret from the end of a text node
+  // to the equivalent boundary immediately after it in its parent paragraph.
+  // Do not mutate the native selection or cross a mark, atom or line break.
+  function editorRange(root, sel) {
+    const range = sel.getRangeAt(0);
+    const {startContainer, startOffset} = range;
+    if (!range.collapsed || startContainer.nodeType !== 1 || !startOffset ||
+        !root.classList?.contains('ProseMirror')) return range;
+    const text = startContainer.childNodes[startOffset - 1];
+    if (text?.nodeType !== 3 || !text.length) return range;
+    const caret = range.cloneRange();
+    caret.setStart(text, text.length);
+    caret.collapse(true);
+    return caret;
+  }
+
   function getContentEditableTokenBeforeCursor(root) {
     const sel = getSelectionForNode(root);
     if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return null;
 
-    const caretRange = sel.getRangeAt(0);
+    const caretRange = editorRange(root, sel);
     if (!root.contains(caretRange.startContainer)) return null;
 
     const forwardSegments = collectForwardSegments(root, caretRange, 64);

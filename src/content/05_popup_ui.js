@@ -190,6 +190,9 @@
       .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-item-right {
         gap: 2px;
       }
+      .t9-popup[data-ghost-mode="inline"][data-narrow="true"] .t9-item-right {
+        display: none;
+      }
       .t9-popup[data-layout="ghost"][data-ghost-mode="inline"] .t9-badge {
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
         font-size: 10px;
@@ -1511,7 +1514,7 @@
     const isNonZeroRect = (r) => Boolean(r && (r.height > 0 || r.top > 0 || r.left > 0));
     const sel = getSelectionForNode(root);
     if (sel && sel.rangeCount > 0) {
-      const rawRange = sel.getRangeAt(0);
+      const rawRange = editorRange(root, sel);
       if (typeof root.contains !== 'function' || root.contains(rawRange.startContainer)) {
         const range = rawRange.cloneRange();
         range.collapse(true);
@@ -1659,7 +1662,7 @@
     }
     const sel = getSelectionForNode(target.el);
     if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
-    const caretRange = sel.getRangeAt(0);
+    const caretRange = editorRange(target.el, sel);
     const sc = caretRange.startContainer;
     if (sc && sc.nodeType === 3) {
       const textAfter = (sc.data || '').slice(caretRange.startOffset);
@@ -1720,7 +1723,7 @@
         bottom = Math.min(bottom, y + node.clientHeight * sy);
       }
     }
-    if (caret.left < left - 1 || caret.top < top - 1 || caret.bottom > bottom + 1) return -1;
+    if (caret.left < left - 1 || caret.left >= right || caret.top < top - 1 || caret.bottom > bottom + 1) return -1;
     return right - caret.left;
   }
 
@@ -1734,6 +1737,7 @@
     const inline = popupEl.getAttribute('data-ghost-mode') === 'inline';
     if (inline && room < 44) return false;
     const word = popupEl.querySelector('.is-active .t9-word');
+    if (suggestions.length && !word && !popupEl.querySelector('.t9-word')) return false;
     if (word) {
       const box = word.getBoundingClientRect();
       if (!ghostVisible(word) || !box.width || !box.height) return false;
@@ -1811,7 +1815,9 @@
         const scale = target.el.offsetHeight ? fieldRect.height / target.el.offsetHeight : 1;
         popupEl.style.transformOrigin = 'top left';
         popupEl.style.transform = `scale(${scale})`;
-        popupEl.style.maxWidth = `${Math.floor(roomRight / scale)}px`;
+        const width = Math.floor(roomRight / scale);
+        popupEl.setAttribute('data-narrow', String(width < 120));
+        popupEl.style.maxWidth = `${width}px`;
         popupEl.setAttribute('data-placement', 'inline');
         const word = popupEl.querySelector('.is-active .t9-word');
         const lineHeight = word?.offsetHeight * scale || caretRect.height;
@@ -1828,6 +1834,7 @@
       popupEl.setAttribute('data-ghost-mode', 'chip');
       gap = 4;
     } else {
+      stopWatchingGhostGeometry();
       popupEl.removeAttribute('data-ghost-mode');
     }
 

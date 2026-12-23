@@ -517,7 +517,7 @@
     } else {
       const sel = getSelectionForNode(target.el);
       if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
-      const caretRange = sel.getRangeAt(0);
+      const caretRange = editorRange(target.el, sel);
       if (!target.el.contains(caretRange.startContainer)) return false;
 
       const len = rec.insertedText.length;
@@ -843,9 +843,35 @@
     const generation = ++latestRequestId;
     requestAnimationFrame(() => {
       if (generation === latestRequestId && !composing && isTargetFocused(target)) {
+        pendingContinuation = null;
         updateForTarget(target, { ignoreDismissed: true });
       }
     });
+  }
+
+  // A single typed letter can consume the head of an already visible tail.
+  // Keep just that candidate across the edit, never a correction or a list.
+  let pendingContinuation = null;
+  function captureContinuation(event) {
+    if (isProgrammaticEdit || composing || event.isComposing || isFromOwnHost(event)) return;
+    if (event.inputType === 'insertCompositionText' || event.inputType === 'insertFromComposition') return;
+    pendingContinuation = null;
+    if (!isOpen || currentMode !== 'prefix' || selectedIndex !== 0 || !lastRenderedPrefix ||
+        !suggestions[0] || !activeTarget || !suggestionContext ||
+        popupEl?.getAttribute('data-ghost-mode') !== 'inline' ||
+        (event.type !== 'compositionstart' && event.inputType !== 'insertText')) return;
+    const {el, kind} = activeTarget;
+    if (previewOnly(el) || !suggestionContext()) return;
+    const text = kind === 'input' ? el.value : el.textContent;
+    if (!text.endsWith(lastRenderedPrefix) || (kind === 'input' && el.selectionStart !== text.length)) return;
+    pendingContinuation = {el, text, prefix:lastRenderedPrefix, word:suggestions[0], source:suggestionSources[0]};
+    if (event.type === 'beforeinput') {
+      const pending = pendingContinuation;
+      // A page can cancel beforeinput without ever dispatching input.
+      requestAnimationFrame(() => {
+        if (pendingContinuation === pending) pendingContinuation = null;
+      });
+    }
   }
 
   // Slate may cancel beforeinput and commit through React without a DOM input.
@@ -867,6 +893,8 @@
     if (suggestionContext && event.inputType === 'insertText' && !event.isComposing) continueSuggestionView();
     if (suggestionContext) hidePopup(true);
     if (event.isComposing || composing) return;
+    const continuation = pendingContinuation;
+    pendingContinuation = null;
     if (selToolbarOpen) hideSelectionToolbar(true);
 
     const rawNode = getEventTarget(event);
@@ -982,7 +1010,10 @@
       refreshAfterRender(target);
       return;
     }
-    updateForTarget(target, { ignoreDismissed: true });
+    const appended = continuation && continuation.el === target.el && event.data?.length === 1 &&
+      ['insertText','insertCompositionText','insertFromComposition'].includes(event.inputType) &&
+      (target.kind === 'input' ? target.el.value : target.el.textContent) === continuation.text + event.data;
+    updateForTarget(target, {ignoreDismissed:true, continuation:appended ? continuation : null});
   }
 
   let composing = false;
@@ -1020,6 +1051,13 @@
 
     if (!isExtensionActiveOnSite(targetNode)) return;
 
+    // Escape also cancels a query that has not painted yet. In Slate let
+    // the editor handle the native key while dropping our read-only preview.
+    if (event.key === 'Escape' && !composing && (!isOpen || previewOnly(targetNode))) {
+      latestRequestId += 1;
+      pendingContinuation = null;
+      if (isOpen || suggestionContext) hidePopup(true);
+    }
     if (composing || previewOnly(targetNode) || event.key === 'AltGraph' ||
         (event.getModifierState && event.getModifierState('AltGraph'))) return;
     if (suggestionContext && !suggestionContext()) hidePopup(true);
@@ -1691,6 +1729,7 @@
 
   function handleFocusOut(event) {
     if (isFromOwnHost(event)) return;
+    pendingContinuation = null;
     finishSuggestionView('closed');
     composing = false;
     if (suggestionContext) hidePopup(true);
@@ -1742,12 +1781,15 @@
   }
 
   let ghostObserver = null;
+  let ghostStyleObserver = null;
   let ghostField = null;
   const ghostRoots = [];
 
   function stopWatchingGhostGeometry() {
     ghostObserver?.disconnect();
     ghostObserver = null;
+    ghostStyleObserver?.disconnect();
+    ghostStyleObserver = null;
     ghostField = null;
     for (const root of ghostRoots) root.removeEventListener?.('scroll', handleScrollEvent, true);
     ghostRoots.length = 0;
@@ -1758,13 +1800,21 @@
     stopWatchingGhostGeometry();
     ghostField = el;
     if (typeof ResizeObserver === 'function') {
-      ghostObserver = new ResizeObserver(() => {
+      const reposition = () => {
         if (ghostField === el && isOpen) {
           mirrorStyleCache = null;
           scheduleReposition();
         }
-      });
+      };
+      ghostObserver = new ResizeObserver(reposition);
       ghostObserver.observe(el);
+      // An ancestor may clip the caret or change CSS zoom without resizing
+      // the editor's own content box. Only observe while Ghost is open.
+      ghostStyleObserver = new MutationObserver(reposition);
+      for (let node = ghostParent(el); node; node = ghostParent(node)) {
+        ghostObserver.observe(node);
+        ghostStyleObserver.observe(node, {attributes:true, attributeFilter:['style','class']});
+      }
     }
     // Element scroll events do not cross a shadow boundary.
     for (let root = el.getRootNode?.(); root?.host; root = root.host.getRootNode()) {
@@ -1850,9 +1900,11 @@
       }
     }, true);
     document.addEventListener('beforeinput', captureSpeedBefore, true);
+    document.addEventListener('beforeinput', captureContinuation, true);
     document.addEventListener('beforeinput', handlePreviewInput, true);
     document.addEventListener('input', handleInput, true);
     document.addEventListener('compositionstart', event => {
+      captureContinuation(event);
       captureSpeedBefore(event);
       speedComposition = speedBefore;
       speedBefore = null;
@@ -1863,7 +1915,18 @@
       hidePopup(true);
     }, true);
     document.addEventListener('selectionchange', () => {
-      if (!isProgrammaticEdit && suggestionContext && !suggestionContext()) hidePopup(true);
+      if (isProgrammaticEdit || !suggestionContext || suggestionContext()) return;
+      hidePopup(true);
+      // ProseMirror may also replace the text node during reconciliation.
+      // Never reuse a reply bound to the detached node. Query the new range.
+      const el = getDeepActiveElement();
+      if (!composing && el?.classList?.contains('ProseMirror')) {
+        const sel = getSelectionForNode(el);
+        if (sel?.rangeCount && sel.isCollapsed && el.contains(sel.focusNode) &&
+            sel.focusNode.nodeType === 1 && editorRange(el, sel).startContainer.nodeType === 3) {
+          refreshAfterRender({kind:'contenteditable', el});
+        }
+      }
     }, true);
     document.addEventListener('compositionend', handleCompositionEnd, true);
     document.addEventListener('keydown', handleKeyDown, true);

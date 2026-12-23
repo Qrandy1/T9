@@ -75,6 +75,35 @@ async function run() {
     await tick(50);
     assert.equal(messages.filter(m => m.type === 'T9_QUERY' && m.prefix === 'доб').length, 1);
   }
+  const original = clientChrome.runtime.sendMessage;
+  const held = [];
+  clientChrome.runtime.sendMessage = (message, reply) => {
+    if (message.type === 'T9_QUERY') held.push(reply);
+    else original(message, reply);
+  };
+  const append = data => {
+    event('beforeinput', {inputType:'insertText', data});
+    editor.value += data;
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+    event('input', {inputType:'insertText', data});
+  };
+  const popup = getHost().shadowRoot.querySelector('.t9-popup');
+  append('р');
+  assert.ok(popup.classList.contains('is-open'), 'Do not flash off between matching letters');
+  assert.equal(popup.querySelector('.t9-rest').textContent, 'ый');
+  append('ы');
+  assert.equal(popup.querySelector('.t9-rest').textContent, 'й');
+  held[1]({ok:true, suggestions:['добрым']});
+  held[0]({ok:true, suggestions:['доброго']});
+  assert.equal(popup.querySelector('.t9-rest').textContent, 'м');
+  append('й');
+  assert.ok(!popup.classList.contains('is-open'), 'Diverging input must drop the old tail immediately');
+  key('Escape');
+  held[2]({ok:true, suggestions:['добрый день']});
+  assert.ok(!popup.classList.contains('is-open'), 'Pending response must not reopen after Escape');
+  assert.equal(key('Tab'), false);
+  assert.equal(editor.value, 'добрый');
+  clientChrome.runtime.sendMessage = original;
   await set({ghostDisplay: 'auto'});
   assert.equal(await show('доб текст', 'добрый день', 3), 'chip');
   await set({popupLayout: 'vertical', ghostDisplay: 'long'});

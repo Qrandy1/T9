@@ -160,7 +160,7 @@
     }
     const sel = getSelectionForNode(target.el);
     if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return null;
-    const caretRange = sel.getRangeAt(0);
+    const caretRange = editorRange(target.el, sel);
     if (!target.el.contains(caretRange.startContainer)) return null;
     const segments = collectBackwardSegments(target.el, caretRange, 64);
     return `ce:${segments.map((s) => s.text).join('')}`;
@@ -176,12 +176,12 @@
     }
     const sel = getSelectionForNode(el);
     if (!sel || !sel.rangeCount) return () => false;
-    const {startContainer, startOffset, endContainer, endOffset} = sel.getRangeAt(0);
+    const {startContainer, startOffset, endContainer, endOffset} = editorRange(el, sel);
     const text = el.textContent;
     return () => {
       const current = getSelectionForNode(el);
       if (!isTargetFocused(target) || !current || !current.rangeCount || el.textContent !== text) return false;
-      const range = current.getRangeAt(0);
+      const range = editorRange(el, current);
       return range.startContainer === startContainer && range.startOffset === startOffset &&
         range.endContainer === endContainer && range.endOffset === endOffset;
     };
@@ -194,7 +194,7 @@
       (settings.popupLayout !== 'ghost' || ghostStillVisible(target));
   }
 
-  function updateForTarget(target, { ignoreDismissed = false } = {}) {
+  function updateForTarget(target, { ignoreDismissed = false, continuation = null } = {}) {
     if (popupDelayTimer) {
       clearTimeout(popupDelayTimer);
       popupDelayTimer = null;
@@ -462,6 +462,28 @@
       currentAutocorrectReason = null;
       hidePopup();
       return;
+    }
+
+    if (continuation && settings.popupLayout === 'ghost' && wantSuggestions &&
+        !wordInfo.isMidWord && !wordInfo.snippet && wordInfo.mode === 'prefix' &&
+        wordInfo.prefix.length === continuation.prefix.length + 1 &&
+        wordInfo.prefix.startsWith(continuation.prefix) && continuation.word.startsWith(wordInfo.prefix) &&
+        continuation.word.length > wordInfo.prefix.length &&
+        !ignoredWordsSet.has(continuation.word.toLowerCase())) {
+      const context = suggestionContext;
+      activeTarget = target;
+      suggestions = [continuation.word];
+      suggestionSources = [continuation.source];
+      selectedIndex = 0;
+      isOpen = true;
+      renderSuggestions(wordInfo.prefix, '');
+      positionPopup(target, wordInfo.wordRange || null);
+      // A suppressed short tail must not cancel the fresh query for this token.
+      if (!isOpen) suggestionContext = context;
+      else {
+        markUsagePopupShown(target, wordInfo, 'prefix');
+        observeSuggestionView(target, wordInfo);
+      }
     }
 
     const executeQuery = () => {
