@@ -183,4 +183,4 @@ async function editorMatrix(baseUrl, {context, serviceWorker, firefoxDir}) {
   }
 }
 
-module.exports = {editorCase, editorMatrix};
+module.exports = {editorCase, editorMatrix, readModel};

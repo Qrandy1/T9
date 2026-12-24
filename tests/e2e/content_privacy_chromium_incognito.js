@@ -11,6 +11,9 @@ const {chromium}=require('playwright');
 const {installHostProbe,serverFixture,MARKER,PREFIX,TAIL,HOST_ID}=require('./content_privacy');
 const {selectOwnedRendererTarget}=require('./incognito_renderer_target');
 const {resolvePrivateParts}=require('./private_display');
+const {startStaticServer}=require('./run_e2e');
+const {buildFixtures}=require('./build_fixtures');
+const {readModel}=require('./editor_models');
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const dir=path.resolve(__dirname,'../../dist/chrome');
 const labelLog=(name,detail='')=>console.log('[PASS] A3 private',name,detail);
@@ -106,7 +109,7 @@ async function attachRealPrivate(session,server){
   await send('Page.addScriptToEvaluateOnNewDocument',{source:'('+installHostProbe.toString()+')('+JSON.stringify({marker:MARKER,tail:TAIL,hostId:HOST_ID})+')'});
   const navigate=async url=>{
     await send('Page.navigate',{url});
-    await waitFor(()=>evaluate('Boolean(window.__t9PrivacyProbe && document.querySelector("#editor"))').catch(()=>false),'page-world probe and synthetic editor');
+    await waitFor(()=>evaluate('location.href==='+JSON.stringify(url)+' && Boolean(window.__t9PrivacyProbe && document.querySelector("#editor"))').catch(()=>false),'page-world probe and synthetic editor at exact navigation');
     await send('Page.bringToFront');
     await pause(250);
   };
@@ -225,7 +228,9 @@ async function attachRealPrivate(session,server){
   };
 }
 
+const privateQueryCount=(session,tabId)=>session.worker.evaluate(id=>self.__a3PrivateQueries.filter(m=>m.tabId===id&&m.incognito).length,tabId);
 async function scenario(p,session,url,layout,label){
+  const beforeQueries=await privateQueryCount(session,p.tabId);
   await session.worker.evaluate(v=>chrome.storage.local.set({popupLayout:v,ghostDisplay:'inline'}),layout);
   await p.navigate(url);
   await p.typePrefix('#editor',PREFIX);
@@ -281,8 +286,7 @@ async function scenario(p,session,url,layout,label){
   await p.key('Tab','Tab',9);assert.equal(await p.value('#next'),ordinary.word+' ');
   await p.key('Backspace','Backspace',8);assert.equal(await p.value('#next'),'прогр');
   await p.focus('#blur');await p.clean(label+' ordinary acceptance/undo');
-  const count=await session.worker.evaluate(tabId=>self.__a3PrivateQueries.filter(m=>m.tabId===tabId&&m.incognito).length,p.tabId);
-  assert(count>0,label+' no real private sender queries');
+  assert(await privateQueryCount(session,p.tabId)>beforeQueries,label+' no new real private sender queries');
 }
 async function controls(p,session,server){
   await p.navigate(server.originA+'/?positive-control=1');
@@ -302,11 +306,75 @@ async function controls(p,session,server){
   await p.clean('private disabled origin');await p.cleared('private disabled origin');
   await session.worker.evaluate(()=>chrome.storage.local.set({disabledSites:[]}));
 }
+async function editorPrivacy(p,session,baseUrl){
+  await session.worker.evaluate(()=>chrome.storage.local.set({popupLayout:'ghost',ghostDisplay:'inline'}));
+  for(const kind of ['contenteditable','react','quill','prosemirror','slate','shadow-textarea']){
+    const beforeQueries=await privateQueryCount(session,p.tabId);
+    const shadow=kind==='shadow-textarea';
+    await p.navigate(baseUrl+'/'+(shadow?'textarea':kind)+'.html');
+    if(shadow)await p.evaluate(`(()=>{
+      const el=document.getElementById('editor'),host=document.createElement('div');
+      document.body.appendChild(host);host.id='a3-shadow-editor-host';
+      host.attachShadow({mode:'open'}).appendChild(el);
+      el.focus();
+    })()`);
+    const focusEditor=async()=>{
+      if(shadow){
+        await p.evaluate("document.getElementById('a3-shadow-editor-host').shadowRoot.querySelector('#editor').focus()");
+      }else if(kind==='prosemirror'){
+        await p.evaluate("window.__pmView.focus()");
+      }else await p.focus('#editor');
+      await pause(150);
+    };
+    const read=async()=>{
+      if(shadow)return p.evaluate(`(()=>{const h=document.getElementById('a3-shadow-editor-host'),e=h.shadowRoot.querySelector('#editor');return {dom:e.value,model:e.value,submitted:e.value,focused:document.activeElement===h&&h.shadowRoot.activeElement===e,selection:[e.selectionStart,e.selectionEnd]}})()`);
+      if(kind==='contenteditable')return p.evaluate(`(()=>{const e=document.getElementById('editor'),s=getSelection();const r=s?.rangeCount?s.getRangeAt(0):null;let start=null,end=null;
+        if(r&&e.contains(r.startContainer)&&e.contains(r.endContainer)){const pos=(n,o)=>{const a=document.createRange();a.selectNodeContents(e);a.setEnd(n,o);return a.toString().length};start=pos(r.startContainer,r.startOffset);end=pos(r.endContainer,r.endOffset);}
+        const text=e.textContent.replace(/\u00a0/g,' ');return {dom:text,model:text,submitted:text,focused:document.activeElement===e,selection:[start,end]}})()`);
+      return p.evaluate('('+readModel.toString()+')('+JSON.stringify(kind)+')');
+    };
+    const verify=async(expected,focus=true)=>{
+      await pause(200);const state=await read();
+      assert.deepEqual([state.dom,state.model,state.submitted],[expected,expected,expected],kind+' DOM/model/serialized consistency');
+      if(focus){
+        assert.equal(state.focused,true,kind+' lost focus');
+        assert.deepEqual(state.selection,[expected.length,expected.length],kind+' caret changed');
+      }
+    };
+    await focusEditor();await p.insert(PREFIX);
+    await verify(PREFIX);
+    await p.waitRenderer(w=>w===MARKER,kind+' actual private personal Ghost');
+    labelLog(kind+' private personal Ghost visible');
+    await p.clean(kind+' host probe before Escape');
+    await p.key('Escape','Escape',27);await verify(PREFIX);
+    await p.cleared(kind+' Escape clears renderer');
+    await p.clean(kind+' after Escape');
+    await focusEditor();await p.key('End','End',35);await p.key('Backspace','Backspace',8);
+    await p.insert(PREFIX.slice(-1));await verify(PREFIX);
+    await p.waitRenderer(w=>w===MARKER,kind+' before native Tab');
+    await p.clean(kind+' just before native Tab');
+    // Keep Slate's deliberate preview-only contract; it must not insert the
+    // suggestion. Other supported editors must accept and undo faithfully.
+    await p.key('Tab','Tab',9);
+    if(kind==='slate'){
+      await verify(PREFIX,false);await p.clean(kind+' preview-only native Tab');
+    }else{
+      await verify(MARKER+' ');await p.key('Backspace','Backspace',8);await verify(PREFIX);
+      labelLog(kind+' native Tab and undo + model consistency');
+    }
+    await p.evaluate('document.activeElement?.blur()');
+    if(shadow)await p.evaluate("document.getElementById('a3-shadow-editor-host').shadowRoot.activeElement?.blur()");
+    await pause(150);await p.resetProbe();await p.clean(kind+' after blur no stale UI');
+    await p.cleared(kind+' blur');
+    assert(await privateQueryCount(session,p.tabId)>beforeQueries,kind+' no new real private sender query');
+  }
+}
 async function main(){
   const profile=await fs.mkdtemp(path.join(os.tmpdir(),'t9-private-a3-'));
-  let session,server,p;
+  let session,server,editorServer,p;
   try{
     server=await serverFixture();
+    await buildFixtures();editorServer=await startStaticServer();
     session=await launch(profile);
     await allowPrivate(session);
     await session.context.close();session=null;await pause(300);
@@ -335,14 +403,15 @@ async function main(){
       ['horizontal',server.originA,'A list'],['ghost',server.originB,'B Ghost'],
       ['horizontal',server.originB,'B list spoofed host'],['ghost',server.originA,'A Ghost spoofed host']
     ])await scenario(p,session,origin+(name.includes('spoofed')?'/?spoof=1':''),layout,name);
+    await editorPrivacy(p,session,editorServer.baseUrl);
     await p.close();p=null;await pause(1400);
     const after=await session.worker.evaluate(k=>chrome.storage.local.get(k),dataKeys);
     assert.deepEqual(after,storageBefore,'private UI session altered normal stored categories');
     labelLog('private close + normal storage unchanged for tracked categories');
-    console.log('REAL CHROMIUM PRIVATE A3 HOST DOM PRIVACY CHECKS PASSED (four origin/layout combinations)');
+    console.log('REAL CHROMIUM PRIVATE A3 HOST DOM PRIVACY CHECKS PASSED (four origin/layout combinations + six editor fixtures)');
   }finally{
     try{if(p)await p.close().catch(()=>{});if(session)await session.context.close();}
-    finally{server?.close();await fs.rm(profile,{recursive:true,force:true});}
+    finally{server?.close();editorServer?.server.close();await fs.rm(profile,{recursive:true,force:true});}
   }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
