@@ -63,6 +63,7 @@ class MockNode {
 
 class MockText extends MockNode {
   constructor(d = '') { super(3); this.data = String(d); }
+  get length() { return this.data.length; }
   get nodeValue() { return this.data; }
   set nodeValue(v) { this.data = String(v); }
   get textContent() { return this.data; }
@@ -618,6 +619,49 @@ async function run() {
     doc.body.removeChild(editor);
   }
   console.log('✓ EDC-02 original location, moved caret and replaced DOM node');
+
+  // EDC-07: the real Firefox/ProseMirror caret may be at (paragraph, 1)
+  // rather than (text node, text length), an equivalent DOM boundary.
+  // Never normalize a non-ProseMirror selection or reach through markup.
+  for (const boundary of ['text', 'pm-parent', 'ordinary-parent', 'pm-mark']) {
+    const editor = doc.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    if (boundary !== 'ordinary-parent') editor.classList.add('ProseMirror');
+    const p = doc.createElement('p'), tn = doc.createTextNode('сревер');
+    p.appendChild(tn); editor.appendChild(p); doc.body.appendChild(editor);
+    editor.focus();
+    doc.getSelection().collapse(tn, tn.length);
+    heldAutocorrect = {};
+    const space = new MockEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    editor.dispatchEvent(space);
+    assert(!space.defaultPrevented, boundary + ': async path');
+    tn.data += ' ';
+    doc.getSelection().collapse(tn, tn.length);
+    editor.dispatchEvent(new MockEvent('input', { bubbles: true, inputType: 'insertText', data: ' ' }));
+    assert(await waitUntil(() => Boolean(heldAutocorrect.release), 5000), boundary + ': reply queued');
+    const held = heldAutocorrect;
+    heldAutocorrect = null;
+    held.release();
+    await tick(50);
+    assert.equal(tn.data, 'сервер ', boundary + ': positive correction control');
+    if (boundary === 'pm-mark') {
+      const strong = doc.createElement('strong');
+      p.removeChild(tn); strong.appendChild(tn); p.appendChild(strong);
+    }
+    if (boundary !== 'text') doc.getSelection().collapse(p, 1);
+    const back = new MockEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
+    editor.dispatchEvent(back);
+    const shouldRestore = boundary === 'text' || boundary === 'pm-parent';
+    assert.equal(back.defaultPrevented, shouldRestore, boundary + ': native key consumption');
+    assert.equal(tn.data, shouldRestore ? 'сревер ' : 'сервер ', boundary + ': text');
+    if (shouldRestore) {
+      const selection = doc.getSelection().getRangeAt(0);
+      assert.equal(selection.startContainer, tn);
+      assert.equal(selection.startOffset, 7);
+    }
+    doc.body.removeChild(editor);
+  }
+  console.log('✓ EDC-07 equivalent ProseMirror boundaries and markup/ordinary-editor guards');
 }
 
 run().catch((err) => {

@@ -752,7 +752,7 @@
     if (lastAutocorrect.kind === 'contenteditable' && target.kind === 'contenteditable') {
       const sel = getSelectionForNode(target.el);
       if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
-      const caretRange = sel.getRangeAt(0);
+      const caretRange = editorRange(target.el, sel);
       if (!target.el.contains(caretRange.startContainer)) return false;
 
       const len = expectedSlice.length;

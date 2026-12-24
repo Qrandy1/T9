@@ -2575,58 +2575,58 @@ Backspace)");if(wasSnippet&&undoSnippetId){sendBackgroundMessage({type:"T9_RECOR
 reason:undoReason},res=>{if(!options.skipAdaptiveToast&&settings.adaptiveAutocorrect!==false&&settings.showAutocorrectToast&&res&&res.adaptive&&
 res.adaptive.suppressedNow){showStatusToast("Замена отключена",1600)}})}if(!wasSnippet&&!isComma&&settings.learnOnUndo){sendBackgroundMessage(
 {type:"T9_LEARN_WORD",word:originalWord,source:"undo"},()=>{})}return true}if(lastAutocorrect.kind==="contenteditable"&&target.kind==="conte\
-nteditable"){const sel=getSelectionForNode(target.el);if(!sel||sel.rangeCount===0||!sel.isCollapsed)return false;const caretRange=sel.getRangeAt(
-0);if(!target.el.contains(caretRange.startContainer))return false;const len=expectedSlice.length;const maxChars=fromToastClick?len+FAST_TYPING_ASYNC_MAX_AFTER+
-16:len+16;const maxSpaces=fromToastClick?16:3;const segments=collectBackwardSegments(target.el,caretRange,maxChars,maxSpaces);const rawBack=segments.
-map(s=>s.text).join("");const normBack=rawBack.replace(/\u00A0/g," ");let replaceTotalLen=len;let rawTypedAfter="";if(fromToastClick){const idx=normBack.
-endsWith(expectedSlice)?normBack.length-len:normBack.lastIndexOf(expectedSlice);if(idx<0)return false;const afterLen=normBack.length-(idx+len);
-if(afterLen<0||afterLen>FAST_TYPING_ASYNC_MAX_AFTER)return false;if(afterLen>0&&/[\r\n]/.test(normBack.slice(idx+len)))return false;if(afterLen>
-0&&idx>0&&WORD_CHAR_RE.test(normBack[idx-1]))return false;replaceTotalLen=len+afterLen;rawTypedAfter=afterLen>0?rawBack.slice(rawBack.length-
-afterLen):""}else{const normalizedTail=normBack.slice(-len);if(normalizedTail!==expectedSlice)return false}const undoRange=buildRangeForSuffix(
-segments,caretRange,replaceTotalLen);if(!undoRange)return false;const originalWord=lastAutocorrect.originalWord;const replacedWord=lastAutocorrect.
-replacedWord;const undoLogId=lastAutocorrect.logId;const undoActionId=lastAutocorrect.actionId||undoLogId;const undoSnippetId=lastAutocorrect.
-snippetMetricId;const undoReason=lastAutocorrect.reason||"";const wasSnippet=lastAutocorrect.isSnippet;const isComma=Boolean(lastAutocorrect.
-isComma);const commaUndoSig=lastAutocorrect.undoSigOverride||null;if(isComma&&undoRange.startContainer!==undoRange.endContainer)return false;
-const restore=()=>replaceContentEditableText(target.el,undoRange,restored+rawTypedAfter);if(!(isComma?withPunctuationScroll(target.el,restore):
-restore()))return false;const delta=countChars(originalWord)-countChars(replacedWord);if(wasSnippet)excludeSpeedEdit(target,delta);else recordSpeed(
-target,0,delta);if(isComma)rememberPunctuationUndo(lastAutocorrect);const ceToken=!isComma?getContentEditableTokenBeforeCursor(target.el):null;
-undoneSignature=isComma&&commaUndoSig?commaUndoSig:ceToken?getFieldSignature(target,ceToken):null;lastAutocorrect=null;layoutEpoch+=1;latestAutocorrectRequestId+=
-1;pendingAutoTrigger=null;cancelPendingLateEdit(undoLogId);hidePopup();hideAutocorrectToast(true);debugLog(isComma?"Отмена умной запятой CE \
-(Backspace)":"Отмена автозамены CE (Backspace)");if(wasSnippet&&undoSnippetId){sendBackgroundMessage({type:"T9_RECORD_USAGE_\
-EVENT",kind:"snippet_undone",id:undoSnippetId},()=>{})}else if(!wasSnippet&&!isComma){sendBackgroundMessage({type:"T9_MARK_AUTOCORRECT_UNDO",
-id:undoLogId,actionId:undoActionId,original:originalWord,replaced:replacedWord,reason:undoReason},res=>{if(!options.skipAdaptiveToast&&settings.
-adaptiveAutocorrect!==false&&settings.showAutocorrectToast&&res&&res.adaptive&&res.adaptive.suppressedNow){showStatusToast("Замена отключена",
-1600)}})}if(!wasSnippet&&!isComma&&settings.learnOnUndo){sendBackgroundMessage({type:"T9_LEARN_WORD",word:originalWord,source:"undo"},()=>{})}
-return true}return false}function refreshAfterRender(target){const generation=++latestRequestId;requestAnimationFrame(()=>{if(generation===latestRequestId&&
-!composing&&isTargetFocused(target)){pendingContinuation=null;updateForTarget(target,{ignoreDismissed:true})}})}let pendingContinuation=null;
-function captureContinuation(event){if(event.isTrusted===false)return;if(isProgrammaticEdit||composing||event.isComposing||isFromOwnHost(event))
-return;if(event.inputType==="insertCompositionText"||event.inputType==="insertFromComposition")return;pendingContinuation=null;if(!isOpen||currentMode!==
-"prefix"||selectedIndex!==0||!lastRenderedPrefix||!suggestions[0]||!activeTarget||!suggestionContext||popupEl?.getAttribute("data-ghost-mode")!==
-"inline"||event.type!=="compositionstart"&&event.inputType!=="insertText")return;const{el,kind}=activeTarget;if(previewOnly(el)||!suggestionContext())
-return;const text=kind==="input"?el.value:el.textContent;if(!text.endsWith(lastRenderedPrefix)||kind==="input"&&el.selectionStart!==text.length)
-return;pendingContinuation={el,text,prefix:lastRenderedPrefix,word:suggestions[0],source:suggestionSources[0]};if(event.type==="beforeinput"){
-const pending=pendingContinuation;requestAnimationFrame(()=>{if(pendingContinuation===pending)pendingContinuation=null})}}function handlePreviewInput(event){
-if(isProgrammaticEdit||composing||event.isComposing)return;const node=getEventTarget(event);if(!previewOnly(node)||!isExtensionActiveOnSite(
-node))return;const target=resolveEditableTarget(node);if(!target)return;hidePopup(true);refreshAfterRender(target)}function handleInput(event){
-if(isProgrammaticEdit)return;if(isFromOwnHost(event))return;if(!["insertText","insertCompositionText","insertFromComposition"].includes(event.
-inputType))layoutEpoch+=1;checkSpaNavigation();if(suggestionContext&&event.inputType==="insertText"&&!event.isComposing)continueSuggestionView();
-if(suggestionContext)hidePopup(true);if(event.isComposing||composing)return;const continuation=pendingContinuation;pendingContinuation=null;
-if(selToolbarOpen)hideSelectionToolbar(true);const rawNode=getEventTarget(event);const target=resolveEventEditableTarget(rawNode);if(!isExtensionActiveOnSite(
-rawNode||target&&target.el)){resetRuntimeState();return}if(!target||!isContextTargetAllowed(target)){resetRuntimeState();return}if(event.isTrusted===
-false){latestAutocorrectRequestId+=1;layoutEpoch+=1;pendingAutoTrigger=null;pendingContinuation=null;lastAutocorrect=null;lastAcceptedSuggestion=
-null;watchTargetAttributes(target.el);updateForTarget(target,{ignoreDismissed:true});return}recordTypingBurstActivity(target,event);if(target&&
-event.inputType!=="historyUndo"&&event.inputType!=="historyRedo"){punctuationHistory.delete(target.el);if(punctuationExceptions.has(target.el)&&
-!(target.kind==="input"?target.el.value:target.el.textContent)){punctuationExceptions.delete(target.el)}}if(target&&target.kind==="input")restoreInputSelection(
-target.el,event.inputType);if(event.inputType==="historyUndo"||event.inputType==="historyRedo"||event.inputType==="insertFromPaste"){if(event.
-inputType==="historyUndo")observePunctuationUndo(target);checkPendingLateEdits(target);latestRequestId+=1;layoutEpoch+=1;latestAutocorrectRequestId+=
-1;pendingAutoTrigger=null;lastAutocorrect=null;hidePopup();return}if(!target){resetRuntimeState();return}watchTargetAttributes(target.el);if(pendingAutoTrigger){
-let matchesExpectedTrigger=false;const isFresh=typeof pendingAutoTrigger.createdAt!=="number"||Date.now()-pendingAutoTrigger.createdAt<=1500;
-if(isFresh&&pendingAutoTrigger.el===target.el&&pendingAutoTrigger.kind===target.kind){if(target.kind==="input"){const el=target.el;const val=el.
-value||"";const caret=el.selectionStart;const endWithTrig=pendingAutoTrigger.endWithTrigger;if(typeof caret==="number"&&caret===el.selectionEnd&&
-caret>=endWithTrig&&caret<=endWithTrig+FAST_TYPING_ASYNC_MAX_AFTER&&val.slice(pendingAutoTrigger.start,endWithTrig)===pendingAutoTrigger.slice&&
-(pendingAutoTrigger.expectedContextPrefix==null||val.slice(Math.max(0,pendingAutoTrigger.start-48),pendingAutoTrigger.start)===pendingAutoTrigger.
-expectedContextPrefix)&&!/[\r\n]/.test(val.slice(endWithTrig,caret))){matchesExpectedTrigger=true}}else{const sel=getSelectionForNode(target.
-el);if(sel&&sel.rangeCount>0&&sel.isCollapsed){const caretRange=sel.getRangeAt(0);if(target.el.contains(caretRange.startContainer)){const segs=collectBackwardSegments(
+nteditable"){const sel=getSelectionForNode(target.el);if(!sel||sel.rangeCount===0||!sel.isCollapsed)return false;const caretRange=editorRange(
+target.el,sel);if(!target.el.contains(caretRange.startContainer))return false;const len=expectedSlice.length;const maxChars=fromToastClick?len+
+FAST_TYPING_ASYNC_MAX_AFTER+16:len+16;const maxSpaces=fromToastClick?16:3;const segments=collectBackwardSegments(target.el,caretRange,maxChars,
+maxSpaces);const rawBack=segments.map(s=>s.text).join("");const normBack=rawBack.replace(/\u00A0/g," ");let replaceTotalLen=len;let rawTypedAfter="";
+if(fromToastClick){const idx=normBack.endsWith(expectedSlice)?normBack.length-len:normBack.lastIndexOf(expectedSlice);if(idx<0)return false;
+const afterLen=normBack.length-(idx+len);if(afterLen<0||afterLen>FAST_TYPING_ASYNC_MAX_AFTER)return false;if(afterLen>0&&/[\r\n]/.test(normBack.
+slice(idx+len)))return false;if(afterLen>0&&idx>0&&WORD_CHAR_RE.test(normBack[idx-1]))return false;replaceTotalLen=len+afterLen;rawTypedAfter=
+afterLen>0?rawBack.slice(rawBack.length-afterLen):""}else{const normalizedTail=normBack.slice(-len);if(normalizedTail!==expectedSlice)return false}
+const undoRange=buildRangeForSuffix(segments,caretRange,replaceTotalLen);if(!undoRange)return false;const originalWord=lastAutocorrect.originalWord;
+const replacedWord=lastAutocorrect.replacedWord;const undoLogId=lastAutocorrect.logId;const undoActionId=lastAutocorrect.actionId||undoLogId;
+const undoSnippetId=lastAutocorrect.snippetMetricId;const undoReason=lastAutocorrect.reason||"";const wasSnippet=lastAutocorrect.isSnippet;const isComma=Boolean(
+lastAutocorrect.isComma);const commaUndoSig=lastAutocorrect.undoSigOverride||null;if(isComma&&undoRange.startContainer!==undoRange.endContainer)
+return false;const restore=()=>replaceContentEditableText(target.el,undoRange,restored+rawTypedAfter);if(!(isComma?withPunctuationScroll(target.
+el,restore):restore()))return false;const delta=countChars(originalWord)-countChars(replacedWord);if(wasSnippet)excludeSpeedEdit(target,delta);else
+recordSpeed(target,0,delta);if(isComma)rememberPunctuationUndo(lastAutocorrect);const ceToken=!isComma?getContentEditableTokenBeforeCursor(target.
+el):null;undoneSignature=isComma&&commaUndoSig?commaUndoSig:ceToken?getFieldSignature(target,ceToken):null;lastAutocorrect=null;layoutEpoch+=
+1;latestAutocorrectRequestId+=1;pendingAutoTrigger=null;cancelPendingLateEdit(undoLogId);hidePopup();hideAutocorrectToast(true);debugLog(isComma?
+"Отмена умной запятой CE (Backspace)":"Отмена автозамены CE (Backspace)");if(wasSnippet&&undoSnippetId){sendBackgroundMessage(
+{type:"T9_RECORD_USAGE_EVENT",kind:"snippet_undone",id:undoSnippetId},()=>{})}else if(!wasSnippet&&!isComma){sendBackgroundMessage({type:"T9\
+_MARK_AUTOCORRECT_UNDO",id:undoLogId,actionId:undoActionId,original:originalWord,replaced:replacedWord,reason:undoReason},res=>{if(!options.
+skipAdaptiveToast&&settings.adaptiveAutocorrect!==false&&settings.showAutocorrectToast&&res&&res.adaptive&&res.adaptive.suppressedNow){showStatusToast(
+"Замена отключена",1600)}})}if(!wasSnippet&&!isComma&&settings.learnOnUndo){sendBackgroundMessage({type:"T9_LEARN_WORD",word:originalWord,
+source:"undo"},()=>{})}return true}return false}function refreshAfterRender(target){const generation=++latestRequestId;requestAnimationFrame(
+()=>{if(generation===latestRequestId&&!composing&&isTargetFocused(target)){pendingContinuation=null;updateForTarget(target,{ignoreDismissed:true})}})}
+let pendingContinuation=null;function captureContinuation(event){if(event.isTrusted===false)return;if(isProgrammaticEdit||composing||event.isComposing||
+isFromOwnHost(event))return;if(event.inputType==="insertCompositionText"||event.inputType==="insertFromComposition")return;pendingContinuation=
+null;if(!isOpen||currentMode!=="prefix"||selectedIndex!==0||!lastRenderedPrefix||!suggestions[0]||!activeTarget||!suggestionContext||popupEl?.
+getAttribute("data-ghost-mode")!=="inline"||event.type!=="compositionstart"&&event.inputType!=="insertText")return;const{el,kind}=activeTarget;
+if(previewOnly(el)||!suggestionContext())return;const text=kind==="input"?el.value:el.textContent;if(!text.endsWith(lastRenderedPrefix)||kind===
+"input"&&el.selectionStart!==text.length)return;pendingContinuation={el,text,prefix:lastRenderedPrefix,word:suggestions[0],source:suggestionSources[0]};
+if(event.type==="beforeinput"){const pending=pendingContinuation;requestAnimationFrame(()=>{if(pendingContinuation===pending)pendingContinuation=
+null})}}function handlePreviewInput(event){if(isProgrammaticEdit||composing||event.isComposing)return;const node=getEventTarget(event);if(!previewOnly(
+node)||!isExtensionActiveOnSite(node))return;const target=resolveEditableTarget(node);if(!target)return;hidePopup(true);refreshAfterRender(target)}
+function handleInput(event){if(isProgrammaticEdit)return;if(isFromOwnHost(event))return;if(!["insertText","insertCompositionText","insertFro\
+mComposition"].includes(event.inputType))layoutEpoch+=1;checkSpaNavigation();if(suggestionContext&&event.inputType==="insertText"&&!event.isComposing)
+continueSuggestionView();if(suggestionContext)hidePopup(true);if(event.isComposing||composing)return;const continuation=pendingContinuation;
+pendingContinuation=null;if(selToolbarOpen)hideSelectionToolbar(true);const rawNode=getEventTarget(event);const target=resolveEventEditableTarget(
+rawNode);if(!isExtensionActiveOnSite(rawNode||target&&target.el)){resetRuntimeState();return}if(!target||!isContextTargetAllowed(target)){resetRuntimeState();
+return}if(event.isTrusted===false){latestAutocorrectRequestId+=1;layoutEpoch+=1;pendingAutoTrigger=null;pendingContinuation=null;lastAutocorrect=
+null;lastAcceptedSuggestion=null;watchTargetAttributes(target.el);updateForTarget(target,{ignoreDismissed:true});return}recordTypingBurstActivity(
+target,event);if(target&&event.inputType!=="historyUndo"&&event.inputType!=="historyRedo"){punctuationHistory.delete(target.el);if(punctuationExceptions.
+has(target.el)&&!(target.kind==="input"?target.el.value:target.el.textContent)){punctuationExceptions.delete(target.el)}}if(target&&target.kind===
+"input")restoreInputSelection(target.el,event.inputType);if(event.inputType==="historyUndo"||event.inputType==="historyRedo"||event.inputType===
+"insertFromPaste"){if(event.inputType==="historyUndo")observePunctuationUndo(target);checkPendingLateEdits(target);latestRequestId+=1;layoutEpoch+=
+1;latestAutocorrectRequestId+=1;pendingAutoTrigger=null;lastAutocorrect=null;hidePopup();return}if(!target){resetRuntimeState();return}watchTargetAttributes(
+target.el);if(pendingAutoTrigger){let matchesExpectedTrigger=false;const isFresh=typeof pendingAutoTrigger.createdAt!=="number"||Date.now()-
+pendingAutoTrigger.createdAt<=1500;if(isFresh&&pendingAutoTrigger.el===target.el&&pendingAutoTrigger.kind===target.kind){if(target.kind==="i\
+nput"){const el=target.el;const val=el.value||"";const caret=el.selectionStart;const endWithTrig=pendingAutoTrigger.endWithTrigger;if(typeof caret===
+"number"&&caret===el.selectionEnd&&caret>=endWithTrig&&caret<=endWithTrig+FAST_TYPING_ASYNC_MAX_AFTER&&val.slice(pendingAutoTrigger.start,endWithTrig)===
+pendingAutoTrigger.slice&&(pendingAutoTrigger.expectedContextPrefix==null||val.slice(Math.max(0,pendingAutoTrigger.start-48),pendingAutoTrigger.
+start)===pendingAutoTrigger.expectedContextPrefix)&&!/[\r\n]/.test(val.slice(endWithTrig,caret))){matchesExpectedTrigger=true}}else{const sel=getSelectionForNode(
+target.el);if(sel&&sel.rangeCount>0&&sel.isCollapsed){const caretRange=sel.getRangeAt(0);if(target.el.contains(caretRange.startContainer)){const segs=collectBackwardSegments(
 target.el,caretRange,pendingAutoTrigger.slice.length+FAST_TYPING_ASYNC_MAX_AFTER+4);const normBack=segs.map(s=>s.text).join("").replace(/\u00A0/g,
 " ");const idx=normBack.lastIndexOf(pendingAutoTrigger.slice);if(idx>=0){const afterLen=normBack.length-(idx+pendingAutoTrigger.slice.length);
 if(afterLen>=0&&afterLen<=FAST_TYPING_ASYNC_MAX_AFTER&&!/[\r\n]/.test(normBack.slice(idx+pendingAutoTrigger.slice.length))&&(idx===0||!WORD_CHAR_RE.
