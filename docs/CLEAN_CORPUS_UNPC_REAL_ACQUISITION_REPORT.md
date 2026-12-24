@@ -1,0 +1,50 @@
+# UNPC v1.0 real acquisition and post-acquisition schema gate
+
+2026-12-24 · base `8c1467cc4db3b36622128cb5ec7fe2d55fb3a4b9` · `feature/clean-corpus-large-source-adapter`
+
+## Outcome (not a completed G1–G3 pilot)
+
+The independently accepted original code (88 PASS, 1 platform skip reported by curator) and exact acquisition packet were validated against the private handoff. Only the three approved public OPUS UNPC v1.0 objects were acquired. HTTPS HEAD before/after, ETag, Last-Modified, byte count and whole-file SHA-256 matched; the unchanged original capture command produced a private canonical actual-byte manifest. The owner subsequently approved the exact manifest and reuse of the prior Tatoeba+CV G1 (103,727 accepted pre-split rows). The actual format **differs** from the original reviewed adapter, so acquisition and actual-byte consent are **not** permission to run the revised format. No real UNPC G1/G2/G3, G4, training, morphology, distribution, production replacement or RELEASE_TEST access occurred. No data or private receipts are in Git.
+
+| Approved object | Bytes | SHA-256 of downloaded publisher artifact | ETag |
+|---|---:|---|---|
+| raw EN ZIP | 1,869,258,967 | `33aaf4f35ee3e600bff2172e4e9bda1665b95b8aad9e84dd3a485ac61aca9b85` | `2f7ed1f39933c7fd82964289bfa3061e` |
+| raw RU ZIP | 2,154,666,538 | `1ed7e1d0e4a3b7bf9a3b1cca1893c6eff42d1da9829346ff2f11f123f277f991` | `8e1671b1e5fb18537007275387fc1806` |
+| EN–RU XCES alignment gzip | 240,053,736 | `9d758f00c4a4fa86067ba616bc03b3da1c49c9fa7b4b0c7417565b388930e58c` | `6a69228c47fb0d0dec9d6836f637c24d` |
+| **Total** | **4,263,979,241** | | |
+
+The immutable candidate packet and scope from the original branch remain unchanged. Primary UN terms and OPUS source/format metadata were captured privately; no new rights conclusion is implied. See [UN corpus](https://www.un.org/dgacm/content/uncorpus), [official research paper](https://aclanthology.org/L16-1561.pdf), and the original candidate packet/report. The raw-format transformation is documented by the [OPUS ingestion Makefile](https://github.com/Helsinki-NLP/OPUS-ingest/blob/6124c59651ab4f1d50ad7514d117f9a02c42c8ad/corpus/UNPC/src/Makefile) and [link-fix script](https://github.com/Helsinki-NLP/OPUS-ingest/blob/6124c59651ab4f1d50ad7514d117f9a02c42c8ad/corpus/UNPC/scripts/fix-doclinks.pl) at immutable revision `6124c59651ab4f1d50ad7514d117f9a02c42c8ad`.
+
+## Why the old parser must not be used
+
+The bounded verified XCES probe (90,112 decoded bytes, 8 groups / 1,500 links) found root `cesAlign` version 1.0, group attributes `fromDoc,toDoc,score`, link attributes `score,type,xtargets`; reference `lang/year/variable-hierarchy.xml.gz`. 0/8 sampled paths satisfy the old fixed path grammar. The two raw ZIPs contain direct `.xml`, not inner gzip; exact mapping adds `UNPC/raw/` and removes **only** the terminal `.gz`. No underscore, path, publication-year or job-number inference is accepted. The verified paired raw TEI header probe (2 pairs; 27,986 EN and 39,603 RU decoded bytes bounded) found `TEI.2/teiHeader/fileDesc/publicationStmt/idno[@type=symbol]` and separate `idno[@type=jobno]`; language metadata `profileDesc/langUsage/language[@ident]`; `text/body/p[@id]/s[@id,@lang]`. The two original symbols matched across EN/RU and both bases matched; folder hierarchy was not the literal bibliographic symbol. This is a bounded schema observation, not universal schema/rights/quality certification.
+
+| ZIP central-only validation | EN | RU |
+|---|---:|---:|
+| Entries (including directories and sidecars) | 196,488 | 168,538 |
+| Directory entries | 37,146 | 30,364 |
+| XML members including empty basenames | 159,336 | 138,168 |
+| Declared XML bytes | 6,943,725,489 | 9,871,506,953 |
+| Total declared uncompressed bytes | 6,943,874,510 | 9,871,655,974 |
+| Maximum member bytes | 2,591,979 | 4,635,490 |
+| Zero-byte XML entries | 3 | 3 |
+
+Both full central inventories passed the revised `index_zip` validation in 20.44 s on Windows (metadata only; no extraction). No exact/folded name or offsets duplicates, unexpected sidecar, nonregular type or unsupported compression detected. The exact six metadata sidecars per archive are ignored, not consumed as sentences. A referenced empty/invalid member fails closed. Per-language bounded declared XML size caps now 7 GiB EN and 10 GiB RU because the measured RU size exceeds the original 8 GiB cap. Combined ZIP bytes remain in private quarantine; no decompressed corpus is written for the probe.
+
+## Separate adapter, scope and independent review
+
+`unpc_opus_actual.py` uses bounded ZIP64 inspection, safe path grammar, two streaming XCES passes and SQLite scratch; validates header symbols of all referenced documents before ranking whole bibliographic families; preserves exact publisher symbol, derives only documented terminal edition modifiers, rejects unknown/noncanonical/multiple/missing symbols as paired exclusions, stops on mismatched paired base or structurally invalid/unresolved references. Selected XML bodies must revalidate metadata and aligned sentence IDs before emission. Source roots and exact bytes remain pinned. Selected-family restrictions and all existing G2/G3 gates are unchanged: shared dedup including prior, DEV exclusion, privacy filter, split before train-only counts, domain caps 250k conversational + 4.75M formal per language, explicit quota shortfalls and parser diagnostics. An unexpected full-stream schema variant may still stop the run; no fallback or guessed family. Real Q0/Q1/Q2 metrics are **unknown** until reviewed intake succeeds.
+
+The new `large_pilot_actual.py` is additive; the 17 original reviewed code files and original admission/capture remain byte-identical. New gate requires all original private pins plus **independent** post-acquisition actual-layout review and a separate **post-review** owner format-processing consent. The review must bind canonical private schema evidence to exact captured manifest and all three artifact hashes, original and new code map, review commit, receipt hashes and chronology. Its decision must be `independently-reviewed-unpc-actual-schema-after-acquisition`. Owner format decision must be `owner-approved-unpc-actual-format-processing-after-review`, after review; no code issues either receipt. Both bind `opus-unpc-raw-xml-xces-actual-path-symbol-v2` and prohibit model training, morphology, distribution, production replacement, G4 and external publication. Exact schemas: `REVIEW_FIELDS`, `EVIDENCE_FIELDS`, `FORMAT_FIELDS` in the new wrapper. All receipts, schema evidence and manifests remain outside Git.
+
+Windows focused regression: `python -B -m unittest -v test_unpc_opus_actual test_large_pilot_actual` 10 PASS, no skips (5 parser + 5 metadata-gate tests). This is targeted change verification, not a rerun of prior full synthetic audit. Original metadata-only admission verified with genuine owner actual-byte approval; no authorization for revised format inferred. New independent Linux/Windows review and real full-stream compatibility remain pending.
+
+## Exact next step (private storage, after independent review)
+
+From `research/clean-corpus-native`, with absolute private paths and genuine canonical SHA pins:
+
+```text
+python -B large_pilot_actual.py preflight --mode real-unpc-large-pilot --manifest MANIFEST --prior PRIOR --review ORIGINAL_REVIEW --review-sha PIN --acquisition ACQUISITION_CONSENT --acquisition-sha PIN --authorization OWNER_ACTUAL_BYTES --authorization-sha PIN --schema-review INDEPENDENT_POST_ACQUISITION_REVIEW --schema-review-sha PIN --schema-evidence METADATA_ONLY_SCHEMA_EVIDENCE --schema-evidence-sha PIN --format-consent OWNER_POST_REVIEW_CONSENT --format-consent-sha PIN
+```
+
+Only after successful metadata preflight, curator review and owner post-review approval, repeat the same args with `run` and `--output NEW_PRIVATE_OUTPUT` (fresh private sibling directory, no Git). Recheck free space, RAM/CPU and no concurrent heavy model runs. Completion requires receipt-chain integrity, actual shortfalls, split checks and T9NG parser result. A failure is not a partial reusable completed run. On success, prepare private compact train/validation and authorization-safe aggregate receipts for the G4 curator; **no training**. If any new schema mismatch is observed, stop and require a further reviewed change. No replacement, publication, source expansion or release decision is implied.
