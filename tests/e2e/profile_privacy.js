@@ -631,6 +631,9 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
       });
     });
 
+    const cro02 = process.env.T9_CRO02_DIAGNOSTIC === '1';
+    if (cro02) await require('./cro02_incognito_diagnostic').installBackgroundTrace(session.serviceWorker);
+
     const targetUrl = `${baseUrl}/textarea.html`;
     const incogWin = await session.serviceWorker.evaluate(
       (u) => chrome.windows.create({ incognito: true, url: u }),
@@ -743,6 +746,12 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
 
     // 1) Type "прогр" in real incognito tab -> popup shows, click ignore (×) on first suggestion
     await sendIncog('Input.insertText', { text: 'прогр' });
+    const cro02Observe = phase => cro02
+      ? require('./cro02_incognito_diagnostic').observeIncognito({
+        worker: session.serviceWorker, bcdp, incogTarget, sendIncog, sendToSession,
+        evalIncog, readRendererLabels, extId: session.extId, phase
+      })
+      : Promise.resolve();
     const incogUi1 = await waitForCondition(
       async () => {
         const ui = await getIncogPopup();
@@ -750,7 +759,11 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
       },
       6000,
       'C3b incognito popup for прогр'
-    );
+    ).catch(async error => {
+      await cro02Observe('original-inspector-timeout');
+      throw error;
+    });
+    if (cro02) await cro02Observe('original-inspector-pass');
     const ignoredWordInIncog = incogUi1.items[0].toLowerCase();
 
     const clickedIgnore = await clickIncog('.t9-item-ignore');
