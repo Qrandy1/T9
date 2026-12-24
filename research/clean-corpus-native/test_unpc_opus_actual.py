@@ -9,7 +9,7 @@ import zipfile
 import unpc_opus_actual as u
 
 
-def fixture(lang, symbols, *, missing=False):
+def fixture(lang, symbols, *, missing=False, header_langs=None, invalid_header=None):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("INFO", "synthetic metadata")
@@ -18,11 +18,14 @@ def fixture(lang, symbols, *, missing=False):
             if missing and i == 0:
                 continue
             identity = "" if symbol is None else f'<idno type="symbol">{symbol}</idno>'
+            header_lang = lang if header_langs is None else header_langs[i]
+            if invalid_header == i:
+                identity += "&invalid "  # Expat invalid-token code, before header end
             archive.writestr(
                 f"UNPC/raw/{lang}/1990/_invented/{i}.xml",
                 '<TEI.2><teiHeader><fileDesc><publicationStmt>' + identity +
                 '<idno type="jobno">synthetic</idno></publicationStmt></fileDesc>'
-                f'<profileDesc><langUsage><language ident="{lang}"/></langUsage></profileDesc>'
+                f'<profileDesc><langUsage><language ident="{header_lang}"/></langUsage></profileDesc>'
                 '</teiHeader><text><body><p id="p1">'
                 f'<s id="s1" lang="{lang}">Invented synthetic sentence.</s>'
                 '</p></body></text></TEI.2>')
@@ -43,10 +46,12 @@ def alignment(n, *, bad_type=False, group_score="0.5", link_score="1"):
 
 
 class ActualAdapterTests(unittest.TestCase):
-    def run_fixture(self, ru, en, *, bad_type=False, missing=False, group_score="0.5", link_score="1"):
+    def run_fixture(self, ru, en, *, bad_type=False, missing=False, group_score="0.5", link_score="1",
+                    ru_header_langs=None, ru_invalid_header=None):
         with tempfile.TemporaryDirectory() as tmp:
             stats = {}
-            rows = list(u.iter_records(fixture("ru", ru), fixture("en", en, missing=missing),
+            rows = list(u.iter_records(fixture("ru", ru, header_langs=ru_header_langs,
+                            invalid_header=ru_invalid_header), fixture("en", en, missing=missing),
                         alignment(len(ru), bad_type=bad_type, group_score=group_score, link_score=link_score), Path(tmp)/"scratch.sqlite",
                         max_families=1, selection_seed=42, stats=stats))
             return rows, stats
@@ -93,6 +98,35 @@ class ActualAdapterTests(unittest.TestCase):
         for invalid in ("1.00001", "NaN", "-0.1", ""):
             with self.subTest(group_score=invalid), self.assertRaises(u.UnpcFormatError):
                 self.run_fixture([x], [x], group_score=invalid)
+
+    def test_conflicting_or_invalid_tei_header_quarantines_entire_pair(self):
+        x = "A/RES/999999/1"
+        rows, stats = self.run_fixture([x, x, x], [x, x, x],
+                                       ru_header_langs=["en", "ru", "ru"], ru_invalid_header=1)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({r["lang"] for r in rows}, {"ru", "en"})
+        self.assertEqual({r["family_id"] for r in rows}, {u.family_id(x)})
+        self.assertEqual(stats["metadata_rejected_pairs_total"], 2)
+        self.assertEqual(stats["metadata_rejected_pairs_by_reason"]["header_language_mismatch"], 1)
+        self.assertEqual(stats["metadata_rejected_pairs_by_reason"]["header_invalid_token"], 1)
+        # The full body parser still uses the strict base validation.
+        h = u.Header("ru")
+        h.languages = {"en"}
+        h.stack = ["teiHeader"]
+        with self.assertRaisesRegex(u.UnpcFormatError, "language disagrees"):
+            h.end("teiHeader")
+
+    def test_other_header_structure_and_security_remain_fatal(self):
+        for raw in (b"<!DOCTYPE TEI.2 [<!ENTITY x 'bad'>]><TEI.2><teiHeader/></TEI.2>",
+                    b"<TEI.2><teiHeader><wrong></teiHeader></TEI.2>"):
+            with self.subTest(raw=raw):
+                stream = io.BytesIO()
+                name = "UNPC/raw/ru/1990/_invented/0.xml"
+                with zipfile.ZipFile(stream, "w") as archive:
+                    archive.writestr(name, raw)
+                with zipfile.ZipFile(stream, "r") as archive:
+                    with self.assertRaises((u.UnpcFormatError, u.expat.ExpatError)):
+                        u.read_raw_symbol(archive, name, "ru")
 
     def test_symbols(self):
         self.assertEqual(u.base_symbol("A/S-27/1999/1/Rev.2/Corr.1*"),

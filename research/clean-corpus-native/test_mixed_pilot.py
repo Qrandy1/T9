@@ -113,7 +113,15 @@ class MixTests(unittest.TestCase):
             self.assertEqual(len(out),15)
             self.assertEqual(out["counts"]["train"]["groups"],1)
             self.assertEqual(sum(s["train"]["groups"] for s in out["sources"]),5)
-            self.assertEqual(len(next(s for s in out["sources"] if s["source_id"]==M.OAS)["revision"]),64)
+            self.assertEqual(next(s for s in out["sources"] if s["source_id"]==M.OAS)["revision"],M.OAS_REV)
+            self.assertEqual(len(M.OAS_REV),40)
+            for split in ("train","validation"):
+                self.assertEqual((root/C.HANDOFF/(split+".jsonl")).read_bytes(),(root/"g2"/(split+".jsonl")).read_bytes())
+                self.assertEqual(out[split+"_sha256"],receipt[split+"_sha256"])
+            for name in ("oasst2.admission.json","oasst2.license.json"):
+                ev=json.loads((root/C.EVIDENCE/name).read_bytes())
+                self.assertEqual(ev["publisher_revision"],M.OAS_REV)
+                self.assertNotIn("mapped_revision",ev)
             self.assertEqual(set(x.name for x in (root/C.HANDOFF).iterdir()),{"train.jsonl","validation.jsonl","process_receipt.json"})
             # Use actual independent Savant validator, not a rewritten approximation.
             savant=Path.home()/"t9-savant-clean-v2-training-bridge"/"research"/"training"
@@ -148,6 +156,17 @@ print('Savant strict receipt/rows/source counts/global disjointness PASS')"""
                 self.assertEqual(totals["exclusions"].get("blocked_dev_short_run"),1)
                 self.assertEqual(totals["normalized_records"],1)
             finally: db.close()
+
+    def test_revision_and_artifact_identities_are_distinct(self):
+        for revision in (M.OAS_REV,M.TAT_REV):
+            self.assertEqual(C.validate_revision(revision),revision)
+        for bad in ("0"*40,"0"*64,"A"*40,"a"*39,"a"*41,"a"*65,None):
+            with self.subTest(revision=bad):
+                with self.assertRaises(M.i.IntakeError):C.validate_revision(bad)
+        for bad in (M.OAS_REV,"0"*64,"A"*64):
+            with self.subTest(artifact=bad):
+                with self.assertRaises(M.i.IntakeError):C.validate_artifact_sha(bad)
+        self.assertEqual(C.validate_artifact_sha(M.OAS_DATA_SHA),M.OAS_DATA_SHA)
 
     def test_exact_tatoeba_revision_and_source_scope(self):
         self.assertEqual(M.sha(M.i.canonical(M.TAT_PINS)),M.TAT_REV)

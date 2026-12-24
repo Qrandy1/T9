@@ -54,10 +54,16 @@ def decontam_sets():
     check(bool(grams) and bool(short),"empty reference DEV/holdout filter")
     return grams,short
 
-def mapped_revision(src,revision,artifact_hashes):
-    if HEX64.fullmatch(revision) and revision!="0"*64:return revision
-    check(re.fullmatch("[0-9a-f]{40}",revision) and revision!="0"*40,"unknown source revision syntax")
-    return sha(i.canonical({"source_id":src,"publisher_revision":revision,"artifact_sha256":sorted(artifact_hashes)}))
+def validate_revision(revision):
+    """Preserve the exact publisher revision (nonzero 40 or 64 lowercase hex)."""
+    check(type(revision) is str and re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}",revision)
+          and revision!="0"*len(revision),"invalid source revision")
+    return revision
+
+def validate_artifact_sha(value):
+    i.sha(value,"source artifact SHA")
+    check(value!="0"*64,"zero source artifact SHA")
+    return value
 
 def source_meta(a,evroot):
     """Record exact already-admitted evidence; no new permission or license grant."""
@@ -66,24 +72,24 @@ def source_meta(a,evroot):
         src,rev=s["source_id"],s["revision"]
         arts=sorted({x["sha256"] for x in s["artifacts"]})
         check(src in SOURCE_FAMILIES and arts and len(arts)==len(s["artifacts"]),"source artifact inventory mismatch")
-        for h in arts:i.sha(h,"source artifact SHA")
-        new_rev=mapped_revision(src,rev,arts)
+        for h in arts:validate_artifact_sha(h)
+        validate_revision(rev)
         family=SOURCE_FAMILIES[src]
         metadata=a.source_evidence[src]
         license_record={"schema_version":1,"source_id":src,"source_family":family,"publisher_revision":rev,
-              "mapped_revision":new_rev,"artifact_sha256":arts,"upstream_license_evidence_sha256":s["license_sha256"],
+              "artifact_sha256":arts,"upstream_license_evidence_sha256":s["license_sha256"],
               "upstream_evidence":metadata,"kind":"verified_provenance_descriptor_not_license_grant",
               "contributor_rights_certified":False,"distribution_allowed":False}
         lb=i.canonical(license_record)
         i._exclusive_file(evroot/(family+".license.json"),lb)
         sr={"schema_version":1,"stage":"G2-source-admission-evidence","mode":MODE,
-            "source_id":src,"source_family":family,"publisher_revision":rev,"mapped_revision":new_rev,
+            "source_id":src,"source_family":family,"publisher_revision":rev,
             "artifact_sha256":arts,"upstream_evidence":metadata,"upstream_g1_source":s,
             "license_evidence_sha256":sha(lb),"manifest_sha256":a.manifest_sha,"scope_sha256":a.admission_sha256,
             "model_training_allowed":False,"distribution_allowed":False,"production_replacement_allowed":False}
         sb=i.canonical(sr)
         i._exclusive_file(evroot/(family+".admission.json"),sb)
-        result[(src,rev)]={"source_id":src,"revision":new_rev,"source_family":family,
+        result[(src,rev)]={"source_id":src,"revision":rev,"source_family":family,
             "admission_receipt_sha256":sha(sb),"license_evidence_sha256":sha(lb),"artifact_sha256":arts}
     check(len(result)==len(SOURCE_FAMILIES)==5,"mixed source evidence count mismatch")
     return result
@@ -129,21 +135,20 @@ def scan_split(input_path,output_path,split,ref,source_index,db,forbidden,short)
                 stat["records"]+=1
                 for l,n in lc.items():stat["lexical_tokens"][l]+=n
                 stat["lexical_tokens"]["total"]+=len(words)
-            mapped=source_index[key]["revision"]
-            ident=i.canonical([row["source_id"],mapped,row["doc_id"],row["lang"]]).decode("utf-8")
+            check(validate_revision(row["revision"])==source_index[key]["revision"],"handoff publisher revision mismatch")
+            ident=i.canonical([row["source_id"],row["revision"],row["doc_id"],row["lang"]]).decode("utf-8")
             check(db.execute("INSERT OR IGNORE INTO identities VALUES(?,?)",(ident,split)).rowcount==1,
                   "duplicate handoff row identity")
             db.execute("INSERT OR IGNORE INTO families VALUES(?,?,?,?)",(split,key[0],key[1],row["family_id"]))
             vals=(row["family_id"],row["declared_family_id"],sha(i.canonical([key[0],row["doc_id"]])),sha(i.canonical(words)))
             db.executemany("INSERT INTO leak VALUES(?,?,?) ON CONFLICT(kind,k) DO UPDATE SET mask=mask|excluded.mask",
                           [(kind,val,bit) for kind,val in zip(("family","declared","doc","exact"),vals)])
-            row["revision"]=mapped
-            payload=i.canonical(row)
-            check(len(payload)<=MAX_LINE,"mapped handoff row length bound")
-            dst.write(payload);ho.update(payload);no+=len(payload)
+            # Native canonical rows are already contract-exact; preserve their bytes
+            # including the original publisher revision, while independently auditing them.
+            dst.write(raw);ho.update(raw);no+=len(raw)
             if totals["records"]%4096==0:db.commit()
         dst.flush();os.fsync(dst.fileno())
-    check(nb==ref["bytes"] and hs.hexdigest()==ref["sha256"],"native split changed")
+    check(nb==no==ref["bytes"] and hs.hexdigest()==ho.hexdigest()==ref["sha256"],"native split changed or handoff bytes differ")
     totals["groups"]=db.execute("SELECT COUNT(DISTINCT family) FROM families WHERE split=?",(split,)).fetchone()[0]
     for (src,rev),stat in per.items():
         stat["groups"]=db.execute("SELECT COUNT(*) FROM families WHERE split=? AND source=? AND revision=?",
