@@ -727,36 +727,49 @@ if(usedNativeSetter||(typeof el.setRangeText=="function"?el.setRangeText(replace
 "function")try{el.setSelectionRange(nextCaret,nextCaret)}catch{el.selectionStart=nextCaret,el.selectionEnd=nextCaret}else el.selectionStart=
 nextCaret,el.selectionEnd=nextCaret;return dispatchInputEvent(el,replacement,"insertReplacementText"),el.value===nextVal}finally{isProgrammaticEdit=
 !1}}function replaceContentEditableText(root,wordRange,replacement){if(!canReplaceRange(root,wordRange))return!1;isTargetFocused({kind:"cont\
-enteditable",el:root})||root.focus({preventScroll:!0});const sel=getSelectionForNode(root);if(!sel)return!1;isProgrammaticEdit=!0;try{const beforeSnapshot=root.
-textContent,stripZeroWidth=s=>String(s||"").replace(/[\u200B-\u200D\uFEFF]/g,""),beforeNorm=stripZeroWidth(beforeSnapshot),rangeNorm=stripZeroWidth(
-wordRange.toString()),replNorm=stripZeroWidth(replacement);if(root.classList?.contains("ql-editor")&&!wordRange.collapsed&&typeof StaticRange==
-"function"&&typeof InputEvent=="function"){const{startContainer,startOffset,endContainer,endOffset}=wordRange,range=new StaticRange({startContainer,
-startOffset,endContainer,endOffset}),event=new InputEvent("beforeinput",{bubbles:!0,cancelable:!0,composed:!0,inputType:"insertReplacementTe\
-xt",data:replacement,targetRanges:[range]});if(event.getTargetRanges?.().length&&(!root.dispatchEvent(event)||root.textContent!==beforeSnapshot))
-return root.textContent!==beforeSnapshot}sel.removeAllRanges(),sel.addRange(wordRange);let executed=!1;if(typeof document.execCommand=="func\
-tion")try{executed=document.execCommand("insertText",!1,replacement)}catch{executed=!1}const afterExecNorm=stripZeroWidth(root.textContent);
-executed&&afterExecNorm===beforeNorm&&rangeNorm!==replNorm&&(executed=!1);let editorHandledItself=!executed&&afterExecNorm!==beforeNorm;if(!executed&&
-!editorHandledItself&&typeof InputEvent=="function"){const tryDispatchBeforeInput=inputType=>{try{const biEv=new InputEvent("beforeinput",{bubbles:!0,
-cancelable:!0,inputType,data:replacement});try{Object.defineProperty(biEv,"getTargetRanges",{value:()=>[wordRange],configurable:!0})}catch{}
-if(!root.dispatchEvent(biEv)||stripZeroWidth(root.textContent)!==beforeNorm)return!0}catch{}return!1};editorHandledItself=tryDispatchBeforeInput(
-"insertReplacementText")||tryDispatchBeforeInput("insertText")}if(!executed&&!editorHandledItself&&typeof ClipboardEvent=="function"&&typeof DataTransfer==
-"function")try{const dt=new DataTransfer;dt.setData("text/plain",replacement);const pasteEv=new ClipboardEvent("paste",{bubbles:!0,cancelable:!0,
-clipboardData:dt});(!root.dispatchEvent(pasteEv)||stripZeroWidth(root.textContent)!==beforeNorm)&&(editorHandledItself=!0)}catch{}if(!executed&&
-!editorHandledItself){wordRange.deleteContents();const textNode=document.createTextNode(replacement);wordRange.insertNode(textNode),wordRange.
-setStartAfter(textNode),wordRange.collapse(!0),sel.removeAllRanges(),sel.addRange(wordRange),dispatchInputEvent(root,replacement,"insertText")}else
-sel.rangeCount>0&&!sel.isCollapsed&&typeof sel.collapseToEnd=="function"&&sel.collapseToEnd()}finally{isProgrammaticEdit=!1}return!0}const protectedLabels=new Map;
-let protectedSlotSequence=0,protectedRevision=0,protectedSelectionIndex=-1,protectedAltExpanded=!1,protectedAltTimer=null,privateDisplayFrame=null,
-privateDisplayPort=null,privateDisplayUrl="",privateDisplayReady=!1,privateDisplayPainted=-1,protectedPaintSerial=0,paintedProtectedSerial=-1,
-privateDisplayHasLabels=!1,pendingProtectedSlots=new Set,paintedProtectedSlots=new Set;const privateRowIndex=new WeakMap,privateAction=new WeakMap;
-let protectedMeasureContext=null;function markProtectedRevision(){protectedRevision+=1,hideProtectedDisplayImmediately(),popupEl&&popupEl.setAttribute(
-"data-t9-privacy-revision",String(protectedRevision))}function hideProtectedDisplayImmediately(){privateDisplayFrame&&(privateDisplayFrame.style.
-visibility="hidden"),privateDisplayPainted=-1,paintedProtectedSerial=-1,paintedProtectedSlots.clear(),popupEl&&popupEl.setAttribute("data-t9\
--privacy-ready","false")}function resetProtectedDisplay(){hideProtectedDisplayImmediately(),privateDisplayPort&&privateDisplayPort.close(),privateDisplayFrame&&
-privateDisplayFrame.parentNode&&privateDisplayFrame.parentNode.removeChild(privateDisplayFrame),privateDisplayPort=null,privateDisplayFrame=
-null,privateDisplayReady=!1,privateDisplayHasLabels=!1,protectedLabels.clear(),markProtectedRevision()}function mountProtectedDisplay(){if(!chrome.
-runtime||typeof chrome.runtime.getURL!="function"||typeof MessageChannel!="function")return;const url=chrome.runtime.getURL("privacy-display\
-.html"),origin=/^(?:chrome-extension|moz-extension):\/\/[^/]+(?=\/)/i.exec(url)?.[0];if(!origin)return;const frame=document.createElement("i\
-frame");frame.className="t9-private-display",frame.setAttribute("aria-label","Защищённое отображение Т9"),frame.setAttribute(
+enteditable",el:root})||root.focus({preventScroll:!0});const sel=getSelectionForNode(root);if(!sel)return!1;isProgrammaticEdit=!0;try{let restoredOffset=function(point){
+const{node,offset,text}=point;if(!node||!root.contains(node)||!Number.isInteger(offset))return null;if(text===null||node.data===text)return offset;
+if(stripZeroWidth(node.data)!==stripZeroWidth(text))return null;const visibleOffset=stripZeroWidth(text.slice(0,offset)).length;let pos=0,visible=0;
+for(;pos<node.data.length;){const decorative=/[\u200B-\u200D\uFEFF]/.test(node.data[pos]);if(visible>=visibleOffset&&!decorative)break;decorative||
+visible++,pos++}return pos},declineEdit=function(){if(!isTargetFocused({kind:"contenteditable",el:root}))return!1;try{const anchor=restoredOffset(
+originalAnchor),focus=restoredOffset(originalFocus);if(anchor!==null&&focus!==null&&typeof sel.setBaseAndExtent=="function")sel.setBaseAndExtent(
+originalAnchor.node,anchor,originalFocus.node,focus);else{const start=restoredOffset(originalStart),end=restoredOffset(originalEnd);if(start!==
+null&&end!==null){const range=document.createRange();range.setStart(originalStart.node,start),range.setEnd(originalEnd.node,end),sel.removeAllRanges(),
+sel.addRange(range)}}}catch{}return!1};const original=sel.rangeCount?sel.getRangeAt(0):null,snapshotPoint=(node,offset)=>({node,offset,text:node?.
+nodeType===3?node.data:null}),originalStart=snapshotPoint(original?.startContainer,original?.startOffset),originalEnd=snapshotPoint(original?.
+endContainer,original?.endOffset),originalAnchor=snapshotPoint(sel.anchorNode,sel.anchorOffset),originalFocus=snapshotPoint(sel.focusNode,sel.
+focusOffset),beforeSnapshot=root.textContent,stripZeroWidth=s=>String(s||"").replace(/[\u200B-\u200D\uFEFF]/g,""),beforeNorm=stripZeroWidth(
+beforeSnapshot),rangeNorm=stripZeroWidth(wordRange.toString()),replNorm=stripZeroWidth(replacement);if(root.classList?.contains("ql-editor")&&
+!wordRange.collapsed&&typeof StaticRange=="function"&&typeof InputEvent=="function"){const{startContainer,startOffset,endContainer,endOffset}=wordRange,
+range=new StaticRange({startContainer,startOffset,endContainer,endOffset}),event=new InputEvent("beforeinput",{bubbles:!0,cancelable:!0,composed:!0,
+inputType:"insertReplacementText",data:replacement,targetRanges:[range]});if(event.getTargetRanges?.().length){const allowed=root.dispatchEvent(
+event);if(stripZeroWidth(root.textContent)!==beforeNorm)return!0;if(!allowed||root.textContent!==beforeSnapshot)return declineEdit()}}sel.removeAllRanges(),
+sel.addRange(wordRange);let executed=!1;if(typeof document.execCommand=="function")try{executed=document.execCommand("insertText",!1,replacement)}catch{
+executed=!1}const afterExecNorm=stripZeroWidth(root.textContent);if(afterExecNorm===beforeNorm&&root.textContent!==beforeSnapshot&&rangeNorm!==
+replNorm)return declineEdit();executed&&afterExecNorm===beforeNorm&&rangeNorm!==replNorm&&(executed=!1);let editorHandledItself=!executed&&afterExecNorm!==
+beforeNorm;if(!executed&&!editorHandledItself&&typeof InputEvent=="function"){const tryDispatchBeforeInput=inputType=>{let allowed=!0;try{const biEv=new InputEvent(
+"beforeinput",{bubbles:!0,cancelable:!0,inputType,data:replacement});try{Object.defineProperty(biEv,"getTargetRanges",{value:()=>[wordRange],
+configurable:!0})}catch{}allowed=root.dispatchEvent(biEv)}catch{}return stripZeroWidth(root.textContent)!==beforeNorm?1:!allowed||root.textContent!==
+beforeSnapshot?-1:0},outcome=tryDispatchBeforeInput("insertReplacementText")||tryDispatchBeforeInput("insertText");if(outcome<0)return declineEdit();
+editorHandledItself=outcome>0}if(!executed&&!editorHandledItself&&typeof ClipboardEvent=="function"&&typeof DataTransfer=="function"){let allowed=!0;
+try{const dt=new DataTransfer;dt.setData("text/plain",replacement);const pasteEv=new ClipboardEvent("paste",{bubbles:!0,cancelable:!0,clipboardData:dt});
+let payload;try{payload=pasteEv.clipboardData?.getData?.("text/plain")}catch{}if(payload!==replacement)return declineEdit();allowed=root.dispatchEvent(
+pasteEv)}catch{}if(stripZeroWidth(root.textContent)!==beforeNorm)editorHandledItself=!0;else if(!allowed||root.textContent!==beforeSnapshot)
+return declineEdit()}if(!executed&&!editorHandledItself){wordRange.deleteContents();const textNode=document.createTextNode(replacement);wordRange.
+insertNode(textNode),wordRange.setStartAfter(textNode),wordRange.collapse(!0),sel.removeAllRanges(),sel.addRange(wordRange),dispatchInputEvent(
+root,replacement,"insertText")}else sel.rangeCount>0&&!sel.isCollapsed&&typeof sel.collapseToEnd=="function"&&sel.collapseToEnd()}finally{isProgrammaticEdit=
+!1}return!0}const protectedLabels=new Map;let protectedSlotSequence=0,protectedRevision=0,protectedSelectionIndex=-1,protectedAltExpanded=!1,
+protectedAltTimer=null,privateDisplayFrame=null,privateDisplayPort=null,privateDisplayUrl="",privateDisplayReady=!1,privateDisplayPainted=-1,
+protectedPaintSerial=0,paintedProtectedSerial=-1,privateDisplayHasLabels=!1,pendingProtectedSlots=new Set,paintedProtectedSlots=new Set;const privateRowIndex=new WeakMap,
+privateAction=new WeakMap;let protectedMeasureContext=null;function markProtectedRevision(){protectedRevision+=1,hideProtectedDisplayImmediately(),
+popupEl&&popupEl.setAttribute("data-t9-privacy-revision",String(protectedRevision))}function hideProtectedDisplayImmediately(){privateDisplayFrame&&
+(privateDisplayFrame.style.visibility="hidden"),privateDisplayPainted=-1,paintedProtectedSerial=-1,paintedProtectedSlots.clear(),popupEl&&popupEl.
+setAttribute("data-t9-privacy-ready","false")}function resetProtectedDisplay(){hideProtectedDisplayImmediately(),privateDisplayPort&&privateDisplayPort.
+close(),privateDisplayFrame&&privateDisplayFrame.parentNode&&privateDisplayFrame.parentNode.removeChild(privateDisplayFrame),privateDisplayPort=
+null,privateDisplayFrame=null,privateDisplayReady=!1,privateDisplayHasLabels=!1,protectedLabels.clear(),markProtectedRevision()}function mountProtectedDisplay(){
+if(!chrome.runtime||typeof chrome.runtime.getURL!="function"||typeof MessageChannel!="function")return;const url=chrome.runtime.getURL("priv\
+acy-display.html"),origin=/^(?:chrome-extension|moz-extension):\/\/[^/]+(?=\/)/i.exec(url)?.[0];if(!origin)return;const frame=document.createElement(
+"iframe");frame.className="t9-private-display",frame.setAttribute("aria-label","Защищённое отображение Т9"),frame.setAttribute(
 "tabindex","-1"),frame.setAttribute("sandbox","allow-scripts allow-same-origin"),frame.style.cssText="position:fixed;top:0;left:0;width:100v\
 w;height:100vh;max-width:none;max-height:none;display:block;visibility:hidden;background:transparent;border:0;margin:0;padding:0;pointer-eve\
 nts:none;z-index:2147483647;",privateDisplayFrame=frame,privateDisplayUrl=url,frame.addEventListener("load",event=>{if(!(event.isTrusted===!1||

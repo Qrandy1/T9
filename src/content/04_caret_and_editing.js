@@ -830,6 +830,51 @@
 
     isProgrammaticEdit = true;
     try {
+      // The fallback temporarily selects the replacement span. If the editor
+      // vetoes the edit, restore the user's original selection before allowing
+      // the native key. Capture endpoints, not a live Range that may drift.
+      const original = sel.rangeCount ? sel.getRangeAt(0) : null;
+      const snapshotPoint = (node, offset) => ({node, offset, text: node?.nodeType === 3 ? node.data : null});
+      const originalStart = snapshotPoint(original?.startContainer, original?.startOffset);
+      const originalEnd = snapshotPoint(original?.endContainer, original?.endOffset);
+      const originalAnchor = snapshotPoint(sel.anchorNode, sel.anchorOffset);
+      const originalFocus = snapshotPoint(sel.focusNode, sel.focusOffset);
+      function restoredOffset(point) {
+        const {node, offset, text} = point;
+        if (!node || !root.contains(node) || !Number.isInteger(offset)) return null;
+        if (text === null || node.data === text) return offset;
+        // A vetoing editor may only add/remove its zero-width decorations.
+        // Restore the same visible offset, never an offset into different text.
+        if (stripZeroWidth(node.data) !== stripZeroWidth(text)) return null;
+        const visibleOffset = stripZeroWidth(text.slice(0, offset)).length;
+        let pos = 0, visible = 0;
+        while (pos < node.data.length) {
+          const decorative = /[\u200B-\u200D\uFEFF]/.test(node.data[pos]);
+          if (visible >= visibleOffset && !decorative) break;
+          if (!decorative) visible++;
+          pos++;
+        }
+        return pos;
+      }
+      function declineEdit() {
+        if (!isTargetFocused({kind:'contenteditable', el:root})) return false;
+        try {
+          const anchor = restoredOffset(originalAnchor), focus = restoredOffset(originalFocus);
+          if (anchor !== null && focus !== null && typeof sel.setBaseAndExtent === 'function') {
+            sel.setBaseAndExtent(originalAnchor.node, anchor, originalFocus.node, focus);
+          } else {
+            const start = restoredOffset(originalStart), end = restoredOffset(originalEnd);
+            if (start !== null && end !== null) {
+              const range = document.createRange();
+              range.setStart(originalStart.node, start);
+              range.setEnd(originalEnd.node, end);
+              sel.removeAllRanges();
+              sel.addRange(range);
+            }
+          }
+        } catch (_) {} // A reconciled editor may have detached the old nodes.
+        return false;
+      }
       const beforeSnapshot = root.textContent;
       const stripZeroWidth = (s) => String(s || '').replace(/[\u200B-\u200D\uFEFF]/g, '');
       const beforeNorm = stripZeroWidth(beforeSnapshot);
@@ -847,9 +892,8 @@
         });
         if (event.getTargetRanges?.().length) {
           const allowed = root.dispatchEvent(event);
-          if (!allowed || root.textContent !== beforeSnapshot) {
-            return root.textContent !== beforeSnapshot;
-          }
+          if (stripZeroWidth(root.textContent) !== beforeNorm) return true;
+          if (!allowed || root.textContent !== beforeSnapshot) return declineEdit();
         }
       }
       sel.removeAllRanges();
@@ -865,6 +909,9 @@
       }
 
       const afterExecNorm = stripZeroWidth(root.textContent);
+      if (afterExecNorm === beforeNorm && root.textContent !== beforeSnapshot && rangeNorm !== replNorm) {
+        return declineEdit();
+      }
       if (executed && afterExecNorm === beforeNorm && rangeNorm !== replNorm) {
         executed = false;
       }
@@ -874,7 +921,10 @@
 
       // Адаптер для современных редакторов (ProseMirror/Safari -> insertReplacementText, затем Lexical/Slate -> insertText).
       if (!executed && !editorHandledItself && typeof InputEvent === 'function') {
+        // 1 = text changed, 0 = ignored, -1 = explicit veto/no substantive
+        // change. An ignored event can try the next adapter; a veto cannot.
         const tryDispatchBeforeInput = (inputType) => {
+          let allowed = true;
           try {
             const biEv = new InputEvent('beforeinput', {
               bubbles: true,
@@ -888,17 +938,15 @@
                 configurable: true
               });
             } catch (_) {}
-            const notCanceled = root.dispatchEvent(biEv);
-            if (!notCanceled || stripZeroWidth(root.textContent) !== beforeNorm) {
-              return true;
-            }
+            allowed = root.dispatchEvent(biEv);
           } catch (_) {}
-          return false;
+          if (stripZeroWidth(root.textContent) !== beforeNorm) return 1;
+          return !allowed || root.textContent !== beforeSnapshot ? -1 : 0;
         };
 
-        editorHandledItself =
-          tryDispatchBeforeInput('insertReplacementText') ||
-          tryDispatchBeforeInput('insertText');
+        const outcome = tryDispatchBeforeInput('insertReplacementText') || tryDispatchBeforeInput('insertText');
+        if (outcome < 0) return declineEdit();
+        editorHandledItself = outcome > 0;
       }
 
       // Запасной адаптер через синтетический paste (для редакторов вроде Discord/Slate без execCommand).
@@ -908,6 +956,7 @@
         typeof ClipboardEvent === 'function' &&
         typeof DataTransfer === 'function'
       ) {
+        let allowed = true;
         try {
           const dt = new DataTransfer();
           dt.setData('text/plain', replacement);
@@ -916,11 +965,16 @@
             cancelable: true,
             clipboardData: dt
           });
-          const notCanceled = root.dispatchEvent(pasteEv);
-          if (!notCanceled || stripZeroWidth(root.textContent) !== beforeNorm) {
-            editorHandledItself = true;
-          }
+          // Firefox may construct a ClipboardEvent with an empty payload,
+          // even when DataTransfer was populated. Do not send an empty or
+          // unreadable synthetic paste to an editor that may replace content.
+          let payload;
+          try { payload = pasteEv.clipboardData?.getData?.('text/plain'); } catch (_) {}
+          if (payload !== replacement) return declineEdit();
+          allowed = root.dispatchEvent(pasteEv);
         } catch (_) {}
+        if (stripZeroWidth(root.textContent) !== beforeNorm) editorHandledItself = true;
+        else if (!allowed || root.textContent !== beforeSnapshot) return declineEdit();
       }
 
       if (!executed && !editorHandledItself) {
