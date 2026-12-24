@@ -128,6 +128,7 @@ LINEAGE_TYPES={
     'verified-starter-v1':{'data/bigrams.json','data/starter_trigrams.json'},
     'native-g3-v1':{'data/en_dict.txt.gz','data/ru_dict.txt.gz','data/ngrams.bin.gz'},
     'curator-dictionary-v1':{'data/en_dict.txt.gz','data/ru_dict.txt.gz'},
+    'train-only-dictionary-v1':{'data/en_dict.txt.gz','data/ru_dict.txt.gz'},
     'curator-morphology-v1':{'data/ru_morph.bin.gz'},
     'actual-model-export-v1':{'data/neural_lm.bin.gz'},
     'verified-lexical-json-v1':{'data/modern_dict.json','data/slang_dict.json'},
@@ -177,6 +178,13 @@ def lineage_output(rel,lineage,receipt):
         artifacts=receipt.get('artifacts');record=artifacts.get(name) if isinstance(artifacts,dict) else None
         if not isinstance(record,dict):raise ValueError('G3 artifact missing from producer receipt')
         return metadata({k:record.get(k) for k in ('bytes','sha256')})
+    if kind=='train-only-dictionary-v1':
+        flags=('validation_read','frequencywords_used','legacy_dictionary_used','positive_legacy_overlays_used','model_training_allowed','production_replacement_allowed','distribution_allowed')
+        if receipt.get('status')!='diagnostic_only_not_release' or any(receipt.get(k) is not False for k in flags) or not all(_hash(receipt.get(k)) for k in ('g2_receipt_sha256','train_sha256','g2_manifest_sha256','g2_scope_sha256','builder_sha256','blocked_rules_sha256')):
+            raise ValueError('invalid train-only dictionary producer receipt')
+        outputs=receipt.get('outputs');lang='ru' if rel.endswith('ru_dict.txt.gz') else 'en'
+        if not isinstance(outputs,dict) or set(outputs)!={'ru','en'} or not isinstance(outputs[lang],dict) or set(outputs[lang])!={'bytes','sha256','words'} or type(outputs[lang]['words']) is not int or outputs[lang]['words']<=0:raise ValueError('train-only dictionary output identity missing')
+        return metadata({k:outputs[lang][k] for k in ('bytes','sha256')})
     if kind=='curator-dictionary-v1':
         if receipt.get('status')!='research_only' or not isinstance(receipt.get('inputs'),dict) or set(receipt['inputs'])!=({'us','gb','counts','builder'} if rel.endswith('en_dict.txt.gz') else {'dictionary_wheel','reader_wheel','frequencies','builder'}) or not all(_hash(v) for v in receipt['inputs'].values()):
             raise ValueError('invalid curator dictionary receipt')
