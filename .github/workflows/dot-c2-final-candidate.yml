@@ -1,0 +1,114 @@
+name: T9 C2 final candidate scoped observatory
+on:
+  push:
+    branches:
+      - test/dot-c2-final-candidate
+    paths:
+      - .github/workflows/dot-c2-final-candidate.yml
+      - research/c2-egress-observatory/**.js
+      - research/c2-egress-observatory/windows-etw/**
+permissions:
+  contents: read
+jobs:
+  chromium-egress:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 35
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Confirm exact source and build both unchanged runtime inventories
+        timeout-minutes: 9
+        shell: pwsh
+        run: |
+          $base='975700cb65f792a47106016727084beac2589749'
+          git diff --exit-code $base HEAD -- src content.js background.js engine.js options.js options.html options.css popup.html popup.js popup.css settings.js languages.js emoji.js icons data build.js manifest.json manifest.chrome.json package.json package-lock.json privacy-display.html privacy-display.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node node_modules/playwright/cli.js install chromium --no-shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build.js all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build.js check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check_release_package.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $reportDir=Join-Path $env:RUNNER_TEMP 'egress-aggregates'
+          New-Item -ItemType Directory -Path $reportDir -ErrorAction Stop | Out-Null
+          node research/c2-egress-observatory/runtime_binding.js "--output=$(Join-Path $reportDir 'binding-before.json')" "--expected-commit=$env:GITHUB_SHA" "--runtime-base=$base"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Isolated new unit tests and previous observation regressions
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $files=@(Get-ChildItem research/c2-egress-observatory -File -Filter 'test_*.js' | ForEach-Object { $_.FullName })
+          node --test @files research/c2-network-acceptance/test_chromium_cdp.js research/c2-network-acceptance/test_observer.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Browser + independent process metadata observatory
+        timeout-minutes: 19
+        shell: pwsh
+        run: |
+          $reportDir=Join-Path $env:RUNNER_TEMP 'egress-aggregates'
+          $etw=Join-Path $reportDir 'windows-etw.json'
+          $browser=Join-Path $reportDir 'chromium.json'
+          $project='research/c2-egress-observatory/windows-etw/EgressEtw.csproj'
+          # Use the runner's existing token only; no UAC/elevation, pcap, ETL,
+          # TLS interception, packet capture, or modification of system network policy.
+          dotnet build $project -c Release
+          $build=$LASTEXITCODE
+          $selfTest=$null
+          if ($build -eq 0) {
+            dotnet run --project $project -c Release --no-build -- --self-test
+            $selfTest=$LASTEXITCODE
+          }
+          if ($build -eq 0 -and $selfTest -eq 0) {
+            dotnet run --project $project -c Release --no-build -- --disposable-ci --output $etw --control research/c2-egress-observatory/windows-etw/control.js -- node research/c2-egress-observatory/chromium_network.js "--output=$browser"
+            $childExit=$LASTEXITCODE
+          } else {
+            @{schema='t9-windows-etw-unavailable-v1';status='BLOCKED';reason='collector build or self-test unavailable';buildExit=$build;selfTestExit=$selfTest} | ConvertTo-Json | Set-Content -Encoding utf8 $etw
+            node research/c2-egress-observatory/chromium_network.js "--output=$browser"
+            $childExit=$LASTEXITCODE
+          }
+          Write-Host "[EGRESS-CHILD-EXIT] $childExit"
+          # Preserve the nonzero browser status; a separate always-run gate
+          # retains aggregate evidence and distinguishes missing OS coverage.
+          if (!(Test-Path -LiteralPath $browser) -or !(Test-Path -LiteralPath $etw)) { throw 'Browser or OS aggregate missing' }
+          exit $childExit
+      - name: Confirm final checkout and package hashes
+        if: always()
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $reportDir=Join-Path $env:RUNNER_TEMP 'egress-aggregates'
+          $before=Join-Path $reportDir 'binding-before.json'
+          if (Test-Path -LiteralPath $before) {
+            node research/c2-egress-observatory/runtime_binding.js "--before=$before" "--output=$(Join-Path $reportDir 'binding-after.json')" "--expected-commit=$env:GITHUB_SHA"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else { throw 'Initial runtime binding unavailable' }
+      - name: Machine-readable bounded gate (missing lanes remain unknown)
+        if: always()
+        shell: pwsh
+        run: |
+          $d=Join-Path $env:RUNNER_TEMP 'egress-aggregates'
+          if (!(Test-Path $d)) { New-Item -ItemType Directory -Path $d | Out-Null }
+          node research/c2-egress-observatory/aggregate.js "--before=$(Join-Path $d 'binding-before.json')" "--after=$(Join-Path $d 'binding-after.json')" "--chrome=$(Join-Path $d 'chromium.json')" "--windows=$(Join-Path $d 'windows-etw.json')" "--output=$(Join-Path $d 'result.json')"
+          exit $LASTEXITCODE
+      - name: Retain only sanitized aggregates on any result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: c2-egress-sanitized-aggregates
+          path: |
+            ${{ runner.temp }}/egress-aggregates/binding-before.json
+            ${{ runner.temp }}/egress-aggregates/binding-after.json
+            ${{ runner.temp }}/egress-aggregates/chromium.json
+            ${{ runner.temp }}/egress-aggregates/windows-etw.json
+            ${{ runner.temp }}/egress-aggregates/result.json
+          if-no-files-found: warn
+          retention-days: 7
