@@ -25,6 +25,7 @@ import tempfile
 sys.dont_write_bytecode = True
 from prepare_release_rehearsal import GENERATED, RUNTIME, exact_tree, entries, git_output, sha
 from prepare_firefox_release import SOURCE_FILES, committed, require_identity, materialize, validate_manifest
+import stage_mixed_lineage as mixed_lineage
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCES = tuple(sorted(p for p in RUNTIME if p.startswith('data/')))
@@ -130,12 +131,25 @@ LINEAGE_TYPES={
     'curator-dictionary-v1':{'data/en_dict.txt.gz','data/ru_dict.txt.gz'},
     'train-only-dictionary-v1':{'data/en_dict.txt.gz','data/ru_dict.txt.gz'},
     'curator-morphology-v1':{'data/ru_morph.bin.gz'},
+    'train-only-morphology-v1':{'data/ru_morph.bin.gz'},
+    'post-g2-vo-v1':{'data/ngrams.bin.gz'},
+    'g4-training-export-v1':{'data/neural_lm.bin.gz'},
     'actual-model-export-v1':{'data/neural_lm.bin.gz'},
     'verified-lexical-json-v1':{'data/modern_dict.json','data/slang_dict.json'},
 }
 RECEIPT_PATH=re.compile(r'receipts/[a-z0-9][a-z0-9_-]{0,80}\.json')
 EMPTY_COMPATIBLE={'data/modern_dict.json','data/slang_dict.json'}
 EMPTY_BYTES=b'{}\n'
+# Additional private receipt sidecars; not resources and never packaged.
+EVIDENCE_ROLES={
+    'train-only-dictionary-v1': {'g2','scope'},
+    'train-only-morphology-v1': {'scope'},
+    'g4-training-export-v1': {'g2','config','vocab','manifest','parity'},
+    'post-g2-vo-v1': {'g2','postG2','scope'},
+    'verified-starter-v1': {'g2','review','admission'},
+    'verified-lexical-json-v1': {'g2','modernCompiler','modernScope'},
+}
+
 
 
 def lineage_members(rel,row,base):
@@ -148,11 +162,17 @@ def lineage_members(rel,row,base):
         return {}
     if kind=='empty-compatible-v1' and rel in EMPTY_COMPATIBLE and lineage=={'kind':'empty-compatible-v1','recipe':'UTF8_EMPTY_OBJECT_LF_NO_INPUTS'}:
         return {}
-    if kind!='receipt-bound' or set(lineage)!={'kind','receiptType','receiptPath','receipt'} or not isinstance(lineage.get('receiptType'),str) or lineage.get('receiptType') not in LINEAGE_TYPES or rel not in LINEAGE_TYPES[lineage['receiptType']]:
+    if kind!='receipt-bound' or set(lineage) not in ({'kind','receiptType','receiptPath','receipt'},{'kind','receiptType','receiptPath','receipt','evidence'}) or not isinstance(lineage.get('receiptType'),str) or lineage.get('receiptType') not in LINEAGE_TYPES or rel not in LINEAGE_TYPES[lineage['receiptType']]:
         raise ValueError('unsupported resource producer lineage type')
     receipt_path=lineage['receiptPath']
     if not isinstance(receipt_path,str) or not RECEIPT_PATH.fullmatch(receipt_path):raise ValueError('unsafe/noncanonical producer receipt name')
-    return {receipt_path:metadata(lineage['receipt'])}
+    members={receipt_path:metadata(lineage['receipt'])}
+    evidence=lineage.get('evidence',{})
+    if not isinstance(evidence,dict) or not set(evidence)<=EVIDENCE_ROLES.get(lineage['receiptType'],set()):raise ValueError('unsupported producer evidence roles')
+    for role,descriptor in evidence.items():
+        if not isinstance(descriptor,dict) or set(descriptor)!={'path','bytes','sha256'} or not isinstance(descriptor['path'],str) or not RECEIPT_PATH.fullmatch(descriptor['path']) or descriptor['path'] in members:raise ValueError('unsafe or duplicate producer evidence name')
+        members[descriptor['path']]=metadata({k:descriptor[k] for k in ('bytes','sha256')})
+    return members
 
 
 def _hash(value):return isinstance(value,str) and HEX.fullmatch(value) is not None
@@ -166,8 +186,11 @@ def lineage_output(rel,lineage,receipt):
     """
     kind=lineage['receiptType'];name=Path(rel).name
     if kind=='verified-starter-v1':
-        if receipt.get('schemaVersion')!=1 or receipt.get('status')!='RESEARCH_ONLY_NO_GO_STARTER_JSON' or receipt.get('legalReleaseAuthority')!='NONE' or receipt.get('productionReplacementAllowed') is not False or receipt.get('trainingAllowed') is not False or receipt.get('validationReadByWrapper') is not False or not all(_hash(receipt.get(k)) for k in ('g2ReceiptSha256','g3ReceiptSha256','trainSha256','validationSha256','scopeSha256','manifestSha256','builderSha256','wrapperSha256')):
+        if receipt.get('schemaVersion')!=1 or receipt.get('status')!='RESEARCH_ONLY_NO_GO_STARTER_JSON' or receipt.get('legalReleaseAuthority')!='NONE' or receipt.get('productionReplacementAllowed') is not False or receipt.get('trainingAllowed') is not False or receipt.get('validationReadByWrapper') is not False or not all(_hash(receipt.get(k)) for k in ('g2ReceiptSha256','trainSha256','validationSha256','scopeSha256','manifestSha256','builderSha256','wrapperSha256')):
             raise ValueError('invalid verified starter producer receipt')
+        if receipt.get('g3Required') is False:
+            if receipt.get('splitEvidence')!='PINNED_MIXED_G2_ADMISSION_CHAIN_TRAIN_ONLY_NO_G3' or 'g3ReceiptSha256' in receipt or not all(_hash(receipt.get(k)) for k in ('g2AdmissionReceiptSha256','mixedReviewSha256','mixedContractCodeSha256')) or receipt.get('admissionKind') not in ('real','synthetic-integration') or not isinstance(receipt.get('familyReconciliation'),dict):raise ValueError('invalid direct mixed G2 starter receipt')
+        elif not _hash(receipt.get('g3ReceiptSha256')):raise ValueError('native starter requires genuine G3 receipt')
         metadata(receipt.get('builderReceipt'))
         outputs=receipt.get('outputs')
         if not isinstance(outputs,dict) or set(outputs)!={'bigrams.json','starter_trigrams.json'}:raise ValueError('starter producer outputs mismatch')
@@ -179,12 +202,13 @@ def lineage_output(rel,lineage,receipt):
         if not isinstance(record,dict):raise ValueError('G3 artifact missing from producer receipt')
         return metadata({k:record.get(k) for k in ('bytes','sha256')})
     if kind=='train-only-dictionary-v1':
-        flags=('validation_read','frequencywords_used','legacy_dictionary_used','positive_legacy_overlays_used','model_training_allowed','production_replacement_allowed','distribution_allowed')
-        if receipt.get('status')!='diagnostic_only_not_release' or any(receipt.get(k) is not False for k in flags) or not all(_hash(receipt.get(k)) for k in ('g2_receipt_sha256','train_sha256','g2_manifest_sha256','g2_scope_sha256','builder_sha256','blocked_rules_sha256')):
-            raise ValueError('invalid train-only dictionary producer receipt')
-        outputs=receipt.get('outputs');lang='ru' if rel.endswith('ru_dict.txt.gz') else 'en'
-        if not isinstance(outputs,dict) or set(outputs)!={'ru','en'} or not isinstance(outputs[lang],dict) or set(outputs[lang])!={'bytes','sha256','words'} or type(outputs[lang]['words']) is not int or outputs[lang]['words']<=0:raise ValueError('train-only dictionary output identity missing')
-        return metadata({k:outputs[lang][k] for k in ('bytes','sha256')})
+        return mixed_lineage.dictionary_receipt(receipt,'ru' if rel.endswith('ru_dict.txt.gz') else 'en')
+    if kind=='train-only-morphology-v1':
+        return mixed_lineage.morph_receipt(receipt)
+    if kind=='post-g2-vo-v1':
+        return mixed_lineage.vo_receipt(receipt)
+    if kind=='g4-training-export-v1':
+        return mixed_lineage.g4_receipt(receipt)
     if kind=='curator-dictionary-v1':
         if receipt.get('status')!='research_only' or not isinstance(receipt.get('inputs'),dict) or set(receipt['inputs'])!=({'us','gb','counts','builder'} if rel.endswith('en_dict.txt.gz') else {'dictionary_wheel','reader_wheel','frequencies','builder'}) or not all(_hash(v) for v in receipt['inputs'].values()):
             raise ValueError('invalid curator dictionary receipt')
@@ -216,18 +240,68 @@ def lineage_output(rel,lineage,receipt):
     raise ValueError('unsupported producer receipt')
 
 
-def verify_lineage(plan,blobs,base):
+def _verify_lineage(plan,blobs,base):
+    validated={};g2_identities=set()
     for rel,row in plan.items():
         if 'lineage' not in row:continue # legacy manifest adapter only
-        lineage_members(rel,row,base)
+        members=lineage_members(rel,row,base)
         if row['disposition']!='replace-local-test-only':continue
         actual=row_for(blobs[rel]);lineage=row['lineage']
         if lineage['kind']=='empty-compatible-v1':
             if blobs[rel]!=EMPTY_BYTES:raise ValueError('empty-compatible resource violates exact no-input recipe')
-        else:
-            r=blobs[lineage['receiptPath']]
-            if row_for(r)!=lineage['receipt'] or lineage_output(rel,lineage,strict_json(r))!=actual:
-                raise ValueError('producer receipt output bytes/SHA mismatch')
+            continue
+        for path,expected in members.items():
+            if path not in blobs or row_for(blobs[path])!=expected:raise ValueError('producer evidence actual bytes/SHA mismatch')
+        raw=blobs[lineage['receiptPath']];receipt=strict_json(raw)
+        if lineage_output(rel,lineage,receipt)!=actual:raise ValueError('producer receipt output bytes/SHA mismatch')
+        eraws={role:blobs[descriptor['path']] for role,descriptor in lineage.get('evidence',{}).items()}
+        evidence={role:strict_json(b) for role,b in eraws.items()}
+        validated[rel]=(lineage['receiptType'],receipt,raw,evidence,eraws)
+    # Cross-resource links use actual pinned receipt bytes, never labels or fake G3.
+    for rel,(kind,r,raw,ev,eraws) in validated.items():
+        g=None
+        if kind=='train-only-dictionary-v1':
+            if 'g2' not in ev:raise ValueError('train-only dictionary requires actual G2 receipt evidence')
+            g=mixed_lineage.dictionary_evidence(r,ev,eraws)
+            other=validated.get('data/en_dict.txt.gz' if rel.endswith('ru_dict.txt.gz') else 'data/ru_dict.txt.gz')
+            if other is not None and (other[0]!='train-only-dictionary-v1' or other[2]!=raw):raise ValueError('train-only dictionary pair must share exact producer receipt')
+        elif kind=='train-only-morphology-v1':
+            dr=validated.get('data/ru_dict.txt.gz')
+            if dr is None or dr[0]!='train-only-dictionary-v1':raise ValueError('new morphology requires matching staged train-only RU dictionary')
+            mixed_lineage.morph_evidence(r,ev,eraws,dr[1],sha(dr[2]),blobs[rel])
+        elif kind=='post-g2-vo-v1':g=mixed_lineage.vo_evidence(r,raw,ev,eraws)
+        elif kind=='g4-training-export-v1':g=mixed_lineage.g4_evidence(r,ev,eraws,blobs[rel])
+        elif kind=='verified-starter-v1' and r.get('g3Required') is False:
+            g=mixed_lineage.starter_evidence(r,ev,eraws)
+            other=validated.get('data/starter_trigrams.json' if rel.endswith('bigrams.json') else 'data/bigrams.json')
+            if other is not None and (other[0]!='verified-starter-v1' or other[2]!=raw):raise ValueError('direct starter pair must share exact producer receipt')
+        elif kind=='verified-lexical-json-v1' and rel=='data/modern_dict.json' and ev:
+            dr=validated.get('data/ru_dict.txt.gz');en=validated.get('data/en_dict.txt.gz')
+            if dr is None or en is None or dr[0]!='train-only-dictionary-v1' or en[0]!=dr[0] or en[2]!=dr[2]:raise ValueError('direct modern requires exact staged train-only dictionary pair')
+            g=mixed_lineage.modern_evidence(r,ev,eraws,dr[1],sha(dr[2]))
+        elif ev:raise ValueError('unexpected sidecar evidence for legacy lineage')
+        if g is not None:g2_identities.add((sha(eraws['g2']),g['train_sha256'],g['validation_sha256'],g['mode']))
+    if len(g2_identities)>1:raise ValueError('mixed resources bind different exact G2 train/validation receipts')
+    if g2_identities and next(iter(g2_identities))[3]==mixed_lineage.MIXED:
+        if any(row['disposition']!='replace-local-test-only' and (row['disposition']!='retain-disputed-ab-only' or row['rights']!='DISPUTED') for row in plan.values()):raise ValueError('mixed candidate may retain legacy resources only as disputed A/B')
+        # Never pass off unlinked replacement resources as members of a mixed
+        # G2 lineage; retaining old resources explicitly as A/B remains possible.
+        for rel,(kind,r,raw,ev,eraws) in validated.items():
+            if rel in ('data/ru_dict.txt.gz','data/en_dict.txt.gz') and kind!='train-only-dictionary-v1':raise ValueError('mixed dictionary replacement requires actual train-only lineage')
+            if rel=='data/ru_morph.bin.gz' and kind!='train-only-morphology-v1':raise ValueError('mixed morphology replacement requires linked train-only lineage')
+            if rel=='data/ngrams.bin.gz' and kind!='post-g2-vo-v1':raise ValueError('mixed T9NG replacement requires actual selected VO profile')
+            if rel=='data/neural_lm.bin.gz' and kind!='g4-training-export-v1':raise ValueError('mixed T9NL replacement requires actual G4 export receipt')
+            if rel in ('data/bigrams.json','data/starter_trigrams.json') and (kind!='verified-starter-v1' or r.get('g3Required') is not False):raise ValueError('mixed starters require direct G2 receipt')
+            if rel=='data/modern_dict.json' and not ev:raise ValueError('mixed modern requires actual direct train-only compiler evidence')
+
+
+
+def verify_lineage(plan,blobs,base):
+    try:
+        return _verify_lineage(plan,blobs,base)
+    except (KeyError,TypeError,AttributeError,IndexError,OverflowError) as exc:
+        # A malformed private receipt cannot leak its fields via a traceback.
+        raise ValueError('malformed producer lineage/evidence') from exc
 
 
 def base_resource_metadata(source,base):
@@ -476,6 +550,21 @@ def stage(source: Path, input_dir: Path, manifest_file: Path, manifest_sha256: s
         checked=strict_json(run(root,'node','-e',VALIDATE_RUNTIME))
         if set(checked)!=set(RESOURCES):
             raise ValueError('runtime parser evidence incomplete')
+        for rel,row in plan.items():
+            lineage=row.get('lineage',{})
+            if row['disposition']!='replace-local-test-only' or lineage.get('kind')!='receipt-bound':continue
+            typ=lineage.get('receiptType');receipt=strict_json(blobs[lineage['receiptPath']]);observed=checked[rel]
+            if typ=='train-only-dictionary-v1' and observed.get('wordRows')!=receipt['outputs']['ru' if rel.endswith('ru_dict.txt.gz') else 'en']['words']:raise ValueError('actual dictionary parser count differs from producer')
+            if typ=='train-only-morphology-v1':
+                fields={'paradigms':'nounParadigmCount','nouns':'nounLemmaCount','adjectives':'adjLemmaCount','verb_stems':'verbStemCount','exact_verbs':'exactVerbCount'}
+                if any(observed.get(key)!=receipt['counts'][name] for name,key in fields.items()):raise ValueError('actual morphology parser count differs from producer')
+            if typ=='post-g2-vo-v1':
+                n=receipt.get('t9ng',{});fields={'vocab_size':'vocabSize','bi_keys':'biKeyCount','bi_entries':'biEntryCount','tri_keys':'triKeyCount','tri_entries':'triEntryCount','vo_keys':'voKeyCount','vo_entries':'voEntryCount','raw_bytes':'decodedBytes'}
+                if any(type(n.get(name)) is not int or n[name]!=observed.get(key) for name,key in fields.items()):raise ValueError('actual T9NG parser count differs from selected VO profile')
+            if typ=='g4-training-export-v1':
+                v=receipt['adapter_receipt']['vocab']
+                if observed.get('vocabSize')!=v['vocab_size'] or observed.get('ruCount')!=v['ru_count'] or observed.get('enCount')!=v['en_count']:raise ValueError('actual model parser count differs from exporter')
+
         expected_source={**original,**replacement_rows}
         if entries(root,SOURCE_FILES)!=expected_source:
             raise ValueError('staged source differs beyond reviewed resource replacements')
