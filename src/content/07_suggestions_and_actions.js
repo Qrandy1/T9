@@ -188,6 +188,7 @@
   }
 
   let suggestionContext = null;
+  let suggestionTarget = null; // Bound to the current (possibly unpainted) query.
   function canAcceptSuggestion(target, index = selectedIndex) {
     return target && activeTarget && activeTarget.el === target.el && !previewOnly(target.el) &&
       protectedSuggestionViewReady(index) && isContextTargetAllowed(target) && suggestionContext && suggestionContext() &&
@@ -237,6 +238,7 @@
     const endNode = span && span.endContainer;
     const startOffset = span && span.startOffset;
     const endOffset = span && span.endOffset;
+    suggestionTarget = target;
     suggestionContext = () => {
       if (reqId !== latestRequestId || !matchesField()) return false;
       const current = getTokenBeforeCursor(target);
@@ -480,8 +482,10 @@
       renderSuggestions(wordInfo.prefix, '');
       positionPopup(target, wordInfo.wordRange || null);
       // A suppressed short tail must not cancel the fresh query for this token.
-      if (!isOpen) suggestionContext = context;
-      else {
+      if (!isOpen) {
+        suggestionContext = context;
+        suggestionTarget = target;
+      } else {
         markUsagePopupShown(target, wordInfo, 'prefix');
         observeSuggestionView(target, wordInfo);
       }

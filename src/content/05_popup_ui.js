@@ -2370,6 +2370,7 @@
   function hidePopup(immediate, keepCorrection = false) {
     stopWatchingGhostGeometry();
     suggestionContext = null;
+    suggestionTarget = null;
     if (popupDelayTimer) {
       clearTimeout(popupDelayTimer);
       popupDelayTimer = null;

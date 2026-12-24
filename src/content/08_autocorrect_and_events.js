@@ -1819,11 +1819,23 @@
     if (scrollTarget.nodeType !== 1) return false;
     const matchesEl = (el) =>
       Boolean(el && (el === scrollTarget || (typeof el.contains === 'function' && el.contains(scrollTarget))));
-    return (
-      matchesEl(activeTarget && activeTarget.el) ||
-      matchesEl(selToolbarTarget && selToolbarTarget.el) ||
-      matchesEl(pendingAutoTrigger && pendingAutoTrigger.el)
-    );
+    if (matchesEl(activeTarget && activeTarget.el) ||
+        matchesEl(selToolbarTarget && selToolbarTarget.el) ||
+        matchesEl(pendingAutoTrigger && pendingAutoTrigger.el)) return true;
+    // Typing into an overflowing editor may scroll it before the first
+    // response paints (activeTarget is not assigned yet). A Ghost ancestor
+    // can also scroll back into view just as a new query starts. Preserve
+    // only the still-current query for the relevant editor/ancestor; popup
+    // positioning still recomputes clipping from the live geometry.
+    const queryEl = suggestionTarget && suggestionTarget.el;
+    if (!queryEl || !suggestionContext) return false;
+    let relevant = matchesEl(queryEl);
+    if (!relevant && settings.popupLayout === 'ghost') {
+      for (let node = ghostParent(queryEl); node; node = ghostParent(node)) {
+        if (node === scrollTarget) { relevant = true; break; }
+      }
+    }
+    return relevant && suggestionContext();
   }
 
   let ghostObserver = null;
