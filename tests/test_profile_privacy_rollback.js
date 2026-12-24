@@ -1,4 +1,5 @@
 'use strict';
+const { confirmPrivacyExport } = require('./helpers/confirm_privacy_export');
 
 const { installMockPrivateDisplay } = require('./helpers/mock_private_display');
 const fs = require('fs');
@@ -533,7 +534,7 @@ async function runTests() {
     await tick(60);
 
     // Export full backup (schema v2)
-    uiA.optDoc.getElementById('btn-export-json').click();
+    confirmPrivacyExport(uiA.optDoc);
     await tick(50);
     const fullBackupJson = await uiA.getLastExportedText();
     const parsedFull = JSON.parse(fullBackupJson);
@@ -565,7 +566,7 @@ async function runTests() {
     uiA.optDoc.getElementById('exp-usage-metrics').checked = false;
     uiA.optDoc.getElementById('exp-dicts').checked = true;
     uiA.clearLastExported();
-    uiA.optDoc.getElementById('btn-export-json').click();
+    confirmPrivacyExport(uiA.optDoc);
     await tick(50);
     const dictsOnlyJson = await uiA.getLastExportedText();
     assert(!('settings' in JSON.parse(dictsOnlyJson).data), 'C2: selective export must omit settings');
@@ -937,6 +938,63 @@ async function runTests() {
     await tick(300);
     assert(!env.storageData.userDict['униксловотест'], 'C5: auto-learned word must be removed when action is rolled back');
     console.log('✓ C5 action-linked rollback (fresh & pre-existing bigrams/trigrams/boosts/userDict, timestamps & duplicate idempotency)');
+  }
+
+  // 18.5-C1: verified UI state, explicit reset scope, import cannot
+  // silently re-enable storage, and real cleanup error responses are shown.
+  {
+    const env = createProfileEnv(sources, { enabled: true, storeOriginalWords:true });
+    await env.sendOptions({type:'T9_STATS',waitSymSpell:true});
+    const ui = mountOptionsPage(env,sources);
+    const doc = ui.optDoc;
+    const toggle=doc.getElementById('opt-store-original-words'), status=doc.getElementById('word-storage-status');
+    const feedback=doc.getElementById('word-storage-feedback');
+    assert(await waitUntil(()=>status.textContent.includes('Подтверждено'),1500));
+    assert(toggle.checked && !toggle.disabled);
+    env.faultState.failSetMessage='Synthetic privacy preference write failure';
+    toggle.checked=false;
+    toggle.dispatchEvent(new MockEvent('change',{bubbles:true}));
+    assert(await waitUntil(()=>feedback.classList.contains('is-error'),1500));
+    assert(toggle.disabled && status.textContent.includes('не подтверждено'));
+    assert.strictEqual(env.storageData.storeOriginalWords,true);
+    env.faultState.failSetMessage=null;
+    doc.getElementById('btn-refresh-word-storage').click();
+    assert(await waitUntil(()=>!toggle.disabled && toggle.checked,1500));
+    toggle.checked=false;
+    toggle.dispatchEvent(new MockEvent('change',{bubbles:true}));
+    assert(await waitUntil(()=>env.storageData.storeOriginalWords===false && !toggle.disabled,1500));
+    assert(!toggle.checked);
+    const file=JSON.stringify({format:'ru-en-t9-backup',schemaVersion:2,data:{settings:{popupDelayMs:30,storeOriginalWords:true},storeOriginalWords:true}});
+    const imp=doc.getElementById('input-import-json');
+    imp.files=[{size:file.length,text:async()=>file}];
+    imp.dispatchEvent(new MockEvent('change',{bubbles:true}));
+    assert(await waitUntil(()=>doc.getElementById('backup-feedback').textContent.includes('Импорт успешен'),1500));
+    assert.strictEqual(env.storageData.popupDelayMs,30);
+    assert.strictEqual(env.storageData.storeOriginalWords,false,'Backup import must never alter privacy preference');
+    // Reset settings preserves the independent preference.
+    doc.getElementById('btn-reset-settings').click();
+    await tick(80);
+    assert.strictEqual(env.storageData.storeOriginalWords,false);
+    // Full reset confirmation explicitly warns before enabling defaults.
+    doc.getElementById('btn-reset-all').click();
+    assert.match(doc.getElementById('reset-feedback').textContent,/Хранение исходных слов снова включится/);
+    assert.strictEqual(env.storageData.storeOriginalWords,false);
+    doc.getElementById('btn-reset-all').click();
+    assert(await waitUntil(()=>env.storageData.storeOriginalWords===true && toggle.checked && !toggle.disabled,1500));
+
+    env.faultState.failSetMessage='Synthetic category deletion failure';
+    for (const [id,fb,twice] of [
+      ['btn-clear-dict','dict-feedback',true],['btn-clear-ignored','ignored-feedback',false],
+      ['btn-clear-ngrams','ngrams-feedback',false],['btn-clear-autocorrect-log','diag-feedback',false],
+      ['btn-clear-suppressed-rules','diag-feedback',false]
+    ]) {
+      doc.getElementById(id).click();
+      if(twice) doc.getElementById(id).click();
+      assert(await waitUntil(()=>doc.getElementById(fb).textContent.includes('Не удалось очистить'),1500),id+' failed deletion must show error');
+      assert(doc.getElementById(fb).classList.contains('is-error'),id+' must not claim success');
+    }
+    env.faultState.failSetMessage=null;
+    console.log('✓ 18.5-C1 confirmed preference, write error/retry, import/reset boundaries and cleanup errors');
   }
 
   console.log('\nALL PROFILE, PRIVACY & ROLLBACK (STAGE 16.6.1) TESTS PASSED!');

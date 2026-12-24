@@ -1,11 +1,25 @@
-// Backend-only retention contract; UI wiring and backup policy are deferred to
-// Stage 18.5-C. False pauses automatic lexical writes, including RAM rollback
+// Retention contract: false pauses automatic lexical writes, including RAM rollback
 // mutations. Existing data is not erased; explicit extension-owned edits and
 // numeric aggregates remain independent. Missing key preserves legacy behavior.
 // The processing boundary is loadUserData/onChanged: events processed before
 // the observed opt-out are valid prior-profile operations and pending writes may
 // finish; events processed after it must not add lexical mutations to any timer.
 let bgStoreOriginalWords = true;
+
+// The same application path is used by observed storage changes and the
+// extension-owned, readback-verified settings control.
+function applyWordStoragePreference(value) {
+  const next = value !== false;
+  if (next === bgStoreOriginalWords) return;
+  bgStoreOriginalWords = next;
+  if (!next) {
+    learningActionLedger.clear();
+    cancelledActionIds.clear();
+    undoneActionIds.clear();
+    recentAutocorrectMetricMap.clear();
+    clearAllQueryContextCaches();
+  }
+}
 
 // Serialize read-modify-write across tabs. Keep only capped counters for known rules.
 let punctuationWrite = Promise.resolve();
@@ -823,7 +837,7 @@ async function performFullReset() {
     if (idbResult && idbResult.ok === false) {
       throw new Error(idbResult.error || 'Failed to clear IndexedDB cache');
     }
-    return { ok: true, settings: freshSettings, idbCleared: Boolean(idbResult && idbResult.cleared) };
+    return { ok: true, settings: freshSettings, storeOriginalWords: true, idbCleared: Boolean(idbResult && idbResult.cleared) };
   } finally {
     pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
     pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);

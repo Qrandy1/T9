@@ -530,6 +530,8 @@
     if ('settings' in data) {
       const migratedImported = normalizeSettings(data.settings);
       const rawSettingsOverlay = { ...data.settings };
+      // A backup cannot silently enable or disable this separately verified privacy preference.
+      delete rawSettingsOverlay.storeOriginalWords;
       if (rawSettingsOverlay.yoMode === undefined && typeof rawSettingsOverlay.autoYo === 'boolean') {
         rawSettingsOverlay.yoMode = migratedImported.yoMode;
       }
@@ -556,6 +558,7 @@
       if (!('siteFilterMode' in data) && !('siteFilterMode' in data.settings)) {
         merged.siteFilterMode = currentSettings.siteFilterMode;
       }
+      delete merged.storeOriginalWords;
       Object.assign(patchToSave, merged);
       effectiveSettings = merged;
       summaryParts.push('настройки');
@@ -644,6 +647,7 @@
   }
 
   function loadInitial() {
+    updateWordStoragePolicy();
     if (chrome.storage && chrome.storage.local) {
       chrome.storage.local.get(
         {

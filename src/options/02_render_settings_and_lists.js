@@ -117,6 +117,80 @@
     });
   }
 
+  function renderWordStoragePolicy() {
+    if (!optStoreOriginalWordsEl || !wordStorageStatusEl) return;
+    optStoreOriginalWordsEl.checked = currentStoreOriginalWords === true;
+    optStoreOriginalWordsEl.disabled = wordStorageBusy || currentStoreOriginalWords === null;
+    if (btnRefreshWordStorageEl) btnRefreshWordStorageEl.disabled = wordStorageBusy;
+    wordStorageStatusEl.textContent = wordStorageBusy
+      ? 'Проверяем состояние фонового движка…'
+      : currentStoreOriginalWords === null
+        ? 'Состояние не подтверждено. Повторите проверку.'
+        : currentStoreOriginalWords
+          ? 'Подтверждено: автоматическое хранение слов разрешено.'
+          : 'Подтверждено: новые автоматические текстовые записи отключены.';
+  }
+
+  function requestWordStoragePolicy(value) {
+    return new Promise((resolve, reject) => {
+      if (!chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') {
+        reject(new Error('Фоновая служба недоступна')); return;
+      }
+      const message = { type: 'T9_WORD_STORAGE_POLICY' };
+      if (typeof value === 'boolean') message.storeOriginalWords = value;
+      let done = false;
+      const timer = setTimeout(() => finish(null, new Error('Время подтверждения истекло')), 15000);
+      function finish(response, error) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (error || !response || !response.ok || typeof response.storeOriginalWords !== 'boolean') {
+          reject(error || new Error(response?.error || response?.reason || 'Нет подтверждения фоновой службы'));
+        } else resolve(response.storeOriginalWords);
+      }
+      try {
+        const ret = chrome.runtime.sendMessage(message, (response) => {
+          const err = chrome.runtime.lastError;
+          finish(response, err ? new Error(err.message || String(err)) : null);
+        });
+        if (ret && typeof ret.then === 'function') ret.then(r => finish(r), err => finish(null, err));
+      } catch (error) { finish(null, error); }
+    });
+  }
+
+  async function updateWordStoragePolicy(value, preserveFeedback = false) {
+    if (!optStoreOriginalWordsEl) return;
+    if (wordStorageBusy) {
+      wordStorageRefreshPending = true;
+      return;
+    }
+    wordStorageBusy = true;
+    renderWordStoragePolicy();
+    try {
+      const confirmed = await requestWordStoragePolicy(value);
+      if (typeof value === 'boolean' && value !== confirmed) throw new Error('Значение изменилось до подтверждения');
+      currentStoreOriginalWords = confirmed;
+      if (!preserveFeedback) {
+        setFeedback(wordStorageFeedbackEl, typeof value === 'boolean' ? 'Настройка сохранена и применена фоновой службой' : '', 'ok');
+      }
+    } catch (error) {
+      currentStoreOriginalWords = null;
+      setFeedback(wordStorageFeedbackEl, 'Не удалось подтвердить настройку. Проверьте её повторно: ' + (error.message || String(error)), 'error');
+    } finally {
+      wordStorageBusy = false;
+      renderWordStoragePolicy();
+      if (wordStorageRefreshPending) {
+        wordStorageRefreshPending = false;
+        updateWordStoragePolicy(undefined, true);
+      }
+    }
+  }
+
+  function profileOperationError(res) {
+    const err = chrome.runtime && chrome.runtime.lastError;
+    return (err && err.message) || (res && (res.error || res.reason)) || 'нет подтверждения фоновой службы';
+  }
+
   function valuesEqualForReadback(a, b) {
     if (a === b) return true;
     if (a == null || b == null || typeof a !== typeof b) return false;

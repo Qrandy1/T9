@@ -77,6 +77,10 @@ async function probe(host, marker) {
     const denied = await send(normal, { type: 'T9_STATS' });
     result.adminDenied = denied.ok === false && denied.reason === 'forbidden_sender';
     check(result.adminDenied, 'Web content obtained administrative diagnostics');
+    const deniedPolicy = await send(normal, {type:'T9_WORD_STORAGE_POLICY',storeOriginalWords:false});
+    result.wordStorageAdminDenied = deniedPolicy.ok === false && deniedPolicy.reason === 'forbidden_sender' &&
+      bgStoreOriginalWords === true;
+    check(result.wordStorageAdminDenied, 'Web content changed the word storage preference');
     await sleep(1400);
     const beforeReset = await browser.storage.local.get(null);
     result.markerBeforeReset = JSON.stringify(beforeReset).includes(marker);
@@ -192,7 +196,7 @@ async function main() {
   const profileDir = await fs.mkdtemp(path.join(os.tmpdir(), 't9-private-profile-'));
   let context, server, ws;
   try {
-    await fs.cp(path.join(ROOT, 'dist/firefox'), extensionDir, { recursive: true });
+    await fs.cp(process.env.T9_FIREFOX_DIST || path.join(ROOT, 'dist/firefox'), extensionDir, { recursive: true });
     const manifest = JSON.parse(await fs.readFile(path.join(extensionDir, 'manifest.json'), 'utf8'));
     const id = manifest.browser_specific_settings.gecko.id;
     // Firefox migrates its legacy permission file into the current permission

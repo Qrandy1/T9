@@ -31,7 +31,7 @@ const PROFILE_ADMIN_TYPES = new Set([
   'T9_IGNORED_CLEAR', 'T9_NGRAM_REMOVE', 'T9_NGRAMS_CLEAR',
   'T9_UNSUPPRESS_AUTOCORRECT', 'T9_CLEAR_SUPPRESSED_AUTOCORRECTS',
   'T9_CLEAR_AUTOCORRECT_LOG', 'T9_CLEAR_USAGE_METRICS', 'T9_CLEAR_TYPING_STATS',
-  'T9_REMOVE_PERSONAL_KEY_PAIR', 'T9_CLEAR_STATS', 'T9_FULL_RESET'
+  'T9_REMOVE_PERSONAL_KEY_PAIR', 'T9_CLEAR_STATS', 'T9_FULL_RESET', 'T9_WORD_STORAGE_POLICY'
 ]);
 
 let profileMaintenanceQueue = Promise.resolve();
@@ -125,7 +125,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     sendResponse({ ok: false, reason: 'forbidden_sender' });
     return false;
   }
-  const maintenance = (admin && message.type !== 'T9_STATS') ||
+  const preferenceRead = message.type === 'T9_WORD_STORAGE_POLICY' &&
+    !Object.prototype.hasOwnProperty.call(message, 'storeOriginalWords');
+  const maintenance = (admin && message.type !== 'T9_STATS' && !preferenceRead) ||
     (!isIncognitoWebSender(sender) && (message.type === 'T9_IGNORED_ADD' || message.type === 'T9_SUPPRESS_AUTOCORRECT'));
   if (maintenance) {
     pendingProfileMaintenance += 1;
@@ -176,6 +178,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 function handleBackgroundMessage(message, sender, sendResponse) {
   if (!message || typeof message !== 'object') {
     return false;
+  }
+  // The message is extension-owned only and serialized with profile
+  // maintenance by the outer listener. No client-supplied sender metadata.
+  if (message.type === 'T9_WORD_STORAGE_POLICY') {
+    (async () => {
+      try {
+        await loadUserData();
+        const write = Object.prototype.hasOwnProperty.call(message, 'storeOriginalWords');
+        if (write) {
+          if (typeof message.storeOriginalWords !== 'boolean') {
+            sendResponse({ ok: false, error: 'Invalid word storage preference' });
+            return;
+          }
+          await persistVerifiedProfilePatch({ storeOriginalWords: message.storeOriginalWords });
+        }
+        const stored = await readProfileStorage({ storeOriginalWords: true });
+        const enabled = stored.storeOriginalWords !== false;
+        if (write) {
+          if (enabled !== message.storeOriginalWords) throw new Error('Word storage preference changed before confirmation');
+          applyWordStoragePreference(enabled);
+        }
+        if (enabled !== bgStoreOriginalWords) throw new Error('Word storage preference not yet observed by background');
+        sendResponse({ ok: true, storeOriginalWords: bgStoreOriginalWords });
+      } catch (error) {
+        sendResponse({ ok: false, error: String(error) });
+      }
+    })();
+    return true;
   }
   const incognito = isIncognitoSender(sender);
   const incognitoWeb = isIncognitoWebSender(sender);

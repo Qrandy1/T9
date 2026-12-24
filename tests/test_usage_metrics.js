@@ -1,4 +1,5 @@
 'use strict';
+const { confirmPrivacyExport } = require('./helpers/confirm_privacy_export');
 
 const fs = require('fs');
 const path = require('path');
@@ -527,7 +528,7 @@ async function runTests() {
   const btnImport = optDoc.getElementById('input-import-json');
   expCb.checked = false;
   lastExportedBlob = null;
-  btnExport.click();
+  confirmPrivacyExport(optDoc);
   await tick(30);
   const exclObj = JSON.parse(await lastExportedBlob.text());
   assert(!('usageMetrics' in exclObj.data), 'Unchecked #exp-usage-metrics must omit usageMetrics');
@@ -535,7 +536,7 @@ async function runTests() {
   // Selective export INCLUDES when checked
   expCb.checked = true;
   lastExportedBlob = null;
-  btnExport.click();
+  confirmPrivacyExport(optDoc);
   await tick(30);
   const inclJsonText = await lastExportedBlob.text();
   const inclObj = JSON.parse(inclJsonText);

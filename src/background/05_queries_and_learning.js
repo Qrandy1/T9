@@ -2566,15 +2566,7 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
     }
 
     if (changes.storeOriginalWords) {
-      bgStoreOriginalWords = changes.storeOriginalWords.newValue !== false;
-      if (!bgStoreOriginalWords) {
-        // Do not retain obsolete undo text / arbitrary action IDs after opt-out.
-        learningActionLedger.clear();
-        cancelledActionIds.clear();
-        undoneActionIds.clear();
-        recentAutocorrectMetricMap.clear();
-        clearAllQueryContextCaches();
-      }
+      applyWordStoragePreference(changes.storeOriginalWords.newValue);
     }
 
     if (changes.userDict) {

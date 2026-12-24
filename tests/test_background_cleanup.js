@@ -264,7 +264,7 @@ const adminTypes = [
   'T9_IGNORED_CLEAR', 'T9_NGRAM_REMOVE', 'T9_NGRAMS_CLEAR',
   'T9_UNSUPPRESS_AUTOCORRECT', 'T9_CLEAR_SUPPRESSED_AUTOCORRECTS',
   'T9_CLEAR_AUTOCORRECT_LOG', 'T9_CLEAR_USAGE_METRICS', 'T9_CLEAR_TYPING_STATS',
-  'T9_REMOVE_PERSONAL_KEY_PAIR', 'T9_CLEAR_STATS', 'T9_FULL_RESET'
+  'T9_REMOVE_PERSONAL_KEY_PAIR', 'T9_CLEAR_STATS', 'T9_FULL_RESET', 'T9_WORD_STORAGE_POLICY'
 ];
 
 function storageFixture() {
@@ -333,6 +333,22 @@ async function main() {
   const trustedPrivateUi = { ...own, tab: { incognito: true } };
   assert.strictEqual((await env.sendFrom(trustedPrivateUi, { type: 'T9_STATS' })).ok, true, 'explicit extension-owned settings remain usable');
   console.log('✓ sender authority: normal, incognito, missing, foreign, lookalike and web subframe blocked; Chrome/Firefox UI allowed');
+  // C1: only own extension pages can read/write the retention preference.
+  // Readback failure is not a successful policy update; existing text is not
+  // erased by opt-out, and an explicitly requested reset reverts to defaults.
+  const key = 'T9_WORD_STORAGE_POLICY';
+  assert.strictEqual((await env.sendOptions({type:key})).storeOriginalWords,true);
+  assert.strictEqual((await env.sendFrom(web,{type:key,storeOriginalWords:false})).ok,false);
+  assert.strictEqual((await env.sendOptions({type:key,storeOriginalWords:'false'})).ok,false);
+  const opted = await env.sendOptions({type:key,storeOriginalWords:false});
+  assert(opted.ok && opted.storeOriginalWords===false);
+  assert.strictEqual(env.storageData.storeOriginalWords,false);
+  assert.strictEqual((await env.sendOptions({type:key})).storeOriginalWords,false);
+  assert(env.storageData.userDict[MARK], 'opt-out must not silently erase existing dictionary');
+  assert.strictEqual((await env.sendFrom(web,{type:'T9_LEARN_WORD',word:'syntheticpolicyoptoutzz',source:'undo'})).added,false);
+  await expectError(env,{type:key,storeOriginalWords:true},'storeOriginalWords');
+  assert.strictEqual((await env.sendOptions({type:key})).storeOriginalWords,true);
+  console.log('✓ C1 retention preference: own sender, boolean validation, readback and retry');
 
   // User-initiated content actions stay usable but cannot request all profile
   // entries in their response.

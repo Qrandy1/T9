@@ -399,6 +399,8 @@ async function testC2BackupTwoCleanProfilesAndRestart({ baseUrl, chromeExtDir, h
     await optA.click('[data-tab="data"]');
     const dlPromise = optA.waitForEvent('download', { timeout: 10000 });
     await optA.click('#btn-export-json');
+    await optA.waitForFunction(() => document.getElementById('backup-feedback').textContent.includes('Нажмите ещё раз'));
+    await optA.click('#btn-export-json');
     const download = await dlPromise;
     const exportPath = path.join(tmpDir, 'profile-a-backup.json');
     await download.saveAs(exportPath);

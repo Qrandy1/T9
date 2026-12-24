@@ -2752,14 +2752,28 @@ function computeUsageMetricsSummary() {
     }
   };
 }
-// Backend-only retention contract; UI wiring and backup policy are deferred to
-// Stage 18.5-C. False pauses automatic lexical writes, including RAM rollback
+// Retention contract: false pauses automatic lexical writes, including RAM rollback
 // mutations. Existing data is not erased; explicit extension-owned edits and
 // numeric aggregates remain independent. Missing key preserves legacy behavior.
 // The processing boundary is loadUserData/onChanged: events processed before
 // the observed opt-out are valid prior-profile operations and pending writes may
 // finish; events processed after it must not add lexical mutations to any timer.
 let bgStoreOriginalWords = true;
+
+// The same application path is used by observed storage changes and the
+// extension-owned, readback-verified settings control.
+function applyWordStoragePreference(value) {
+  const next = value !== false;
+  if (next === bgStoreOriginalWords) return;
+  bgStoreOriginalWords = next;
+  if (!next) {
+    learningActionLedger.clear();
+    cancelledActionIds.clear();
+    undoneActionIds.clear();
+    recentAutocorrectMetricMap.clear();
+    clearAllQueryContextCaches();
+  }
+}
 
 // Serialize read-modify-write across tabs. Keep only capped counters for known rules.
 let punctuationWrite = Promise.resolve();
@@ -3577,7 +3591,7 @@ async function performFullReset() {
     if (idbResult && idbResult.ok === false) {
       throw new Error(idbResult.error || 'Failed to clear IndexedDB cache');
     }
-    return { ok: true, settings: freshSettings, idbCleared: Boolean(idbResult && idbResult.cleared) };
+    return { ok: true, settings: freshSettings, storeOriginalWords: true, idbCleared: Boolean(idbResult && idbResult.cleared) };
   } finally {
     pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
     pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
@@ -7063,15 +7077,7 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
     }
 
     if (changes.storeOriginalWords) {
-      bgStoreOriginalWords = changes.storeOriginalWords.newValue !== false;
-      if (!bgStoreOriginalWords) {
-        // Do not retain obsolete undo text / arbitrary action IDs after opt-out.
-        learningActionLedger.clear();
-        cancelledActionIds.clear();
-        undoneActionIds.clear();
-        recentAutocorrectMetricMap.clear();
-        clearAllQueryContextCaches();
-      }
+      applyWordStoragePreference(changes.storeOriginalWords.newValue);
     }
 
     if (changes.userDict) {
@@ -7207,7 +7213,7 @@ const PROFILE_ADMIN_TYPES = new Set([
   'T9_IGNORED_CLEAR', 'T9_NGRAM_REMOVE', 'T9_NGRAMS_CLEAR',
   'T9_UNSUPPRESS_AUTOCORRECT', 'T9_CLEAR_SUPPRESSED_AUTOCORRECTS',
   'T9_CLEAR_AUTOCORRECT_LOG', 'T9_CLEAR_USAGE_METRICS', 'T9_CLEAR_TYPING_STATS',
-  'T9_REMOVE_PERSONAL_KEY_PAIR', 'T9_CLEAR_STATS', 'T9_FULL_RESET'
+  'T9_REMOVE_PERSONAL_KEY_PAIR', 'T9_CLEAR_STATS', 'T9_FULL_RESET', 'T9_WORD_STORAGE_POLICY'
 ]);
 
 let profileMaintenanceQueue = Promise.resolve();
@@ -7301,7 +7307,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     sendResponse({ ok: false, reason: 'forbidden_sender' });
     return false;
   }
-  const maintenance = (admin && message.type !== 'T9_STATS') ||
+  const preferenceRead = message.type === 'T9_WORD_STORAGE_POLICY' &&
+    !Object.prototype.hasOwnProperty.call(message, 'storeOriginalWords');
+  const maintenance = (admin && message.type !== 'T9_STATS' && !preferenceRead) ||
     (!isIncognitoWebSender(sender) && (message.type === 'T9_IGNORED_ADD' || message.type === 'T9_SUPPRESS_AUTOCORRECT'));
   if (maintenance) {
     pendingProfileMaintenance += 1;
@@ -7352,6 +7360,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 function handleBackgroundMessage(message, sender, sendResponse) {
   if (!message || typeof message !== 'object') {
     return false;
+  }
+  // The message is extension-owned only and serialized with profile
+  // maintenance by the outer listener. No client-supplied sender metadata.
+  if (message.type === 'T9_WORD_STORAGE_POLICY') {
+    (async () => {
+      try {
+        await loadUserData();
+        const write = Object.prototype.hasOwnProperty.call(message, 'storeOriginalWords');
+        if (write) {
+          if (typeof message.storeOriginalWords !== 'boolean') {
+            sendResponse({ ok: false, error: 'Invalid word storage preference' });
+            return;
+          }
+          await persistVerifiedProfilePatch({ storeOriginalWords: message.storeOriginalWords });
+        }
+        const stored = await readProfileStorage({ storeOriginalWords: true });
+        const enabled = stored.storeOriginalWords !== false;
+        if (write) {
+          if (enabled !== message.storeOriginalWords) throw new Error('Word storage preference changed before confirmation');
+          applyWordStoragePreference(enabled);
+        }
+        if (enabled !== bgStoreOriginalWords) throw new Error('Word storage preference not yet observed by background');
+        sendResponse({ ok: true, storeOriginalWords: bgStoreOriginalWords });
+      } catch (error) {
+        sendResponse({ ok: false, error: String(error) });
+      }
+    })();
+    return true;
   }
   const incognito = isIncognitoSender(sender);
   const incognitoWeb = isIncognitoWebSender(sender);

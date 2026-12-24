@@ -1,3 +1,4 @@
+const { confirmPrivacyExport } = require('./helpers/confirm_privacy_export');
 const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
@@ -518,7 +519,7 @@ async function run() {
   assert.strictEqual(rulesList.childNodes.length, 2);
 
   // Backup export preserves suppressedAutocorrects, clear clears it, import restores it
-  optDoc.getElementById('btn-export-json').click();
+  confirmPrivacyExport(optDoc);
   await tick(30);
   const exportedObj = JSON.parse(exportedBlobStr);
   assert(exportedObj.data.suppressedAutocorrects && exportedObj.data.suppressedAutocorrects['првиет\t*'], 'Export must include suppressedAutocorrects');

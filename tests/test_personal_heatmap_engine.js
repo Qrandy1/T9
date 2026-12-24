@@ -1,3 +1,4 @@
+const { confirmPrivacyExport } = require('./helpers/confirm_privacy_export');
 const fs = require('fs');
 const path = require('path');
 const { asAdminChrome } = require('./helpers/mock_sender');
@@ -562,7 +563,7 @@ async function run() {
   // 8a. Export EXCLUDES personalKeyMisses when unchecked
   expKeyCb.checked = false;
   lastExportedBlob = null;
-  btnExport.click();
+  confirmPrivacyExport(optDoc);
   await tick(30);
   assert(lastExportedBlob, 'Export must generate JSON blob');
   const excludedJson = JSON.parse(await lastExportedBlob.text());
@@ -571,7 +572,7 @@ async function run() {
   // 8b. Export INCLUDES personalKeyMisses when checked
   expKeyCb.checked = true;
   lastExportedBlob = null;
-  btnExport.click();
+  confirmPrivacyExport(optDoc);
   await tick(30);
   const includedJson = JSON.parse(await lastExportedBlob.text());
   assert(

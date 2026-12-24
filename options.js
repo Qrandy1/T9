@@ -202,6 +202,15 @@
   const optDisableCodeEditorsEl = document.getElementById('opt-disable-code-editors');
   const optDisableContentEditableEl = document.getElementById('opt-disable-contenteditable');
   const storageUsageTextEl = document.getElementById('storage-usage-text');
+  const optStoreOriginalWordsEl = document.getElementById('opt-store-original-words');
+  const wordStorageStatusEl = document.getElementById('word-storage-status');
+  const wordStorageFeedbackEl = document.getElementById('word-storage-feedback');
+  const btnRefreshWordStorageEl = document.getElementById('btn-refresh-word-storage');
+  let currentStoreOriginalWords = null;
+  let wordStorageBusy = false;
+  let wordStorageRefreshPending = false;
+  let exportPrivacyConfirmation = null;
+  let clipboardPrivacyConfirmation = 0;
 
   // Tab 7 controls
   const expSettingsEl = document.getElementById('exp-settings');
@@ -397,6 +406,80 @@
         fail(err);
       }
     });
+  }
+
+  function renderWordStoragePolicy() {
+    if (!optStoreOriginalWordsEl || !wordStorageStatusEl) return;
+    optStoreOriginalWordsEl.checked = currentStoreOriginalWords === true;
+    optStoreOriginalWordsEl.disabled = wordStorageBusy || currentStoreOriginalWords === null;
+    if (btnRefreshWordStorageEl) btnRefreshWordStorageEl.disabled = wordStorageBusy;
+    wordStorageStatusEl.textContent = wordStorageBusy
+      ? 'Проверяем состояние фонового движка…'
+      : currentStoreOriginalWords === null
+        ? 'Состояние не подтверждено. Повторите проверку.'
+        : currentStoreOriginalWords
+          ? 'Подтверждено: автоматическое хранение слов разрешено.'
+          : 'Подтверждено: новые автоматические текстовые записи отключены.';
+  }
+
+  function requestWordStoragePolicy(value) {
+    return new Promise((resolve, reject) => {
+      if (!chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') {
+        reject(new Error('Фоновая служба недоступна')); return;
+      }
+      const message = { type: 'T9_WORD_STORAGE_POLICY' };
+      if (typeof value === 'boolean') message.storeOriginalWords = value;
+      let done = false;
+      const timer = setTimeout(() => finish(null, new Error('Время подтверждения истекло')), 15000);
+      function finish(response, error) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (error || !response || !response.ok || typeof response.storeOriginalWords !== 'boolean') {
+          reject(error || new Error(response?.error || response?.reason || 'Нет подтверждения фоновой службы'));
+        } else resolve(response.storeOriginalWords);
+      }
+      try {
+        const ret = chrome.runtime.sendMessage(message, (response) => {
+          const err = chrome.runtime.lastError;
+          finish(response, err ? new Error(err.message || String(err)) : null);
+        });
+        if (ret && typeof ret.then === 'function') ret.then(r => finish(r), err => finish(null, err));
+      } catch (error) { finish(null, error); }
+    });
+  }
+
+  async function updateWordStoragePolicy(value, preserveFeedback = false) {
+    if (!optStoreOriginalWordsEl) return;
+    if (wordStorageBusy) {
+      wordStorageRefreshPending = true;
+      return;
+    }
+    wordStorageBusy = true;
+    renderWordStoragePolicy();
+    try {
+      const confirmed = await requestWordStoragePolicy(value);
+      if (typeof value === 'boolean' && value !== confirmed) throw new Error('Значение изменилось до подтверждения');
+      currentStoreOriginalWords = confirmed;
+      if (!preserveFeedback) {
+        setFeedback(wordStorageFeedbackEl, typeof value === 'boolean' ? 'Настройка сохранена и применена фоновой службой' : '', 'ok');
+      }
+    } catch (error) {
+      currentStoreOriginalWords = null;
+      setFeedback(wordStorageFeedbackEl, 'Не удалось подтвердить настройку. Проверьте её повторно: ' + (error.message || String(error)), 'error');
+    } finally {
+      wordStorageBusy = false;
+      renderWordStoragePolicy();
+      if (wordStorageRefreshPending) {
+        wordStorageRefreshPending = false;
+        updateWordStoragePolicy(undefined, true);
+      }
+    }
+  }
+
+  function profileOperationError(res) {
+    const err = chrome.runtime && chrome.runtime.lastError;
+    return (err && err.message) || (res && (res.error || res.reason)) || 'нет подтверждения фоновой службы';
   }
 
   function valuesEqualForReadback(a, b) {
@@ -2417,6 +2500,8 @@
     if ('settings' in data) {
       const migratedImported = normalizeSettings(data.settings);
       const rawSettingsOverlay = { ...data.settings };
+      // A backup cannot silently enable or disable this separately verified privacy preference.
+      delete rawSettingsOverlay.storeOriginalWords;
       if (rawSettingsOverlay.yoMode === undefined && typeof rawSettingsOverlay.autoYo === 'boolean') {
         rawSettingsOverlay.yoMode = migratedImported.yoMode;
       }
@@ -2443,6 +2528,7 @@
       if (!('siteFilterMode' in data) && !('siteFilterMode' in data.settings)) {
         merged.siteFilterMode = currentSettings.siteFilterMode;
       }
+      delete merged.storeOriginalWords;
       Object.assign(patchToSave, merged);
       effectiveSettings = merged;
       summaryParts.push('настройки');
@@ -2531,6 +2617,7 @@
   }
 
   function loadInitial() {
+    updateWordStoragePolicy();
     if (chrome.storage && chrome.storage.local) {
       chrome.storage.local.get(
         {
@@ -2968,7 +3055,10 @@
     }
     confirmClearDictArmed = false;
     chrome.runtime.sendMessage({ type: 'T9_USER_DICT_CLEAR' }, (res) => {
-      if (chrome.runtime.lastError || !res || !res.ok) return;
+      if (chrome.runtime.lastError || !res || !res.ok) {
+        setFeedback(dictFeedbackEl, 'Не удалось очистить личный словарь: ' + profileOperationError(res), 'error');
+        return;
+      }
       currentUserDict = res.userDict || {};
       setFeedback(dictFeedbackEl, 'Личный словарь очищен', 'ok');
       renderDict();
@@ -3015,7 +3105,10 @@
 
   btnClearIgnoredEl.addEventListener('click', () => {
     chrome.runtime.sendMessage({ type: 'T9_IGNORED_CLEAR' }, (res) => {
-      if (chrome.runtime.lastError || !res || !res.ok) return;
+      if (chrome.runtime.lastError || !res || !res.ok) {
+        setFeedback(ignoredFeedbackEl, 'Не удалось очистить список исключений: ' + profileOperationError(res), 'error');
+        return;
+      }
       currentIgnoredWords = {};
       setFeedback(ignoredFeedbackEl, 'Список исключений очищен', 'ok');
       renderIgnoredWords();
@@ -3059,7 +3152,10 @@
   if (btnClearNgramsEl) {
     btnClearNgramsEl.addEventListener('click', () => {
       chrome.runtime.sendMessage({ type: 'T9_NGRAMS_CLEAR' }, (res) => {
-        if (chrome.runtime.lastError || !res || !res.ok) return;
+        if (chrome.runtime.lastError || !res || !res.ok) {
+          setFeedback(ngramsFeedbackEl, 'Не удалось очистить контекстные связки: ' + profileOperationError(res), 'error');
+          return;
+        }
         currentUserBigrams = [];
         currentUserTrigrams = [];
         setFeedback(ngramsFeedbackEl, 'Контекстные связки очищены', 'ok');
@@ -3375,6 +3471,13 @@
     });
   }
 
+  for (const control of [expSettingsEl,expDictsEl,expSnippetsEl,expSitesEl,expKeyModelEl,expUsageMetricsEl]) {
+    if (control) control.addEventListener('change', () => {
+      exportPrivacyConfirmation = null;
+      btnExportJsonEl.textContent = 'Экспортировать в JSON';
+    });
+  }
+
   btnExportJsonEl.addEventListener('click', () => {
     if (!chrome.storage || !chrome.storage.local) return;
     const wantSettings = !expSettingsEl || expSettingsEl.checked;
@@ -3388,6 +3491,19 @@
       setFeedback(backupFeedbackEl, 'Выберите хотя бы один раздел для экспорта', 'error');
       return;
     }
+
+    const signature = [wantSettings,wantDicts,wantSnippets,wantSites,wantKeyModel,wantUsageMetrics].join(',');
+    if (wantDicts || wantSnippets || wantSites || wantKeyModel) {
+      if (!exportPrivacyConfirmation || exportPrivacyConfirmation.signature !== signature ||
+          Date.now() > exportPrivacyConfirmation.until) {
+        exportPrivacyConfirmation = { signature, until: Date.now() + 20000 };
+        btnExportJsonEl.textContent = 'Подтвердить экспорт в JSON';
+        setFeedback(backupFeedbackEl, 'В файле могут быть личные слова, сниппеты, домены и ошибки клавиатуры. JSON не зашифрован. Нажмите ещё раз для подтверждения.', 'error');
+        return;
+      }
+    }
+    exportPrivacyConfirmation = null;
+    btnExportJsonEl.textContent = 'Экспортировать в JSON';
 
     storageGetChecked({
       ...DEFAULT_SETTINGS,
@@ -3408,6 +3524,7 @@
 
         if (wantSettings) {
           const settingsCopy = { ...cleanSettings };
+          delete settingsCopy.storeOriginalWords;
           if (!wantSites) {
             delete settingsCopy.disabledSites;
             delete settingsCopy.allowedSites;
@@ -3465,7 +3582,7 @@
         if (typeof a.click === 'function') a.click();
         if (a.parentNode) a.parentNode.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setFeedback(backupFeedbackEl, `Резервная копия сохранена в ${fileName}`, 'ok');
+        setFeedback(backupFeedbackEl, `Запрошено скачивание резервной копии ${fileName}. Проверьте файл в загрузках.`, 'ok');
       })
       .catch((err) => {
         setFeedback(
@@ -3547,11 +3664,18 @@
     });
   });
 
+  if (optStoreOriginalWordsEl) optStoreOriginalWordsEl.addEventListener('change', () => {
+    const requested = optStoreOriginalWordsEl.checked;
+    if (currentStoreOriginalWords === null || wordStorageBusy) { renderWordStoragePolicy(); return; }
+    updateWordStoragePolicy(requested);
+  });
+  if (btnRefreshWordStorageEl) btnRefreshWordStorageEl.addEventListener('click', () => updateWordStoragePolicy());
+
   btnResetAllEl.addEventListener('click', () => {
     if (!confirmResetAllArmed) {
       confirmResetAllArmed = true;
       btnResetAllEl.textContent = 'Нажмите ещё раз для полного сброса';
-      setFeedback(resetFeedbackEl, 'Будут удалены все настройки, словари, биграммы, сниппеты и списки сайтов', 'error');
+      setFeedback(resetFeedbackEl, 'Удалятся настройки, словари, связки, сниппеты, журналы и списки сайтов. Хранение исходных слов снова включится по умолчанию. Внешние файлы и буфер обмена останутся.', 'error');
       return;
     }
     confirmResetAllArmed = false;
@@ -3571,7 +3695,8 @@
           (runtimeErr && runtimeErr.message) ||
           (res && res.error) ||
           'ошибка записи в хранилище';
-        setFeedback(resetFeedbackEl, `Не удалось выполнить полный сброс: ${msg}`, 'error');
+        setFeedback(resetFeedbackEl, `Не удалось выполнить полный сброс: ${msg}. Проверьте текущее состояние данных.`, 'error');
+        updateWordStoragePolicy(undefined, true);
         return;
       }
 
@@ -3594,7 +3719,8 @@
       renderUsageMetricsDiag(null);
       fetchStats(freshSettings.enabledLanguages);
       updateStorageUsage();
-      setFeedback(resetFeedbackEl, 'Выполнен полный сброс всех данных', 'ok');
+      updateWordStoragePolicy();
+      setFeedback(resetFeedbackEl, 'Выполнен полный сброс всех данных; хранение слов возвращено к значению по умолчанию', 'ok');
     });
   });
 
@@ -3611,6 +3737,14 @@
 
   if (btnCopyUndoneJsonEl) {
     btnCopyUndoneJsonEl.addEventListener('click', () => {
+      if (Date.now() > clipboardPrivacyConfirmation) {
+        clipboardPrivacyConfirmation = Date.now() + 20000;
+        btnCopyUndoneJsonEl.textContent = 'Подтвердить копирование в JSON';
+        setFeedback(diagFeedbackEl, 'В буфер обмена попадут исходные слова, замены и контекст. Нажмите ещё раз для подтверждения.', 'error');
+        return;
+      }
+      clipboardPrivacyConfirmation = 0;
+      btnCopyUndoneJsonEl.textContent = 'Скопировать отмены из последних 50 в JSON';
       const undone = currentAutocorrectLog
         .filter((item) => item && item.undoneByBackspace)
         .reverse()
@@ -3649,7 +3783,7 @@
         document.body.appendChild(ta);
         ta.select();
         try {
-          document.execCommand('copy');
+          if (!document.execCommand('copy')) throw new Error('Буфер обмена недоступен');
           finishOk();
         } catch (_) {
           setFeedback(diagFeedbackEl, 'Буфер обмена недоступен в этом окружении', 'error');
@@ -3666,12 +3800,14 @@
     btnClearAutocorrectLogEl.addEventListener('click', () => {
       if (!chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') return;
       chrome.runtime.sendMessage({ type: 'T9_CLEAR_AUTOCORRECT_LOG' }, (res) => {
-        if (res && res.ok) {
-          currentAutocorrectLog = [];
-          renderAutocorrectLog();
-          updateStorageUsage();
-          setFeedback(diagFeedbackEl, 'Журнал автозамен очищен', 'ok');
+        if (chrome.runtime.lastError || !res || !res.ok) {
+          setFeedback(diagFeedbackEl, 'Не удалось очистить журнал автозамен: ' + profileOperationError(res), 'error');
+          return;
         }
+        currentAutocorrectLog = [];
+        renderAutocorrectLog();
+        updateStorageUsage();
+        setFeedback(diagFeedbackEl, 'Журнал автозамен очищен', 'ok');
       });
     });
   }
@@ -3680,12 +3816,14 @@
     btnClearSuppressedRulesEl.addEventListener('click', () => {
       if (!chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') return;
       chrome.runtime.sendMessage({ type: 'T9_CLEAR_SUPPRESSED_AUTOCORRECTS' }, (res) => {
-        if (res && res.ok) {
-          currentSuppressedAutocorrects = {};
-          renderAutocorrectLog();
-          updateStorageUsage();
-          setFeedback(diagFeedbackEl, 'Адаптивные правила подавления очищены', 'ok');
+        if (chrome.runtime.lastError || !res || !res.ok) {
+          setFeedback(diagFeedbackEl, 'Не удалось очистить правила подавления: ' + profileOperationError(res), 'error');
+          return;
         }
+        currentSuppressedAutocorrects = {};
+        renderAutocorrectLog();
+        updateStorageUsage();
+        setFeedback(diagFeedbackEl, 'Адаптивные правила подавления очищены', 'ok');
       });
     });
   }
@@ -3813,7 +3951,9 @@
       let logChanged = false;
       let typingStatsChanged = false;
       for (const key of Object.keys(changes)) {
-        if (key === 'userDict') {
+        if (key === 'storeOriginalWords') {
+          if (!btnResetAllEl.disabled) updateWordStoragePolicy(undefined, true);
+        } else if (key === 'userDict') {
           currentUserDict = isPlainObject(changes.userDict.newValue) ? changes.userDict.newValue : {};
         } else if (key === 'ignoredWords') {
           currentIgnoredWords = isPlainObject(changes.ignoredWords.newValue) ? changes.ignoredWords.newValue : {};

@@ -201,6 +201,15 @@
   const optDisableCodeEditorsEl = document.getElementById('opt-disable-code-editors');
   const optDisableContentEditableEl = document.getElementById('opt-disable-contenteditable');
   const storageUsageTextEl = document.getElementById('storage-usage-text');
+  const optStoreOriginalWordsEl = document.getElementById('opt-store-original-words');
+  const wordStorageStatusEl = document.getElementById('word-storage-status');
+  const wordStorageFeedbackEl = document.getElementById('word-storage-feedback');
+  const btnRefreshWordStorageEl = document.getElementById('btn-refresh-word-storage');
+  let currentStoreOriginalWords = null;
+  let wordStorageBusy = false;
+  let wordStorageRefreshPending = false;
+  let exportPrivacyConfirmation = null;
+  let clipboardPrivacyConfirmation = 0;
 
   // Tab 7 controls
   const expSettingsEl = document.getElementById('exp-settings');

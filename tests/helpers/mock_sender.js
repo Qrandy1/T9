@@ -8,7 +8,7 @@ const ADMIN_UI = { url: EXTENSION_BASE + 'options.html' };
 const WEB_CONTENT = {};
 function fixtureSenderForDirectTest(message, webSender = WEB_CONTENT) {
   const type = String(message && message.type || '');
-  if (type === 'T9_STATS' || type === 'T9_FULL_RESET' ||
+  if (type === 'T9_STATS' || type === 'T9_FULL_RESET' || type === 'T9_WORD_STORAGE_POLICY' ||
       type.startsWith('T9_USER_DICT_') || type.startsWith('T9_CLEAR_') ||
       type.startsWith('T9_NGRAM_') || type === 'T9_NGRAMS_CLEAR' ||
       type === 'T9_IGNORED_REMOVE' || type === 'T9_IGNORED_CLEAR' ||

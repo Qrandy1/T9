@@ -647,16 +647,41 @@ async function runTests() {
   await new Promise((r) => setTimeout(r, 40));
   assert.strictEqual(storageData.userSnippets['ID'].caseSensitive, true);
 
+  const waitPolicy = async predicate => {
+    const end = Date.now()+1500;
+    while (!predicate() && Date.now()<end) await new Promise(resolve=>setTimeout(resolve,20));
+    assert(predicate(), 'word-storage UI confirmation timed out');
+  };
+  // C1 storage preference is a verified independent control, not a preset.
+  await waitPolicy(() => optDoc.getElementById('word-storage-status').textContent.includes('Подтверждено'));
+  const storageToggle = optDoc.getElementById('opt-store-original-words');
+  assert.strictEqual(storageToggle.checked,true);
+  storageToggle.checked=false;
+  storageToggle.dispatchEvent(new MockEvent('change',{bubbles:true}));
+  await waitPolicy(() => storageData.storeOriginalWords===false && !storageToggle.disabled);
+  assert.strictEqual(storageToggle.checked,false);
+  assert(optDoc.getElementById('word-storage-status').textContent.includes('отключены'));
+  assert.strictEqual((await bgChrome.runtime.sendMessage({type:'T9_WORD_STORAGE_POLICY'},undefined,ADMIN_UI)).storeOriginalWords,false);
+  // Existing backup tests execute with opt-out active to prove it is not exported.
   // Test Tab 7: Selective JSON Export (only Snippets + Sites), then Import & Reset
   optDoc.getElementById('exp-settings').checked = false;
   optDoc.getElementById('exp-dicts').checked = false;
   optDoc.getElementById('exp-snippets').checked = true;
   optDoc.getElementById('exp-sites').checked = true;
   optDoc.getElementById('btn-export-json').click();
+  assert.strictEqual(exportedBlobStr,'','First sensitive export click must not download');
+  assert.match(optDoc.getElementById('backup-feedback').textContent,/Нажмите ещё раз/);
+  optDoc.getElementById('btn-export-json').click();
   await new Promise((r) => setTimeout(r, 30));
   const selBackup = JSON.parse(exportedBlobStr);
   assert(!('settings' in selBackup.data) && !('userDict' in selBackup.data), 'Unchecked sections must be excluded from selective JSON export');
   assert('userSnippets' in selBackup.data && 'disabledSites' in selBackup.data, 'Checked sections must be present in selective JSON export');
+  assert(!('storeOriginalWords' in selBackup.data), 'Privacy preference is deliberately excluded from backup');
+  assert.strictEqual(storageData.storeOriginalWords,false);
+  storageToggle.checked=true;
+  storageToggle.dispatchEvent(new MockEvent('change',{bubbles:true}));
+  await waitPolicy(()=>storageData.storeOriginalWords===true && !storageToggle.disabled);
+  assert.strictEqual(storageToggle.checked,true);
 
   // Reset only settings -> preserves userDict & userSnippets!
   optDoc.getElementById('btn-reset-settings').click();
@@ -846,6 +871,9 @@ async function runTests() {
   optDoc.getElementById('filter-undone-only').checked = true;
   optDoc.getElementById('filter-undone-only').dispatchEvent(new MockEvent('change', { bubbles: true }));
   assert.strictEqual(optDoc.getElementById('autocorrect-log-body').childNodes.length, 1, 'Filter undone-only must hide non-undone entries');
+  optDoc.getElementById('btn-copy-undone-json').click();
+  assert.strictEqual(copiedClipboardStr, '', 'First click must not expose history in clipboard');
+  assert.match(optDoc.getElementById('diag-feedback').textContent, /Нажмите ещё раз/);
   optDoc.getElementById('btn-copy-undone-json').click();
   await tick(20);
   const copiedUndone = JSON.parse(copiedClipboardStr);
