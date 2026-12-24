@@ -1927,7 +1927,7 @@
         const idx = row - iso.start;
         if (idx < 0 || idx >= iso.count) return false;
         const ir = iso.invRaw[idx];
-        const wScaled = iso.invCen[idx] * weight;
+        const wScaled = neuralEnsureSemanticInvCen(iso, idx) * weight;
         const mean = iso.mean;
         let d = 0;
         for (; d < lim4; d += 4) {
@@ -2041,7 +2041,7 @@
       for (; d < dim; d += 1) {
         dot += (vecs[offA + d] * irA - mean[d]) * (vecs[offB + d] * irB - mean[d]);
       }
-      return dot * iso.invCen[idxA] * iso.invCen[idxB];
+      return dot * neuralEnsureSemanticInvCen(iso, idxA) * neuralEnsureSemanticInvCen(iso, idxB);
     }
 
     let dot = 0;
@@ -2095,7 +2095,7 @@
         const mean = iso.mean;
         for (let k = 0; k < dim; k += 1) qm += ctxVec[k] * mean[k];
       }
-      return iso.invCen[idx] * (dot * iso.invRaw[idx] - qm);
+      return neuralEnsureSemanticInvCen(iso, idx) * (dot * iso.invRaw[idx] - qm);
     }
 
     return dot / 127;
@@ -2193,26 +2193,18 @@
     const pLen = normPrefix.length;
     if (pLen !== 1 && pLen !== 2) return [];
 
-    let byPrefix = null;
-    if (embeddings.isNeuralView && embeddings.model && typeof neuralBuildPrefixBucketsForLang === 'function') {
-      const m = embeddings.model;
-      if (langId === 'ru') {
-        if (!m.ruByPrefix1) neuralBuildPrefixBucketsForLang(m, 'ru');
-        byPrefix = pLen === 1 ? m.ruByPrefix1 : m.ruByPrefix2;
-      } else {
-        if (!m.enByPrefix1) neuralBuildPrefixBucketsForLang(m, 'en');
-        byPrefix = pLen === 1 ? m.enByPrefix1 : m.enByPrefix2;
-      }
+    const cleanPrefix = langId === 'ru' && normPrefix.indexOf('ё') !== -1 ? normPrefix.replace(/ё/g, 'е') : normPrefix;
+    let bucket = null;
+    if (embeddings.isNeuralView && embeddings.model && typeof neuralGetPrefixBucket === 'function') {
+      bucket = neuralGetPrefixBucket(embeddings.model, langId, cleanPrefix);
     } else {
-      byPrefix =
+      const byPrefix =
         langId === 'ru'
           ? (pLen === 1 ? embeddings.ruByPrefix1 : embeddings.ruByPrefix2)
           : (pLen === 1 ? embeddings.enByPrefix1 : embeddings.enByPrefix2);
+      if (!byPrefix || byPrefix.size === 0) return [];
+      bucket = byPrefix.get(cleanPrefix);
     }
-    if (!byPrefix || byPrefix.size === 0) return [];
-
-    const cleanPrefix = langId === 'ru' && normPrefix.indexOf('ё') !== -1 ? normPrefix.replace(/ё/g, 'е') : normPrefix;
-    const bucket = byPrefix.get(cleanPrefix);
     if (!bucket || bucket.length === 0) return [];
 
     const dim = embeddings.dim;
@@ -2264,7 +2256,7 @@
       if (iso) {
         const idx = rowIdx - iso.start;
         if (idx < 0 || idx >= iso.count) continue;
-        cosSim = iso.invCen[idx] * (dot * iso.invRaw[idx] - qm);
+        cosSim = neuralEnsureSemanticInvCen(iso, idx) * (dot * iso.invRaw[idx] - qm);
       } else {
         cosSim = dot / 127;
       }
@@ -2361,7 +2353,7 @@
           dot += ctxVec[d] * vecs[offset + d];
         }
         const rel = rowIdx - start;
-        const cosSim = iso.invCen[rel] * (dot * iso.invRaw[rel] - qm);
+        const cosSim = neuralEnsureSemanticInvCen(iso, rel) * (dot * iso.invRaw[rel] - qm);
         if (!(cosSim >= minCos)) continue;
         if (reqGenderMask !== 0) {
           const nIdx = ruMorph.nounMap.get(word);
@@ -2410,7 +2402,7 @@
         dot += ctxVec[d] * vecs[offset + d];
       }
       const cosSim = iso
-        ? iso.invCen[rowIdx - start] * (dot * iso.invRaw[rowIdx - start] - qm)
+        ? neuralEnsureSemanticInvCen(iso, rowIdx - start) * (dot * iso.invRaw[rowIdx - start] - qm)
         : dot / 127;
       if (!(cosSim >= minCos)) continue;
 

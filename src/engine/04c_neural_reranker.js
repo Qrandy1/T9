@@ -108,48 +108,48 @@
     return { mat, nextOffset };
   }
 
-  function neuralBuildPrefixBucketsForLang(model, langId) {
+  const NEURAL_PREFIX1_BUCKET_CAP = 160;
+  const NEURAL_PREFIX2_BUCKET_CAP = 384;
+
+  function neuralGetPrefixBucket(model, langId, prefix) {
+    if (!model || typeof prefix !== 'string') return null;
+    const len = prefix.length;
+    if (len !== 1 && len !== 2) return null;
     const isRu = langId === 'ru';
+    if (!isRu && langId !== 'en') return null;
+    const mapField = isRu
+      ? (len === 1 ? 'ruByPrefix1' : 'ruByPrefix2')
+      : (len === 1 ? 'enByPrefix1' : 'enByPrefix2');
+    let map = model[mapField];
+    if (!map) {
+      map = new Map();
+      model[mapField] = map;
+    }
+    const cached = map.get(prefix);
+    if (cached !== undefined) return cached;
+
+    const words = model.words;
     const start = isRu ? model.specialCount : model.specialCount + model.ruCount;
     const end = isRu ? model.specialCount + model.ruCount : model.vocabSize;
-    const words = model.words;
-    const P1_CAP = 160;
-    const P2_CAP = 384;
-    const p1Temp = new Map();
-    const p2Temp = new Map();
-
-    for (let id = start; id < end; id += 1) {
+    const cap = len === 1 ? NEURAL_PREFIX1_BUCKET_CAP : NEURAL_PREFIX2_BUCKET_CAP;
+    const c0 = prefix.charCodeAt(0);
+    const c1 = len === 2 ? prefix.charCodeAt(1) : -1;
+    const ids = [];
+    for (let id = start; id < end && ids.length < cap; id += 1) {
       const w = words[id];
       if (!w || w.length < 2) continue;
-      const c1 = w[0];
-      let b1 = p1Temp.get(c1);
-      if (!b1) {
-        p1Temp.set(c1, [id]);
-      } else if (b1.length < P1_CAP) {
-        b1.push(id);
-      }
-      const c2 = w.slice(0, 2);
-      let b2 = p2Temp.get(c2);
-      if (!b2) {
-        p2Temp.set(c2, [id]);
-      } else if (b2.length < P2_CAP) {
-        b2.push(id);
-      }
+      if (w.charCodeAt(0) !== c0) continue;
+      if (len === 2 && w.charCodeAt(1) !== c1) continue;
+      ids.push(id);
     }
-
+    if (ids.length === 0) {
+      map.set(prefix, null);
+      return null;
+    }
     const BucketArray = model.vocabSize <= 65535 && typeof Uint16Array === 'function' ? Uint16Array : Int32Array;
-    const p1 = new Map();
-    for (const [k, list] of p1Temp.entries()) p1.set(k, new BucketArray(list));
-    const p2 = new Map();
-    for (const [k, list] of p2Temp.entries()) p2.set(k, new BucketArray(list));
-
-    if (isRu) {
-      model.ruByPrefix1 = p1;
-      model.ruByPrefix2 = p2;
-    } else {
-      model.enByPrefix1 = p1;
-      model.enByPrefix2 = p2;
-    }
+    const bucket = new BucketArray(ids);
+    map.set(prefix, bucket);
+    return bucket;
   }
 
   function parseNeuralLmHeader(dv, byteLength) {
@@ -1044,17 +1044,7 @@
     if (!model || !queryVec || !normPrefix) return [];
     const len = normPrefix.length;
     if (len < 1 || len > 2) return [];
-    const isRu = langId === 'ru';
-    if (isRu && !model.ruByPrefix1) {
-      neuralBuildPrefixBucketsForLang(model, 'ru');
-    } else if (!isRu && !model.enByPrefix1) {
-      neuralBuildPrefixBucketsForLang(model, 'en');
-    }
-    const bucketMap = isRu
-      ? (len === 1 ? model.ruByPrefix1 : model.ruByPrefix2)
-      : (len === 1 ? model.enByPrefix1 : model.enByPrefix2);
-    if (!bucketMap) return [];
-    const bucket = bucketMap.get(normPrefix);
+    const bucket = neuralGetPrefixBucket(model, langId, normPrefix);
     if (!bucket || bucket.length === 0) return [];
 
     const kCap = Math.max(1, Math.min(Number(topK) || 6, 16));
@@ -1238,6 +1228,33 @@
     return mults;
   }
 
+  function neuralEnsureSemanticInvCen(iso, idx) {
+    const cached = iso.invCen[idx];
+    if (cached !== 0) return cached;
+    const model = iso.model;
+    const dim = model.dim;
+    const embQ = model.embQ;
+    const mean = iso.mean;
+    const o = (iso.start + idx) * dim;
+    const ir = iso.invRaw[idx];
+    const lim4 = dim - 3;
+    let ns = 0.0;
+    let d = 0;
+    for (; d < lim4; d += 4) {
+      const a = embQ[o + d] * ir - mean[d];
+      const b = embQ[o + d + 1] * ir - mean[d + 1];
+      const c = embQ[o + d + 2] * ir - mean[d + 2];
+      const e = embQ[o + d + 3] * ir - mean[d + 3];
+      ns += a * a + b * b + c * c + e * e;
+    }
+    for (; d < dim; d += 1) {
+      const a = embQ[o + d] * ir - mean[d];
+      ns += a * a;
+    }
+    iso.invCen[idx] = 1.0 / Math.sqrt(ns > 1e-8 ? ns : 1e-8);
+    return iso.invCen[idx];
+  }
+
   function ensureNeuralSemanticIso(view, langId) {
     if (!view || !view.isNeuralView || !view.model) return null;
     const isRu = langId === 'ru';
@@ -1290,27 +1307,11 @@
       mean[d] *= invCount;
     }
 
+    // invCen is filled lazily per row on first use: only rows that actually
+    // participate in a query need centered-norm normalization. The formula and
+    // arithmetic order are identical to the former full-vocabulary pre-pass.
     const invCen = new Float32Array(count);
-    for (let idx = 0; idx < count; idx += 1) {
-      const o = (start + idx) * dim;
-      const ir = invRaw[idx];
-      let ns = 0.0;
-      let d = 0;
-      for (; d < lim4; d += 4) {
-        const a = embQ[o + d] * ir - mean[d];
-        const b = embQ[o + d + 1] * ir - mean[d + 1];
-        const c = embQ[o + d + 2] * ir - mean[d + 2];
-        const e = embQ[o + d + 3] * ir - mean[d + 3];
-        ns += a * a + b * b + c * c + e * e;
-      }
-      for (; d < dim; d += 1) {
-        const a = embQ[o + d] * ir - mean[d];
-        ns += a * a;
-      }
-      invCen[idx] = 1.0 / Math.sqrt(ns > 1e-8 ? ns : 1e-8);
-    }
-
-    const iso = { start, count, invRaw, invCen, mean };
+    const iso = { start, count, invRaw, invCen, mean, model };
     if (isRu) view._ruIso = iso;
     else view._enIso = iso;
     return iso;
@@ -1435,7 +1436,7 @@
       if (!hit || hit.id < iso.start || hit.id >= iso.start + iso.count) continue;
       const localIdx = hit.id - iso.start;
       const ir = iso.invRaw[localIdx];
-      const ic = iso.invCen[localIdx];
+      const ic = neuralEnsureSemanticInvCen(iso, localIdx);
       const off = hit.id * dim;
       for (let d = 0; d < dim; d += 1) {
         centroid[d] += (embQ[off + d] * ir - iso.mean[d]) * ic;
@@ -1481,7 +1482,7 @@
 
     const localIdx = hit.id - iso.start;
     const ir = iso.invRaw[localIdx];
-    const ic = iso.invCen[localIdx];
+    const ic = neuralEnsureSemanticInvCen(iso, localIdx);
     const dim = model.dim;
     const embQ = model.embQ;
     const mean = iso.mean;

@@ -349,6 +349,29 @@
     const isCollector = Boolean(targetStore && targetStore._isCollector);
     const trustedClean = Boolean(isCollector && options && options.trustedClean);
     const overlayMap = trustedClean && options.overlayMap ? options.overlayMap : null;
+    let overlayPrefixMask = null;
+    if (overlayMap && overlayMap.size > 0) {
+      // Exact overlay lookups are only needed for words sharing a 4-char
+      // prefix with some overlay entry (~4% of dictionary words); hashing all
+      // 570k words against the Map was a measurable cold-start cost.
+      const HASH_MUL = 2654435761;
+      const mask = new Uint8Array(65536);
+      let maskable = true;
+      for (const key of overlayMap.keys()) {
+        if (typeof key !== 'string' || !key) {
+          maskable = false;
+          break;
+        }
+        const len = key.length;
+        const c0 = key.charCodeAt(0) & 255;
+        const c1 = (len > 1 ? key.charCodeAt(1) : 0) & 255;
+        const c2 = (len > 2 ? key.charCodeAt(2) : 0) & 255;
+        const c3 = (len > 3 ? key.charCodeAt(3) : 0) & 255;
+        const code = (c0 << 24) | (c1 << 16) | (c2 << 8) | c3;
+        mask[Math.imul(code, HASH_MUL) >>> 16] = 1;
+      }
+      overlayPrefixMask = maskable ? { mask, HASH_MUL } : null;
+    }
     const langSlot =
       isCollector && langId && Object.prototype.hasOwnProperty.call(targetStore.langIdToSlot, langId)
         ? targetStore.langIdToSlot[langId]
@@ -399,10 +422,25 @@
 
       if (trustedClean) {
         if (overlayMap) {
-          const ovFreq = overlayMap.get(word);
-          if (ovFreq !== undefined) {
-            if (ovFreq > freq) freq = ovFreq;
-            overlayMap.delete(word);
+          // Words of length >= 13 are SlicedStrings in V8: keep the exact
+          // Map lookup (as before) so the dictionary String is flattened and
+          // the multi-megabyte source text does not stay retained.
+          let maybeInOverlay = !overlayPrefixMask || word.length >= 13;
+          if (!maybeInOverlay) {
+            const wl = word.length;
+            const w0 = word.charCodeAt(0) & 255;
+            const w1 = (wl > 1 ? word.charCodeAt(1) : 0) & 255;
+            const w2 = (wl > 2 ? word.charCodeAt(2) : 0) & 255;
+            const w3 = (wl > 3 ? word.charCodeAt(3) : 0) & 255;
+            const wcode = (w0 << 24) | (w1 << 16) | (w2 << 8) | w3;
+            maybeInOverlay = overlayPrefixMask.mask[Math.imul(wcode, overlayPrefixMask.HASH_MUL) >>> 16] !== 0;
+          }
+          if (maybeInOverlay) {
+            const ovFreq = overlayMap.get(word);
+            if (ovFreq !== undefined) {
+              if (ovFreq > freq) freq = ovFreq;
+              overlayMap.delete(word);
+            }
           }
         }
         targetStore.words.push(word);
