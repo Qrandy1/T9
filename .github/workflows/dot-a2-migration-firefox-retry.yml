@@ -1,0 +1,42 @@
+name: T9 combined Firefox native A2 retry
+on:
+  push:
+    branches:
+      - integration/dot-a2-migration-candidate
+    paths:
+      - .github/workflows/dot-a2-migration-firefox-retry.yml
+      - tests/e2e/sensitive_fields.js
+permissions:
+  contents: read
+jobs:
+  firefox-a2:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 75
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Confirm unchanged combined runtime and build actual Firefox package
+        shell: pwsh
+        timeout-minutes: 7
+        run: |
+          Write-Host "Exact checkout: $(git rev-parse HEAD); tree: $(git rev-parse 'HEAD^{tree}')"
+          git diff --exit-code 9ee4301439866dd7a2985b26e39241c2528ec3d4 HEAD -- src content.js background.js engine.js options.js data build.js manifest.json manifest.chrome.json settings.js languages.js emoji.js icons popup.js popup.html popup.css options.html options.css package.json package-lock.json privacy-display.html privacy-display.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node node_modules/playwright/cli.js install firefox
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build.js firefox
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check_release_package.js --target firefox
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retry native Firefox A2 with strict disposable-profile cleanup
+        timeout-minutes: 8
+        shell: pwsh
+        run: node tests/e2e/sensitive_fields.js

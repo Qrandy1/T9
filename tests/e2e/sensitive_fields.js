@@ -255,11 +255,25 @@ async function main() {
   try {
     for (const privateMode of [true,false]) {
       const tmp = await fs.mkdtemp(path.join(os.tmpdir(),'t9-a2-'));
+      let scenarioError;
       try {
         const run = browser=>exercise(browser,baseUrl);
         if (process.argv.includes('--chromium-dom')) await chromiumDOM(privateMode,tmp,run);
         else await firefoxProfile(baseUrl,privateMode,tmp,run);
-      } finally { await fs.rm(tmp,{recursive:true,force:true}); }
+      } catch (error) {
+        scenarioError = error;
+        throw error;
+      } finally {
+        // Windows Firefox subprocesses can hold SQLite WAL/SHM briefly after
+        // the launcher exits. Retry only removal of the owned temp profile;
+        // an eventual cleanup error still fails the test and cannot mask a
+        // scenario failure. No assertion or scenario wait is changed.
+        try { await fs.rm(tmp,{recursive:true,force:true,maxRetries:10,retryDelay:250}); }
+        catch (cleanupError) {
+          if (scenarioError) throw new AggregateError([scenarioError,cleanupError],'A2 scenario and disposable profile cleanup both failed');
+          throw cleanupError;
+        }
+      }
     }
   } finally { server.close(); }
 }
