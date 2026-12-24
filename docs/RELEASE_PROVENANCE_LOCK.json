@@ -1,0 +1,210 @@
+{
+  "schemaVersion": 1,
+  "auditedBase": "12c2ed5a84be56669f63e4e165d086c936625f80",
+  "date": "2026-12-24",
+  "scope": "Release data/, icons/, emoji.js. Integrity is not rights clearance.",
+  "artifacts": {
+    "data/bigrams.json": {
+      "sha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73",
+      "bytes": 111676,
+      "gitBlob": "f34e8acc42a65201201f7ba96a4f5ce2bd9d6bb9",
+      "lastChange": "4504866e101dcabe62c6ede3aaefcf05eb4ec286",
+      "provenance": "unverified",
+      "rights": "pending",
+      "decisionEvidence": null
+    },
+    "data/en_dict.txt.gz": {
+      "sha256": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+      "bytes": 586336,
+      "gitBlob": "15a3abfcd92c170c049bb5bc77300eb8714daa1e",
+      "lastChange": "b651689beac13edcff53baa04d07bde416d4fd33",
+      "provenance": "reproduced",
+      "rights": "blocked",
+      "decisionEvidence": null
+    },
+    "data/modern_dict.json": {
+      "sha256": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe",
+      "bytes": 91870,
+      "gitBlob": "18ccd39c12ed419ca19d78fa1c73f359fab00a1b",
+      "lastChange": "08676b0a5b5755df528b798d18431a67914b002d",
+      "provenance": "manual_history",
+      "rights": "pending",
+      "decisionEvidence": null
+    },
+    "data/neural_lm.bin.gz": {
+      "sha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+      "bytes": 8602853,
+      "gitBlob": "d1c6029429c07b6c70f63e816817810f1cab3655",
+      "lastChange": "b8d174a10ebbdafe2bd7e907079e342fb5547776",
+      "provenance": "configured_only",
+      "rights": "blocked",
+      "decisionEvidence": null
+    },
+    "data/ngrams.bin.gz": {
+      "sha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+      "bytes": 832874,
+      "gitBlob": "211a0f5e5eda1946b156bbc7d4bf335f99d4011f",
+      "lastChange": "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731",
+      "provenance": "configured_only",
+      "rights": "blocked",
+      "decisionEvidence": null
+    },
+    "data/ru_dict.txt.gz": {
+      "sha256": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db",
+      "bytes": 2330470,
+      "gitBlob": "e0f1d5647da82156ac354420e461b658b5d46fb7",
+      "lastChange": "b651689beac13edcff53baa04d07bde416d4fd33",
+      "provenance": "reproduced",
+      "rights": "pending",
+      "decisionEvidence": null
+    },
+    "data/ru_morph.bin.gz": {
+      "sha256": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+      "bytes": 235656,
+      "gitBlob": "ce7a3b018774e2f787e72d0b2eef2b473cff919f",
+      "lastChange": "4504866e101dcabe62c6ede3aaefcf05eb4ec286",
+      "provenance": "near_reproduced",
+      "rights": "pending",
+      "decisionEvidence": null
+    },
+    "data/slang_dict.json": {
+      "sha256": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87",
+      "bytes": 161621,
+      "gitBlob": "b44930edc41b36ae2c18f7cfce4e2e48e2916495",
+      "lastChange": "8658db09b8603a5f9d4420a1fa7d26119e683c72",
+      "provenance": "generator_plus_patch",
+      "rights": "pending",
+      "decisionEvidence": null
+    },
+    "data/starter_trigrams.json": {
+      "sha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9",
+      "bytes": 20354,
+      "gitBlob": "2ce0d50c6f99d70258c8ceb8cf707a6ef4ee5505",
+      "lastChange": "4504866e101dcabe62c6ede3aaefcf05eb4ec286",
+      "provenance": "unverified",
+      "rights": "pending",
+      "decisionEvidence": null
+    },
+    "emoji.js": {
+      "sha256": "e79f887ab5c8cd549b5b0742c8dadf4dcf76476f1ebfe5d8a30da90d6932bb88",
+      "bytes": 7197,
+      "gitBlob": "37d728e8be41ec124a7385cba7d70d13d998962b",
+      "lastChange": "0df511b12c55835e1a373fdac3552813f5daf847",
+      "provenance": "unverified",
+      "rights": "pending",
+      "decisionEvidence": null
+    },
+    "icons/icon-128.png": {
+      "sha256": "48b6566b0395f43be7a13a9cb305f1316d3d8a68b0d2080ca859cb3fa9a9e0e2",
+      "bytes": 4657,
+      "gitBlob": "8bb0921ddf588a87ca37028e97babc6395db53e7",
+      "lastChange": "0df511b12c55835e1a373fdac3552813f5daf847",
+      "provenance": "unverified",
+      "rights": "pending",
+      "decisionEvidence": null
+    },
+    "icons/icon-48.png": {
+      "sha256": "59ea745c9e83b6151699ea39efaeb708396d058eced9d558211cec1192ec9609",
+      "bytes": 1920,
+      "gitBlob": "a56a3ae99d030d5b6f4b2381d71cac99b2dc35ac",
+      "lastChange": "0df511b12c55835e1a373fdac3552813f5daf847",
+      "provenance": "unverified",
+      "rights": "pending",
+      "decisionEvidence": null
+    }
+  },
+  "dictionaryReproduction": {
+    "builder": "scripts/build_dicts.ps1",
+    "builderSha256": "c51dc7c076fd9a6a795f186836008456e8c8672ce3c1870d3b20129e5251c1c5",
+    "sources": {
+      "russian.txt": {
+        "url": "https://raw.githubusercontent.com/danakt/russian-words/d68c007fe9260d2d40ce413f13f77335c5af1e62/russian.txt",
+        "revision": "d68c007fe9260d2d40ce413f13f77335c5af1e62",
+        "sha256": "ba83a6c3b175e0a2258c775bd0d375aebdb005512bbb03bf85d43181a4786bf8",
+        "declaredLicense": "MIT (repository)"
+      },
+      "ru_full.txt": {
+        "url": "https://raw.githubusercontent.com/hermitdave/FrequencyWords/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/ru/ru_full.txt",
+        "revision": "525f9b560de45753a5ea01069454e72e9aa541c6",
+        "sha256": "32dfd94138aea2667ec455dcc8512029e39bd4b8ea70b09410d569b69d511a30",
+        "declaredLicense": "CC-BY-SA-4.0 (content)"
+      },
+      "en_full.txt": {
+        "url": "https://raw.githubusercontent.com/hermitdave/FrequencyWords/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/en/en_full.txt",
+        "revision": "525f9b560de45753a5ea01069454e72e9aa541c6",
+        "sha256": "7fea67ab954e2c01df6c608c9826e594cf36f8823b3243554f88245fb75dc506",
+        "declaredLicense": "CC-BY-SA-4.0 (content)"
+      },
+      "words_alpha.txt": {
+        "url": "https://raw.githubusercontent.com/dwyl/english-words/20f5cc9b3f0ccc8ce45d814c532b7c2031bba31c/words_alpha.txt",
+        "revision": "20f5cc9b3f0ccc8ce45d814c532b7c2031bba31c",
+        "sha256": "3ed0c94610d8bcf7c11bbb49c56aa49c7234d32b66824df91f554169e572da48",
+        "declaredLicense": "Unlicense (repository); upstream rights unresolved"
+      }
+    },
+    "results": {
+      "ru": {
+        "source_counts": {
+          "morph_valid": 1528670,
+          "intersection": 356477,
+          "high_frequency_extra": 158,
+          "modern_added": 283,
+          "padded": 93082
+        },
+        "shipped_rows": 450000,
+        "rebuilt_rows": 450000,
+        "overlap": 450000,
+        "same_word_and_frequency": 450000,
+        "actual_only": 0,
+        "rebuilt_only": 0,
+        "same_uncompressed_bytes": true,
+        "shipped_raw_sha256": "1753c9e8c2b90ac271efc901af8c4fdd9c1941655ef71e3ea9012d7a7a33a70e",
+        "rebuilt_raw_sha256": "1753c9e8c2b90ac271efc901af8c4fdd9c1941655ef71e3ea9012d7a7a33a70e",
+        "frequency_source_overlap": 365413,
+        "frequency_source_exact_count": 365215,
+        "frequency_source_exact_count_gt1": 356567
+      },
+      "en": {
+        "source_counts": {
+          "alpha_valid": 370102,
+          "before_contractions": 138723,
+          "before_limit": 138760
+        },
+        "shipped_rows": 120000,
+        "rebuilt_rows": 120000,
+        "overlap": 120000,
+        "same_word_and_frequency": 120000,
+        "actual_only": 0,
+        "rebuilt_only": 0,
+        "same_uncompressed_bytes": true,
+        "shipped_raw_sha256": "e45e9ea42a08b2de0d066347a64ea578d65a87d89b581d5e2cf02dcd2a1aa135",
+        "rebuilt_raw_sha256": "e45e9ea42a08b2de0d066347a64ea578d65a87d89b581d5e2cf02dcd2a1aa135",
+        "frequency_source_overlap": 119947,
+        "frequency_source_exact_count": 119946,
+        "frequency_source_exact_count_gt1": 117162
+      }
+    }
+  },
+  "requiredDecisions": {
+    "originalCodeAndAssets": {
+      "status": "pending",
+      "evidence": null
+    },
+    "thirdPartyRightsAndLicenseScopes": {
+      "status": "pending",
+      "evidence": null
+    },
+    "actualCorpusAndModelLineage": {
+      "status": "pending",
+      "evidence": null
+    },
+    "noticesInBothPackages": {
+      "status": "pending",
+      "evidence": null
+    },
+    "releaseOwnerApproval": {
+      "status": "pending",
+      "evidence": null
+    }
+  }
+}
