@@ -1,0 +1,549 @@
+{
+  "os": "win32 10.0.26300",
+  "node": "v26.13.1",
+  "playwright": "1.66.1",
+  "commits": {
+    "12c2ed5": {
+      "commit": "12c2ed5a84be56669f63e4e165d086c936625f80",
+      "tree": "5c39b757991fe0720c0b7c28baad0e6e4dd1299d"
+    },
+    "045831c": {
+      "commit": "045831c2336c6072d0e33956afb5759e20c00cf8",
+      "tree": "c6618451a50ec033d7e917d14d7091dd327a8b72"
+    },
+    "5346f6f": {
+      "commit": "5346f6f0b153af7686fa36ee21b3d49a5343100b",
+      "tree": "803ccc83806ee342c57f4d044a14d468888f200e"
+    },
+    "81d93cd": {
+      "commit": "81d93cd1cfb4dd3a9f99f8a29943bf664450f3bc",
+      "tree": "327f8d98f9679d38166a19f16dca73ddaee9e61e"
+    },
+    "e1f74ae": {
+      "commit": "e1f74aebd427cb5c450e90bc75d31d709c822e44",
+      "tree": "91ac0e91f003aee76b40a5c08f2f27eb25e9fce6"
+    },
+    "ed31aad": {
+      "commit": "ed31aad161f9c2330e166d76e17facf9edb2a7ee",
+      "tree": "1648b05dc39f2e921346f99f57bf3c041d5c0f6f"
+    },
+    "4bbb45f": {
+      "commit": "4bbb45f5a1020ad6a98b6307a6499164c9f412a1",
+      "tree": "90722a5cbee0f458460d67007ea2e44be7627d09"
+    }
+  },
+  "inspector": {
+    "paths": [
+      "tests/e2e/profile_privacy.js",
+      "tests/e2e/incognito_renderer_target.js"
+    ],
+    "raw": [
+      ":000000 100644 0000000000000000000000000000000000000000 b7cdbc9de2d214f3b33f01a5a8bdd3d8e889fb08 A\ttests/e2e/incognito_renderer_target.js",
+      ":100644 100644 691ea44a177772207033f821f8a3f58cfd265685 ae26da0a313a2c2e09b1f5db5202ba93a8cfe676 M\ttests/e2e/profile_privacy.js"
+    ],
+    "numstat": [
+      "17\t0\ttests/e2e/incognito_renderer_target.js",
+      "42\t18\ttests/e2e/profile_privacy.js"
+    ],
+    "fullIndexPatchSha256LF": "cca2b20be3abffeb64d8e16e18d3fb0e82366fdc68d6a4ee015665573b9f3347"
+  },
+  "inventories": {
+    "12c2ed5": {
+      "trackedCount": 212,
+      "inspectorOverlay": false,
+      "verifiedFiles": 212,
+      "dist": {
+        "chrome": {
+          "version": "0.9.9",
+          "count": 24,
+          "sortedFilesSha256": "afabcb33510eb73b9975752e8763332161c7309acd983865db7b8a7cd41c9a3e",
+          "manifestSha256": "cfba410300abd94ffc43abf8c37aa6b2fc6363a29da6f26869a272d88ff70fb6",
+          "backgroundSha256": "f50a1527ddbda44f4c7333d08bddbf32aee34ab02307dfa7fa42d615e3e1959d"
+        },
+        "firefox": {
+          "version": "0.9.9",
+          "count": 24,
+          "sortedFilesSha256": "aedf8299e7cc26ead16b55b38a24646110863aec13720921b8c73dd7c259989b",
+          "manifestSha256": "30535078284727a4e66292d1800a28b0d26ad45a8b1c75d2e5dfb54ccf579ff8",
+          "backgroundSha256": "f50a1527ddbda44f4c7333d08bddbf32aee34ab02307dfa7fa42d615e3e1959d"
+        }
+      }
+    },
+    "045831c": {
+      "trackedCount": 272,
+      "inspectorOverlay": true,
+      "verifiedFiles": 273,
+      "dist": {
+        "chrome": {
+          "version": "0.9.9",
+          "count": 26,
+          "sortedFilesSha256": "702a50aa98c04897a330dabef965206614c38bcd52afaaee9b8a3e4fc18eff1b",
+          "manifestSha256": "418133d072177733f5bca442076d3b8e6aa929e5bf5103d9636bc906419d766e",
+          "backgroundSha256": "d63a016079604a72cb51fc7848328374c5e2ab8bd01b979c0f51f9d1a7ea6be8"
+        },
+        "firefox": {
+          "version": "0.9.9",
+          "count": 26,
+          "sortedFilesSha256": "19c5a77d31ab51601de525570e84afc35f9232de6c3b22d93debf2138f4dee58",
+          "manifestSha256": "37284800839bbb7aed207f9be3195acdaef29d2a8f31913da0e017ceeff9aa15",
+          "backgroundSha256": "d63a016079604a72cb51fc7848328374c5e2ab8bd01b979c0f51f9d1a7ea6be8"
+        }
+      }
+    },
+    "81d93cd": {
+      "trackedCount": 273,
+      "inspectorOverlay": true,
+      "verifiedFiles": 274,
+      "dist": {
+        "chrome": {
+          "version": "0.9.9",
+          "count": 26,
+          "sortedFilesSha256": "768276df0f444bb812078a39b57391cbbd7a499fc469678417ea7dafa4451d9e",
+          "manifestSha256": "418133d072177733f5bca442076d3b8e6aa929e5bf5103d9636bc906419d766e",
+          "backgroundSha256": "44a40b83703b76e6c3aabce455a17e952cc2b8fb44be5a4d398d512749423ebc"
+        },
+        "firefox": {
+          "version": "0.9.9",
+          "count": 26,
+          "sortedFilesSha256": "c016377f06a00beb84e26838f79c6dfde824e40b2ccc979d623449abdc2555c7",
+          "manifestSha256": "37284800839bbb7aed207f9be3195acdaef29d2a8f31913da0e017ceeff9aa15",
+          "backgroundSha256": "44a40b83703b76e6c3aabce455a17e952cc2b8fb44be5a4d398d512749423ebc"
+        }
+      }
+    },
+    "e1f74ae": {
+      "trackedCount": 273,
+      "inspectorOverlay": true,
+      "verifiedFiles": 274,
+      "dist": {
+        "chrome": {
+          "version": "0.9.9",
+          "count": 26,
+          "sortedFilesSha256": "768276df0f444bb812078a39b57391cbbd7a499fc469678417ea7dafa4451d9e",
+          "manifestSha256": "418133d072177733f5bca442076d3b8e6aa929e5bf5103d9636bc906419d766e",
+          "backgroundSha256": "44a40b83703b76e6c3aabce455a17e952cc2b8fb44be5a4d398d512749423ebc"
+        },
+        "firefox": {
+          "version": "0.9.9",
+          "count": 26,
+          "sortedFilesSha256": "c016377f06a00beb84e26838f79c6dfde824e40b2ccc979d623449abdc2555c7",
+          "manifestSha256": "37284800839bbb7aed207f9be3195acdaef29d2a8f31913da0e017ceeff9aa15",
+          "backgroundSha256": "44a40b83703b76e6c3aabce455a17e952cc2b8fb44be5a4d398d512749423ebc"
+        }
+      }
+    },
+    "ed31aad": {
+      "trackedCount": 273,
+      "inspectorOverlay": false,
+      "verifiedFiles": 273,
+      "dist": {
+        "chrome": {
+          "version": "0.9.9",
+          "count": 26,
+          "sortedFilesSha256": "768276df0f444bb812078a39b57391cbbd7a499fc469678417ea7dafa4451d9e",
+          "manifestSha256": "418133d072177733f5bca442076d3b8e6aa929e5bf5103d9636bc906419d766e",
+          "backgroundSha256": "44a40b83703b76e6c3aabce455a17e952cc2b8fb44be5a4d398d512749423ebc"
+        },
+        "firefox": {
+          "version": "0.9.9",
+          "count": 26,
+          "sortedFilesSha256": "c016377f06a00beb84e26838f79c6dfde824e40b2ccc979d623449abdc2555c7",
+          "manifestSha256": "37284800839bbb7aed207f9be3195acdaef29d2a8f31913da0e017ceeff9aa15",
+          "backgroundSha256": "44a40b83703b76e6c3aabce455a17e952cc2b8fb44be5a4d398d512749423ebc"
+        }
+      }
+    }
+  },
+  "logs": {
+    "proof-build": [
+      "> ru-en-t9-autocomplete@0.9.9 build",
+      "> node build.js all",
+      "All root bundles are already up to date.",
+      "Built dist/firefox using manifest.json",
+      "Built dist/chrome using manifest.chrome.json"
+    ],
+    "proof-check": [
+      "> ru-en-t9-autocomplete@0.9.9 check",
+      "> node build.js check",
+      "Check passed: 4 bundles synced, 10 JS files valid, CSP/VM rules OK."
+    ],
+    "proof-pack": [
+      "firefox: 26/26 files, 14765978 bytes, inventory SHA-256 a88025c7cbd5e71e0fa274484fb66defb5e7cc0530e0e578f5b200cad12467ef",
+      "chrome: 26/26 files, 14765813 bytes, inventory SHA-256 de50bd5c0ec7257cd9e12e7a3f883de72e72697e1fa2d924dea86b8f52f7242d",
+      "PASS: exact allowlisted unpacked payload and correct manifest variant.",
+      "Not a release approval: versions, build provenance, rights, privacy, archive structure and signing must be assessed separately."
+    ],
+    "proof-unit": [
+      "✔ install fills defaults, update keeps overrides and repeats without writes (96.0793ms)",
+      "✔ cold start before update honors old aliases and explicit layout (10.7956ms)",
+      "T9: settings migration incomplete",
+      "✔ failed install read never overwrites settings: lastError (8.6485ms)",
+      "T9: settings migration incomplete",
+      "✔ failed install read never overwrites settings: partial (7.8675ms)",
+      "T9: settings migration incomplete",
+      "✔ failed install read never overwrites settings: undefined (22.1786ms)",
+      "✔ partial write and failed verification recover on repeated update (17.3149ms)",
+      "✔ failed startup read rejects and retries with storage disabled (7.1616ms)",
+      "✔ stale snapshots are bypassed, private and opt-out words never survive restart (988.9ms)",
+      "✔ migrated profile: export, settings reset, import and confirmed full reset (3862.8454ms)",
+      "✔ late install read cannot restore pre-reset settings (26.8103ms)",
+      "✔ unavailable IndexedDB falls back to packaged corpus without changing personal n-grams (57.4032ms)",
+      "✔ delayed migration read cannot overwrite newer choices from two options contexts (7.787ms)",
+      "✔ a second concurrent edit cancels migration without a stale write and the next update recovers (7.8083ms)",
+      "✔ failed verification read reports an error and retry does not rewrite a complete profile (7.4016ms)",
+      "ℹ tests 14",
+      "ℹ suites 0",
+      "ℹ pass 14",
+      "ℹ fail 0",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 5982.3734"
+    ],
+    "proof-native": [
+      "Chromium 161.0.8219.4 clean",
+      "clean fhhndbfihlamecfmmkonijaiegofdkbb 0.9.9 {\"reason\":\"install\"} local.set calls: 1",
+      "Chromium 161.0.8219.4 upgrade",
+      "old fhhndbfihlamecfmmkonijaiegofdkbb 0.9.9 {\"reason\":\"install\"} local.set calls: 2",
+      "verified stale-only IDB [\"neural-lm:v199-1\",\"ngrams:v199-1\",\"ru-morph:v103-1\",\"v100-1:en=data/en_dict.txt.gz\"]",
+      "update fhhndbfihlamecfmmkonijaiegofdkbb 0.9.10 {\"previousVersion\":\"0.9.9\",\"reason\":\"update\"} local.set calls: 2",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ false, false, false, false ]",
+      "repeat fhhndbfihlamecfmmkonijaiegofdkbb 0.9.11 {\"previousVersion\":\"0.9.10\",\"reason\":\"update\"} local.set calls: 0",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ true, true, true, true ]",
+      "MV3 worker stopped and woken without onInstalled, profile unchanged, 4 cache hits",
+      "Chromium 161.0.8219.4 upgrade",
+      "browser restart, reattaching unchanged 0.9.11",
+      "repeat fhhndbfihlamecfmmkonijaiegofdkbb 0.9.11 {\"reason\":\"install\"} local.set calls: 0",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ true, true, true, true ]",
+      "both options pages agree with background and storage",
+      "PASS Chromium native"
+    ],
+    "proof-ff": [
+      "Firefox 162.0.1",
+      "clean ru-t9@dev.local 0.9.9 {\"reason\":\"install\",\"temporary\":true} local.set calls: 1",
+      "Firefox 162.0.1",
+      "old ru-t9@dev.local 0.9.9 {\"reason\":\"install\",\"temporary\":true} local.set calls: 2",
+      "verified stale-only IDB [\"neural-lm:v199-1\",\"ngrams:v199-1\",\"ru-morph:v103-1\",\"v100-1:en=data/en_dict.txt.gz\"]",
+      "update ru-t9@dev.local 0.9.10 {\"reason\":\"update\",\"previousVersion\":\"0.9.9\",\"temporary\":true} local.set calls: 2",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ false, false, false, false ]",
+      "repeat ru-t9@dev.local 0.9.11 {\"reason\":\"update\",\"previousVersion\":\"0.9.10\",\"temporary\":true} local.set calls: 0",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ true, true, true, true ]",
+      "Firefox 162.0.1",
+      "restart ru-t9@dev.local 0.9.11 {\"reason\":\"install\",\"temporary\":true} local.set calls: 0",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ true, true, true, true ]",
+      "PASS Firefox restart"
+    ],
+    "proof-read": [
+      "Chromium 161.0.8219.4 fault-read",
+      "old olgdjppgmnabieolkipgnedbpmdicepd 0.9.9 {\"reason\":\"install\"} local.set calls: 2",
+      "verified stale-only IDB [\"neural-lm:v199-1\",\"ngrams:v199-1\",\"ru-morph:v103-1\",\"v100-1:en=data/en_dict.txt.gz\"]",
+      "read olgdjppgmnabieolkipgnedbpmdicepd 0.9.10 {\"previousVersion\":\"0.9.9\",\"reason\":\"update\"} local.set calls: 0",
+      "retry olgdjppgmnabieolkipgnedbpmdicepd 0.9.11 {\"previousVersion\":\"0.9.10\",\"reason\":\"update\"} local.set calls: 2",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ false, false, false, false ]",
+      "PASS Chromium read"
+    ],
+    "proof-partial": [
+      "Chromium 161.0.8219.4 fault-partial",
+      "old naijpmkenblmffdplmjaachfbfhaogik 0.9.9 {\"reason\":\"install\"} local.set calls: 2",
+      "verified stale-only IDB [\"neural-lm:v199-1\",\"ngrams:v199-1\",\"ru-morph:v103-1\",\"v100-1:en=data/en_dict.txt.gz\"]",
+      "partial naijpmkenblmffdplmjaachfbfhaogik 0.9.10 {\"previousVersion\":\"0.9.9\",\"reason\":\"update\"} local.set calls: 1",
+      "retry naijpmkenblmffdplmjaachfbfhaogik 0.9.11 {\"previousVersion\":\"0.9.10\",\"reason\":\"update\"} local.set calls: 2",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ false, false, false, false ]",
+      "PASS Chromium partial"
+    ],
+    "proof-options": [
+      "Chromium 161.0.8219.4 fault-options",
+      "old hkonammmflegklgpblggienjcbdeekcf 0.9.9 {\"reason\":\"install\"} local.set calls: 2",
+      "verified stale-only IDB [\"neural-lm:v199-1\",\"ngrams:v199-1\",\"ru-morph:v103-1\",\"v100-1:en=data/en_dict.txt.gz\"]",
+      "options before releasing migration { acceptKey: 'both', yoMode: 'off' }",
+      "options hkonammmflegklgpblggienjcbdeekcf 0.9.10 {\"previousVersion\":\"0.9.9\",\"reason\":\"update\"} local.set calls: 2",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ false, false, false, false ]",
+      "both options pages agree with background and storage",
+      "PASS Chromium options"
+    ],
+    "proof-reset": [
+      "Chromium 161.0.8219.4 fault-reset",
+      "old ppfifpdafmecmgdlnafolmocbcbgfodk 0.9.9 {\"reason\":\"install\"} local.set calls: 2",
+      "verified stale-only IDB [\"neural-lm:v199-1\",\"ngrams:v199-1\",\"ru-morph:v103-1\",\"v100-1:en=data/en_dict.txt.gz\"]",
+      "second options after reset: Состояние не подтверждено. Повторите проверку.",
+      "reset ppfifpdafmecmgdlnafolmocbcbgfodk 0.9.10 {\"previousVersion\":\"0.9.9\",\"reason\":\"update\"} local.set calls: 2",
+      "PASS Chromium reset"
+    ],
+    "base-native": [
+      "Chromium 161.0.8219.4 clean",
+      "clean eppnmkkcncmoeecclhbaadponkjmiica 0.9.9 {\"reason\":\"install\"} local.set calls: 1",
+      "Chromium 161.0.8219.4 upgrade",
+      "old eppnmkkcncmoeecclhbaadponkjmiica 0.9.9 {\"reason\":\"install\"} local.set calls: 2",
+      "update eppnmkkcncmoeecclhbaadponkjmiica 0.9.10 {\"previousVersion\":\"0.9.9\",\"reason\":\"update\"} local.set calls: 2",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ false, false, false, false ]",
+      "repeat eppnmkkcncmoeecclhbaadponkjmiica 0.9.11 {\"previousVersion\":\"0.9.10\",\"reason\":\"update\"} local.set calls: 0",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ true, true, true, true ]",
+      "Chromium 161.0.8219.4 upgrade",
+      "repeat eppnmkkcncmoeecclhbaadponkjmiica 0.9.11 {\"reason\":\"install\"} local.set calls: 0",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ true, true, true, true ]",
+      "PASS Chromium native"
+    ],
+    "base-ff": [
+      "Firefox 162.0.1",
+      "clean ru-t9@dev.local 0.9.9 {\"reason\":\"install\",\"temporary\":true} local.set calls: 1",
+      "Firefox 162.0.1",
+      "old ru-t9@dev.local 0.9.9 {\"reason\":\"install\",\"temporary\":true} local.set calls: 2",
+      "update ru-t9@dev.local 0.9.10 {\"reason\":\"update\",\"previousVersion\":\"0.9.9\",\"temporary\":true} local.set calls: 2",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ false, false, false, false ]",
+      "repeat ru-t9@dev.local 0.9.11 {\"reason\":\"update\",\"previousVersion\":\"0.9.10\",\"temporary\":true} local.set calls: 0",
+      "IDB reads [\"ngrams:v200-1\",\"ru-morph:v104-1\",\"neural-lm:v200-1\",\"v100-2:en=data/en_dict.txt.gz\"] cache hits [ true, true, true, true ]",
+      "PASS Firefox temporary add-on"
+    ],
+    "base-options": [
+      "Chromium 161.0.8219.4 fault-options",
+      "old kpjapegnlmkeldidccgmopdcjdlohbhj 0.9.9 {\"reason\":\"install\"} local.set calls: 2",
+      "options before releasing migration { acceptKey: 'both', yoMode: 'off' }",
+      "options kpjapegnlmkeldidccgmopdcjdlohbhj 0.9.10 {\"previousVersion\":\"0.9.9\",\"reason\":\"update\"} local.set calls: 2",
+      "AssertionError [ERR_ASSERTION]: acceptKey",
+      "'enter' !== 'both'",
+      "  generatedMessage: false,",
+      "  code: 'ERR_ASSERTION',",
+      "  actual: 'enter',",
+      "  expected: 'both',",
+      "  operator: 'deepStrictEqual',",
+      "  diff: 'simple'",
+      "}"
+    ],
+    "base-regression": [
+      "✖ delayed migration read cannot overwrite newer choices from two options contexts (70.9142ms)",
+      "ℹ tests 1",
+      "ℹ suites 0",
+      "ℹ pass 0",
+      "ℹ fail 1",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 79.9595",
+      "✖ failing tests:",
+      "test at tests\\test_stage20_profile_migration.js:222:1",
+      "✖ delayed migration read cannot overwrite newer choices from two options contexts (70.9142ms)",
+      "  AssertionError [ERR_ASSERTION]: yoMode",
+      "",
+      "  'smart' !== 'off'",
+      "",
+      "    generatedMessage: false,",
+      "    code: 'ERR_ASSERTION',",
+      "    actual: 'smart',",
+      "    expected: 'off',",
+      "    operator: 'deepStrictEqual',",
+      "    diff: 'simple'",
+      "  }"
+    ],
+    "exact-c1": [
+      "[E2E Fixtures] Built tests\\e2e\\dist\\prosemirror.bundle.js (469.2 KB)",
+      "[PASS] C4 cross-host iframe (127.0.0.1 + localhost + nested), dynamic field mutation & SPA pushState",
+      "[PASS] C5 autocorrect + Backspace exact rollback (fresh 1->0 & pre-existing 2->1 preserved)",
+      "[PASS] C1 full reset + browser restart + settings-only reset",
+      "[PASS] C2 export/import across two clean profiles + restart + selective dropped confirm",
+      "[PASS] C3 learning-off Escape boundary + REAL Chromium Incognito window (0 storage/cache leaks)",
+      "ALL PROFILE/PRIVACY E2E CHECKS PASSED in Chromium (96.43 s)"
+    ],
+    "final-c1": [
+      "[E2E Fixtures] Built tests\\e2e\\dist\\prosemirror.bundle.js (469.2 KB)",
+      "[PASS] C4 cross-host iframe (127.0.0.1 + localhost + nested), dynamic field mutation & SPA pushState",
+      "[PASS] C5 autocorrect + Backspace exact rollback (fresh 1->0 & pre-existing 2->1 preserved)",
+      "[PASS] C1 full reset + browser restart + settings-only reset",
+      "[PASS] C2 export/import across two clean profiles + restart + selective dropped confirm",
+      "[PASS] C3 learning-off Escape boundary + REAL Chromium Incognito window (0 storage/cache leaks)",
+      "ALL PROFILE/PRIVACY E2E CHECKS PASSED in Chromium (77.89 s)"
+    ],
+    "profile-fixed": [
+      "[E2E Fixtures] Built tests\\e2e\\dist\\prosemirror.bundle.js (469.2 KB)",
+      "[PASS] C4 cross-host iframe (127.0.0.1 + localhost + nested), dynamic field mutation & SPA pushState",
+      "[PASS] C5 autocorrect + Backspace exact rollback (fresh 1->0 & pre-existing 2->1 preserved)",
+      "[PASS] C1 full reset + browser restart + settings-only reset",
+      "[PASS] C2 export/import across two clean profiles + restart + selective dropped confirm",
+      "[PASS] C3 learning-off Escape boundary + REAL Chromium Incognito window (0 storage/cache leaks)",
+      "ALL PROFILE/PRIVACY E2E CHECKS PASSED in Chromium (78.97 s)"
+    ],
+    "base-mobile": [
+      "✓ Chained Next-Word (Tab -> ArrowRight -> Tab) & Smart Punctuation compatibility verified",
+      "✓ One-Backspace Undo in <input> and contenteditable verified",
+      "✓ Fuzzy-Prefix Completion, Ghost chip mode & 0 aggressive autocorrects verified (avg 2.75 ms)",
+      "✓ Shorthand / Consonant T9 & 0 false autocorrects verified",
+      "✓ Dismissal Decay (2x Esc demotion + T9_CLEAR_STATS restore) verified",
+      "ALL MOBILE T9 UX TESTS PASSED"
+    ],
+    "exact-mobile": [
+      "✓ Chained Next-Word (Tab -> ArrowRight -> Tab) & Smart Punctuation compatibility verified",
+      "✓ One-Backspace Undo in <input> and contenteditable verified",
+      "✓ Fuzzy-Prefix Completion, Ghost chip mode & 0 aggressive autocorrects verified (avg 4.17 ms)",
+      "✓ Shorthand / Consonant T9 & 0 false autocorrects verified",
+      "✓ Dismissal Decay (2x Esc demotion + T9_CLEAR_STATS restore) verified",
+      "ALL MOBILE T9 UX TESTS PASSED"
+    ],
+    "windows-package": [
+      "PASS: exact clean packages pass; deterministic digest and no writes",
+      "PASS: single target and separate trusted unpacked directory",
+      "PASS: unexpected root paths and nested resources fail closed without reading",
+      "PASS: extra source resource is detected even if stale dist remains clean",
+      "PASS: missing required files and tampered data or bundle are detected",
+      "PASS: wrong manifest variant and invalid JSON are rejected",
+      "PASS: invalid variant also fails when package and corresponding source have identical bytes",
+      "PASS: manifest references and version are checked even if identical to source",
+      "PASS: display page is the only web-accessible resource",
+      "PASS: missing source bytes, package directory and archive-as-directory fail safely",
+      "PASS: invalid CLI combinations and repeated flags are rejected",
+      "SKIP: symlink creation not permitted on this Windows environment",
+      "11/12 release package tests passed (1 skipped)."
+    ],
+    "exact-node": [
+      "> ru-en-t9-autocomplete@0.9.9 test",
+      "> node tests/run_all.js",
+      "Running static check + 42 test suites...",
+      "[PASS] build.js check (571 ms)",
+      "[PASS] test_settings_full.js (8405 ms)",
+      "[PASS] test_regressions_and_popup.js (9066 ms)",
+      "[PASS] test_autocorrect_v2_engine.js (1663 ms)",
+      "[PASS] test_autocorrect_v2_content.js (11037 ms)",
+      "[PASS] test_slang_and_live_speech.js (5133 ms)",
+      "[PASS] test_phase2_edit_selection_editors.js (8173 ms)",
+      "[PASS] test_stress_and_join_dedup.js (10845 ms)",
+      "[PASS] test_adaptive_and_history.js (8239 ms)",
+      "[PASS] test_v097_polish.js (9804 ms)",
+      "[PASS] test_v098_context.js (20670 ms)",
+      "[PASS] test_v10_ios_engine.js (14309 ms)",
+      "[PASS] test_relevance_and_perf.js (5633 ms)",
+      "[PASS] test_calc_translit_stats.js (9472 ms)",
+      "[PASS] test_typing_speed.js (9217 ms)",
+      "[PASS] test_personal_heatmap_engine.js (10193 ms)",
+      "[PASS] test_editor_ux_hardening.js (9060 ms)",
+      "[PASS] test_mobile_t9_ux.js (15062 ms)",
+      "[PASS] test_semantic_embeddings.js (19727 ms)",
+      "[PASS] test_ru_morphology.js (12738 ms) [known failures: 2]",
+      "[PASS] test_mobile_t9_sprint.js (11141 ms)",
+      "[PASS] test_neural_reranker.js (30637 ms) [known failures: 1]",
+      "[PASS] test_usage_metrics.js (11998 ms)",
+      "[PASS] test_profile_privacy_rollback.js (34941 ms)",
+      "[PASS] test_stage16_7_metrics_and_protocol.js (11618 ms)",
+      "[PASS] test_stage17_5_punctuation_control.js (37553 ms)",
+      "[PASS] test_autocorrect_safety_i.js (4560 ms)",
+      "[PASS] test_background_cleanup.js (4216 ms)",
+      "[PASS] test_background_data_minimization.js (11826 ms)",
+      "[PASS] test_background_private_isolation.js (13570 ms)",
+      "[PASS] test_cancelled_ce_fallback.js (157 ms)",
+      "[PASS] test_content_bundle_budget.js (127 ms)",
+      "[PASS] test_content_privacy_context.js (2962 ms)",
+      "[PASS] test_content_privacy_host.js (6132 ms)",
+      "[PASS] test_formatted_input_contract.js (133 ms)",
+      "[PASS] test_ghost_display.js (3893 ms)",
+      "[PASS] test_protected_renderer_fail_closed.js (6289 ms)",
+      "[PASS] test_release_package.js (6728 ms)",
+      "[PASS] test_release_preflight.js (1766 ms)",
+      "[FAIL] test_release_provenance.js (217 ms)",
+      "✔ exact inventory passes independently of unresolved rights (8.5307ms)",
+      "✔ tampering or absent file fails (8.2582ms)",
+      "✔ unexpected file and directory fail (9.6924ms)",
+      "✖ symlink fails even for identical bytes (10.0891ms)",
+      "✖ symlink in directory rejected (5.0846ms)",
+      "✔ explicit evidence required for all records (8.4092ms)",
+      "ℹ tests 6",
+      "ℹ suites 0",
+      "ℹ pass 4",
+      "ℹ fail 2",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 55.9283",
+      "✖ failing tests:",
+      "test at tests\\test_release_provenance.js:43:1",
+      "✖ symlink fails even for identical bytes (10.0891ms)",
+      "    errno: -4048,",
+      "    code: 'EPERM',",
+      "    syscall: 'symlink',",
+      "    path: 'target',",
+      "  }",
+      "test at tests\\test_release_provenance.js:49:1",
+      "✖ symlink in directory rejected (5.0846ms)",
+      "    errno: -4048,",
+      "    code: 'EPERM',",
+      "    syscall: 'symlink',",
+      "    path: 'other',",
+      "  }",
+      "Aborted after failure in test_release_provenance.js. Passed 38/42."
+    ],
+    "exact-parallel": [
+      "> ru-en-t9-autocomplete@0.9.9 test:parallel",
+      "> node tests/run_all.js --parallel --workers=2",
+      "Running static check + 42 test suites (parallel, workers=2)...",
+      "[PASS] build.js check (595 ms)",
+      "[PASS] test_semantic_embeddings.js (16856 ms)",
+      "[PASS] test_v098_context.js (20154 ms)",
+      "[PASS] test_usage_metrics.js (13935 ms)",
+      "[PASS] test_v10_ios_engine.js (16173 ms)",
+      "[PASS] test_neural_reranker.js (35068 ms) [known failures: 1]",
+      "[PASS] test_v097_polish.js (11117 ms)",
+      "[PASS] test_ru_morphology.js (14270 ms) [known failures: 2]",
+      "[PASS] test_personal_heatmap_engine.js (8676 ms)",
+      "[PASS] test_mobile_t9_ux.js (13428 ms)",
+      "[PASS] test_stress_and_join_dedup.js (10690 ms)",
+      "[PASS] test_autocorrect_v2_content.js (11260 ms)",
+      "[PASS] test_calc_translit_stats.js (8909 ms)",
+      "[PASS] test_settings_full.js (7277 ms)",
+      "[PASS] test_mobile_t9_sprint.js (12313 ms)",
+      "[PASS] test_regressions_and_popup.js (10082 ms)",
+      "[PASS] test_phase2_edit_selection_editors.js (7900 ms)",
+      "[PASS] test_editor_ux_hardening.js (7898 ms)",
+      "[PASS] test_relevance_and_perf.js (5942 ms)",
+      "[PASS] test_adaptive_and_history.js (9177 ms)",
+      "[PASS] test_autocorrect_v2_engine.js (1617 ms)",
+      "[PASS] test_slang_and_live_speech.js (5142 ms)",
+      "[PASS] test_stage16_7_metrics_and_protocol.js (9163 ms)",
+      "[PASS] test_profile_privacy_rollback.js (38774 ms)",
+      "[PASS] test_autocorrect_safety_i.js (5116 ms)",
+      "[PASS] test_background_cleanup.js (4505 ms)",
+      "[PASS] test_stage17_5_punctuation_control.js (42411 ms)",
+      "[PASS] test_background_data_minimization.js (11943 ms)",
+      "[PASS] test_cancelled_ce_fallback.js (179 ms)",
+      "[PASS] test_content_bundle_budget.js (147 ms)",
+      "[PASS] test_content_privacy_context.js (3000 ms)",
+      "[PASS] test_background_private_isolation.js (13445 ms)",
+      "[PASS] test_formatted_input_contract.js (156 ms)",
+      "[PASS] test_ghost_display.js (3946 ms)",
+      "[PASS] test_content_privacy_host.js (6075 ms)",
+      "[PASS] test_protected_renderer_fail_closed.js (7488 ms)",
+      "[PASS] test_release_package.js (7541 ms)",
+      "[FAIL] test_release_provenance.js (257 ms) [exit 1]",
+      "✔ exact inventory passes independently of unresolved rights (9.8305ms)",
+      "✔ tampering or absent file fails (7.6584ms)",
+      "✔ unexpected file and directory fail (9.088ms)",
+      "✖ symlink fails even for identical bytes (8.1471ms)",
+      "✖ symlink in directory rejected (6.1118ms)",
+      "✔ explicit evidence required for all records (7.8743ms)",
+      "ℹ tests 6",
+      "ℹ suites 0",
+      "ℹ pass 4",
+      "ℹ fail 2",
+      "ℹ cancelled 0",
+      "ℹ skipped 0",
+      "ℹ todo 0",
+      "ℹ duration_ms 55.9465",
+      "✖ failing tests:",
+      "test at tests\\test_release_provenance.js:43:1",
+      "✖ symlink fails even for identical bytes (8.1471ms)",
+      "    errno: -4048,",
+      "    code: 'EPERM',",
+      "    syscall: 'symlink',",
+      "    path: 'target',",
+      "  }",
+      "test at tests\\test_release_provenance.js:49:1",
+      "✖ symlink in directory rejected (6.1118ms)",
+      "    errno: -4048,",
+      "    code: 'EPERM',",
+      "    syscall: 'symlink',",
+      "    path: 'other',",
+      "  }",
+      "[PASS] test_release_preflight.js (2387 ms)",
+      "[PASS] test_speed_documents.js (5998 ms)",
+      "[PASS] test_stage20_profile_migration.js (5687 ms)",
+      "[PASS] test_training_ngram_manifest.js (4716 ms)",
+      "[PASS] test_typing_speed.js (6434 ms)",
+      "FAILED: 1/42 test suites (test_release_provenance.js) in 215.85 s"
+    ]
+  }
+}
