@@ -7,6 +7,8 @@ on:
       - .github/workflows/dot-chromium-cro01.yml
       - tests/e2e/cro01_iframe_diagnostic.js
       - tests/e2e/frames.js
+      - tests/e2e/acknowledged_private_text.js
+      - tests/test_acknowledged_private_text.js
 permissions:
   contents: read
 jobs:
@@ -40,13 +42,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $browser = node -p "require('playwright').chromium.executablePath()"
           Write-Host "Chromium: $((Get-Item -LiteralPath $browser).VersionInfo.ProductVersion)"
-      - name: Original strict frames-only assertions (2 fresh profiles)
+      - name: Strict frames-only assertions after visible ACK (8 fresh profiles)
         id: original
         timeout-minutes: 5
         shell: pwsh
         run: |
           $failed = 0
-          foreach ($n in 1..2) {
+          foreach ($n in 1..8) {
             Write-Host "[CRO01-BASELINE-START] $n"
             node tests/e2e/run_e2e.js --frames-only
             $code = $LASTEXITCODE
@@ -54,8 +56,19 @@ jobs:
             if ($code -ne 0) { $failed++ }
           }
           if ($failed -ne 0) { exit 1 }
+      - name: Acknowledged renderer read unit controls
+        shell: pwsh
+        run: node tests/test_acknowledged_private_text.js
       - name: Trace natural and acknowledged private display paths
         if: always() && steps.prepare.outcome == 'success'
         timeout-minutes: 9
         shell: pwsh
         run: node tests/e2e/cro01_iframe_diagnostic.js
+      - name: Firefox cross-browser frames regression
+        if: always() && steps.prepare.outcome == 'success'
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          node node_modules/playwright/cli.js install firefox
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/e2e/run_e2e.js --firefox --frames-only

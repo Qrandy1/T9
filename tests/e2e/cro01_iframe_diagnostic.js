@@ -8,7 +8,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { startStaticServer } = require('./run_e2e');
 const { resizedFrameCases } = require('./frames');
-const { privateFrame } = require('./private_display');
+const { privateFrame, privateText } = require('./private_display');
 
 function replaceOnce(source, old, next) {
   assert.equal(source.split(old).length, 2, 'unique diagnostic insertion point: ' + old);
@@ -109,7 +109,7 @@ async function run(baseUrl, mode) {
     });
     assert.equal(ready,true,'dictionary ready');
     await worker.evaluate(()=>chrome.storage.local.set({learningEnabled:false}));
-    await resizedFrameCases(context,baseUrl,mode==='matched'?waitMatched:null);
+    await resizedFrameCases(context,baseUrl,mode==='matched'?waitMatched:null,mode==='original'?privateText:undefined);
   }finally{
     try{if(context) await context.close();}finally{await fs.writeFile(file,original);await fs.rm(temp,{recursive:true,force:true});}
   }
