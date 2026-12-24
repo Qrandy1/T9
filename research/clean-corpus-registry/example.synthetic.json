@@ -1,0 +1,1034 @@
+{
+  "created_at": "2026-12-24T00:03:00Z",
+  "files": [
+    {
+      "bytes": 84,
+      "classification": "synthetic",
+      "id": "context-code-manifest",
+      "path": "context/code_manifest.json",
+      "role": "code_manifest",
+      "sha256": "d392a3f7ec3dc1a7a15ba3c24f437b3a97a106b719eb8714542dd4af49c3d949"
+    },
+    {
+      "bytes": 84,
+      "classification": "synthetic",
+      "id": "context-configuration",
+      "path": "context/configuration.json",
+      "role": "configuration",
+      "sha256": "0f207a2806227f3f9d4e71264eb9952adecbda4eac9cd04bcf4c121cb6aca4a1"
+    },
+    {
+      "bytes": 80,
+      "classification": "synthetic",
+      "id": "context-tokenizer",
+      "path": "context/tokenizer.json",
+      "role": "tokenizer",
+      "sha256": "b6767b000e9110a54e39030563b8b44a38366442f0d9d6a166426eb1613cc03c"
+    },
+    {
+      "bytes": 82,
+      "classification": "synthetic",
+      "id": "context-environment",
+      "path": "context/environment.json",
+      "role": "environment",
+      "sha256": "a1315d6be4c3bd7b8bbbc76a49961c064e11475a50123eb3b58abb9db574390b"
+    },
+    {
+      "bytes": 87,
+      "classification": "synthetic",
+      "id": "context-admission-policy",
+      "path": "context/admission_policy.json",
+      "role": "admission_policy",
+      "sha256": "39a2692ea856a1715a2cc2e48d7caa6bb0d3c41405890d30a0903d149000fb09"
+    },
+    {
+      "bytes": 676,
+      "classification": "synthetic",
+      "id": "context-decontamination",
+      "path": "context/decontamination.json",
+      "role": "decontamination",
+      "sha256": "cfc6387c9aa091769b0ba7d476f8b7e9ebd0040ad356ad74bd2e76c3924e831b"
+    },
+    {
+      "bytes": 110,
+      "classification": "synthetic",
+      "id": "ru-example-snapshot",
+      "path": "sources/ru-example/snapshot.json",
+      "role": "source_snapshot",
+      "sha256": "cd8c735b117225bd098b6ec1d8cbf31cd3f575adffc95bed4933bbf6d1f37c91"
+    },
+    {
+      "bytes": 78,
+      "classification": "synthetic",
+      "id": "ru-example-license",
+      "path": "sources/ru-example/LICENSE.txt",
+      "role": "license_text",
+      "sha256": "7e2a5c3b2ee22b41fe722f1221762aff9443ea6e497b8c0cfe7c005cc4a6e5b1"
+    },
+    {
+      "bytes": 1388,
+      "classification": "synthetic",
+      "id": "ru-example-decision",
+      "path": "sources/ru-example/decision.json",
+      "role": "rights_decision",
+      "sha256": "69dd638a873858fc82193d800985db91f26a2ed2898bfa2441d2548b0a208a9f"
+    },
+    {
+      "bytes": 110,
+      "classification": "synthetic",
+      "id": "en-example-snapshot",
+      "path": "sources/en-example/snapshot.json",
+      "role": "source_snapshot",
+      "sha256": "a8ca917b00f360f157d89ec128503a025413c8b889aeaca375590d22ee80ed1a"
+    },
+    {
+      "bytes": 78,
+      "classification": "synthetic",
+      "id": "en-example-license",
+      "path": "sources/en-example/LICENSE.txt",
+      "role": "license_text",
+      "sha256": "7e2a5c3b2ee22b41fe722f1221762aff9443ea6e497b8c0cfe7c005cc4a6e5b1"
+    },
+    {
+      "bytes": 1388,
+      "classification": "synthetic",
+      "id": "en-example-decision",
+      "path": "sources/en-example/decision.json",
+      "role": "rights_decision",
+      "sha256": "329a74f32a45e83699c7e5105fe067c3df8816ab5b3183c94f5704b595168619"
+    },
+    {
+      "bytes": 116,
+      "classification": "synthetic",
+      "id": "excluded-example-snapshot",
+      "path": "sources/excluded-example/snapshot.json",
+      "role": "source_snapshot",
+      "sha256": "2b89586332e2bdfc738bf8a61747bfab5a10d98e3a6b3d905c67bd0015974ee9"
+    },
+    {
+      "bytes": 1212,
+      "classification": "synthetic",
+      "id": "excluded-example-decision",
+      "path": "sources/excluded-example/decision.json",
+      "role": "rights_decision",
+      "sha256": "038e6f9425a662a656dfdaa219464999394fb68cd875b7ab73ca07a10573e261"
+    },
+    {
+      "bytes": 31,
+      "classification": "synthetic",
+      "id": "raw-ru-text",
+      "path": "raw/ru-text.txt",
+      "role": "shard",
+      "sha256": "b2e1ca5358e8643f2dd8a7b3e0fc9e4cd92d9fb347e48d63120d3723aca2e664"
+    },
+    {
+      "bytes": 11,
+      "classification": "synthetic",
+      "id": "raw-en-text",
+      "path": "raw/en-text.txt",
+      "role": "shard",
+      "sha256": "87de0dca21b2429312a4b9a9150097c67d3eb2dc2167e862e1055a531b52d248"
+    },
+    {
+      "bytes": 24,
+      "classification": "synthetic",
+      "id": "raw-ru-morph",
+      "path": "raw/ru-morph.txt",
+      "role": "shard",
+      "sha256": "b57dd7426aae27ce953eb80502f8754186be9fe84771981db5e900f283ed6abb"
+    },
+    {
+      "bytes": 47,
+      "classification": "synthetic",
+      "id": "ru-dictionary",
+      "path": "derived/ru_dict.txt.gz",
+      "role": "dictionary",
+      "sha256": "796a49a1091983495612176723f01c96c1b71748b017696e97214e7c24bb1d78"
+    },
+    {
+      "bytes": 38,
+      "classification": "synthetic",
+      "id": "en-dictionary",
+      "path": "derived/en_dict.txt.gz",
+      "role": "dictionary",
+      "sha256": "21268395b36e8e7aadba941545b1c13b9c70564a680f25b1375422350a28ae72"
+    },
+    {
+      "bytes": 3,
+      "classification": "synthetic",
+      "id": "modern",
+      "path": "derived/modern_dict.json",
+      "role": "dictionary",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    },
+    {
+      "bytes": 3,
+      "classification": "synthetic",
+      "id": "slang",
+      "path": "derived/slang_dict.json",
+      "role": "dictionary",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    },
+    {
+      "bytes": 520,
+      "classification": "synthetic",
+      "id": "dictionary-selection-ru-text",
+      "path": "selection/dictionary-selection-ru-text.json",
+      "role": "selection_manifest",
+      "sha256": "f43466fe0499db2caab2c9522580620f2c8852e21b58ed1a92b0610e87d534e9"
+    },
+    {
+      "bytes": 520,
+      "classification": "synthetic",
+      "id": "dictionary-selection-en-text",
+      "path": "selection/dictionary-selection-en-text.json",
+      "role": "selection_manifest",
+      "sha256": "47c271c30298d966c00874f9788512873924cbec729020ef2397b2d16c8592c3"
+    },
+    {
+      "bytes": 3658,
+      "classification": "synthetic",
+      "id": "dictionary-report",
+      "path": "stages/dictionary-report.json",
+      "role": "stage_report",
+      "sha256": "debac3ef235c6e6838fb00cf2489e4d8fee93951af8ea809d0700530fe50189a"
+    },
+    {
+      "bytes": 60,
+      "classification": "synthetic",
+      "id": "morphology",
+      "path": "derived/ru_morph.bin.gz",
+      "role": "morphology",
+      "sha256": "fe550ceeb64e6659088363730255a0d9306ebcb1bc0e1db28dcbe6bfb5c9a107"
+    },
+    {
+      "bytes": 521,
+      "classification": "synthetic",
+      "id": "morphology-selection-ru-morph",
+      "path": "selection/morphology-selection-ru-morph.json",
+      "role": "selection_manifest",
+      "sha256": "12ebf1eec11e1d9bcb7cac10ba204a302d8b2e3271fb4621fb1cc7b53828f167"
+    },
+    {
+      "bytes": 2637,
+      "classification": "synthetic",
+      "id": "morphology-report",
+      "path": "stages/morphology-report.json",
+      "role": "stage_report",
+      "sha256": "332cff372e163b2a71dd7b440f0e5a3be2a721d23874b03e3d41db84113344dc"
+    },
+    {
+      "bytes": 3,
+      "classification": "synthetic",
+      "id": "bigrams",
+      "path": "derived/bigrams.json",
+      "role": "ngram",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    },
+    {
+      "bytes": 3,
+      "classification": "synthetic",
+      "id": "starter",
+      "path": "derived/starter_trigrams.json",
+      "role": "ngram",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    },
+    {
+      "bytes": 57,
+      "classification": "synthetic",
+      "id": "ngrams",
+      "path": "derived/ngrams.bin.gz",
+      "role": "ngram",
+      "sha256": "c78ec01d9b649ddf2d6ec28cd9787d83ba1a80350f5619b989b95bc5d066dffb"
+    },
+    {
+      "bytes": 515,
+      "classification": "synthetic",
+      "id": "ngram-selection-ru-text",
+      "path": "selection/ngram-selection-ru-text.json",
+      "role": "selection_manifest",
+      "sha256": "ab8bd291340e56babbbb94b0fd775492b20c884e902aae87be04320286c4e458"
+    },
+    {
+      "bytes": 515,
+      "classification": "synthetic",
+      "id": "ngram-selection-en-text",
+      "path": "selection/ngram-selection-en-text.json",
+      "role": "selection_manifest",
+      "sha256": "b9875c59710409d9f7cf939dccb628b3bc64348a9cb1f61fefec6c94bf802cc7"
+    },
+    {
+      "bytes": 516,
+      "classification": "synthetic",
+      "id": "ngram-selection-ru-morph",
+      "path": "selection/ngram-selection-ru-morph.json",
+      "role": "selection_manifest",
+      "sha256": "f017885169ed89aa411e9f8ee46719190e30f070b8a9719ba788958b1c030aa8"
+    },
+    {
+      "bytes": 4909,
+      "classification": "synthetic",
+      "id": "ngram-report",
+      "path": "stages/ngram-report.json",
+      "role": "stage_report",
+      "sha256": "a60d3c1724abc03d707d32bab08e3d26bd2a3182b60fc45740414aa1757d9941"
+    },
+    {
+      "bytes": 63,
+      "classification": "synthetic",
+      "id": "vocab-order",
+      "path": "cache/vocab-order.txt",
+      "role": "vocab_order",
+      "sha256": "a7a87eeaf79790d6d4ea12f982373cd0e4c65341825f9250adaf24fc0bd118eb"
+    },
+    {
+      "bytes": 518,
+      "classification": "synthetic",
+      "id": "vocab-scan-selection-ru-text",
+      "path": "selection/vocab-scan-selection-ru-text.json",
+      "role": "selection_manifest",
+      "sha256": "f702e1253eda5eb616db6f69d453356a12026fdceef991ac148414da6e49a911"
+    },
+    {
+      "bytes": 518,
+      "classification": "synthetic",
+      "id": "vocab-scan-selection-en-text",
+      "path": "selection/vocab-scan-selection-en-text.json",
+      "role": "selection_manifest",
+      "sha256": "3d4dbcc999f6fecfaf18fd79e5bc48ee74610b5552590f6b4a537b2828abb701"
+    },
+    {
+      "bytes": 4151,
+      "classification": "synthetic",
+      "id": "vocab-scan-report",
+      "path": "stages/vocab-scan-report.json",
+      "role": "stage_report",
+      "sha256": "65705f8eb0ac1a629689cb7b772467f6e3cdc3918d95795258cba81fc68604c9"
+    },
+    {
+      "bytes": 589,
+      "classification": "synthetic",
+      "id": "cache-vocab",
+      "path": "cache/vocab.json",
+      "role": "cache_vocab",
+      "sha256": "df335199b5bcaaf8fbcb0d1e17610dd199e02b0e2c335fd7b0c59af3935d3bba"
+    },
+    {
+      "bytes": 1749,
+      "classification": "synthetic",
+      "id": "cache-manifest",
+      "path": "cache/cache_manifest.json",
+      "role": "cache_manifest",
+      "sha256": "58d3ec55ce9178f6811bd99da45b0f7b17c2a44a8a85445cd5d1af61cb65942b"
+    },
+    {
+      "bytes": 604,
+      "classification": "synthetic",
+      "id": "packed-cache",
+      "path": "cache/corpus_packed.npz",
+      "role": "packed_cache",
+      "sha256": "23cfb3aff3b96b4c88349dc39de0b32e5e3c1f199e8f9fb821639ea378ca3adf"
+    },
+    {
+      "bytes": 517,
+      "classification": "synthetic",
+      "id": "tokenize-selection-ru-text",
+      "path": "selection/tokenize-selection-ru-text.json",
+      "role": "selection_manifest",
+      "sha256": "f8fa58536a4f55dbce8bb187a90f09d680fc06b31e8af2785a500872d38bd244"
+    },
+    {
+      "bytes": 517,
+      "classification": "synthetic",
+      "id": "tokenize-selection-en-text",
+      "path": "selection/tokenize-selection-en-text.json",
+      "role": "selection_manifest",
+      "sha256": "fcbd913c45e4414c50b10c3f417deb81a4c8736f217f3f2ea8219458916e33ba"
+    },
+    {
+      "bytes": 4517,
+      "classification": "synthetic",
+      "id": "tokenize-report",
+      "path": "stages/tokenize-report.json",
+      "role": "stage_report",
+      "sha256": "5b91f901bfe7c5042f2e2760d4a160115c89ce9dd93183c9c972e45c9fa85af9"
+    },
+    {
+      "bytes": 53,
+      "classification": "synthetic",
+      "id": "checkpoint",
+      "path": "train/checkpoint.pt",
+      "role": "checkpoint",
+      "sha256": "0cf155ee995daf785abf4376870e3048e44b4eccecf790fe8f53b3d1d2515bab"
+    },
+    {
+      "bytes": 647,
+      "classification": "synthetic",
+      "id": "checkpoint-manifest",
+      "path": "train/checkpoint.actual-use.json",
+      "role": "checkpoint_manifest",
+      "sha256": "8ff66dd52f862ff9f9710ea2c760ad3b49c1fb4255c8e5c10e9ff07a69b388ff"
+    },
+    {
+      "bytes": 1983,
+      "classification": "synthetic",
+      "id": "train-report",
+      "path": "stages/train-report.json",
+      "role": "stage_report",
+      "sha256": "64fa10999c82467140fbf00074ca1bec2218db214747aad987da46a8e34a45f4"
+    },
+    {
+      "bytes": 51,
+      "classification": "synthetic",
+      "id": "weights",
+      "path": "export/neural_lm.bin.gz",
+      "role": "weights",
+      "sha256": "1e47c5a29c609305dc77bc062f33f72ce7c205d22d07b5da45dea2142e7e5699"
+    },
+    {
+      "bytes": 327,
+      "classification": "synthetic",
+      "id": "export-manifest",
+      "path": "export/neural_lm.bin.gz.manifest.json",
+      "role": "export_manifest",
+      "sha256": "32a17b2c5ab4b20ba541bcc56fed3f188ecd72a98f94f13ae6e02edef95f8b31"
+    },
+    {
+      "bytes": 1981,
+      "classification": "synthetic",
+      "id": "export-report",
+      "path": "stages/export-report.json",
+      "role": "stage_report",
+      "sha256": "1730dcc7adc7cab6469fc32ad4a82cdc330d9bf930c39f9ea5a3c3b1e400abc9"
+    }
+  ],
+  "purpose": "synthetic",
+  "release_outputs": [
+    "ru-dictionary",
+    "en-dictionary",
+    "modern",
+    "slang",
+    "morphology",
+    "bigrams",
+    "starter",
+    "ngrams",
+    "weights"
+  ],
+  "run_context": {
+    "admission_file": "context-admission-policy",
+    "clean_tree": true,
+    "code_file": "context-code-manifest",
+    "completed_at": "2026-12-24T00:02:00Z",
+    "config_file": "context-configuration",
+    "decontamination_file": "context-decontamination",
+    "environment_file": "context-environment",
+    "repository_commit": "6cd999906db2d96218af733d7e5e5668f030fcc0",
+    "seed": 17,
+    "started_at": "2026-12-24T00:01:00Z",
+    "tokenizer_file": "context-tokenizer"
+  },
+  "run_id": "synthetic-only",
+  "schema_version": 1,
+  "shards": [
+    {
+      "disposition": "admitted",
+      "file": "raw-ru-text",
+      "id": "ru-text",
+      "member": "sample.txt",
+      "neural_input": {
+        "kind": "synthetic-fixture",
+        "name": "synthetic-ru-text",
+        "repeat": 1,
+        "token_budget": 100,
+        "url": "https://example.invalid/ru-example/sample.txt"
+      },
+      "reason": "Synthetic fabricated words only.",
+      "reason_code": "approved_processed",
+      "source": "ru-example"
+    },
+    {
+      "disposition": "admitted",
+      "file": "raw-en-text",
+      "id": "en-text",
+      "member": "sample.txt",
+      "neural_input": {
+        "kind": "synthetic-fixture",
+        "name": "synthetic-en-text",
+        "repeat": 1,
+        "token_budget": 100,
+        "url": "https://example.invalid/en-example/sample.txt"
+      },
+      "reason": "Synthetic fabricated words only.",
+      "reason_code": "approved_processed",
+      "source": "en-example"
+    },
+    {
+      "disposition": "admitted",
+      "file": "raw-ru-morph",
+      "id": "ru-morph",
+      "member": "morph.txt",
+      "neural_input": null,
+      "reason": "Synthetic fabricated words only.",
+      "reason_code": "approved_processed",
+      "source": "ru-example"
+    },
+    {
+      "disposition": "excluded",
+      "file": null,
+      "id": "excluded",
+      "member": "unavailable.parquet",
+      "neural_input": null,
+      "reason": "Synthetic unresolved rights, no bytes.",
+      "reason_code": "rights_blocked",
+      "source": "excluded-example"
+    }
+  ],
+  "sources": [
+    {
+      "id": "ru-example",
+      "license": {
+        "expression": "LicenseRef-SyntheticOnly",
+        "primary_evidence": [
+          {
+            "file": "ru-example-license",
+            "url": "https://example.invalid/ru-example/license"
+          }
+        ],
+        "version": "fixture-v1"
+      },
+      "name": "Fictional ru-example",
+      "primary_url": "https://example.invalid/ru-example",
+      "revision": {
+        "kind": "sha256",
+        "value": "cd8c735b117225bd098b6ec1d8cbf31cd3f575adffc95bed4933bbf6d1f37c91"
+      },
+      "rights": {
+        "decided_at": "2026-12-24T00:00:00Z",
+        "decision_file": "ru-example-decision",
+        "obligations": [],
+        "obligations_status": "none",
+        "privacy_review": "approved",
+        "reviewer_role": "synthetic-fixture",
+        "scopes": {
+          "cache_storage": "approved",
+          "dataset_assembly": "approved",
+          "dataset_distribution": "not_applicable",
+          "dictionary_derivation": "approved",
+          "dictionary_distribution": "approved",
+          "model_training": "approved",
+          "morphology_derivation": "approved",
+          "morphology_distribution": "approved",
+          "ngram_derivation": "approved",
+          "ngram_distribution": "approved",
+          "text_use": "approved",
+          "weights_distribution": "approved"
+        },
+        "upstream_review": "approved"
+      },
+      "snapshot_file": "ru-example-snapshot",
+      "version": "fixture-v1"
+    },
+    {
+      "id": "en-example",
+      "license": {
+        "expression": "LicenseRef-SyntheticOnly",
+        "primary_evidence": [
+          {
+            "file": "en-example-license",
+            "url": "https://example.invalid/en-example/license"
+          }
+        ],
+        "version": "fixture-v1"
+      },
+      "name": "Fictional en-example",
+      "primary_url": "https://example.invalid/en-example",
+      "revision": {
+        "kind": "sha256",
+        "value": "a8ca917b00f360f157d89ec128503a025413c8b889aeaca375590d22ee80ed1a"
+      },
+      "rights": {
+        "decided_at": "2026-12-24T00:00:00Z",
+        "decision_file": "en-example-decision",
+        "obligations": [],
+        "obligations_status": "none",
+        "privacy_review": "approved",
+        "reviewer_role": "synthetic-fixture",
+        "scopes": {
+          "cache_storage": "approved",
+          "dataset_assembly": "approved",
+          "dataset_distribution": "not_applicable",
+          "dictionary_derivation": "approved",
+          "dictionary_distribution": "approved",
+          "model_training": "approved",
+          "morphology_derivation": "approved",
+          "morphology_distribution": "approved",
+          "ngram_derivation": "approved",
+          "ngram_distribution": "approved",
+          "text_use": "approved",
+          "weights_distribution": "approved"
+        },
+        "upstream_review": "approved"
+      },
+      "snapshot_file": "en-example-snapshot",
+      "version": "fixture-v1"
+    },
+    {
+      "id": "excluded-example",
+      "license": {
+        "expression": "NOASSERTION",
+        "primary_evidence": [],
+        "version": null
+      },
+      "name": "Fictional excluded-example",
+      "primary_url": null,
+      "revision": {
+        "kind": "unresolved",
+        "value": null
+      },
+      "rights": {
+        "decided_at": "2026-12-24T00:00:00Z",
+        "decision_file": "excluded-example-decision",
+        "obligations": [
+          "Synthetic unresolved source must remain excluded."
+        ],
+        "obligations_status": "pending",
+        "privacy_review": "unresolved",
+        "reviewer_role": "synthetic-fixture",
+        "scopes": {
+          "cache_storage": "unresolved",
+          "dataset_assembly": "unresolved",
+          "dataset_distribution": "unresolved",
+          "dictionary_derivation": "unresolved",
+          "dictionary_distribution": "unresolved",
+          "model_training": "unresolved",
+          "morphology_derivation": "unresolved",
+          "morphology_distribution": "unresolved",
+          "ngram_derivation": "unresolved",
+          "ngram_distribution": "unresolved",
+          "text_use": "unresolved",
+          "weights_distribution": "unresolved"
+        },
+        "upstream_review": "unresolved"
+      },
+      "snapshot_file": "excluded-example-snapshot",
+      "version": null
+    }
+  ],
+  "stages": [
+    {
+      "id": "dictionary",
+      "inputs": [
+        "raw-ru-text",
+        "raw-en-text"
+      ],
+      "kind": "dictionary_build",
+      "observation_file": "dictionary-report",
+      "outputs": [
+        "ru-dictionary",
+        "en-dictionary",
+        "modern",
+        "slang"
+      ],
+      "totals": {
+        "lexical_tokens": {
+          "records_contributing": 2,
+          "records_seen": 2,
+          "tokens_by_language": {
+            "en": 2,
+            "other": 0,
+            "ru": 3
+          },
+          "total_tokens": 5,
+          "unique_records_seen": 2
+        }
+      },
+      "uses": [
+        {
+          "coverage": "full",
+          "measurement": "actual",
+          "records_contributing": 1,
+          "records_seen": 1,
+          "repeat": 1,
+          "role": "counted",
+          "selection_file": "dictionary-selection-ru-text",
+          "shard": "ru-text",
+          "status": "contributed",
+          "token_budget": null,
+          "tokens_by_language": {
+            "en": 0,
+            "other": 0,
+            "ru": 3
+          },
+          "total_tokens": 3,
+          "unique_records_seen": 1,
+          "unit": "lexical_tokens",
+          "weight": "1.0"
+        },
+        {
+          "coverage": "full",
+          "measurement": "actual",
+          "records_contributing": 1,
+          "records_seen": 1,
+          "repeat": 1,
+          "role": "counted",
+          "selection_file": "dictionary-selection-en-text",
+          "shard": "en-text",
+          "status": "contributed",
+          "token_budget": null,
+          "tokens_by_language": {
+            "en": 2,
+            "other": 0,
+            "ru": 0
+          },
+          "total_tokens": 2,
+          "unique_records_seen": 1,
+          "unit": "lexical_tokens",
+          "weight": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "morphology",
+      "inputs": [
+        "raw-ru-morph",
+        "ru-dictionary"
+      ],
+      "kind": "morphology_build",
+      "observation_file": "morphology-report",
+      "outputs": [
+        "morphology"
+      ],
+      "totals": {
+        "lexical_tokens": {
+          "records_contributing": 2,
+          "records_seen": 2,
+          "tokens_by_language": {
+            "en": 0,
+            "other": 0,
+            "ru": 2
+          },
+          "total_tokens": 2,
+          "unique_records_seen": 2
+        }
+      },
+      "uses": [
+        {
+          "coverage": "full",
+          "measurement": "actual",
+          "records_contributing": 2,
+          "records_seen": 2,
+          "repeat": 1,
+          "role": "counted",
+          "selection_file": "morphology-selection-ru-morph",
+          "shard": "ru-morph",
+          "status": "contributed",
+          "token_budget": null,
+          "tokens_by_language": {
+            "en": 0,
+            "other": 0,
+            "ru": 2
+          },
+          "total_tokens": 2,
+          "unique_records_seen": 2,
+          "unit": "lexical_tokens",
+          "weight": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "ngram",
+      "inputs": [
+        "raw-ru-text",
+        "raw-en-text",
+        "raw-ru-morph",
+        "ru-dictionary",
+        "en-dictionary",
+        "morphology"
+      ],
+      "kind": "ngram_build",
+      "observation_file": "ngram-report",
+      "outputs": [
+        "bigrams",
+        "starter",
+        "ngrams"
+      ],
+      "totals": {
+        "ngram_valid_tokens": {
+          "records_contributing": 3,
+          "records_seen": 3,
+          "tokens_by_language": {
+            "en": 2,
+            "other": 0,
+            "ru": 6
+          },
+          "total_tokens": 8,
+          "unique_records_seen": 2
+        },
+        "reference_lookups": {
+          "records_contributing": 2,
+          "records_seen": 2,
+          "tokens_by_language": {
+            "en": 0,
+            "other": 0,
+            "ru": 2
+          },
+          "total_tokens": 2,
+          "unique_records_seen": 2
+        }
+      },
+      "uses": [
+        {
+          "coverage": "full",
+          "measurement": "actual",
+          "records_contributing": 2,
+          "records_seen": 2,
+          "repeat": 2,
+          "role": "counted",
+          "selection_file": "ngram-selection-ru-text",
+          "shard": "ru-text",
+          "status": "contributed",
+          "token_budget": null,
+          "tokens_by_language": {
+            "en": 0,
+            "other": 0,
+            "ru": 6
+          },
+          "total_tokens": 6,
+          "unique_records_seen": 1,
+          "unit": "ngram_valid_tokens",
+          "weight": "1.0"
+        },
+        {
+          "coverage": "full",
+          "measurement": "actual",
+          "records_contributing": 1,
+          "records_seen": 1,
+          "repeat": 1,
+          "role": "counted",
+          "selection_file": "ngram-selection-en-text",
+          "shard": "en-text",
+          "status": "contributed",
+          "token_budget": null,
+          "tokens_by_language": {
+            "en": 2,
+            "other": 0,
+            "ru": 0
+          },
+          "total_tokens": 2,
+          "unique_records_seen": 1,
+          "unit": "ngram_valid_tokens",
+          "weight": "1.0"
+        },
+        {
+          "coverage": "full",
+          "measurement": "actual",
+          "records_contributing": 2,
+          "records_seen": 2,
+          "repeat": 1,
+          "role": "reference",
+          "selection_file": "ngram-selection-ru-morph",
+          "shard": "ru-morph",
+          "status": "contributed",
+          "token_budget": null,
+          "tokens_by_language": {
+            "en": 0,
+            "other": 0,
+            "ru": 2
+          },
+          "total_tokens": 2,
+          "unique_records_seen": 2,
+          "unit": "reference_lookups",
+          "weight": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "vocab-scan",
+      "inputs": [
+        "raw-ru-text",
+        "raw-en-text",
+        "ru-dictionary",
+        "en-dictionary",
+        "modern",
+        "slang",
+        "bigrams",
+        "starter",
+        "ngrams"
+      ],
+      "kind": "neural_vocab_scan",
+      "observation_file": "vocab-scan-report",
+      "outputs": [
+        "vocab-order"
+      ],
+      "totals": {
+        "vocab_scan_tokens": {
+          "records_contributing": 2,
+          "records_seen": 2,
+          "tokens_by_language": {
+            "en": 2,
+            "other": 0,
+            "ru": 3
+          },
+          "total_tokens": 5,
+          "unique_records_seen": 2
+        }
+      },
+      "uses": [
+        {
+          "coverage": "full",
+          "measurement": "actual",
+          "records_contributing": 1,
+          "records_seen": 1,
+          "repeat": 1,
+          "role": "counted",
+          "selection_file": "vocab-scan-selection-ru-text",
+          "shard": "ru-text",
+          "status": "contributed",
+          "token_budget": 45,
+          "tokens_by_language": {
+            "en": 0,
+            "other": 0,
+            "ru": 3
+          },
+          "total_tokens": 3,
+          "unique_records_seen": 1,
+          "unit": "vocab_scan_tokens",
+          "weight": "1.0"
+        },
+        {
+          "coverage": "full",
+          "measurement": "actual",
+          "records_contributing": 1,
+          "records_seen": 1,
+          "repeat": 1,
+          "role": "counted",
+          "selection_file": "vocab-scan-selection-en-text",
+          "shard": "en-text",
+          "status": "contributed",
+          "token_budget": 45,
+          "tokens_by_language": {
+            "en": 2,
+            "other": 0,
+            "ru": 0
+          },
+          "total_tokens": 2,
+          "unique_records_seen": 1,
+          "unit": "vocab_scan_tokens",
+          "weight": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "tokenize",
+      "inputs": [
+        "raw-ru-text",
+        "raw-en-text",
+        "ru-dictionary",
+        "en-dictionary",
+        "modern",
+        "slang",
+        "bigrams",
+        "starter",
+        "ngrams",
+        "vocab-order"
+      ],
+      "kind": "neural_tokenize",
+      "observation_file": "tokenize-report",
+      "outputs": [
+        "cache-vocab",
+        "cache-manifest",
+        "packed-cache"
+      ],
+      "totals": {
+        "packed_token_ids": {
+          "records_contributing": 2,
+          "records_seen": 2,
+          "tokens_by_language": {
+            "en": 3,
+            "other": 0,
+            "ru": 4
+          },
+          "total_tokens": 7,
+          "unique_records_seen": 2
+        }
+      },
+      "uses": [
+        {
+          "coverage": "full",
+          "measurement": "actual",
+          "records_contributing": 1,
+          "records_seen": 1,
+          "repeat": 1,
+          "role": "counted",
+          "selection_file": "tokenize-selection-ru-text",
+          "shard": "ru-text",
+          "status": "contributed",
+          "token_budget": 100,
+          "tokens_by_language": {
+            "en": 0,
+            "other": 0,
+            "ru": 4
+          },
+          "total_tokens": 4,
+          "unique_records_seen": 1,
+          "unit": "packed_token_ids",
+          "weight": "1.0"
+        },
+        {
+          "coverage": "full",
+          "measurement": "actual",
+          "records_contributing": 1,
+          "records_seen": 1,
+          "repeat": 1,
+          "role": "counted",
+          "selection_file": "tokenize-selection-en-text",
+          "shard": "en-text",
+          "status": "contributed",
+          "token_budget": 100,
+          "tokens_by_language": {
+            "en": 3,
+            "other": 0,
+            "ru": 0
+          },
+          "total_tokens": 3,
+          "unique_records_seen": 1,
+          "unit": "packed_token_ids",
+          "weight": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "train",
+      "inputs": [
+        "cache-vocab",
+        "cache-manifest",
+        "packed-cache"
+      ],
+      "kind": "neural_train",
+      "observation_file": "train-report",
+      "outputs": [
+        "checkpoint",
+        "checkpoint-manifest"
+      ],
+      "totals": {},
+      "uses": []
+    },
+    {
+      "id": "export",
+      "inputs": [
+        "checkpoint",
+        "checkpoint-manifest",
+        "cache-vocab"
+      ],
+      "kind": "neural_export",
+      "observation_file": "export-report",
+      "outputs": [
+        "weights",
+        "export-manifest"
+      ],
+      "totals": {},
+      "uses": []
+    }
+  ],
+  "state": "complete"
+}
