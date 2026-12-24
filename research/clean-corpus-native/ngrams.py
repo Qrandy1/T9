@@ -143,7 +143,7 @@ def counts_obj(entry, name):
             "lexical_tokens": {k: lexical[k] for k in ("ru", "en", "total")}}
 
 
-def read_receipt(root):
+def read_receipt(root, pilot=None):
     p = root / "process_receipt.json"
     before_sha, size = hash_file(p)
     require(size <= MAX_LINE, "G2 receipt too large")
@@ -153,7 +153,11 @@ def read_receipt(root):
     r = strict_json(receipt_bytes)
     require(type(r) is dict and type(r.get("schema_version")) is int and
             r["schema_version"] == 1 and r.get("stage") == "G2" and
-            r.get("mode") == "synthetic", "requires synthetic G2 v1 process receipt")
+            r.get("mode") == ("synthetic" if pilot is None else pilot.mode), "requires admitted G2 v1 receipt")
+    if pilot is not None:
+        pilot.validate_g2(r)
+    else:
+        require("pilot_admission_sha256" not in r, "publisher pilot requires its authorized orchestrator")
     for key in ("train_sha256", "validation_sha256", "intake_sha256",
                 "intake_receipt_sha256", "manifest_sha256", "scope_sha256"):
         require(valid_sha(r.get(key)), "missing/invalid G2 " + key)
@@ -649,7 +653,7 @@ def file_records(out):
     return records
 
 
-def run(input_dir,output_dir):
+def run(input_dir,output_dir, *, pilot=None):
     # Do not resolve symlinks first. G1 checks all ancestors and holds native
     # handles. Trust the operator-owned frozen parent, not a hostile same-UID race.
     root=absolute(input_dir)
@@ -658,11 +662,11 @@ def run(input_dir,output_dir):
     with safe_directory(root), safe_directory(out.parent):
         require(not out.exists() and not out.is_symlink(),
                 "output must be a new directory under an existing parent")
-        return _run(root,out)
+        return _run(root,out,pilot)
 
 
-def _run(root,out):
-    r,receipt_sha,receipt_size,declared_train,declared_val=read_receipt(root)
+def _run(root,out,pilot=None):
+    r,receipt_sha,receipt_size,declared_train,declared_val=read_receipt(root, pilot)
     with tempfile.TemporaryDirectory(prefix=".g3-scratch-",dir=out.parent) as td, \
          tempfile.TemporaryDirectory(prefix=".g3-publish-",dir=out.parent) as staging:
         tmp=Path(td)
@@ -698,7 +702,7 @@ def _run(root,out):
                 b=safe_read(repo/rel)
                 references[rel]={"sha256":sha(b),"bytes":len(b),"use":"reference_code_only"}
             result={
-                "schema_version":1,"stage":"G3","mode":"synthetic","status":status,
+                "schema_version":1,"stage":"G3","mode":r["mode"],"status":status,
                 "production_replacement_allowed":False,"training_allowed":False,
                 "train_sha256":r["train_sha256"],"validation_sha256":r["validation_sha256"],
                 "process_receipt_sha256":receipt_sha,
@@ -709,11 +713,13 @@ def _run(root,out):
                          "validation_sha256":r["validation_sha256"],"validation_bytes":r["validation_bytes"],
                          "validation_role":"byte_integrity_only_not_parsed"},
                 "train_counts":actual,"validation_counts_declared_by_g2_unparsed":declared_val,
-                "actual_train_source_usage":sources,"counts":stats,"vo_gate":VO_GATE,
+                "actual_train_source_usage":sources,"counts":stats,"vo_gate":(VO_GATE if pilot is None else {
+                    **VO_GATE, "reason": "No clean, scoped POS/morphology dependency is admitted; VO is disabled."
+                }),
                 "dictionary_policy":{"caps":DICT_CAP,"order":"count_desc_then_lexical_asc",
                                      "frequency_kind":"raw_observed_lexical_tokens",
                                      "single_chars":"production_allowed_observed_only",
-                                     "domain_weight_policy":"unit_for_all_admitted_synthetic_train",
+                                     "domain_weight_policy":"unit_for_all_admitted_train" if pilot is not None else "unit_for_all_admitted_synthetic_train",
                                      "no_legacy_fill":True},
                 "ngram_policy":{"name":"t9ng-v2-native-kn-pmi-lift", "max_gzip_bytes":MAX_GZ_BYTES,
                                 "target_gzip_bytes":TARGET_GZ_BYTES,"equivalent_tokens":EQUIV_CORPUS_TOKENS,

@@ -117,9 +117,11 @@ def identifier(value, what):
     return value
 
 
-def validate_receipt(receipt):
+def validate_receipt(receipt, pilot=None):
     """Validate structure/lineage and construct small source inventory."""
     from intake import SPECS, FIXTURE_LICENSE
+    if pilot is not None:
+        return pilot.validate_g1(receipt)
     fields(receipt, RECEIPT_FIELDS, "G1 receipt")
     if type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1 or \
             receipt["stage"] != "G1" or receipt["mode"] != "synthetic":
@@ -394,7 +396,7 @@ def reject(stats, reason):
     excl[reason] = excl.get(reason, 0) + 1
 
 
-def intake_rows(db, stream, receipt, inventory, blocked):
+def intake_rows(db, stream, receipt, inventory, blocked, *, pilot=None):
     sha = hashlib.sha256()
     total_bytes, seen = 0, 0
     source_stats = {k: scoped_stats() for k in inventory}
@@ -413,7 +415,10 @@ def intake_rows(db, stream, receipt, inventory, blocked):
         if total_bytes > receipt["intake_bytes"] or seen > receipt["accepted_records"]:
             raise ValueError("G1 stream exceeds receipt")
         row = strict_json(raw)
-        fields(row, INTAKE_FIELDS, "G1 row")
+        if pilot is None:
+            fields(row, INTAKE_FIELDS, "G1 row")
+        else:
+            pilot.validate_row(row, INTAKE_FIELDS)
         # Matching canonical serialization also denies trailing garbage/CRLF.
         if newline(row) != raw:
             raise ValueError("noncanonical G1 row")
@@ -436,6 +441,11 @@ def intake_rows(db, stream, receipt, inventory, blocked):
         scoped["input_records"] += 1
         totals["input_records"] += 1
         tokens, runs, reason, drops = normalize(row["text"], lang, blocked)
+        if pilot is not None:
+            if reason == "blocked_synthetic_5gram":
+                reason = "blocked_dev_5gram"
+            elif reason is None and hexdigest(jbytes(tokens)) in pilot.dev_exact:
+                reason = "blocked_dev_exact_sequence"
         for stats in (scoped, totals):
             merge_drops(stats["normalization_drops"], drops)
         if reason:
@@ -594,7 +604,27 @@ def finish_groups(db, fam, dup, seed, validation_percent):
     return total_groups, validation_groups
 
 
-def collect_split_stats(db, totals, source_stats, min_lang_tokens):
+def cap_train_groups(db, cap):
+    """Keep whole train components in stable hash rank, never relocate to validation."""
+    selected = [0, 0]
+    db.execute("CREATE TEMP TABLE quota_excluded(root INTEGER PRIMARY KEY)")
+    for root, ru, en in db.execute(
+            "SELECT g.root,SUM(d.ru_count),SUM(d.en_count) FROM groups g "
+            "JOIN docs d ON d.family_root=g.root WHERE g.split='train' AND d.keep=1 "
+            "GROUP BY g.root ORDER BY g.rank,g.component"):
+        if selected[0] + ru > cap or selected[1] + en > cap:
+            db.execute("INSERT INTO quota_excluded VALUES(?)", (root,))
+        else:
+            selected[0] += ru
+            selected[1] += en
+    db.execute("UPDATE groups SET split='quota_excluded' WHERE root IN (SELECT root FROM quota_excluded)")
+    db.commit()
+
+
+def collect_split_stats(db, totals, source_stats, min_lang_tokens, cap=None):
+    if cap is not None:
+        for stat in (totals, *source_stats.values()):
+            stat["quota_excluded"] = group_stats()
     for source, rev, keep, split, n, ru, en in db.execute(
             "SELECT d.source_id,d.revision,d.keep,g.split,COUNT(*),SUM(d.ru_count),SUM(d.en_count) "
             "FROM docs d JOIN groups g ON g.root=d.family_root "
@@ -614,14 +644,15 @@ def collect_split_stats(db, totals, source_stats, min_lang_tokens):
             "JOIN groups g ON g.root=d.family_root WHERE d.keep=1 GROUP BY d.source_id,d.revision,g.split"):
         source_stats[(source, rev)][split]["groups"] = groups
     for stat in (totals, *source_stats.values()):
-        if stat["normalized_records"] != stat["dedup_dropped_records"] + stat["train"]["records"] + stat["validation"]["records"]:
+        if stat["normalized_records"] != stat["dedup_dropped_records"] + stat["train"]["records"] + stat["validation"]["records"] + stat.get("quota_excluded", {}).get("records", 0):
             raise RuntimeError("G2 record accounting inconsistent")
         if stat["input_records"] != stat["normalized_records"] + stat["rejected_records"]:
             raise RuntimeError("G2 intake accounting inconsistent")
         for field in ("ru", "en", "total"):
             if stat["normalized_lexical_tokens"][field] != (
                     stat["dedup_dropped_lexical_tokens"][field] +
-                    stat["train"]["lexical_tokens"][field] + stat["validation"]["lexical_tokens"][field]):
+                    stat["train"]["lexical_tokens"][field] + stat["validation"]["lexical_tokens"][field] +
+                    stat.get("quota_excluded", {}).get("lexical_tokens", {}).get(field, 0)):
                 raise RuntimeError("G2 lexical accounting inconsistent")
     for split in ("train", "validation"):
         if not totals[split]["records"]:
@@ -653,7 +684,7 @@ def write_split(db, path, split):
 
 def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
         posting_limit=DEFAULT_POSTING_LIMIT, max_db_bytes=DEFAULT_DB_BYTES,
-        min_lang_tokens=1, blocked_5grams=()):
+        min_lang_tokens=1, blocked_5grams=(), pilot=None):
     # Shared G1 layer provides no-follow, handle-based Windows/Linux intake
     # checks and atomic no-replace publication. No permissive fallback.
     from intake import safe_input, safe_read, file_digest, safe_directory, publish_output
@@ -684,7 +715,7 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
         rec = strict_json(receipt_bytes)
         if newline(rec) != receipt_bytes:
             raise ValueError("noncanonical G1 receipt")
-        inventory = validate_receipt(rec)
+        inventory = validate_receipt(rec, pilot)
         # Scratch is a private directory with random name, never reused. The
         # DB is kept separate from staged files so no partial publication has
         # data or stale receipt from a previous run.
@@ -696,10 +727,15 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
                 db = setup_db(Path(scratch) / "working.sqlite", max_db_bytes)
                 with safe_input(source_root / "intake.jsonl") as stream:
                     fam, dup, totals, source_stats, exact = intake_rows(
-                        db, stream, rec, inventory, blocked)
+                        db, stream, rec, inventory, blocked, pilot=pilot)
                 work = near_join(db, fam, dup, posting_limit)
                 groups, val_groups = finish_groups(db, fam, dup, seed, validation_percent)
-                collect_split_stats(db, totals, source_stats, min_lang_tokens)
+                cap = None if pilot is None else pilot.quota
+                if cap is not None:
+                    cap_train_groups(db, cap)
+                collect_split_stats(db, totals, source_stats, min_lang_tokens, cap)
+                if cap is not None and any(totals["train"]["lexical_tokens"][l] > cap for l in ("ru", "en")):
+                    raise RuntimeError("train quota exceeded")
                 train_sha, train_bytes, train_rows = write_split(db, stage / "train.jsonl", "train")
                 val_sha, val_bytes, val_rows = write_split(db, stage / "validation.jsonl", "validation")
                 if train_rows != totals["train"]["records"] or val_rows != totals["validation"]["records"]:
@@ -717,7 +753,7 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
                     "g1_rejected_records": rec["rejected_records"],
                 }
                 receipt = {
-                    "schema_version": SCHEMA_VERSION, "stage": "G2", "mode": "synthetic",
+                    "schema_version": SCHEMA_VERSION, "stage": "G2", "mode": rec["mode"],
                     "intake_sha256": rec["intake_sha256"],
                     "intake_receipt_sha256": hexdigest(receipt_bytes),
                     "manifest_sha256": rec["manifest_sha256"], "scope_sha256": rec["scope_sha256"],
@@ -730,7 +766,7 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
                                "posting_limit": posting_limit, "max_db_bytes": max_db_bytes,
                                "min_lang_tokens_per_split": min_lang_tokens,
                                "blocked_5grams": sorted(blocked)},
-                    "policy": {"version": VERSION, "normalization": "NFC_lowercase_fold_yo",
+                    "policy": {"version": VERSION if pilot is None else "g2-native-tatoeba-pilot-v1", "normalization": "NFC_lowercase_fold_yo",
                                "unicode_database": unicodedata.unidata_version,
                                "boundary": "token_runs_preserve_gap",
                                "near": "exact_set_trigram_jaccard_4_of_5_prefix_join",
@@ -738,6 +774,11 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
                                "real_product_decontamination": False},
                     "dedup_work": {**work, "exact_duplicate_rows": exact},
                 }
+                if pilot is not None:
+                    receipt["config"]["max_train_lexical_tokens_per_language"] = cap
+                    receipt["config"]["blocked_dev_exact_sha256"] = sorted(pilot.dev_exact)
+                    receipt["policy"]["quota"] = "deterministic_whole_train_component_no_reassignment"
+                    receipt["pilot_admission_sha256"] = pilot.admission_sha256
                 body = newline(receipt)
                 if len(body) > MAX_RECEIPT_BYTES:
                     raise ValueError("G2 receipt exceeds metadata bound")

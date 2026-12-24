@@ -443,12 +443,14 @@ def _decoded_chunks(stream, compressed):
     check(not decoder.unused_data and not stream.read(1), "unexpected bytes after BZ2 stream")
 
 
-def lines(stream, compressed=False):
+def lines(stream, compressed=False, *, observer=None):
     """Bounded decoded line and total bytes; require exact complete UTF-8 stream."""
     count = total = 0
     pending = b""
     try:
         for chunk in _decoded_chunks(stream, compressed):
+            if observer is not None:
+                observer(chunk)
             total += len(chunk)
             check(total <= MAX_DECODED, "decoded artifact limits exceeded")
             parts = chunk.split(b"\n")
@@ -503,6 +505,7 @@ class SourceWriter:
         self.accepted = 0
         self.rejected = 0
         self.rejections = {}
+        self.extra_receipt = {}
 
     def mark_rejected(self, reason):
         self.rejected += 1
@@ -512,7 +515,7 @@ class SourceWriter:
     def mark_seen(self, doc_id, lang):
         id_once(self.db, self.src["source_id"], doc_id, lang)
 
-    def emit(self, doc_id, family, lang, text, role):
+    def emit(self, doc_id, family, lang, text, role, *, metadata=None):
         clean_id(doc_id, "doc_id")
         clean_id(family, "family_id")
         check(lang in ("ru", "en"), "unsupported document language")
@@ -524,6 +527,8 @@ class SourceWriter:
             "doc_id": doc_id, "family_id": family, "lang": lang, "text": text,
             "source_sha256": self.src["artifacts"][role]["sha256"],
         }
+        if metadata is not None:
+            row.update(metadata)
         self.output.write(canonical(row))
 
     def receipt(self):
@@ -538,6 +543,7 @@ class SourceWriter:
             "input_records": self.accepted + self.rejected,
             "accepted_records": self.accepted, "rejected_records": self.rejected,
             "rejections": self.rejections,
+            **self.extra_receipt,
         }
 
 
@@ -635,9 +641,9 @@ def _cleanup_stage(stage):
     stage.rmdir()
 
 
-def prepare(manifest, output):
+def prepare(manifest, output, *, preflight_fn=preflight, adapters=ADAPTERS):
     """Run the G1 contract and atomically commit exactly intake.jsonl + receipt."""
-    base, obj, manifest_sha, scope_sha = preflight(manifest)
+    base, obj, manifest_sha, scope_sha = preflight_fn(manifest)
     destination = absolute(output)
     check(destination != base and base not in destination.parents,
           "output must be outside the input root")
@@ -661,7 +667,7 @@ def prepare(manifest, output):
                     with open(stage / "intake.jsonl", "xb") as f:
                         for src in obj["sources"]:
                             w = SourceWriter(src, f, db)
-                            ADAPTERS[src["adapter"]](base, src, w)
+                            adapters[src["adapter"]](base, src, w)
                             receipts.append(w.receipt())
                             accepted_total += w.accepted
                             rejected_total += w.rejected
@@ -676,7 +682,7 @@ def prepare(manifest, output):
                 # Hash observed output bytes, not an asserted receipt count.
                 out_bytes, out_sha = file_digest(stage / "intake.jsonl", MAX_DECODED)
                 receipt = {
-                    "schema_version": 1, "stage": "G1", "mode": "synthetic",
+                    "schema_version": 1, "stage": "G1", "mode": obj["mode"],
                     "manifest_sha256": manifest_sha, "scope_sha256": scope_sha,
                     "intake_sha256": out_sha, "intake_bytes": out_bytes,
                     "accepted_records": accepted_total,
