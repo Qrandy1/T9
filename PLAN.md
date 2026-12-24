@@ -2,7 +2,7 @@
 
 ## План до v1.0
 
-> **Реальный резервный G2 → чистые словари (25.12):** [результат](docs/FIREFOX_RESERVE_G2_DICTIONARIES.md) RU 450000, EN 110641; train-only 1M+1M, 80646 RU / 30276 EN наблюдаемых форм. Dictionary receipt `dee70aac69683d4cbf148b9754ab34093f160d65fc37baf2bbebbdd0f9f8638b`. Приватный диагностический ZIP передан, реальный T9RM ожидает два закреплённых wheel (сетевой timeout); quality gate ещё не выполнен. Не релиз.
+> **Реальный резервный G2 → чистые словари (25.12):** [результат](docs/FIREFOX_RESERVE_G2_DICTIONARIES.md) RU 450000, EN 110641; train-only 1M+1M, 80646 RU / 30276 EN наблюдаемых форм. Dictionary receipt `dee70aac69683d4cbf148b9754ab34093f160d65fc37baf2bbebbdd0f9f8638b`. Приватный диагностический ZIP передан; реальный T9RM собран локальным DeepSeek 2 (238321 B, JS parser PASS по его отчёту, receipt `f9319c914d372aba185b27b063eb2724b919aa4dcfab7b8aef01fdcb02e8fef9`); независимая сверка артефакта при передаче и quality gate ещё не выполнены. Не релиз.
 
 > **G2 → RU dictionary → T9RM (24.12):** отдельный [builder](docs/FIREFOX_TRAIN_ONLY_MORPHOLOGY.md) привязан к train-only RU receipt, старый FrequencyWords-derived словарь запрещён; те же pinned OpenCorpora/toolchain, без old V2/embeddings/modern, validation не читается. 6/6 synthetic PASS; full-size synthetic T9RM 233985 B <245 KiB, штатный JS parser PASS. Реальный отдельный scope и качество ещё открыты.
 
