@@ -6,7 +6,7 @@ No network, extraction, training, or authority to process real material.
 from __future__ import annotations
 
 import gzip
-import math
+from decimal import Decimal, InvalidOperation
 import hashlib
 import json
 import os
@@ -133,10 +133,21 @@ def valid_directory(name, lang):
                 and all(x not in (".", "..") and not x.endswith(".") for x in name.split("/")))
 
 
-def score_ok(value):
-    return (isinstance(value, str) and len(value) <= 32 and
-            re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?", value) is not None
-            and math.isfinite(float(value)) and 0 <= float(value) <= 1)
+# The full verified XCES metadata scan found link scores up to 1.00024.
+# Group scores remain 0..1 when present. Scores are not selection weights.
+LINK_SCORE_MAX = Decimal("1.00024")
+GROUP_SCORE_MAX = Decimal("1")
+
+
+def score_ok(value, maximum=GROUP_SCORE_MAX):
+    if (not isinstance(value, str) or len(value) > 32 or
+            re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?", value) is None):
+        return False
+    try:
+        number = Decimal(value)
+        return number.is_finite() and 0 <= number <= maximum
+    except (InvalidOperation, ValueError):
+        return False
 
 
 
@@ -479,7 +490,7 @@ class Xces:
             self.seen_root = True
         elif self.stack == ["cesAlign"]:
             require(tag == "linkGrp" and {"fromDoc", "toDoc"} <= set(attrs) <=
-                    {"fromDoc", "toDoc", "score"} and score_ok(attrs.get("score")),
+                    {"fromDoc", "toDoc", "score"} and ("score" not in attrs or score_ok(attrs["score"])),
                     "unknown XCES link group")
             self.groups += 1
             require(self.groups <= MAX_XCES_GROUPS, "XCES group budget exceeded")
@@ -508,7 +519,7 @@ class Xces:
             self.group = [pair, en, ru, "", 0, selected, expected_nonempty]
         elif self.stack == ["cesAlign", "linkGrp"]:
             require(tag == "link" and set(attrs) == {"score", "type", "xtargets"}
-                    and score_ok(attrs.get("score")),
+                    and score_ok(attrs.get("score"), LINK_SCORE_MAX),
                     "unknown XCES alignment link")
             left, right = xtargets(attrs["xtargets"])
             require(attrs["type"] == f"{len(left)}-{len(right)}" and bool(left or right),
