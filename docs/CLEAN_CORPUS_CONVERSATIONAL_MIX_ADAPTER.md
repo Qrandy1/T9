@@ -69,3 +69,7 @@ In addition to the original DEV exclusion, mix G2 applies Savant's exact benchma
 The two actual adapter/test files are byte-identical to the narrow UNPC score-only patch `473405fea9c54ef6a2be7c8f2e895ec33ade3bf7`. All other previously reviewed UNPC files remain unchanged; no other branch was merged. This does not authorize actual data processing. Mixed admission must bind the independently reviewed updated UNPC code, completed UNPC G1, updated schema evidence and post-review consent, followed by exact mixed owner scope.
 
 The exact two independently reviewed UNPC parser/test file versions from `dbdfcfcce4871487cb62642d97a0afb3446141f6` are synchronized into this mix worktree; no other upstream branch changes. The real run remains pending exact UNPC completion and separate mixed owner scope.
+
+## Reviewed body-language family quarantine synchronization
+
+Two actual UNPC parser/test files now match `32ca5a4bec2193f60139c35906d1c42daacc9665` byte-for-byte. Independent review and separate owner format consent passed metadata preflight; actual UNPC run remains pending completion. Full exact selected metadata audit found 782 wrong-language families of 3,000; body prescreen quarantines those whole families without backfill, then unchanged strict actual raw parsing. Original OASST2 40-hex publisher revision remains exact under Savant f1097f5. No real mixed run or training; exact completed upstream receipt and separate mix scope gate remain.

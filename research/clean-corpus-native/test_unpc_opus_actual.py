@@ -9,7 +9,7 @@ import zipfile
 import unpc_opus_actual as u
 
 
-def fixture(lang, symbols, *, missing=False, header_langs=None, invalid_header=None):
+def fixture(lang, symbols, *, missing=False, header_langs=None, invalid_header=None, raw_langs=None, extra_sentence_attr=False):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("INFO", "synthetic metadata")
@@ -19,6 +19,8 @@ def fixture(lang, symbols, *, missing=False, header_langs=None, invalid_header=N
                 continue
             identity = "" if symbol is None else f'<idno type="symbol">{symbol}</idno>'
             header_lang = lang if header_langs is None else header_langs[i]
+            raw_lang = lang if raw_langs is None else raw_langs[i]
+            extra = ' extra="unsupported"' if extra_sentence_attr else ''
             if invalid_header == i:
                 identity += "&invalid "  # Expat invalid-token code, before header end
             archive.writestr(
@@ -27,7 +29,7 @@ def fixture(lang, symbols, *, missing=False, header_langs=None, invalid_header=N
                 '<idno type="jobno">synthetic</idno></publicationStmt></fileDesc>'
                 f'<profileDesc><langUsage><language ident="{header_lang}"/></langUsage></profileDesc>'
                 '</teiHeader><text><body><p id="p1">'
-                f'<s id="s1" lang="{lang}">Invented synthetic sentence.</s>'
+                f'<s id="s1" lang="{raw_lang}"{extra}>Invented synthetic sentence.</s>'
                 '</p></body></text></TEI.2>')
     stream.seek(0)
     return stream
@@ -47,13 +49,15 @@ def alignment(n, *, bad_type=False, group_score="0.5", link_score="1"):
 
 class ActualAdapterTests(unittest.TestCase):
     def run_fixture(self, ru, en, *, bad_type=False, missing=False, group_score="0.5", link_score="1",
-                    ru_header_langs=None, ru_invalid_header=None):
+                    ru_header_langs=None, ru_invalid_header=None, ru_raw_langs=None,
+                    ru_extra_sentence_attr=False, max_families=1):
         with tempfile.TemporaryDirectory() as tmp:
             stats = {}
             rows = list(u.iter_records(fixture("ru", ru, header_langs=ru_header_langs,
-                            invalid_header=ru_invalid_header), fixture("en", en, missing=missing),
+                            invalid_header=ru_invalid_header, raw_langs=ru_raw_langs,
+                            extra_sentence_attr=ru_extra_sentence_attr), fixture("en", en, missing=missing),
                         alignment(len(ru), bad_type=bad_type, group_score=group_score, link_score=link_score), Path(tmp)/"scratch.sqlite",
-                        max_families=1, selection_seed=42, stats=stats))
+                        max_families=max_families, selection_seed=42, stats=stats))
             return rows, stats
 
     def test_metadata_first_whole_family(self):
@@ -127,6 +131,30 @@ class ActualAdapterTests(unittest.TestCase):
                 with zipfile.ZipFile(stream, "r") as archive:
                     with self.assertRaises((u.UnpcFormatError, u.expat.ExpatError)):
                         u.read_raw_symbol(archive, name, "ru")
+
+    def test_wrong_sentence_language_excludes_whole_family_without_backfill(self):
+        x, y, z = sorted(("A/RES/999999/1", "A/RES/999999/2", "A/RES/999999/3"),
+                         key=lambda base: u.sha(u.canonical_bytes(["unpc-v1-family-rank", 42, base])))
+        rows, stats = self.run_fixture([x, x+"/Rev.1", y, z], [x, x+"/Rev.1", y, z],
+                                       ru_raw_langs=["en", "ru", "ru", "ru"], max_families=2)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({r["publisher_base_symbol"] for r in rows}, {y})
+        self.assertEqual({r["lang"] for r in rows}, {"en", "ru"})
+        self.assertEqual(stats["families_available"], 3)
+        self.assertEqual(stats["families_preselected"], 2)
+        self.assertEqual(stats["families_selected"], 1)
+        self.assertEqual(stats["body_language_rejected_families"], 1)
+        self.assertEqual(stats["body_language_prescreen"]["ru"]["wrong_language_sentences"], 1)
+        self.assertEqual(stats["body_language_prescreen"]["en"]["documents"], 3)
+        with self.assertRaises(u.UnpcFormatError):
+            self.run_fixture([y], [y], ru_extra_sentence_attr=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            db = u.setup_db(Path(tmp)/"strict.sqlite")
+            try:
+                with self.assertRaises(u.UnpcFormatError):
+                    u.RawDoc(db, "ru", 1).validate_sentence_attrs({"id":"s1","lang":"en"})
+            finally:
+                db.close()
 
     def test_symbols(self):
         self.assertEqual(u.base_symbol("A/S-27/1999/1/Rev.2/Corr.1*"),
