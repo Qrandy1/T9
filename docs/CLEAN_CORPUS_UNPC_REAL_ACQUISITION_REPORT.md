@@ -48,3 +48,28 @@ python -B large_pilot_actual.py preflight --mode real-unpc-large-pilot --manifes
 ```
 
 Only after successful metadata preflight, curator review and owner post-review approval, repeat the same args with `run` and `--output NEW_PRIVATE_OUTPUT` (fresh private sibling directory, no Git). Recheck free space, RAM/CPU and no concurrent heavy model runs. Completion requires receipt-chain integrity, actual shortfalls, split checks and T9NG parser result. A failure is not a partial reusable completed run. On success, prepare private compact train/validation and authorization-safe aggregate receipts for the G4 curator; **no training**. If any new schema mismatch is observed, stop and require a further reviewed change. No replacement, publication, source expansion or release decision is implied.
+
+
+## Follow-up: full XCES score metadata and narrow validator fix (2026-12-24)
+
+Independent reviewer subsequently reported 98 PASS / 1 platform skip and supplied the actual-schema review for `457902a`; owner separately approved actual-format processing, metadata preflight passed. The exact authorized run stopped fail-closed in G1 at `unknown XCES alignment link` (prior pre-split bytes copied, no complete G1 receipt; no reusable output). A controlled same-code retry confirmed the same reason. No G2/G3 result, model training, production replacement or redownload.
+
+One complete bounded **metadata-only** scan of the existing verified XCES member (SHA-256 `9d758f00c4a4fa86067ba616bc03b3da1c49c9fa7b4b0c7417565b388930e58c`), 1,709,462,751 decoded bytes in 242.6 s:
+
+| Observation | Value |
+|---|---:|
+| `linkGrp` | 135,690 |
+| `link` | 28,697,018 |
+| Link score min/max | 0 / 1.00024 |
+| Link scores > 1 | 3,048 |
+| Group score min/max (present) | 0 / 1 |
+| Group score absent (exactly fromDoc,toDoc only) | 18 |
+| Other unexpected link/group attribute sets | 0 |
+| Negative/non-finite/nonnumeric scores | 0 |
+| Invalid within-link separator/type/count/both-empty/duplicate/oversize | 0 |
+
+Exact above-one link counts: `1.00001` 1691; `1.00002` 933; `1.00003` 290; `1.00006` 98; `1.00012` 30; `1.00024` 6. No document text or IDs emitted. This validates these metadata properties of the entire alignment only; raw TEI and cross-link references remain subject to the existing real intake checks.
+
+Narrow change: link scores remain mandatory, numeric lexical grammar/length and exact finite nonnegative range now 0..1.00024 (Decimal comparison prevents rounding just-above-bound values into the admitted range); group score is optional exactly for `{fromDoc,toDoc}`, when present strictly 0..1. All other attributes, ID/reference checks, document family logic, selection, privacy, dedup and existing resource limits are unchanged. Scores are metadata validation only, not weights or filtering/ranking thresholds; no clamping or value rewriting.
+
+Windows targeted tests: 11 PASS (new accepted max/absent group, rejected missing link score, just-over-max, nonfinite/negative and invalid group scores; prior ten tests unchanged). The new parser byte hash is `338adf3b818564e81480d9c3c531f584838c3afb6dae3a2fd39f437fbac85b69`. Updated canonical full-XCES evidence and existing manifest/authorization/review receipts are private. **A new independent review pin binding this code and new evidence, and separate owner post-review consent, are required before retrying G1**. No general audit or corpus re-download is needed. Keep all prior failed outputs private and never reuse them as completed G1.

@@ -30,22 +30,24 @@ def fixture(lang, symbols, *, missing=False):
     return stream
 
 
-def alignment(n, *, bad_type=False):
+def alignment(n, *, bad_type=False, group_score="0.5", link_score="1"):
+    group_attr = "" if group_score is None else f' score="{group_score}"'
+    link_attr = "" if link_score is None else f' score="{link_score}"'
     return io.BytesIO(gzip.compress(
         ('<!DOCTYPE cesAlign PUBLIC "-//CES//DTD XML cesAlign//EN" "">'
          '<cesAlign version="1.0">' + "".join(
              f'<linkGrp fromDoc="en/1990/_invented/{i}.xml.gz" '
-             f'toDoc="ru/1990/_invented/{i}.xml.gz" score="0.5">'
-             f'<link type="{"2-1" if bad_type else "1-1"}" score="1" xtargets="s1;s1"/>'
+             f'toDoc="ru/1990/_invented/{i}.xml.gz"{group_attr}>'
+             f'<link type="{"2-1" if bad_type else "1-1"}"{link_attr} xtargets="s1;s1"/>'
              '</linkGrp>' for i in range(n)) + '</cesAlign>').encode()))
 
 
 class ActualAdapterTests(unittest.TestCase):
-    def run_fixture(self, ru, en, *, bad_type=False, missing=False):
+    def run_fixture(self, ru, en, *, bad_type=False, missing=False, group_score="0.5", link_score="1"):
         with tempfile.TemporaryDirectory() as tmp:
             stats = {}
             rows = list(u.iter_records(fixture("ru", ru), fixture("en", en, missing=missing),
-                        alignment(len(ru), bad_type=bad_type), Path(tmp)/"scratch.sqlite",
+                        alignment(len(ru), bad_type=bad_type, group_score=group_score, link_score=link_score), Path(tmp)/"scratch.sqlite",
                         max_families=1, selection_seed=42, stats=stats))
             return rows, stats
 
@@ -79,6 +81,18 @@ class ActualAdapterTests(unittest.TestCase):
         for bad in ("en/1990/../x.xml.gz","en/1990/x.xml", "ru/1990/x.xml.gz"):
             with self.assertRaises(u.UnpcFormatError):
                 u.ref_document(bad, "en")
+
+    def test_observed_score_bounds_and_optional_group(self):
+        x = "A/RES/999999/1"
+        rows, _ = self.run_fixture([x], [x], group_score=None, link_score="1.00024")
+        self.assertEqual(len(rows), 2)
+        self.assertEqual({row["family_id"] for row in rows}, {u.family_id(x)})
+        for invalid in (None, "1.00025", "1.00024000000000001", "-0.00001", "NaN", "Infinity"):
+            with self.subTest(link_score=invalid), self.assertRaises(u.UnpcFormatError):
+                self.run_fixture([x], [x], link_score=invalid)
+        for invalid in ("1.00001", "NaN", "-0.1", ""):
+            with self.subTest(group_score=invalid), self.assertRaises(u.UnpcFormatError):
+                self.run_fixture([x], [x], group_score=invalid)
 
     def test_symbols(self):
         self.assertEqual(u.base_symbol("A/S-27/1999/1/Rev.2/Corr.1*"),
