@@ -1,0 +1,731 @@
+{
+  "allRawAndCanonicalResponseHashesVerified": true,
+  "broadDiagnosticMembershipRows": 200,
+  "categoryAggregates": {
+    "Category:English internet laughter slang": {
+      "categoryinfo": {
+        "files": 0,
+        "pages": 51,
+        "size": 51,
+        "subcats": 0
+      },
+      "exists": true,
+      "members": {
+        "cap": 300,
+        "collected": 51,
+        "continuedAtCap": false,
+        "observedAtLastResponse": "2026-12-24T20:44:08Z",
+        "requests": [
+          14
+        ],
+        "scope": "FOCUSED_DIRECT",
+        "truncated": false
+      }
+    },
+    "Category:English internet slang": {
+      "categoryinfo": {
+        "files": 0,
+        "pages": 3827,
+        "size": 3837,
+        "subcats": 10
+      },
+      "exists": true,
+      "members": {
+        "cap": 300,
+        "collected": 300,
+        "continuedAtCap": true,
+        "observedAtLastResponse": "2026-12-24T20:43:42Z",
+        "requests": [
+          6,
+          7,
+          8,
+          9
+        ],
+        "scope": "FOCUSED_DIRECT",
+        "truncated": true
+      }
+    },
+    "Category:English slang": {
+      "categoryinfo": {
+        "files": 0,
+        "pages": 19869,
+        "size": 19892,
+        "subcats": 23
+      },
+      "exists": true,
+      "members": {
+        "cap": 100,
+        "collected": 100,
+        "continuedAtCap": true,
+        "observedAtLastResponse": "2026-12-24T20:44:21Z",
+        "requests": [
+          17
+        ],
+        "scope": "BROAD_DIAGNOSTIC_ONLY",
+        "truncated": true
+      },
+      "subcategories": {
+        "cap": 50,
+        "collected": 23,
+        "continuedAtCap": false,
+        "observedAtLastResponse": "2026-12-24T20:44:28Z",
+        "requests": [
+          18
+        ],
+        "scope": "DIRECT_SUBCATEGORIES_DIAGNOSTIC_ONLY",
+        "truncated": false
+      }
+    },
+    "Category:English text messaging slang": {
+      "categoryinfo": {
+        "files": 0,
+        "pages": 655,
+        "size": 655,
+        "subcats": 0
+      },
+      "exists": true,
+      "members": {
+        "cap": 300,
+        "collected": 300,
+        "continuedAtCap": true,
+        "observedAtLastResponse": "2026-12-24T20:44:05Z",
+        "requests": [
+          10,
+          11,
+          12,
+          13
+        ],
+        "scope": "FOCUSED_DIRECT",
+        "truncated": true
+      }
+    },
+    "Category:Russian internet laughter slang": {
+      "categoryinfo": {
+        "files": 0,
+        "pages": 3,
+        "size": 3,
+        "subcats": 0
+      },
+      "exists": true,
+      "members": {
+        "cap": 300,
+        "collected": 3,
+        "continuedAtCap": false,
+        "observedAtLastResponse": "2026-12-24T20:43:32Z",
+        "requests": [
+          5
+        ],
+        "scope": "FOCUSED_DIRECT",
+        "truncated": false
+      }
+    },
+    "Category:Russian internet slang": {
+      "categoryinfo": {
+        "files": 0,
+        "pages": 178,
+        "size": 180,
+        "subcats": 2
+      },
+      "exists": true,
+      "members": {
+        "cap": 300,
+        "collected": 178,
+        "continuedAtCap": false,
+        "observedAtLastResponse": "2026-12-24T20:43:18Z",
+        "requests": [
+          2,
+          3
+        ],
+        "scope": "FOCUSED_DIRECT",
+        "truncated": false
+      }
+    },
+    "Category:Russian slang": {
+      "categoryinfo": {
+        "files": 0,
+        "pages": 1060,
+        "size": 1070,
+        "subcats": 10
+      },
+      "exists": true,
+      "members": {
+        "cap": 100,
+        "collected": 100,
+        "continuedAtCap": true,
+        "observedAtLastResponse": "2026-12-24T20:44:10Z",
+        "requests": [
+          15
+        ],
+        "scope": "BROAD_DIAGNOSTIC_ONLY",
+        "truncated": true
+      },
+      "subcategories": {
+        "cap": 50,
+        "collected": 10,
+        "continuedAtCap": false,
+        "observedAtLastResponse": "2026-12-24T20:44:12Z",
+        "requests": [
+          16
+        ],
+        "scope": "DIRECT_SUBCATEGORIES_DIAGNOSTIC_ONLY",
+        "truncated": false
+      }
+    },
+    "Category:Russian text messaging slang": {
+      "categoryinfo": {
+        "files": 0,
+        "pages": 12,
+        "size": 12,
+        "subcats": 0
+      },
+      "exists": true,
+      "members": {
+        "cap": 300,
+        "collected": 12,
+        "continuedAtCap": false,
+        "observedAtLastResponse": "2026-12-24T20:43:24Z",
+        "requests": [
+          4
+        ],
+        "scope": "FOCUSED_DIRECT",
+        "truncated": false
+      }
+    }
+  },
+  "categoryMembershipMismatchRows": 0,
+  "completedAt": "2026-12-24T20:45:51.171Z",
+  "consistentFocusedMembershipRows": 844,
+  "crossLanguageFocusedMembershipPages": 0,
+  "directSubcategoriesRows": 33,
+  "directSubcategoriesSha256": "c9ba44e1696bb30c69ce270ce89770eeef24a4ca4108cd0aa3ce8e19215ab447",
+  "disambiguationRows": 0,
+  "executedCollectorSha256": "227ed93ab06bac1dfe5dd7617d71a47d15d584a901289dde615c516a8ebcfd8c",
+  "firstStopReason": null,
+  "focusedMembershipRows": 844,
+  "focusedMultiCategoryPages": 55,
+  "focusedPagesWithBothLangScopedCategories": 0,
+  "focusedUniquePages": 786,
+  "limitNote": "Category membership is live metadata and may change independently from page revision, e.g. via templates; no historical frozen classification claim; truncation/caps not a representative sample",
+  "logicalHttpRequests": 38,
+  "missingOrIncompleteRevisionRows": 0,
+  "noCandidateGenerated": true,
+  "privateReceiptSha256": "e9a27bb9e1504b923347a42b5bfc67757ec2d168e79691926eaa519e68fb6d17",
+  "receiptType": "SANITIZED_RESEARCH_METADATA_RECEIPT_NOT_CANDIDATE_APPROVAL",
+  "redirectRows": 0,
+  "responseDigests": [
+    {
+      "apiTimestamp": "2026-12-24T20:43:14Z",
+      "canonicalSha256": "7deaf16898102e63a94b363ed4c44606fd1bfdb2144a55e9add3cd748bb8570c",
+      "completedAt": "2026-12-24T20:43:14.595Z",
+      "httpStatus": 200,
+      "purpose": "fixed-category-info",
+      "rawBytes": 2588,
+      "rawSha256": "e3bffcd243534564d12c34ef87044f612e0a0301b4c70848da03dea812eae840",
+      "requestStartedAt": "2026-12-24T20:43:12.640Z",
+      "seq": 1,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:43:16Z",
+      "canonicalSha256": "e6a9fd2be17ad0c05f5e107f956ec3c39047ff6fbe73e793d2914f6d42b44965",
+      "completedAt": "2026-12-24T20:43:16.584Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:Russian internet slang",
+      "rawBytes": 5177,
+      "rawSha256": "c549b5de8e4374af3f98dc142d26d22996d5a29c6b6249294504bcce7bd2d6ac",
+      "requestStartedAt": "2026-12-24T20:43:14.595Z",
+      "seq": 2,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:43:18Z",
+      "canonicalSha256": "f81d2d394acbf16ac0f6fb51a08ebd21665a7d4610b92381646894619dc5b86e",
+      "completedAt": "2026-12-24T20:43:18.745Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:Russian internet slang",
+      "rawBytes": 4013,
+      "rawSha256": "9361537e50c59729e07f25b10515d416f1e86cd4fcb5cb6797940fdb7a4aae68",
+      "requestStartedAt": "2026-12-24T20:43:16.589Z",
+      "seq": 3,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:43:24Z",
+      "canonicalSha256": "23245a75384d57e71b6e46428f08131728066fb08eb5c2063d139c5fd3485639",
+      "completedAt": "2026-12-24T20:43:24.322Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:Russian text messaging slang",
+      "rawBytes": 598,
+      "rawSha256": "edf8541cda12f42c06c7bbb62ec5144b4cda19d4a76f5923a36f3c3d961bd34d",
+      "requestStartedAt": "2026-12-24T20:43:18.747Z",
+      "seq": 4,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:43:32Z",
+      "canonicalSha256": "15ab898991de5aafc03d05d50f7f1c2550dbfe7377608fd8b00f23b44f16d6e5",
+      "completedAt": "2026-12-24T20:43:32.912Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:Russian internet laughter slang",
+      "rawBytes": 217,
+      "rawSha256": "ea4809b59784529cacc5f16cf9ffd2441aaf5d02523beb8bc30d35c1a2eecc1e",
+      "requestStartedAt": "2026-12-24T20:43:24.328Z",
+      "seq": 5,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:43:37Z",
+      "canonicalSha256": "9922cd450f597426fa4ac5752929f58cbf2faca9f3f1fc7699029fae567849c9",
+      "completedAt": "2026-12-24T20:43:37.500Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:English internet slang",
+      "rawBytes": 4480,
+      "rawSha256": "e83d77a696a985d5eec0f95b1ef9f73a2d511be0b7f14156a06958bb2a02302b",
+      "requestStartedAt": "2026-12-24T20:43:32.913Z",
+      "seq": 6,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:43:39Z",
+      "canonicalSha256": "77c6d94d775cc55504d85dba2e0583a5c9eec1ce6b6b3cd1285117200d213988",
+      "completedAt": "2026-12-24T20:43:39.271Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:English internet slang",
+      "rawBytes": 4666,
+      "rawSha256": "f5f9831005186f89cf0769db7a51de8c3be04ab53b04a80020411d48ebddb263",
+      "requestStartedAt": "2026-12-24T20:43:37.503Z",
+      "seq": 7,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:43:41Z",
+      "canonicalSha256": "508fa205afc19fdfe05f01eecefb330b3238640b76453b6019d92f2bab677afd",
+      "completedAt": "2026-12-24T20:43:41.134Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:English internet slang",
+      "rawBytes": 4559,
+      "rawSha256": "87d8a148f7c4891c698f1c915cc52dbedf589a19cc3c9cb6a56cbddd37bb0268",
+      "requestStartedAt": "2026-12-24T20:43:39.271Z",
+      "seq": 8,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:43:42Z",
+      "canonicalSha256": "8efcc547a3ab530dc2101c9b5388112ce55514133efbc4f133b9e4a000d95fad",
+      "completedAt": "2026-12-24T20:43:43.061Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:English internet slang",
+      "rawBytes": 223,
+      "rawSha256": "0de017689e141e2520d63b9f19fde2e75f01672459e6b5776ed518888bb1d63e",
+      "requestStartedAt": "2026-12-24T20:43:41.134Z",
+      "seq": 9,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:43:54Z",
+      "canonicalSha256": "110af37a6f465e477e0fa784c1b247f757cacce7911d5837c294aee9d0672e9c",
+      "completedAt": "2026-12-24T20:43:54.932Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:English text messaging slang",
+      "rawBytes": 4130,
+      "rawSha256": "5f76d23dc21023893e4e47768238f69248fb345324b5e0f13deaa318c91d289f",
+      "requestStartedAt": "2026-12-24T20:43:43.061Z",
+      "seq": 10,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:43:58Z",
+      "canonicalSha256": "aaa69134b3e9f4b9d111d0b70ffcb52a74bc62f14296599806612c420050d6ac",
+      "completedAt": "2026-12-24T20:43:58.820Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:English text messaging slang",
+      "rawBytes": 4183,
+      "rawSha256": "5b9b0a5a390da0fe328e5bfb6eaa962b0be5464044ce10cdd138f7c2b554623a",
+      "requestStartedAt": "2026-12-24T20:43:54.933Z",
+      "seq": 11,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:01Z",
+      "canonicalSha256": "56a4d2a5b3f8acd603214dd3410c13ef85e9d51b9b3a5760383a7195a84644f7",
+      "completedAt": "2026-12-24T20:44:01.942Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:English text messaging slang",
+      "rawBytes": 4225,
+      "rawSha256": "5cb1078311525fbe92aeb6e915f1445623cc7611c446ab9a8eaf3b37974ca738",
+      "requestStartedAt": "2026-12-24T20:43:58.820Z",
+      "seq": 12,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:05Z",
+      "canonicalSha256": "0b2d09b400c17165b128b0118ecacb036c4e073f8533c79f2637971ebe554b48",
+      "completedAt": "2026-12-24T20:44:05.713Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:English text messaging slang",
+      "rawBytes": 216,
+      "rawSha256": "ecd37ae8cc0459daed7bc8b8e82a848e74fd8e9756ff336a91deddadd7bc1916",
+      "requestStartedAt": "2026-12-24T20:44:01.944Z",
+      "seq": 13,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:08Z",
+      "canonicalSha256": "eb7ca1ebe75e00bada5f0354eb14ce1c2969dccac843784e827722ff2afa5e48",
+      "completedAt": "2026-12-24T20:44:08.792Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:English internet laughter slang",
+      "rawBytes": 2288,
+      "rawSha256": "85e289f00a5570bbbbe8fe65aa006cbe3bbec8f35d07842bfcf98dc7bf30ea97",
+      "requestStartedAt": "2026-12-24T20:44:05.713Z",
+      "seq": 14,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:10Z",
+      "canonicalSha256": "e1b40a42fdcf844caa134f92dee210d2fc158b9ff5b52596701935c118741402",
+      "completedAt": "2026-12-24T20:44:10.591Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:Russian slang",
+      "rawBytes": 5199,
+      "rawSha256": "23e157ad9d418e91a9272a8e0f16ad410cb65e67d988db3fe5d0158e42197e26",
+      "requestStartedAt": "2026-12-24T20:44:08.794Z",
+      "seq": 15,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:12Z",
+      "canonicalSha256": "6b5574042d8b86116ca63e3d92aaa00f3a9983cf9c030fad1b9335bfb427fef7",
+      "completedAt": "2026-12-24T20:44:12.812Z",
+      "httpStatus": 200,
+      "purpose": "direct-subcategories:Category:Russian slang",
+      "rawBytes": 770,
+      "rawSha256": "67a1dc3a0595ccc03cec80fb658493e92b4cf11d38fafd40c17a163944e587ac",
+      "requestStartedAt": "2026-12-24T20:44:10.595Z",
+      "seq": 16,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:21Z",
+      "canonicalSha256": "e40a06e4350e02e293884529719b830f0de20f5e359d4e87a8aaf0989d1b7e7b",
+      "completedAt": "2026-12-24T20:44:21.446Z",
+      "httpStatus": 200,
+      "purpose": "direct-members:Category:English slang",
+      "rawBytes": 4541,
+      "rawSha256": "b7f02e9df74eb4fb657942da57e9bd6503974179d82a5fdb30bd6ccd7a2ef54b",
+      "requestStartedAt": "2026-12-24T20:44:12.813Z",
+      "seq": 17,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:28Z",
+      "canonicalSha256": "16635933d442331469b9ab7cf15302e9f11da3d2b71357689c3b0fe90f3ac966",
+      "completedAt": "2026-12-24T20:44:28.414Z",
+      "httpStatus": 200,
+      "purpose": "direct-subcategories:Category:English slang",
+      "rawBytes": 1642,
+      "rawSha256": "e5234e15120c6adf651bd23d2bc4afc86367fabbda8300888741ad53991eef90",
+      "requestStartedAt": "2026-12-24T20:44:21.447Z",
+      "seq": 18,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:32Z",
+      "canonicalSha256": "70d094d0df9c2d4ad250a8538de5d9c9351313524e5b807e003ca9c6f07b1900",
+      "completedAt": "2026-12-24T20:44:32.713Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19913,
+      "rawSha256": "d6589b13e0e47c4dce61eb372cf12e67ebe254febbe519005cbc5a3afa421a98",
+      "requestStartedAt": "2026-12-24T20:44:28.417Z",
+      "seq": 19,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:34Z",
+      "canonicalSha256": "b2352428b6a39549adfa05ffdd4a3eec2238ca02e25671e772753cb03ba61e41",
+      "completedAt": "2026-12-24T20:44:34.573Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19209,
+      "rawSha256": "945d4873f29d43e3927ab3a5cdd5272b0c526425f6bffc8ccaf319e4542df716",
+      "requestStartedAt": "2026-12-24T20:44:32.715Z",
+      "seq": 20,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:36Z",
+      "canonicalSha256": "7b4dc2828fd584ef5a525345cd7190ab2d26a7acc0567e7575b22f9cbcde582e",
+      "completedAt": "2026-12-24T20:44:36.579Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19228,
+      "rawSha256": "d29648a825b142e1851f2d7c2b5fad2562e8f493959714dc7ab64644ab2fd78a",
+      "requestStartedAt": "2026-12-24T20:44:34.574Z",
+      "seq": 21,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:45Z",
+      "canonicalSha256": "44f6a5172fa3f899ca8577553e5ebff46cdade21442b6cbda9edf07017b6ffd8",
+      "completedAt": "2026-12-24T20:44:45.667Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19389,
+      "rawSha256": "c5a9d8a4eebd2425e5eed81237a9d6a1e59248c4f23ab42680de222a5a75bdfc",
+      "requestStartedAt": "2026-12-24T20:44:36.581Z",
+      "seq": 22,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:47Z",
+      "canonicalSha256": "b1b65ef9536ae4819ee2b19bdd680175b17812942fe4e9f7d2ad885d66e7ea37",
+      "completedAt": "2026-12-24T20:44:48.311Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19842,
+      "rawSha256": "de419ad3bc4b4a2f4726a9e60b4cf0743fd4dde300dc1b63fd0cf1ede5513757",
+      "requestStartedAt": "2026-12-24T20:44:45.668Z",
+      "seq": 23,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:50Z",
+      "canonicalSha256": "3501b8cf2a202e006844a02b0b7e961cf9e748f2e583686517c10f792f232fca",
+      "completedAt": "2026-12-24T20:44:50.748Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19650,
+      "rawSha256": "cd389ac8ddd56c716079a47d8aff54d3d7f4d872c908dd4b4a4a0399885f6e60",
+      "requestStartedAt": "2026-12-24T20:44:48.312Z",
+      "seq": 24,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:54Z",
+      "canonicalSha256": "6c64c44936395a44b3cd872f4713fdf08b7465602546089385710a74e7ca5cdb",
+      "completedAt": "2026-12-24T20:44:54.423Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19356,
+      "rawSha256": "0c828f75128c9584c731828741f9837e3b520a58e54fbd2a13c2f090bc921e3b",
+      "requestStartedAt": "2026-12-24T20:44:50.750Z",
+      "seq": 25,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:44:56Z",
+      "canonicalSha256": "a3962ced81470a6fc7ba561ba521bc9f89429728e49b45fe83c0db67a103e662",
+      "completedAt": "2026-12-24T20:44:56.491Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19668,
+      "rawSha256": "19ba183847d884be781bc924567b18cad349be20c007d06fb0c879755a20aacb",
+      "requestStartedAt": "2026-12-24T20:44:54.427Z",
+      "seq": 26,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:07Z",
+      "canonicalSha256": "968dc6c53c55e9206b9e39fd5dbd2f85fa2826e0b8768ededfcd204f238bafea",
+      "completedAt": "2026-12-24T20:45:07.887Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 18886,
+      "rawSha256": "5de929f1c0a0ec1b22b4d0114c1572c25af34e45629925aece368848f9502fd1",
+      "requestStartedAt": "2026-12-24T20:44:56.495Z",
+      "seq": 27,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:09Z",
+      "canonicalSha256": "074fe2f6ce3f7f98960858d3ceccc15654100e34e0c27aa638755f6c1403b73e",
+      "completedAt": "2026-12-24T20:45:10.143Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19139,
+      "rawSha256": "ec2da39e4043a799f1401cf7311e09a3c66f572d6385edb4f32e1cbe123135ee",
+      "requestStartedAt": "2026-12-24T20:45:07.890Z",
+      "seq": 28,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:13Z",
+      "canonicalSha256": "0caabf5b455d8f624883a181f6a58b1cc84a51a8d611109a4741dbbb3aafede7",
+      "completedAt": "2026-12-24T20:45:14.043Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 18985,
+      "rawSha256": "3cfd16ee30fc20bf218d57047ce5338165440ea1b21b3d1ac2a5936f0d5cf2a0",
+      "requestStartedAt": "2026-12-24T20:45:10.144Z",
+      "seq": 29,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:15Z",
+      "canonicalSha256": "6ef4a654b9cb6e844b62fd53310f1e7922ab88dfd0b6f3db3b45e345b9c494cd",
+      "completedAt": "2026-12-24T20:45:16.235Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19433,
+      "rawSha256": "c14c43eafa298b936140681dd6a519b647988fdb542fd5fbfcbe7a63a066b1b3",
+      "requestStartedAt": "2026-12-24T20:45:14.045Z",
+      "seq": 30,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:19Z",
+      "canonicalSha256": "98b83efc2600f67452b2d446c46ae1a5db6ec56662c02968b86c1b7a88744094",
+      "completedAt": "2026-12-24T20:45:19.429Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19133,
+      "rawSha256": "ded25b0ae052d2549f04b6e1cee6704bcefe5d3414da38b0c7233f5eb486012f",
+      "requestStartedAt": "2026-12-24T20:45:16.236Z",
+      "seq": 31,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:29Z",
+      "canonicalSha256": "4cb27c93e33279b3480d157b83c91487336d89691563ddfe91e334d615c893fe",
+      "completedAt": "2026-12-24T20:45:29.280Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19776,
+      "rawSha256": "895390d0054fb3589443536cdb93aa7b35021b359d930de8d8d139d30739273e",
+      "requestStartedAt": "2026-12-24T20:45:19.432Z",
+      "seq": 32,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:31Z",
+      "canonicalSha256": "5b42f3799ab52f78f4f6a3993875898bed093a30c9526dbc35116637ccbe0726",
+      "completedAt": "2026-12-24T20:45:32.023Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19109,
+      "rawSha256": "29e9c61024bffab7ca87d06144b42422247f21802cc874ee74678fe1339f10df",
+      "requestStartedAt": "2026-12-24T20:45:29.300Z",
+      "seq": 33,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:33Z",
+      "canonicalSha256": "7fb369bebbd6b12ab3605af496d7d859d340da0cf4a51987094bdff06471b660",
+      "completedAt": "2026-12-24T20:45:34.031Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19717,
+      "rawSha256": "6bccbab6b7566839b170c2cc32ec525f677c90b1405a105b057a14ddc9677375",
+      "requestStartedAt": "2026-12-24T20:45:32.025Z",
+      "seq": 34,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:35Z",
+      "canonicalSha256": "f1637522b97dfc4160c51dd703d65c7bacdb82a4afb868ddaa3f9ffe277fd1b4",
+      "completedAt": "2026-12-24T20:45:36.137Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19002,
+      "rawSha256": "158d663f49bfee73720b889b16e4a7e0e520f90743fcf4b12e1aeb10e7be0b62",
+      "requestStartedAt": "2026-12-24T20:45:34.037Z",
+      "seq": 35,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:39Z",
+      "canonicalSha256": "cefe752ee7ce131e2ba3b51b02771939bb236cd2e4629c930ee229ebeab55192",
+      "completedAt": "2026-12-24T20:45:39.628Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 18748,
+      "rawSha256": "907997159011a2b3a3cf51dd808c2961740653594f7de50236fb1fd6d6f42ac1",
+      "requestStartedAt": "2026-12-24T20:45:36.139Z",
+      "seq": 36,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:47Z",
+      "canonicalSha256": "ebda3f7673f9fcad6a155c2bcb572b78b1881a697ddf9038611da7dc05235261",
+      "completedAt": "2026-12-24T20:45:48.183Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 19157,
+      "rawSha256": "1937a9995953f6089d885615ab1e7974f715aed1748649f14b97546bdf98b0e3",
+      "requestStartedAt": "2026-12-24T20:45:39.630Z",
+      "seq": 37,
+      "status": "OK"
+    },
+    {
+      "apiTimestamp": "2026-12-24T20:45:50Z",
+      "canonicalSha256": "ba6f221dd7826cb5a4f4954c5d39efa7fe768fad784f6fec9a4f60c1be2ff887",
+      "completedAt": "2026-12-24T20:45:51.151Z",
+      "httpStatus": 200,
+      "purpose": "bounded-current-revision-and-scope",
+      "rawBytes": 11486,
+      "rawSha256": "56eb772ec2da7be975328f5564b9b474d8bf20436a8fddeb529477c650c66800",
+      "requestStartedAt": "2026-12-24T20:45:48.186Z",
+      "seq": 38,
+      "status": "OK"
+    }
+  ],
+  "schemaVersion": 1,
+  "scope": {
+    "attributionReferences": {
+      "categorymembers": "https://www.mediawiki.org/wiki/API:Categorymembers",
+      "ccBySa4": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "etiquette": "https://www.mediawiki.org/wiki/API:Etiquette",
+      "revisions": "https://www.mediawiki.org/wiki/API:Revisions",
+      "terms": "https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use",
+      "wiktionary": "https://en.wiktionary.org/wiki/Wiktionary:Copyrights"
+    },
+    "broadDiagnosticCategories": [
+      "Category:Russian slang",
+      "Category:English slang"
+    ],
+    "caps": {
+      "broadMembersPerCategory": 100,
+      "directSubcategoriesPerBroadCategory": 50,
+      "focusedMembersPerCategory": 300,
+      "maxLogicalHttpRequests": 65,
+      "revisionBatchSize": 50,
+      "totalPageMemberships": 2000
+    },
+    "categoriesScope": [
+      "Category:Russian internet slang",
+      "Category:Russian text messaging slang",
+      "Category:Russian internet laughter slang",
+      "Category:English internet slang",
+      "Category:English text messaging slang",
+      "Category:English internet laughter slang",
+      "Category:Russian slang",
+      "Category:English slang"
+    ],
+    "endpoint": "https://en.wiktionary.org/w/api.php",
+    "fields": "NS0 member pageid/title; current revision id/timestamp; exact category scope/filter; redirect/missing/disambiguation flags; no rvprop content, article body, lexical labels, dump or recursion",
+    "focusedCategories": [
+      "Category:Russian internet slang",
+      "Category:Russian text messaging slang",
+      "Category:Russian internet laughter slang",
+      "Category:English internet slang",
+      "Category:English text messaging slang",
+      "Category:English internet laughter slang"
+    ],
+    "maxlag": 5,
+    "minimumDelaySeconds": 1.1,
+    "observationLimitation": "Category membership is live metadata and may change independently from page revision, e.g. via templates; no historical frozen classification claim; truncation/caps not a representative sample",
+    "schemaVersion": 1,
+    "scopeStatus": "RESEARCH_METADATA_ONLY_NOT_APPROVED_FOR_CANDIDATE",
+    "serialRequests": true,
+    "source": "enwiktionary"
+  },
+  "scopeLimitation": "Only exact eight filtered categories; no claim of exclusive language/category classification, lexical eligibility, copyright clearance or source approval.",
+  "scopeSha256": "cfb0d2a3ff5178c2ef56b9d1bf2f8887d524bd8fa16982283f7f7a211dc663f8",
+  "snapshotRows": 1044,
+  "snapshotSha256": "196454227e30c19d0074fe875f37768d575a809f978593bc485f8a146bad2029",
+  "status": "COLLECTED_BOUNDED_RESEARCH_METADATA_ONLY",
+  "titleObservationMismatchRows": 0,
+  "uniquePageIds": 980,
+  "uniqueRevisionRecords": 980
+}
