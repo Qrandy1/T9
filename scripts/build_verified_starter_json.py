@@ -62,7 +62,7 @@ def read_pinned(path:Path,pin:str):
 def validate_chain(g2,g3,g2_raw,pilot_admission_sha256=None):
     need(type(g2.get('schema_version')) is int and g2['schema_version']==1 and g2.get('stage')=='G2','unsupported native G2 receipt')
     need(type(g3.get('schema_version')) is int and g3['schema_version']==1 and g3.get('stage')=='G3' and g3.get('status')=='complete' and g3.get('training_allowed') is False and g3.get('production_replacement_allowed') is False,'requires complete diagnostic G3 receipt (not a release/training authorization)')
-    mode=g2.get('mode');need(g3.get('mode')==mode,'G2/G3 admission mode mismatch')
+    mode=g2.get('mode');need(type(mode) is str and g3.get('mode')==mode,'G2/G3 admission mode mismatch')
     if mode=='synthetic':
         need('pilot_admission_sha256' not in g2 and pilot_admission_sha256 is None,'unexpected synthetic admission override')
     else:
@@ -75,7 +75,7 @@ def validate_chain(g2,g3,g2_raw,pilot_admission_sha256=None):
     link=row_for(g2_raw);expected_input={'g2_receipt_sha256':link['sha256'],'g2_receipt_bytes':link['bytes'],**{k:g2[k] for k in ('intake_sha256','intake_receipt_sha256','train_sha256','train_bytes','validation_sha256','validation_bytes')},'validation_role':'byte_integrity_only_not_parsed'}
     need(g3.get('process_receipt_sha256')==link['sha256'] and g3.get('input')==expected_input,'G3 does not bind exact G2 receipt/input bytes')
     need(all(g3.get(k)==g2[k] for k in ('train_sha256','validation_sha256','manifest_sha256','scope_sha256')),'G2/G3 split or scope identity mismatch')
-    need(g3.get('train_counts')==tr and g3.get('validation_counts_declared_by_g2_unparsed')==va,'G2/G3 split counts mismatch')
+    need(counts(g3.get('train_counts'))==tr and counts(g3.get('validation_counts_declared_by_g2_unparsed'))==va,'G2/G3 split counts mismatch')
     need(type(g3.get('actual_train_source_usage')) is list and bool(g3['actual_train_source_usage']),'missing actual G3 source-use counters')
     return tr
 

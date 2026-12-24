@@ -101,7 +101,7 @@ def safe_read(root: Path, rel: str, limit: int = MAX_FILE) -> bytes:
         file_fd = os.open(p.parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
         with os.fdopen(file_fd, 'rb') as stream:
             before = os.fstat(stream.fileno())
-            if not stat.S_ISREG(before.st_mode) or before.st_size < 1 or before.st_size > limit:
+            if not stat.S_ISREG(before.st_mode) or before.st_nlink!=1 or before.st_size < 1 or before.st_size > limit:
                 raise ValueError('external member must be a nonempty bounded regular file')
             raw = stream.read(limit + 1)
             after = os.fstat(stream.fileno())

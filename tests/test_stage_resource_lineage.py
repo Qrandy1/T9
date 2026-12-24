@@ -77,6 +77,22 @@ class UnifiedLineage(unittest.TestCase):
         self.replace_empty();self.rows['data/modern_dict.json']['lineage']={'kind':'receipt-bound','receiptType':'verified-lexical-json-v1','receiptPath':'receipts/../private.json','receipt':S.row_for(b'{}')};self.blocked('unsafe/noncanonical')
     def test_wrong_role_receipt_and_model_missing_training_lineage(self):
         self.replace_receipt('data/neural_lm.bin.gz',b'new-model',{'schemaVersion':1,'status':'RESEARCH_ONLY_NO_GO_MODEL_EXPORT','legalReleaseAuthority':'NONE','producer':{'revision':'a'*40,'codeSha256':'b'*64},'inputs':{},'outputs':{'neural_lm.bin.gz':S.row_for(b'new-model')}},'actual-model-export-v1');self.blocked('must bind actual training')
+    def test_future_all_nine_lineage_routes_synthetic_metadata_only(self):
+        # Synthetic receipt-schema fixtures, not a G3 run or training evidence.
+        # Actual builder-generated starter/lexical receipts are tested above.
+        self.replace_empty();self.replace_empty('data/slang_dict.json')
+        assets={rel:('synthetic-new:'+rel).encode() for rel in ('data/en_dict.txt.gz','data/ru_dict.txt.gz','data/ngrams.bin.gz')}
+        g3={'schema_version':1,'stage':'G3','status':'complete','production_replacement_allowed':False,'training_allowed':False,**{k:'a'*64 for k in ('process_receipt_sha256','train_sha256','validation_sha256','manifest_sha256','scope_sha256')},'actual_train_source_usage':[{'synthetic':True}],'artifacts':{Path(rel).name:S.row_for(v) for rel,v in assets.items()}}
+        for rel,b in assets.items():self.replace_receipt(rel,b,g3,'native-g3-v1','receipts/g3.json')
+        morph=b'synthetic-morph';m={'status':'research_only','no_legacy_neural_or_embedding':True,'modern_dict_used':False,'inputs':{k:'b'*64 for k in ('dictionary','builder','pymorphy','dict_wheel','dawg','setuptools')},'gzip_bytes':len(morph),'gzip_sha256':S.sha(morph)};self.replace_receipt('data/ru_morph.bin.gz',morph,m,'curator-morphology-v1','receipts/morph.json')
+        model=b'synthetic-model';m={'schemaVersion':1,'status':'RESEARCH_ONLY_NO_GO_MODEL_EXPORT','legalReleaseAuthority':'NONE','producer':{'revision':'a'*40,'codeSha256':'b'*64},'inputs':{role:S.row_for(('synthetic-'+role).encode()) for role in ('g2-receipt','g3-receipt','training-receipt','checkpoint','config','vocab')},'outputs':{'neural_lm.bin.gz':S.row_for(model)}};self.replace_receipt('data/neural_lm.bin.gz',model,m,'actual-model-export-v1','receipts/model.json')
+        from test_build_verified_starter_json import VerifiedStarter
+        fixture=VerifiedStarter('test_exact_cli_reuse_and_repeat');fixture.setUp()
+        try:
+            fixture.invoke();out=fixture.p/'out';r=json.loads((out/'lineage.json').read_bytes())
+            for rel in ('data/bigrams.json','data/starter_trigrams.json'):self.replace_receipt(rel,(out/Path(rel).name).read_bytes(),r,'verified-starter-v1','receipts/starter.json')
+            report=self.generate();manifest,plan=self.validate_manifest();self.assertEqual(report['replacements'],sorted(S.RESOURCES));self.assertEqual(len(plan),9);self.assertEqual(manifest['legalReleaseAuthority'],'NONE')
+        finally:fixture.doCleanups()
     def test_receipt_digest_mismatch_and_no_partial_manifest(self):
         b=b'new-model';self.replace_receipt('data/neural_lm.bin.gz',b,{},'actual-model-export-v1');self.write('receipts/producer.json',b'other');self.blocked('size/SHA-256 mismatch')
     def test_unknown_extra_never_accepted(self):
