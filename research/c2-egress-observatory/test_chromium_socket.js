@@ -4,7 +4,7 @@ const http=require('node:http'),net=require('node:net');
 const {setTimeout:wait}=require('node:timers/promises');
 const {startObserver,tupleKey,canonicalIP,classifyConnection}=require('./observer');
 const {endpoint,parseSocketNetLog,browserAnnotation,readAndRemoveNetLog}=require('./chromium_socket_netlog');
-const {browserArgs}=require('./chromium_network');
+const {browserArgs,freshWorkerInstance}=require('./chromium_network');
 const K=Buffer.alloc(32,5), socketTupleKey=(a,p,b,q)=>tupleKey(K,'tcp',a,p,b,q);
 const fixtureObserver={socketTupleKey,keyForUrl:u=>new URL(u).hostname==='synthetic.invalid'?'target':'other'};
 const id='abcdefghijklmnopabcdefghijklmnop';
@@ -29,6 +29,9 @@ test('registered proxy control and separate direct control prove different TCP t
   assert(pc.observedViaProxy);assert(!pc.observedDirect);assert(dc.observedDirect);assert(!dc.observedViaProxy);assert.equal(dc.proxyRequests,0);
   assert.equal(r.loopbackServer.events.filter(e=>e.directEndpoint).length,1);assert.equal(dc.directSocketKeys.length,1);
   assert.notEqual(r.proxy.events[0].clientSocketKey,dc.directSocketKeys[0]);
+  assert.notEqual(r.proxy.events[0].clientSocketKey,r.proxy.events[0].peerSocketKey);
+  const directConn=r.loopbackServer.connectionObservations.find(c=>c.kind==='direct-fixture');assert.equal(directConn.clientSocketKey,dc.directSocketKeys[0]);assert.equal(directConn.peerSocketKey,dc.directPeerSocketKeys[0]);assert.notEqual(directConn.clientSocketKey,directConn.peerSocketKey);
+  assert.notEqual(socketTupleKey('127.0.0.1',40000,'127.0.0.1',3456),socketTupleKey('127.0.0.1',3456,'127.0.0.1',40000));
   assert(!JSON.stringify(r).includes('127.0.0.1'));assert(!JSON.stringify(r).includes('/c2-control/'));
 }));
 test('direct receiver not reachable via proxy forwarding, wrong phase or ordinary path not direct proof',()=>using(async o=>{
@@ -105,4 +108,13 @@ test('temporary raw NetLog absence verified; a directory at its path cannot be f
     const ok=await readAndRemoveNetLog(p,opts());assert.equal(ok.cleanupVerified,true);assert.equal(ok.rawCleanup,'ABSENCE_VERIFIED');await assert.rejects(fs.lstat(p),e=>e.code==='ENOENT');
     const wrong=path.join(d,'not-file');await fs.mkdir(wrong);const bad=await readAndRemoveNetLog(wrong,opts());assert.equal(bad.cleanupVerified,false);assert.equal(bad.rawCleanup,'UNVERIFIED');assert((await fs.stat(wrong)).isDirectory());
   }finally{await fs.rm(d,{recursive:true,force:true});}
+});
+
+test('unique exact TCP tuple links despite independent peer close vs NetLog socket object lifetime, but disjoint lifetimes reject',()=>{
+  const b=base();b.events[b.events.length-1].time='21000';const o=opts();o.connections[0].closedMs=6000;o.stopMs=40000;
+  let r=parseSocketNetLog(b,o);assert.equal(r.connections.matchedUnique,1);assert.equal(r.exactTunnelLinks.length,1);
+  b.events[b.events.length-1].time='-3000';r=parseSocketNetLog(b,o);assert.equal(r.connections.matchedUnique,0);assert.equal(r.connections.diagnostics['disjoint-socket-lifetimes'],1);
+});
+test('worker global instance proof requires two observed distinct synthetically random nonce shapes, not target ID assumptions',()=>{
+  const a='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',b='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';assert(freshWorkerInstance(a,b));assert(!freshWorkerInstance(a,a));assert(!freshWorkerInstance(null,b));assert(!freshWorkerInstance(a,'not-instance'));
 });

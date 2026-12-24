@@ -17,8 +17,8 @@ function tuple(protocol, local, lp, remote, rp) {
 }
 function socketKey(socket) { return tuple('tcp',socket.remoteAddress,socket.remotePort,socket.localAddress,socket.localPort); }
 async function tcp() {
-  let received=false, receipt;
-  const server=net.createServer(s=>{ receipt=socketKey(s); s.once('data', data=>{received=data.length===1 && data[0]===7;s.end(Buffer.of(9));}); });
+  let received=false, receipt, peerSocketKey;
+  const server=net.createServer(s=>{ receipt=socketKey(s); peerSocketKey=tuple('tcp',s.localAddress,s.localPort,s.remoteAddress,s.remotePort); s.once('data', data=>{received=data.length===1 && data[0]===7;s.end(Buffer.of(9));}); });
   server.listen(0,host); await once(server,'listening');
   let client;
   try {
@@ -26,12 +26,12 @@ async function tcp() {
     const expected=tuple('tcp',client.localAddress,client.localPort,client.remoteAddress,client.remotePort);
     client.write(Buffer.of(7)); const [reply]=await once(client,'data'); await once(client,'close');
     assert.deepEqual(reply,Buffer.of(9)); assert(received); assert.equal(receipt,expected);
-    return {kind:'direct-tcp',protocol:'tcp',socketKey:expected,startMs,endMs:Date.now(),receipt:true};
+    return {kind:'direct-tcp',protocol:'tcp',socketKey:expected,peerSocketKey,startMs,endMs:Date.now(),receipt:true};
   } finally { client?.destroy(); await new Promise(resolve=>server.close(resolve)); }
 }
 async function directHttp() {
-  let receipt;
-  const server=http.createServer((req,res)=>{ receipt=socketKey(req.socket); res.end('ok'); });
+  let receipt, peerSocketKey;
+  const server=http.createServer((req,res)=>{ receipt=socketKey(req.socket); const s=req.socket;peerSocketKey=tuple('tcp',s.localAddress,s.localPort,s.remoteAddress,s.remotePort); res.end('ok'); });
   server.listen(0,host); await once(server,'listening');
   try {
     const startMs=Date.now(); let expected;
@@ -42,7 +42,7 @@ async function directHttp() {
       request.on('socket',s=>s.once('connect',()=>{expected=tuple('tcp',s.localAddress,s.localPort,s.remoteAddress,s.remotePort);}));request.on('error',reject);
     });
     assert.equal(expected,receipt);
-    return {kind:'direct-http',protocol:'tcp',socketKey:receipt,startMs,endMs:Date.now(),receipt:true};
+    return {kind:'direct-http',protocol:'tcp',socketKey:receipt,peerSocketKey,startMs,endMs:Date.now(),receipt:true};
   } finally { await new Promise(resolve=>server.close(resolve)); }
 }
 async function udp() {
@@ -55,7 +55,7 @@ async function udp() {
     const expected=tuple('udp',a.address,a.port,b.address,b.port);
     const packet=once(receiver,'message');sender.send(Buffer.of(7),b.port,host);
     const [data,from]=await packet;assert.deepEqual(data,Buffer.of(7));assert.equal(tuple('udp',from.address,from.port,b.address,b.port),expected);
-    return {kind:'direct-udp',protocol:'udp',socketKey:expected,startMs,endMs:Date.now(),receipt:true};
+    return {kind:'direct-udp',protocol:'udp',socketKey:expected,peerSocketKey:tuple('udp',b.address,b.port,a.address,a.port),startMs,endMs:Date.now(),receipt:true};
   } finally { if(sending)sender.close(); if(receiving)receiver.close(); }
 }
 (async()=>{

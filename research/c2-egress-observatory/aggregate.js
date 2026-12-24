@@ -12,30 +12,44 @@ function etwCorrelation(chrome,etw){
   const flows=list(etw?.flows),processes=list(etw?.processes),generations=list(chrome?.netlogGenerations);
   const cdp=list(chrome?.cdpGenerations);
   const out={status:etw?.status||'BLOCKED',sharedKey:chrome?.socketKeyShared===true,
-    matchedSockets:0,unmatchedSockets:0,ambiguousSockets:0,exactTunnelTriples:0,exactAnnotationTriples:0,exactExtensionTriples:0,directControls:[],helperControls:[],unparsed:{},byGeneration:{},proxyToOs:{observed:0,exact:0,unknown:0,byGenerationClass:{}},browserGenerations:{expected:cdp.length,matchedUnique:0,missing:0,ambiguous:0,allObservedStopped:false}};
+    matchedSockets:0,matchedTcpEventNoConnid:0,legacyTupleOrientationCollisions:0,unmatchedSockets:0,ambiguousSockets:0,exactTunnelTriples:0,exactAnnotationTriples:0,exactExtensionTriples:0,tcpEventNoConnidTunnelTriples:0,tcpEventNoConnidAnnotationTriples:0,tcpEventNoConnidExtensionTriples:0,directControls:[],directCycleControls:[],helperControls:[],unparsed:{},byGeneration:{},proxyToOs:{observed:0,exact:0,tcpEventNoConnid:0,unknown:0,byGenerationClass:{}},browserGenerations:{expected:cdp.length,matchedUnique:0,missing:0,ambiguous:0,allObservedStopped:false}};
   // Calibration is independent of browser launch. Helper request and response
   // are literal loopback, and the same HMAC key identifies the observed tuple.
   for(const h of list(etw?.helperResults))for(const r of list(h.receipt?.rows)){
-    const candidates=flows.filter(f=>f.socketKey===r.socketKey&&f.protocol===r.protocol&&f.role==='test-host'&&f.generation===null);
-    const f=candidates[0],proc=f&&processes.find(p=>p.process===f.process&&p.role==='test-host');
-    const direction=r.protocol==='tcp'?f?.connectCount===1&&list(f?.tcpConnectionKeys).length===1:r.protocol==='udp'&&f?.sendCount>0;
-    const pass=etw?.started===true&&h.exit===0&&r.receipt===true&&candidates.length===1&&!!proc&&direction&&Number.isFinite(r.startMs)&&Number.isFinite(r.endMs)&&f.firstMs>=r.startMs-1000&&f.firstMs<=r.endMs+1000;
-    out.helperControls.push({phase:h.phase,kind:r.kind,protocol:r.protocol,receipt:r.receipt===true,matchedCandidates:candidates.length,passed:!!pass});
+    const candidates=flows.filter(f=>f.socketKey===r.socketKey&&f.protocol===r.protocol);
+    const f=candidates[0],ps=f?processes.filter(p=>p.process===f.process&&p.role==='test-host'&&p.generation===null):[],proc=ps[0];
+    const common=etw?.started===true&&h.exit===0&&r.receipt===true&&candidates.length===1&&f.role==='test-host'&&f.generation===null&&ps.length===1&&proc.stopEvidence==='kernel-process-stop'&&Number.isFinite(proc.startMs)&&Number.isFinite(proc.stopMs)&&Number.isFinite(f.firstMs)&&Number.isFinite(f.lastMs)&&proc.startMs<=f.firstMs&&f.lastMs>=f.firstMs&&f.lastMs<=proc.stopMs&&Number.isFinite(r.startMs)&&Number.isFinite(r.endMs)&&f.firstMs>=r.startMs-1000&&f.firstMs<=r.endMs+1000&&f.lastMs>=r.startMs-1000&&f.lastMs<=r.endMs+1000;
+    const peers=typeof r.peerSocketKey==='string'&&r.peerSocketKey!==r.socketKey?flows.filter(x=>x.socketKey===r.peerSocketKey&&x.protocol===r.protocol):[],peer=peers[0];
+    const pproc=peer?processes.filter(p=>p.process===peer.process&&p.role==='test-host'&&p.generation===null):[];
+    const peerOK=common&&peers.length===1&&pproc.length===1&&peer.role==='test-host'&&peer.generation===null&&peer.process===f.process&&pproc[0].stopEvidence==='kernel-process-stop'&&Number.isFinite(peer.firstMs)&&Number.isFinite(peer.lastMs)&&peer.firstMs>=pproc[0].startMs&&peer.lastMs>=peer.firstMs&&peer.lastMs<=pproc[0].stopMs&&peer.firstMs<=f.lastMs&&f.firstMs<=peer.lastMs;
+    const tcpDirections=peerOK&&r.protocol==='tcp'&&f.connectCount===1&&f.acceptCount===0&&f.reconnectCount===0&&peer.connectCount===0&&peer.acceptCount===1&&peer.reconnectCount===0;
+    const direction=(tcpDirections&&list(f.tcpConnectionKeys).length===1)||(peerOK&&r.protocol==='udp'&&f.sendCount>0&&peer.receiveCount>0);
+    const eventNoConnid=tcpDirections&&Array.isArray(f.tcpConnectionKeys)&&f.tcpConnectionKeys.length===0&&Array.isArray(peer.tcpConnectionKeys)&&peer.tcpConnectionKeys.length===0;
+    // First-run merged orientation is a diagnostic only, never a corrected proof.
+    const legacyOrientationCollision=!!(common&&r.protocol==='tcp'&&!r.peerSocketKey&&f.connectCount===1&&f.acceptCount===1);
+    out.helperControls.push({phase:h.phase,kind:r.kind,protocol:r.protocol,receipt:r.receipt===true,matchedCandidates:candidates.length,matchedPeerCandidates:peers.length,passed:!!direction,passedTcpEventNoConnid:!!eventNoConnid,legacyOrientationCollision});
   }
   if(!out.sharedKey||!Array.isArray(etw?.flows)||etw.started!==true)return out;
-  function link(key,g){
+  function link(key,g,explicitPeerKey){
     const c=cdp.find(x=>x.generation===g.generation)||g;
     if(typeof key!=='string'||!Number.isFinite(c.launchMs)||!Number.isFinite(c.stopMs))return {status:'no-window-or-key'};
     // Exact per-run TCP tuple identity + unique connect instance within the
     // observed browser process period. Time is only a sanity constraint, not
     // an identity key. No host-name/annotation/baseline inference.
     const candidates=flows.filter(f=>f.socketKey===key&&f.protocol==='tcp');
-    if(candidates.length!==1)return {status:candidates.length?'ambiguous':'unmatched'};
+    const outbound=candidates.filter(f=>f.role==='chromium-network-service'&&f.connectCount===1&&f.acceptCount===0&&f.reconnectCount===0&&Array.isArray(f.tcpConnectionKeys)&&f.tcpConnectionKeys.length===0);
+    const peers=typeof explicitPeerKey==='string'&&explicitPeerKey!==key?flows.filter(f=>f.socketKey===explicitPeerKey&&f.protocol==='tcp'):[];
+    const peer=peers[0], lower=candidates.length===1&&outbound.length===1&&peers.length===1&&peer.role==='test-host'&&peer.generation===null&&peer.connectCount===0&&peer.acceptCount===1&&peer.reconnectCount===0&&Array.isArray(peer.tcpConnectionKeys)&&peer.tcpConnectionKeys.length===0;
+    if(candidates.length!==1){const legacy=!explicitPeerKey&&candidates.length===2&&outbound.length===1&&candidates.some(f=>f.role==='test-host'&&f.generation===null&&f.connectCount===0&&f.acceptCount===1);return {status:legacy?'legacy-orientation-collision':candidates.length?'ambiguous':'unmatched'};}
     const f=candidates[0];if(!browserRole(f.role)||typeof f.generation!=='string')return {status:'not-browser-owned'};
-    if(f.connectCount!==1||list(f.tcpConnectionKeys).length!==1)return {status:'ambiguous-connect-instance'};
+    if(!lower&&(f.connectCount!==1||f.acceptCount!==0||f.reconnectCount!==0||list(f.tcpConnectionKeys).length!==1))return {status:'ambiguous-connect-instance'};
     const ps=processes.filter(p=>p.process===f.process),proc=ps[0];
     if(ps.length!==1||proc.generation!==f.generation||proc.role!==f.role||!Number.isFinite(proc.startMs)||proc.startMs<c.launchMs-1000||proc.startMs>c.stopMs||!Number.isFinite(f.firstMs)||f.firstMs<proc.startMs||f.firstMs<c.launchMs-1000||f.firstMs>c.stopMs+1000||!Number.isFinite(f.lastMs)||f.lastMs<f.firstMs||f.lastMs>c.stopMs+1000)return {status:'outside-observed-process-window'};
     if(proc.stopEvidence!=='kernel-process-stop'||!Number.isFinite(proc.stopMs)||proc.stopMs<f.lastMs||proc.stopMs>c.stopMs+1000)return {status:'lifecycle-unverified'};
+    if(lower){const pps=processes.filter(p=>p.process===peer.process),pp=pps[0];
+      const roots=processes.filter(p=>p.generation===f.generation&&p.role==='chromium-main'&&p.stopEvidence==='kernel-process-stop'&&Number.isFinite(p.startMs)&&Number.isFinite(p.stopMs)&&p.startMs>=c.launchMs-1000&&p.startMs<=f.firstMs&&p.stopMs>=f.lastMs&&p.stopMs<=c.stopMs+1000);
+      if(roots.length!==1||pps.length!==1||pp.role!=='test-host'||pp.generation!==null||pp.stopEvidence!=='kernel-process-stop'||!Number.isFinite(pp.startMs)||!Number.isFinite(pp.stopMs)||!Number.isFinite(peer.firstMs)||!Number.isFinite(peer.lastMs)||peer.firstMs<pp.startMs||peer.lastMs<peer.firstMs||peer.lastMs>pp.stopMs||peer.firstMs<c.launchMs-1000||peer.lastMs>c.stopMs+1000||peer.firstMs>f.lastMs||f.firstMs>peer.lastMs)return {status:'peer-or-root-lifecycle-unverified'};
+      return {status:'exact-owned-tcp-event-no-connid',role:f.role,generation:f.generation,connectCount:f.connectCount};}
     return {status:'exact-owned-tcp',role:f.role,generation:f.generation,connectCount:f.connectCount};
   }
   const matchedRoots=new Set();
@@ -52,25 +66,30 @@ function etwCorrelation(chrome,etw){
     out.proxyToOs.observed++;const start=chrome.observerOriginMs+c.openedMs;
     const possible=cdp.filter(g=>Number.isFinite(start)&&Number.isFinite(g.launchMs)&&Number.isFinite(g.stopMs)&&g.launchMs<=start&&start<=g.stopMs);
     const unique=c.clientSocketKey&&connections.filter(x=>x.clientSocketKey===c.clientSocketKey||x.id===c.id).length===1;
-    const m=possible.length===1&&unique?link(c.clientSocketKey,possible[0]):{status:'ambiguous-window-or-tuple'};
-    if(m.status==='exact-owned-tcp')out.proxyToOs.exact++;else out.proxyToOs.unknown++;
+    const m=possible.length===1&&unique?link(c.clientSocketKey,possible[0],c.peerSocketKey):{status:'ambiguous-window-or-tuple'};
+    if(m.status==='exact-owned-tcp')out.proxyToOs.exact++;else if(m.status==='exact-owned-tcp-event-no-connid')out.proxyToOs.tcpEventNoConnid++;else{out.proxyToOs.unknown++;if(m.status==='legacy-orientation-collision')out.legacyTupleOrientationCollisions++;}
     const generation=possible.length===1?possible[0].generation:'unbounded';const label=`${generation}/${c.kind||'unknown'}/${c.classification||'unknown'}/${m.status}`;
     out.proxyToOs.byGenerationClass[label]=(out.proxyToOs.byGenerationClass[label]||0)+1;
   }
+  const peerFor=(id,key,explicit)=>{const cs=connections.filter(c=>c.id===id&&c.clientSocketKey===key);return cs.length===1&&(!explicit||!cs[0].peerSocketKey||explicit===cs[0].peerSocketKey)?explicit||cs[0].peerSocketKey:null;};
   for(const g of generations){
-    const sc=g.socketCorrelation||{},sockets=list(sc.socketLinks),links=list(sc.exactTunnelLinks);let confirmed=0;
-    const matches=new Map();for(const s of sockets){const duplicate=sockets.filter(x=>x.connectionId===s.connectionId||x.clientSocketKey===s.clientSocketKey).length!==1;const m=duplicate?{status:'ambiguous'}:link(s.clientSocketKey,g);matches.set(s.connectionId,m);if(m.status==='exact-owned-tcp'){out.matchedSockets++;confirmed++;}else if(m.status==='ambiguous')out.ambiguousSockets++;else out.unmatchedSockets++;
+    const sc=g.socketCorrelation||{},sockets=list(sc.socketLinks),links=list(sc.exactTunnelLinks);let confirmed=0,eventNoConnid=0;
+    const matches=new Map();for(const s of sockets){const duplicate=sockets.filter(x=>x.connectionId===s.connectionId||x.clientSocketKey===s.clientSocketKey).length!==1;const m=duplicate?{status:'ambiguous'}:link(s.clientSocketKey,g,peerFor(s.connectionId,s.clientSocketKey,s.peerSocketKey));matches.set(s.connectionId,m);if(m.status==='exact-owned-tcp'){out.matchedSockets++;confirmed++;}else if(m.status==='exact-owned-tcp-event-no-connid'){out.matchedTcpEventNoConnid++;eventNoConnid++;}else if(m.status==='ambiguous')out.ambiguousSockets++;else out.unmatchedSockets++;
       if(s.classification&&s.classification.startsWith('unparsed-')){const k=s.classification+'/'+m.status;out.unparsed[k]=(out.unparsed[k]||0)+1;}}
-    out.byGeneration[g.generation]={netlogExactSockets:sockets.length,etwExactSockets:confirmed};
-    if(g.generation.startsWith('runtime-'))for(const t of links){if(links.filter(x=>x.proxyEventId===t.proxyEventId||x.connectionId===t.connectionId).length===1&&t.explicitDependency===true&&t.exactTuple===true&&t.oneParsedConnect===true&&matches.get(t.connectionId)?.status==='exact-owned-tcp'){
-      out.exactTunnelTriples++;if(t.browserAnnotation==='browser-autofill-annotation'&&t.source!=='extension-origin')out.exactAnnotationTriples++;if(t.source==='extension-origin')out.exactExtensionTriples++;
+    out.byGeneration[g.generation]={netlogExactSockets:sockets.length,etwExactSockets:confirmed,etwTcpEventNoConnid:eventNoConnid};
+    if(g.generation.startsWith('runtime-'))for(const t of links){if(links.filter(x=>x.proxyEventId===t.proxyEventId||x.connectionId===t.connectionId).length===1&&t.explicitDependency===true&&t.exactTuple===true&&t.oneParsedConnect===true&&['exact-owned-tcp','exact-owned-tcp-event-no-connid'].includes(matches.get(t.connectionId)?.status)){
+      if(matches.get(t.connectionId).status==='exact-owned-tcp'){out.exactTunnelTriples++;if(t.browserAnnotation==='browser-autofill-annotation'&&t.source!=='extension-origin')out.exactAnnotationTriples++;if(t.source==='extension-origin')out.exactExtensionTriples++;}
+      else{out.tcpEventNoConnidTunnelTriples++;if(t.browserAnnotation==='browser-autofill-annotation'&&t.source!=='extension-origin')out.tcpEventNoConnidAnnotationTriples++;if(t.source==='extension-origin')out.tcpEventNoConnidExtensionTriples++;}
     }}
   }
-  for(const c of list(chrome?.directControlEvidence)){
+  const regular=list(chrome?.directControlEvidence),cycle=list(chrome?.workerCycleControls).filter(c=>c.direct===true);
+  for(const [controls,output] of [[regular,out.directControls],[cycle,out.directCycleControls]])for(const c of controls){
     const g=generations.find(x=>x.generation===c.expectedPhase);
-    const match=g&&c.socket?.clientSocketKey?link(c.socket.clientSocketKey,g):{status:'no-direct-key'};
-    const unique=list(chrome.directControlEvidence).filter(x=>x.id===c.id).length===1;const transportObserved=unique&&c.execution===true&&c.observedDirect===true&&c.expectedCDPSourceSeen===true&&c.socket?.exactTcpSocketLinks===1&&match.status==='exact-owned-tcp';
-    out.directControls.push({id:c.id,source:c.expectedSource,nativePassed:c.passed===true,osStatus:match.status,transportObserved:!!transportObserved,passed:unique&&c.passed===true&&match.status==='exact-owned-tcp'});
+    const match=g&&c.socket?.clientSocketKey?link(c.socket.clientSocketKey,g,peerFor(connections.find(x=>x.clientSocketKey===c.socket.clientSocketKey)?.id,c.socket.clientSocketKey,c.socket.peerSocketKey)):{status:'no-direct-key'};
+    const unique=[...regular,...cycle].filter(x=>x.id===c.id).length===1;
+    const transport=unique&&c.execution===true&&c.observedDirect===true&&c.expectedCDPSourceSeen===true&&c.socket?.exactTcpSocketLinks===1;
+    const proved=transport&&c.passed===true&&c.socket?.exactRequestSocketLinks===1;
+    output.push({id:c.id,source:c.expectedSource,nativePassed:c.passed===true,osStatus:match.status,transportObserved:!!(transport&&match.status==='exact-owned-tcp'),passed:!!(proved&&match.status==='exact-owned-tcp'),transportTcpEventNoConnid:!!(transport&&match.status==='exact-owned-tcp-event-no-connid'),passedTcpEventNoConnid:!!(proved&&match.status==='exact-owned-tcp-event-no-connid')});
   }
   return out;
 }
@@ -97,9 +116,9 @@ function chromeLane(r,o){if(!r)return null;
   const os={status:o?.status,ownedTreeVerified:o?.started===true&&etw.browserGenerations.allObservedStopped===true&&o.coverage?.processLimitLoss===0&&o.coverage?.missingStops===0&&o.coverage?.ownedParentOutsideKnownLifetime===0&&o.coverage?.reusedPidMissingStop===0,
     // Metadata session was active across launches, but coverage can be lost.
     launchThroughShutdown:o?.started===true&&o.stopped===true&&etw.browserGenerations.allObservedStopped===true&&o.coverage?.missingStops===0&&o.consumerError==null&&o.lostSession===0&&o.lostConsumer===0,
-    tcp:etw.directControls.some(c=>c.passed),udp:false,dns:false,
-    directBypass:['before-directordinary','after-directordinary'].every(id=>etw.directControls.some(c=>c.id===id&&c.source==='ordinary-page'&&c.passed)),
-    bgBypass:['before-directworker','after-directworker'].every(id=>etw.directControls.some(c=>c.id===id&&c.source==='extension-worker'&&c.passed)),
+    tcp:etw.directControls.some(c=>c.passed||c.passedTcpEventNoConnid),udp:false,dns:false,
+    directBypass:['before-directordinary','after-directordinary'].every(id=>etw.directControls.some(c=>c.id===id&&c.source==='ordinary-page'&&(c.passed||c.passedTcpEventNoConnid))),
+    bgBypass:['before-directworker','after-directworker'].every(id=>etw.directControls.some(c=>c.id===id&&c.source==='extension-worker'&&(c.passed||c.passedTcpEventNoConnid))),
     lost:maxKnown(o?.lostSession,o?.lostConsumer,o?.coverage?.processLimitLoss,o?.coverage?.flowLimitLoss,o?.coverage?.connectionKeyLimitLoss),
     unknown:maxKnown(o?.coverage?.ownedPidOutsideKnownLifetime,o?.coverage?.unattributableFailureSchemaEvents,o?.coverage?.reusedPidMissingStop,o?.coverage?.missingStops,browserFlows.filter(f=>f.destinationClass==='unknown-unspecified'||f.destinationClass==='nonloopback').length),
     unparsed:maxKnown(o?.coverage?.ownedParseErrors,o?.coverage?.ownedUnparsedEvents)};
@@ -109,7 +128,7 @@ function chromeLane(r,o){if(!r)return null;
     unattributed:maxKnown(r.runtimeProxyUnattributed,r.runtimeNetlogUnknownExternal,r.runtimeExternalUnknownCDP,r.runtimeUnrecognizedLoopbackPaths),unparsed:n(r.runtimeUnparsedProxyConnections),markerHits:n(r.runtimeMarkerOnAnyObservedRequest),
     lost:maxKnown(r.runtimeTargetAttachFailures,r.runtimeTargetNetworkFailures,r.runtimeProxyParserErrors,runtimeRestart?0:null,r.netlogCleanupAllVerified===true&&r.tempCleanupVerified===true?0:null),preAttachCovered:false,postWorkerCovered:false};
   return {browser:'Chromium',started:list(r.cdpGenerations).length>0,controls,runtimeRows:r.scenarios,baselineRows:r.baselineScenarios,network,os,
-    details:{browserStatus:r.status,packageUnchanged:r.distribution?.unchanged===true,rawProxyUnknown:n(r.runtimeProxyUnattributed),netlogUnknown:n(r.runtimeNetlogUnknownExternal),exactSocketTunnelLinks:n(r.runtimeExactSocketTunnelLinks),exactSocketAnnotationLinks:n(r.runtimeExactSocketTunnelBrowserAnnotation),workerCyclePass:r.workerCyclePass===true,controlPrerequisites,runtimeRestart,netlogCleanupAllVerified:r.netlogCleanupAllVerified===true,tempCleanupVerified:r.tempCleanupVerified===true,workerLifecycle:list(r.controls).map(c=>({generation:c.generation??null,stopped:c.workerCycle?.stopped===true,woke:c.workerCycle?.woke===true,newTarget:c.workerCycle?.newTarget===true,reason:c.workerCycle?.reason??null})),workerCycleControls:list(r.workerCycleControls).map(c=>({id:c.id??null,expectedSource:c.expectedSource??null,expectedPhase:c.expectedPhase??null,direct:c.direct===true,execution:c.execution===true,passed:c.passed===true})),unparsedConnections:r.runtimeUnparsedConnectionsDetailed||{},etw,flowCounts}};
+    details:{browserStatus:r.status,packageUnchanged:r.distribution?.unchanged===true,rawProxyUnknown:n(r.runtimeProxyUnattributed),netlogUnknown:n(r.runtimeNetlogUnknownExternal),exactSocketTunnelLinks:n(r.runtimeExactSocketTunnelLinks),exactSocketAnnotationLinks:n(r.runtimeExactSocketTunnelBrowserAnnotation),workerCyclePass:r.workerCyclePass===true,controlPrerequisites,runtimeRestart,netlogCleanupAllVerified:r.netlogCleanupAllVerified===true,tempCleanupVerified:r.tempCleanupVerified===true,workerLifecycle:list(r.controls).map(c=>({generation:c.generation??null,stopped:c.workerCycle?.stopped===true,woke:c.workerCycle?.woke===true,newTarget:c.workerCycle?.newTarget===true,instanceChanged:c.workerCycle?.instanceChanged===true,cdpTargetObserved:c.workerCycle?.cdpTargetObserved===true,stopEvidence:c.workerCycle?.stopEvidence??null,method:c.workerCycle?.method??null,reason:c.workerCycle?.reason??null})),workerCycleControls:list(r.workerCycleControls).map(c=>({id:c.id??null,expectedSource:c.expectedSource??null,expectedPhase:c.expectedPhase??null,direct:c.direct===true,execution:c.execution===true,passed:c.passed===true})),unparsedConnections:r.runtimeUnparsedConnectionsDetailed||{},etw,flowCounts}};
 }
 function firefoxLane(r,o){if(!r)return null;
   const sources={page:'page',background:'background',options:'options',content:'content',frameContent:'frame',extensionIframe:'renderer'};
@@ -127,15 +146,26 @@ function firefoxLane(r,o){if(!r)return null;
   return {browser:'Firefox',started:list(r.runs).length>0,controls,runtimeRows:runtime.flatMap(x=>list(x.actions)),baselineRows:baseline.flatMap(x=>list(x.actions)),network,os,
     details:{browserStatus:r.networkStatus,packageUnchanged:r.unchangedRuntime===true,rawProxyUnknown:n(r.proxyRuntime?.externalUnattributed),proxyUnknownClasses:{unknown:n(r.proxyRuntime?.unknown),unregisteredLoopback:n(r.proxyRuntime?.unregisteredLoopback),unrecognizedLoopbackRoutes:n(r.proxyRuntime?.unrecognizedLoopbackRoutes),directOrUnlinkedReceipts:n(r.proxyRuntime?.directOrUnlinkedReceipts)},nativeCoverage:r.nativeCoverage===true,nativeActivityCoverage:r.nativeActivityCoverage===true,controlPrerequisites,nativeLoss,baselineActionsComplete:r.baselineActionsComplete===true,nativeChannels:r.externalNativeChannels,exactCorrelationCounts:r.exactCorrelation?.summary||{},directControls:direct,osControlMatches:osControls,osSnapshotClasses:o?.distinct_owned_socket_tuples_by_role_protocol_scope_state||{},osSamplingGapMs:o?.max_sample_start_gap_ms??null}};
 }
-function summarize({before,after,chrome,windows,firefox,linux}){
+function summarize({before,after,firefoxBefore,firefoxAfter,chrome,windows,firefox,linux}){
   const runtimeBinding=bindingProjection(before,after),lanes=[chromeLane(chrome,windows),firefoxLane(firefox,linux)].filter(Boolean);
+  const ffBinding=bindingProjection(firefoxBefore,firefoxAfter);
+  const laneBindings={};
+  const label=b=>({verified:b.valid&&b.unchanged,commit:b.commit??null,tree:b.tree??null,fileCount:b.files.length});
+  if(chrome)laneBindings.Chromium=label(runtimeBinding);
+  if(firefox){
+    if(chrome||firefoxBefore||firefoxAfter){
+      laneBindings.Firefox=label(ffBinding);
+      const sorts=files=>JSON.stringify([...files].sort((a,b)=>a.path.localeCompare(b.path)));
+      if(!ffBinding.valid||!ffBinding.unchanged||before?.binding?.runtimeBase!==firefoxBefore?.binding?.runtimeBase||sorts(runtimeBinding.files)!==sorts(ffBinding.files))runtimeBinding.unchanged=false;
+    }else laneBindings.Firefox=label(runtimeBinding);
+  }
   // Package identity is independently checked both by binding and browser runner.
   for(const lane of lanes)if(lane.details.packageUnchanged!==true)runtimeBinding.unchanged=false;
   const result=evaluateGate({runtimeBinding,lanes});
-  return {...result,observations:Object.fromEntries(lanes.map(l=>[l.browser,l.details]))};
+  return {...result,laneBindings,observations:Object.fromEntries(lanes.map(l=>[l.browser,l.details]))};
 }
-function main(args){const opts={};for(const a of args){const m=/^--(before|after|chrome|windows|firefox|linux|output)=(.+)$/.exec(a);if(!m||opts[m[1]])throw Error('invalid args');opts[m[1]]=m[2];}
-  if(!opts.output)throw Error('--output required');const data={};for(const k of ['before','after','chrome','windows','firefox','linux']){if(opts[k]&&fs.existsSync(opts[k]))try{data[k]=JSON.parse(fs.readFileSync(opts[k],'utf8').replace(/^\uFEFF/,''));}catch{data[k]=null;}}
+function main(args){const opts={};for(const a of args){const m=/^--(before|after|firefox-before|firefox-after|chrome|windows|firefox|linux|output)=(.+)$/.exec(a);if(!m||opts[m[1]])throw Error('invalid args');opts[m[1]]=m[2];}
+  if(!opts.output)throw Error('--output required');const data={};for(const k of ['before','after','firefox-before','firefox-after','chrome','windows','firefox','linux']){const field=k==='firefox-before'?'firefoxBefore':k==='firefox-after'?'firefoxAfter':k;if(opts[k]&&fs.existsSync(opts[k]))try{data[field]=JSON.parse(fs.readFileSync(opts[k],'utf8').replace(/^\uFEFF/,''));}catch{data[field]=null;}}
   const result=summarize(data);fs.writeFileSync(path.resolve(opts.output),JSON.stringify(result,null,2)+'\n',{flag:'wx',mode:0o600});console.log('[C2-EGRESS-GATE] '+JSON.stringify(result));return result.status==='PASS'?0:1;}
 if(require.main===module){try{process.exitCode=main(process.argv.slice(2));}catch(e){console.error('Aggregate BLOCKED: '+e.name);process.exitCode=2;}}
 module.exports={etwCorrelation,bindingProjection,chromeLane,firefoxLane,summarize};

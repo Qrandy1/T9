@@ -50,6 +50,9 @@ sealed class Evidence
     private readonly List<OwnProcess> processes = new();
     private const int MaxFlows = 20000, MaxProcesses = 2000, MaxConnKeys = 32;
     private int generations;
+    private readonly Dictionary<string,int> eventSchemaCounts=new(), unparsedClasses=new();
+    private static void Increment(Dictionary<string,int> d,string key){d[key]=d.TryGetValue(key,out var count)?count+1:1;}
+    public object SchemaCounts(){lock(gate){return new {parsed=new Dictionary<string,int>(eventSchemaCounts),unhandled=new Dictionary<string,int>(unparsedClasses)};}}
     public int ProcessLimitLoss, FlowLimitLoss, ConnectionKeyLimitLoss, OwnedParseErrors, OwnedUnparsedEvents, OwnedPidOutsideKnownLifetime, OwnedParentOutsideKnownLifetime, UnattributableFailureSchemaEvents, ReusedPidMissingStop;
     public Evidence(byte[] key, int rootPid, long start)
     {
@@ -142,7 +145,7 @@ sealed class Evidence
             if (p != null && p.Process != "collector") { p.StopMs = t; p.StopEvidence = "kernel-process-stop"; }
         }
     }
-    public void OnNetwork(int pid,long t,string protocol,string kind,Func<(IPAddress local,int lp,IPAddress remote,int rp,int size,ulong conn)> read)
+    public void OnNetwork(int pid,long t,string protocol,string kind,Func<(IPAddress local,int lp,IPAddress remote,int rp,int size,ulong conn)> read,int version=-1,int dataLength=-1)
     {
         lock (gate)
         {
@@ -153,6 +156,8 @@ sealed class Evidence
             try
             {
                 var fields = read();
+                string layout=$"{protocol}/{kind}/v{(version is >=0 and <=10?version:-1)}/length{(dataLength is >=0 and <=256?dataLength:-1)}/connid-{(fields.conn==0?"absent":"present")}";
+                Increment(eventSchemaCounts,layout);
                 if (fields.lp is < 0 or > 65535 || fields.rp is < 0 or > 65535 || fields.size < 0) { ++OwnedParseErrors; return; }
                 var socket = SocketKey(protocol,fields.local,fields.lp,fields.remote,fields.rp);
                 var id = p.Process + "|" + socket;
@@ -182,7 +187,7 @@ sealed class Evidence
             catch { ++OwnedParseErrors; }
         }
     }
-    public void UnparsedHeader(int pid,long t) { lock(gate) { if (Find(pid,t) is {Process:not "collector"}) ++OwnedUnparsedEvents; } }
+    public void UnparsedHeader(int pid,long t,Func<string> task) { lock(gate) { if (Find(pid,t) is {Process:not "collector"}) { ++OwnedUnparsedEvents; string label=task() switch { "Process"=>"process-metadata", "Thread"=>"thread-metadata", "TcpIp"=>"tcp-unknown", "UdpIp"=>"udp-unknown", "EventTrace"=>"trace-metadata", _=>"other-or-unidentified" }; Increment(unparsedClasses,label); } } }
     public void FailureSchema() { lock(gate) { ++UnattributableFailureSchemaEvents; } }
     public object[] ProcessSnapshot() { lock(gate) { return processes.Select(p=>(object)p).ToArray(); } }
     public Flow[] FlowSnapshot() { lock(gate) { return flows.Values.OrderBy(x=>x.Process).ThenBy(x=>x.SocketKey).ToArray(); } }
@@ -219,7 +224,9 @@ static class Program
                 string? protocol=r.GetProperty("protocol").GetString();
                 long startMs=r.GetProperty("startMs").GetInt64(),endMs=r.GetProperty("endMs").GetInt64();
                 if(socketKey?.Length!=64 || socketKey.Any(c=>!(c is >= '0' and <= '9' or >= 'a' and <= 'f')) || protocol!=(kind=="direct-udp"?"udp":"tcp") || startMs<=0 || endMs<startMs || endMs-startMs>30000) return null;
-                rows.Add(new {kind,receipt=true,socketKey,protocol,startMs,endMs});
+                string? peerSocketKey=r.GetProperty("peerSocketKey").GetString();
+                if(peerSocketKey?.Length!=64 || peerSocketKey.Any(c=>!(c is >= '0' and <= '9' or >= 'a' and <= 'f')) || peerSocketKey==socketKey) return null;
+                rows.Add(new {kind,receipt=true,socketKey,peerSocketKey,protocol,startMs,endMs});
             }
             int errors=root.GetProperty("errors").GetInt32();
             return rows.Count==3 && errors>=0 && errors<=3?new {schema="t9-owned-loopback-transport-controls-v1",rows,errors}:null;
@@ -258,25 +265,26 @@ static class Program
                     var k=source.Kernel;
                     k.ProcessStart += d=>e.Start(d.ProcessID,d.ParentID,Evidence.Ms(d.TimeStamp),()=>d.ImageFileName,()=>d.CommandLine);
                     k.ProcessStop += d=>e.Stop(d.ProcessID,Evidence.Ms(d.TimeStamp));
+                    // Calibrated first Windows run proved Accept/Recv parser fields are endpoint-oriented (saddr local); reversing collided own server accept with client connect. Keep opposite endpoint tuples separate in v2 run.
                     // The pinned TraceEvent parser fixes eventRecord header PID from the TCP/UDP payload's PID for these classes; use its ProcessID, not raw EVENT_HEADER PID.
-                    k.TcpIpConnect += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","connect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid));
-                    k.TcpIpConnectIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","connect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid));
-                    k.TcpIpSend += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","send",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid));
-                    k.TcpIpSendIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","send",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid));
-                    k.TcpIpRecv += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","receive",()=> (d.daddr,d.dport,d.saddr,d.sport,d.size,(ulong)d.connid));
-                    k.TcpIpRecvIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","receive",()=> (d.daddr,d.dport,d.saddr,d.sport,d.size,(ulong)d.connid));
-                    k.TcpIpAccept += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","accept",()=> (d.daddr,d.dport,d.saddr,d.sport,d.size,(ulong)d.connid));
-                    k.TcpIpAcceptIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","accept",()=> (d.daddr,d.dport,d.saddr,d.sport,d.size,(ulong)d.connid));
-                    k.TcpIpDisconnect += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","disconnect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid));
-                    k.TcpIpDisconnectIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","disconnect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid));
-                    k.TcpIpReconnect += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","reconnect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid));
-                    k.TcpIpReconnectIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","reconnect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid));
-                    k.UdpIpSend += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"udp","send",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,0UL));
-                    k.UdpIpSendIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"udp","send",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,0UL));
-                    k.UdpIpRecv += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"udp","receive",()=> (d.daddr,d.dport,d.saddr,d.sport,d.size,0UL));
-                    k.UdpIpRecvIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"udp","receive",()=> (d.daddr,d.dport,d.saddr,d.sport,d.size,0UL));
+                    k.TcpIpConnect += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","connect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.TcpIpConnectIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","connect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.TcpIpSend += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","send",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.TcpIpSendIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","send",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.TcpIpRecv += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","receive",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.TcpIpRecvIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","receive",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.TcpIpAccept += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","accept",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.TcpIpAcceptIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","accept",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.TcpIpDisconnect += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","disconnect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.TcpIpDisconnectIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","disconnect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.TcpIpReconnect += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","reconnect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.TcpIpReconnectIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"tcp","reconnect",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,(ulong)d.connid),d.Version,d.EventDataLength);
+                    k.UdpIpSend += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"udp","send",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,0UL),d.Version,d.EventDataLength);
+                    k.UdpIpSendIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"udp","send",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,0UL),d.Version,d.EventDataLength);
+                    k.UdpIpRecv += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"udp","receive",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,0UL),d.Version,d.EventDataLength);
+                    k.UdpIpRecvIPV6 += d=>e.OnNetwork(d.ProcessID,Evidence.Ms(d.TimeStamp),"udp","receive",()=> (d.saddr,d.sport,d.daddr,d.dport,d.size,0UL),d.Version,d.EventDataLength);
                     k.TcpIpFail += _=>e.FailureSchema(); k.UdpIpFail += _=>e.FailureSchema(); // schemas lack reliable endpoint/PID pair; count only anonymous unknown schema observations, not process attribution
-                    source.UnhandledEvents += d=>e.UnparsedHeader(d.ProcessID,Evidence.Ms(d.TimeStamp));
+                    source.UnhandledEvents += d=>e.UnparsedHeader(d.ProcessID,Evidence.Ms(d.TimeStamp),()=>d.TaskName);
                     consume=Task.Run(()=>{try{source.Process();}catch(Exception x){consumeError=x.GetType().Name;}});
                     // Trace session is active before any child process; controls calibrate actual receive/parse after start.
                     started=true;
@@ -312,7 +320,7 @@ static class Program
             var outputFlows=e.FlowSnapshot();
             // Transport-level collector never upgrades to full egress PASS; no packet application parsing or DNS-client coverage.
             WriteJson(output,new { schema="t9-c2-egress-windows-etw-v1", status=started && outputFlows.Length>0?"PARTIAL":"BLOCKED", blocked=blocked??(outputFlows.Length==0?"No attributable owned transport events observed":null), started, stopped, beginMs=begin, endMs=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), childExit, consumerError=consumeError, lostSession, lostConsumer,
-                coverage=new {e.ProcessLimitLoss,e.FlowLimitLoss,e.ConnectionKeyLimitLoss,e.OwnedParseErrors,e.OwnedUnparsedEvents,e.OwnedPidOutsideKnownLifetime,e.OwnedParentOutsideKnownLifetime,e.UnattributableFailureSchemaEvents,e.ReusedPidMissingStop,missingStops=e.MissingStops, dnsClientEvents="not-collected", protocolPayload="not-collected", foreignEndpointFields="discard-before-access", packetCapture=false}, processes=e.ProcessSnapshot(), flows=outputFlows, helperResults });
+                coverage=new {e.ProcessLimitLoss,e.FlowLimitLoss,e.ConnectionKeyLimitLoss,e.OwnedParseErrors,e.OwnedUnparsedEvents,e.OwnedPidOutsideKnownLifetime,e.OwnedParentOutsideKnownLifetime,e.UnattributableFailureSchemaEvents,e.ReusedPidMissingStop,missingStops=e.MissingStops, dnsClientEvents="not-collected", protocolPayload="not-collected", foreignEndpointFields="discard-before-access", packetCapture=false}, schemaCounts=e.SchemaCounts(), processes=e.ProcessSnapshot(), flows=outputFlows, helperResults });
         }
         // Preserve runner gate failure. Independent OS status in JSON remains BLOCKED or PARTIAL; do not make a green acceptance gate from this wrapper.
         return childExit;
@@ -330,11 +338,13 @@ static class Program
         var mapped=IPAddress.Parse("::ffff:127.0.0.1");
         e.OnNetwork(13,104,"tcp","connect",()=> (mapped,41000,ip,42000,0,1UL));
         e.OnNetwork(13,105,"tcp","send",()=> (ip,41000,ip,42000,12,1UL));
+        e.OnNetwork(13,105,"tcp","accept",()=> (ip,42000,ip,41000,0,2UL),2,44);
+        e.OnNetwork(13,105,"tcp","receive",()=> (ip,42000,ip,41000,12,2UL),2,28);
         e.Stop(13,106); e.Start(13,99,107,()=>throw new Exception("foreign image"),()=>"");
         e.OnNetwork(13,108,"tcp","connect",()=>{++accesses;throw new Exception("reused foreign PID");});
         e.OnNetwork(12,109,"udp","send",()=> (IPAddress.IPv6Loopback,11,IPAddress.IPv6Loopback,53,1,0UL));
         var f=e.FlowSnapshot();
-        if(accesses!=0 || f.Length!=2 || f.Single(x=>x.Protocol=="tcp").ConnectCount!=1 || f.Single(x=>x.Protocol=="tcp").SendCount!=1 || f.Any(x=>x.Generation!="b1") || e.OwnedPidOutsideKnownLifetime!=1 || Evidence.Destination(mapped)!="loopback" || Evidence.PortClass(53)!="dns-conventional-port-only" || Evidence.Canonical(IPAddress.Parse("2001:0db8:0:0::1"))!="2001:db8::1") return 1;
+        if(accesses!=0 || f.Length!=3 || f.Single(x=>x.Protocol=="tcp"&&x.ConnectCount==1).SendCount!=1 || f.Single(x=>x.Protocol=="tcp"&&x.AcceptCount==1).ReceiveCount!=1 || f.Single(x=>x.Protocol=="tcp"&&x.ConnectCount==1).SocketKey==f.Single(x=>x.Protocol=="tcp"&&x.AcceptCount==1).SocketKey || f.Any(x=>x.Generation!="b1") || e.OwnedPidOutsideKnownLifetime!=1 || Evidence.Destination(mapped)!="loopback" || Evidence.PortClass(53)!="dns-conventional-port-only" || Evidence.Canonical(IPAddress.Parse("2001:0db8:0:0::1"))!="2001:db8::1") return 1;
         Console.WriteLine("ETW metadata classifier synthetic self-test PASS (not Windows ETW evidence)"); return 0;
     }
 }

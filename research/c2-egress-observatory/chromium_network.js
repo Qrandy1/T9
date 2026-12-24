@@ -69,7 +69,7 @@ function helper(urls){
 async function controlCopy(target,plan,observer){
   await fs.cp(DIST,target,{recursive:true});
   for(const [file,role] of [['background.js','worker'],['options.js','options'],['privacy-display.js','renderer']])
-    await fs.appendFile(path.join(target,file),helper(['before','after'].flatMap(g=>[plan.values[g][role],...(role==='worker'?[plan.values[g].directworker,plan.values[g].cycleworker,plan.values[g].cycledirectworker]:[])])));
+    await fs.appendFile(path.join(target,file),(role==='worker'?'\n;globalThis.__c2WorkerInstance=crypto.randomUUID();\n':'')+helper(['before','after'].flatMap(g=>[plan.values[g][role],...(role==='worker'?[plan.values[g].directworker,plan.values[g].cycleworker,plan.values[g].cycledirectworker]:[])])));
   const file=path.join(target,'privacy-display.html'), original=await fs.readFile(file,'utf8');
   assert(original.includes("connect-src 'none'"),'actual renderer CSP contains connect-src none');
   await fs.writeFile(file,original.replace("connect-src 'none'","connect-src "+observer.loopbackURL));
@@ -144,25 +144,46 @@ async function fetchProbe(page,url){
   return page.evaluate(async u=>{const r=await fetch(u,{cache:'no-store',credentials:'omit'});
     return r.ok&&await r.text()==='c2-loopback-control-ok';},url);
 }
-async function forcedWorkerCycle(run,options,oldTarget){
-  // Test-only forced termination, not a natural idle-lifetime measurement.
-  const result={stopped:false,woke:false,newTarget:false,method:null,reason:null};
+const validWorkerInstance=x=>typeof x==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
+const freshWorkerInstance=(before,after)=>validWorkerInstance(before)&&validWorkerInstance(after)&&before!==after;
+async function forcedWorkerCycle(run,options,oldTarget,oldWorker){
+  // Test-only forced termination, not a natural idle-lifetime measurement. A
+  // CDP registration/target may reuse its ID; fresh background-global nonce
+  // is stronger evidence of script reinitialisation. Never export the nonce.
+  const result={stopped:false,woke:false,newTarget:false,instanceChanged:false,cdpTargetObserved:false,method:null,stopEvidence:null,reason:null};
   const old=oldTarget.info.targetId;
   try{
-    try{const x=await run.cdp.root.send('Target.closeTarget',{targetId:old});if(x.success!==false)result.method='Target.closeTarget';}catch{}
+    const beforeNonce=await oldWorker.evaluate(()=>globalThis.__c2WorkerInstance);
+    assert(validWorkerInstance(beforeNonce),'test worker instance observed');
     const gone=()=>run.cdp.root.send('Target.getTargets').then(x=>!x.targetInfos.some(t=>t.targetId===old));
-    if(!await until(gone,'old worker target disappears',1500).catch(()=>false)){
-      // Supported CDP ServiceWorker stop by version ID from actual extension page.
+    // Prefer ServiceWorker.stopWorker with actual running version ID, exactly
+    // this extension script. If unavailable, Target.closeTarget plus proved
+    // disappearance remains a control-only attempt, not native idle proof.
+    let versionStopped=false;
+    try{
       const pageTarget=await run.cdp.waitTarget(t=>t.type==='page'&&t.url===options.url(),'worker-cycle extension options');
-      let versionId=null;const listener=e=>{if(e.sessionId!==pageTarget.sessionId)return;try{const m=JSON.parse(e.message);if(m.method==='ServiceWorker.workerVersionUpdated'){const v=m.params.versions.filter(x=>x.scriptURL===oldTarget.info.url&&x.runningStatus==='running');if(v.length===1)versionId=v[0].versionId;}}catch{}};
+      let versionId=null;const listener=e=>{if(e.sessionId!==pageTarget.sessionId)return;try{const m=JSON.parse(e.message);if(m.method==='ServiceWorker.workerVersionUpdated'){
+        const v=m.params.versions.filter(x=>x.scriptURL===oldTarget.info.url&&x.runningStatus==='running');if(v.length===1&&!versionId)versionId=v[0].versionId;
+        if(versionId&&m.params.versions.some(x=>x.versionId===versionId&&x.runningStatus==='stopped'))versionStopped=true;
+      }}catch{}};
       run.cdp.root.on('Target.receivedMessageFromTarget',listener);
-      try{await pageTarget.send('ServiceWorker.enable');await until(()=>versionId,'worker version ID',2500);await pageTarget.send('ServiceWorker.stopWorker',{versionId});result.method='ServiceWorker.stopWorker';}
+      try{await pageTarget.send('ServiceWorker.enable');await until(()=>versionId,'worker version ID',2500);await pageTarget.send('ServiceWorker.stopWorker',{versionId});result.method='ServiceWorker.stopWorker';await until(async()=>versionStopped||await gone(),'native version stopped or old target gone',3500);}
       finally{run.cdp.root.off('Target.receivedMessageFromTarget',listener);}
+    }catch{}
+    if(versionStopped){result.stopped=true;result.stopEvidence='serviceworker-version-stopped';}
+    else if(await gone().catch(()=>false)){result.stopped=true;result.stopEvidence='old-target-disappeared';}
+    else{
+      const x=await run.cdp.root.send('Target.closeTarget',{targetId:old});if(x.success!==false)result.method='Target.closeTarget';
+      await until(gone,'old worker target disappears',3500);result.stopped=true;result.stopEvidence='old-target-disappeared';
     }
-    await until(gone,'old worker target gone',3500);result.stopped=true;
-    await options.evaluate(async()=>{const r=await chrome.runtime.sendMessage({type:'T9_STATS',waitSymSpell:false});return !!r;});
-    const w=await currentWorker(run.context),target=await run.cdp.waitTarget(t=>t.type==='service_worker'&&t.url===w.url()&&t.targetId!==old,'fresh forced-wake worker');
-    result.woke=true;result.newTarget=target.info.targetId!==old;
+    result.optionsMessageResponse=await options.evaluate(async()=>{const r=await chrome.runtime.sendMessage({type:'T9_STATS',waitSymSpell:false});return !!r;});
+    const w=await until(async()=>{for(const worker of run.context.serviceWorkers()){
+      const candidate=await worker.evaluate(()=>globalThis.__c2WorkerInstance).catch(()=>null);
+      if(freshWorkerInstance(beforeNonce,candidate))return worker;
+    }return null;},'fresh worker global after forced stop',12000);
+    result.woke=true;result.instanceChanged=true;
+    const target=await run.cdp.waitTarget(t=>t.type==='service_worker'&&t.url===w.url(),'forced-wake worker target',8000).catch(()=>null);
+    if(target){result.cdpTargetObserved=true;result.newTarget=target.info.targetId!==old;}
     return {result,worker:w};
   }catch(e){result.reason=safeError(e);return {result,worker:null};}
 }
@@ -209,8 +230,8 @@ async function phaseControls(run,plan,generation,observer,results){
     await check('webframe',()=>fetchProbe(web,u.webframe));
     await check('renderer',()=>renderer.evaluate(url=>globalThis.__c2LocalProbe(url),u.renderer));
     await wait(400);
-    const cycle=await forcedWorkerCycle(run,opt,target);r.workerCycle=cycle.result;
-    if(cycle.worker&&cycle.result.newTarget){
+    const cycle=await forcedWorkerCycle(run,opt,target,worker);r.workerCycle=cycle.result;
+    if(cycle.worker&&cycle.result.instanceChanged){
       await check('cycleworker',()=>cycle.worker.evaluate(url=>globalThis.__c2LocalProbe(url),u.cycleworker));
       await check('cycledirectworker',()=>cycle.worker.evaluate(url=>globalThis.__c2LocalProbe(url),u.cycledirectworker));
     }else{r.executed.cycleworker=false;r.executed.cycledirectworker=false;}
@@ -471,7 +492,7 @@ async function main(){
     report.directControlEvidence=directControls.map(c=>{const generation=netlogGenerations.find(r=>r.generation===c.expectedPhase);const socket=generation?.socketCorrelation?.directControls?.[c.id]||null;const transportObserved=!!(c.execution&&c.observedDirect&&c.expectedCDPSourceSeen&&socket?.exactTcpSocketLinks===1);return {...c,socket,transportObserved,passed:transportObserved&&socket?.exactRequestSocketLinks===1};});
     report.directControlPass=report.directControlEvidence.length===4&&report.directControlEvidence.every(c=>c.passed);
     report.workerCycleControls=cycleControls.map(c=>{const generation=netlogGenerations.find(r=>r.generation===c.expectedPhase);const socket=generation?.socketCorrelation?.directControls?.[c.id]||null;return {...c,socket,passed:c.direct?!!(c.execution&&c.observedDirect&&c.expectedCDPSourceSeen&&socket?.exactTcpSocketLinks===1&&socket?.exactRequestSocketLinks===1):!!(c.independentlyObserved&&c.netlog?.calibratedProxyReceipts>0)};});
-    report.workerCyclePass=controlRecords.length===2&&controlRecords.every(c=>c.workerCycle?.stopped&&c.workerCycle?.newTarget)&&report.workerCycleControls.length===4&&report.workerCycleControls.every(c=>c.passed);
+    report.workerCyclePass=controlRecords.length===2&&controlRecords.every(c=>c.workerCycle?.stopped&&c.workerCycle?.instanceChanged)&&report.workerCycleControls.length===4&&report.workerCycleControls.every(c=>c.passed);
     report.baselineCounts=Object.fromEntries(['PASS','FAIL','BLOCKED','N/A'].map(k=>[k,report.baselineScenarios.filter(x=>x.status===k).length]));
     const sumCounts=(predicate)=>Object.entries(report.cdp.counts).reduce((sum,[k,v])=>sum+(predicate(k)?v:0),0);
     report.runtimeExternalExtensionCDP=sumCounts(k=>k.startsWith('runtime-')&&k.includes('/external-extension/'));
@@ -552,4 +573,4 @@ if(require.main===module)main().then(async r=>{
   console.log('[C2-CHROMIUM-PROXY] '+JSON.stringify(summary.observer||{}));
   process.exitCode=r.status==='PASS_PROXY_AND_CDP_SCOPE'?0:1;
 }).catch(e=>{console.error('[C2-CHROMIUM-FATAL] '+safeError(e));process.exitCode=1;});
-module.exports={browserArgs,keyboardKey,controlCopy,createControlPlan,aggregateCDP,until};
+module.exports={browserArgs,keyboardKey,controlCopy,createControlPlan,aggregateCDP,until,freshWorkerInstance};

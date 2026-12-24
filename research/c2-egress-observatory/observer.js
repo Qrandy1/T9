@@ -117,6 +117,7 @@ async function startObserver() {
       // Neither endpoint nor process HMAC key is exposed in reports.
       const connection={id:++connectionSeq,kind,phase,openedMs:Date.now()-start,
         clientSocketKey:socketTupleKey(socket.remoteAddress,socket.remotePort,socket.localAddress,socket.localPort),
+        peerSocketKey:socketTupleKey(socket.localAddress,socket.localPort,socket.remoteAddress,socket.remotePort),
         parsedRequests:0,parseError:false,closed:false,receivedBytes:null,sentBytes:null};
       (kind==='proxy'?proxyConnections:receiverConnections).push(connection);
       socketEvents.set(socket,connection);
@@ -147,7 +148,7 @@ async function startObserver() {
     };
     proxyEvents.push(event);
     const connection=socketEvents.get(req.socket);
-    if(connection){connection.parsedRequests++;event.connectionId=connection.id;event.clientSocketKey=connection.clientSocketKey;}
+    if(connection){connection.parsedRequests++;event.connectionId=connection.id;event.clientSocketKey=connection.clientSocketKey;event.peerSocketKey=connection.peerSocketKey;}
     attachMarkerScan(req,event,transport === 'http-proxy');
     return event;
   }
@@ -177,7 +178,7 @@ async function startObserver() {
       endpoint: control ? 'control' : routes.has(path) ? 'registered-fixture-route' : 'unrecognized-loopback-path',
     };
     const connection=socketEvents.get(req.socket);
-    if(connection){connection.parsedRequests++;event.connectionId=connection.id;event.clientSocketKey=connection.clientSocketKey;}
+    if(connection){connection.parsedRequests++;event.connectionId=connection.id;event.clientSocketKey=connection.clientSocketKey;event.peerSocketKey=connection.peerSocketKey;}
     event.directEndpoint=isDirect;
     serverEvents.push(event);
     attachMarkerScan(req,event,true);
@@ -330,7 +331,7 @@ async function startObserver() {
       return {...c, proxyRequests:p.length, serverReceipts:s.filter(x=>x.completed).length,
         sameTransportReceipts:linked.length, directOrUnlinkedReceipts:direct.length,
         observedViaProxy: linked.length > 0, observedDirect: !!c.direct&&directEvidence.length===1&&p.length===0,
-        directSocketKeys:directEvidence.map(x=>x.clientSocketKey), proxyEventIds:p.map(x=>x.seq), serverEventIds:s.map(x=>x.seq)};
+        directSocketKeys:directEvidence.map(x=>x.clientSocketKey),directPeerSocketKeys:directEvidence.map(x=>x.peerSocketKey), proxyEventIds:p.map(x=>x.seq), serverEventIds:s.map(x=>x.seq)};
     });
     return {
       schema:'c2-egress-deny-loopback-observer-v2',
