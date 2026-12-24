@@ -27,6 +27,7 @@ import unicodedata
 
 from intake import (IntakeError, absolute, file_digest, publish_output, safe_directory,
                     safe_input, safe_read)
+import vo_adapter as vo
 
 LANGS = ("ru", "en")
 WORD_RE = {
@@ -73,11 +74,12 @@ MAX_LINE = 16 * 1024 * 1024
 INT32_MAX = 2**31 - 1
 SHA_RE = re.compile(r"[0-9a-f]{64}")
 HEADER = struct.Struct("<4sHH10ifI")
+VO_ADAPTERS = ("disabled", "pinned-opencorpora")
 VO_GATE = {
     "status": "blocked_no_approved_pos_dependency",
     "entries": 0,
     "enabled": False,
-    "reason": "No clean, scoped and verified morphology/POS analyzer is admitted by this synthetic stage; no RU or EN VO heuristic, legacy fallback, or invented POS evidence is used.",
+    "reason": "No clean, scoped and verified morphology/POS analyzer is admitted by this synthetic stage; pass --vo-adapter pinned-opencorpora to enable only the verified train-only RU adapter (EN remains blocked).",
 }
 
 
@@ -306,6 +308,40 @@ def ingest_train(con, root, expected, expected_bytes, declared):
     return actual, sources
 
 
+def iter_verified_train_rows(root, expected, expected_bytes):
+    """Second bounded train-only pass for the external VO adapter.
+
+    Re-verifies exact bytes/SHA-256 and the same G2 row/run contract before
+    yielding rows.  Never reads validation.jsonl or any legacy resource.
+    """
+    p = root / "train.jsonl"
+    h, byte_count = hashlib.sha256(), 0
+    with safe_input(p) as f:
+        while True:
+            line = f.readline(MAX_LINE + 1)
+            if not line:
+                break
+            require(len(line) <= MAX_LINE and line.endswith(b"\n"),
+                    "oversize/non-LF train record")
+            h.update(line)
+            byte_count += len(line)
+            require(byte_count <= expected_bytes, "train exceeds verified byte count")
+            doc = strict_json(line)
+            require(type(doc) is dict and doc.get("split") == "train" and
+                    doc.get("lang") in LANGS, "G3 accepts only G2 train rows")
+            tokens, runs = doc.get("tokens"), doc.get("token_runs")
+            require(type(tokens) is list and bool(tokens) and type(runs) is list and bool(runs)
+                    and all(type(run) is list and bool(run) for run in runs),
+                    "missing nonempty token runs")
+            require([token for run in runs for token in run] == tokens,
+                    "flattened token_runs do not match tokens")
+            for token in tokens:
+                word_lang(token)
+            yield doc
+    require(h.hexdigest() == expected and byte_count == expected_bytes,
+            "train digest changed during VO adapter pass")
+
+
 def build_vocab_and_compatible_counts(con):
     con.execute("CREATE TABLE vocab(lang TEXT,w TEXT,n INTEGER,PRIMARY KEY(lang,w)) WITHOUT ROWID")
     for lang in LANGS:
@@ -434,7 +470,8 @@ def choose_language(con, lang, limits):
                                key=lambda r:(-r[0],r[1],r[2]))
     cur.close()
     con.commit()
-    return bi_selected,[(w1,w2,items) for _,w1,w2,items in ranked_tri],[]
+    vo_selected = vo.select_vo(con, lang, limits)
+    return bi_selected,[(w1,w2,items) for _,w1,w2,items in ranked_tri],vo_selected
 
 
 def scaled_limits(lang,scale):
@@ -449,22 +486,30 @@ def quantize_freq_u8(eff):
     return clamp(int(round(math.log(max(0.0,float(eff))+1.0)/MAX_FREQ_LOG*255.0)),1,255)
 
 
+def quantize_vo_u8(strength, max_strength):
+    norm = clamp(strength / max(1e-6, max_strength), 0.0, 1.0)
+    q = int(round(norm * 255.0))
+    return clamp(q, 1, 255)
+
+
 def pad4(data):
     return data+b"\x00"*((-len(data))&3)
 
 
 def pack_binary(ru_pack,en_pack):
-    """Encode production T9NG v2 CSR, VO explicitly empty (gate)."""
+    """Encode production T9NG v2 CSR including optional Verb->Object rows."""
     words_by_lang=[]
     for lang,pack in zip(LANGS,(ru_pack,en_pack)):
         bi,tri,vo=pack
-        require(not vo,"VO gate blocks nonempty VO emission")
         words=set()
         for key,*rest in itertools.chain(bi,tri):
             # bi: (w1,entries); tri: (w1,w2,entries)
             words.add(key)
             words.update(rest[:-1])
             words.update(x[0] for x in rest[-1])
+        for verb,entries in vo:
+            words.add(verb)
+            words.update(obj for obj,_ in entries)
         require(all(word_lang(w)==lang for w in words),"cross-language selected row")
         words_by_lang.append(sorted(words))
     ru_words,en_words=words_by_lang
@@ -479,12 +524,12 @@ def pack_binary(ru_pack,en_pack):
         require(all(0<=x<len(words) for x in values),"bad selected word id")
         return pad4(struct.pack(f"<{len(values)}{code}",*values))
 
-    def rows_pack(rows,order):
+    def rows_pack(rows,order,quantize):
         keyed=[]
         for row in rows:
             key=tuple(word_to_id[x] for x in row[:-1])
             require(len(key)==order and 1<=len(row[-1])<=255,"invalid CSR row")
-            entries=[(word_to_id[w],quantize_freq_u8(eff)) for w,eff in row[-1]]
+            entries=[(word_to_id[w],quantize(eff)) for w,eff in row[-1]]
             require(len({i for i,_ in entries})==len(entries),"duplicate CSR next id")
             keyed.append((key,entries))
         keyed.sort(key=lambda x:x[0])
@@ -496,15 +541,24 @@ def pack_binary(ru_pack,en_pack):
         require(len(keyed)<=INT32_MAX and len(next_ids)<=INT32_MAX,"CSR int32 overflow")
         return [*(ids(col) for col in cols),pad4(counts),ids(next_ids),pad4(weights)],len(keyed),len(next_ids)
 
-    bi_chunks,bk,be=rows_pack(ru_pack[0]+en_pack[0],1)
-    tri_chunks,tk,te=rows_pack(ru_pack[1]+en_pack[1],2)
+    # VO strengths are normalized globally across both languages, with the
+    # production 99.5th-percentile cap when there are more than 200 entries.
+    all_vo_strengths=[s for _,items in ru_pack[2]+en_pack[2] for _,s in items]
+    max_vo_strength=max(all_vo_strengths) if all_vo_strengths else 1.0
+    if len(all_vo_strengths)>200:
+        ordered_strengths=sorted(all_vo_strengths)
+        max_vo_strength=ordered_strengths[int(len(ordered_strengths)*0.995)]
+    bi_chunks,bk,be=rows_pack(ru_pack[0]+en_pack[0],1,quantize_freq_u8)
+    tri_chunks,tk,te=rows_pack(ru_pack[1]+en_pack[1],2,quantize_freq_u8)
+    vo_chunks,vk,ve=rows_pack(ru_pack[2]+en_pack[2],1,
+                                lambda strength: quantize_vo_u8(strength,max_vo_strength))
     wb="\n".join(words).encode("utf-8")
     wp=pad4(wb)
     require(len(wp)<=INT32_MAX,"word bytes int32 overflow")
     header=HEADER.pack(MAGIC,VERSION,flags,len(ru_words),len(en_words),
-                       len(wb),len(wp),bk,be,tk,te,0,0,MAX_FREQ_LOG,0)
+                       len(wb),len(wp),bk,be,tk,te,vk,ve,MAX_FREQ_LOG,0)
     # Empty VO arrays contribute zero bytes.
-    return b"".join([header,wp,*bi_chunks,*tri_chunks])
+    return b"".join([header,wp,*bi_chunks,*tri_chunks,*vo_chunks])
 
 
 def decode_t9ng(raw):
@@ -517,8 +571,8 @@ def decode_t9ng(raw):
     require(ru>=0 and en>=0 and 0<vocab<=INT32_MAX and
             flags==(0 if vocab<=65535 else 1) and 0<wb<=wp and wp==(wb+3)//4*4 and
             all(0<=n<=INT32_MAX for n in (bk,be,tk,te,vk,ve)) and
-            vk==ve==0 and (bk+tk)>0 and math.isfinite(logf) and
-            abs(logf-math.log(15000.0))<1e-6,"T9NG dimensions or VO gate invalid")
+            any((bk,be,tk,te,vk,ve)) and math.isfinite(logf) and
+            abs(logf-math.log(15000.0))<1e-6,"T9NG dimensions or row tables invalid")
     offset=56
     def take(count):
         nonlocal offset
@@ -562,7 +616,6 @@ def decode_t9ng(raw):
         return rows
     br=decode_rows(bk,be,1)
     tr=decode_rows(tk,te,2)
-    # VO sizes already required zero; still consume the exact empty CSR arrays.
     vr=decode_rows(vk,ve,1)
     require(offset==len(raw),"extra T9NG bytes")
     return {"words":words,"bi_rows":br,"tri_rows":tr,"vo_rows":vr,
@@ -585,7 +638,7 @@ def choose_binary(con):
     for attempt in range(6):
         lim={lang:scaled_limits(lang,scale) for lang in LANGS}
         packs=[choose_language(con,lang,lim[lang]) for lang in LANGS]
-        if not any(p[0] or p[1] for p in packs):
+        if not any(p[0] or p[1] or p[2] for p in packs):
             attempts.append({"attempt":attempt+1,"scale":scale,"limits":lim,
                              "outcome":"no_eligible_rows"})
             return None,attempts,"blocked_no_ngram_candidates"
@@ -653,20 +706,32 @@ def file_records(out):
     return records
 
 
-def run(input_dir,output_dir, *, pilot=None):
+def run(input_dir,output_dir, *, pilot=None, vo_adapter="disabled"):
     # Do not resolve symlinks first. G1 checks all ancestors and holds native
     # handles. Trust the operator-owned frozen parent, not a hostile same-UID race.
+    require(vo_adapter in VO_ADAPTERS, "unknown VO adapter")
+    require(vo_adapter=="disabled" or pilot is None,
+            "clean VO adapter is admitted only for synthetic G2 without pilot/real scope")
     root=absolute(input_dir)
     out=absolute(output_dir)
     require(not out.is_relative_to(root),"G3 output may not be under input")
     with safe_directory(root), safe_directory(out.parent):
         require(not out.exists() and not out.is_symlink(),
                 "output must be a new directory under an existing parent")
-        return _run(root,out,pilot)
+        return _run(root,out,pilot,vo_adapter=vo_adapter)
 
 
-def _run(root,out,pilot=None):
+def _run(root,out,pilot=None,vo_adapter="disabled"):
     r,receipt_sha,receipt_size,declared_train,declared_val=read_receipt(root, pilot)
+    vo_enabled=vo_adapter!="disabled"
+    adapter=None
+    vo_dependency_meta=None
+    vo_dictionary_meta=None
+    if vo_enabled:
+        require(pilot is None and r.get("mode")=="synthetic",
+                "clean VO adapter is admitted only for synthetic G2")
+        dependency=vo.verify_dependency()
+        adapter=vo.open_adapter(dependency=dependency)
     with tempfile.TemporaryDirectory(prefix=".g3-scratch-",dir=out.parent) as td, \
          tempfile.TemporaryDirectory(prefix=".g3-publish-",dir=out.parent) as staging:
         tmp=Path(td)
@@ -676,6 +741,23 @@ def _run(root,out,pilot=None):
             try:
                 actual,sources=ingest_train(con,root,r["train_sha256"],r["train_bytes"],declared_train)
                 build_vocab_and_compatible_counts(con)
+                vo_stats=None
+                if adapter is not None:
+                    ru_vocab={row[0] for row in con.execute("SELECT w FROM vocab WHERE lang='ru'")}
+                    rows=iter_verified_train_rows(root,r["train_sha256"],r["train_bytes"])
+                    vo_stats=adapter.collect_compatible(con,rows,ru_vocab)
+                    vo_dependency_meta=adapter.dependency
+                    vo_dictionary_meta=adapter.dictionary_meta
+                    # Release the morphology analyzer/cache and vocab set before packing.
+                    adapter=None
+                    rows=None
+                    ru_vocab=None
+                else:
+                    blocked={"status":"blocked_no_approved_pos_dependency","pair_types":0,
+                             "observations":0,"weighted_units":0,"weighted_count":0.0,
+                             "weight_denominator":vo.VO_WEIGHT_DENOMINATOR,
+                             "selected_keys":0,"selected_entries":0}
+                    vo_stats={"rows_seen":0,"ru":dict(blocked),"en":dict(blocked)}
                 stats=write_counts(con,target)
                 require(sum(stats["forms"][lang]["raw_occurrences"] for lang in LANGS)
                         ==actual["lexical_tokens"]["total"],"raw count reconciliation failed")
@@ -685,11 +767,20 @@ def _run(root,out,pilot=None):
             binary=None
             if pack is not None:
                 raw,gz,meta,attempt,lim=pack
-                require(status=="complete" and len(gz)<=MAX_GZ_BYTES and meta["vo_entries"]==0,
-                        "binary gate failure")
+                require(status=="complete" and len(gz)<=MAX_GZ_BYTES,"binary gate failure")
+                if not vo_enabled:
+                    require(meta["vo_keys"]==0 and meta["vo_entries"]==0,
+                            "VO gate emitted rows while disabled")
+                parsed_for_vo=decode_t9ng(raw)
+                for key,entries in parsed_for_vo["vo_rows"]:
+                    lang=word_lang(key[0])
+                    vo_stats[lang]["selected_keys"]+=1
+                    vo_stats[lang]["selected_entries"]+=len(entries)
                 (target/"ngrams.bin.gz").write_bytes(gz)
                 binary={**meta,"raw_sha256":sha(raw),"gzip_sha256":sha(gz),
                         "gzip_bytes":len(gz),"selected_attempt":attempt,"limits":lim}
+            stats["vo"]={"rows_seen":vo_stats["rows_seen"],
+                          **{lang:dict(vo_stats[lang]) for lang in LANGS}}
             # Check all input identities again before publishing the new output folder.
             require(hash_file(root/"process_receipt.json")== (receipt_sha,receipt_size),
                     "G2 receipt changed before output")
@@ -701,6 +792,46 @@ def _run(root,out,pilot=None):
             for rel in ("scripts/build_ngrams.py","src/engine/04e_binary_ngrams.js"):
                 b=safe_read(repo/rel)
                 references[rel]={"sha256":sha(b),"bytes":len(b),"use":"reference_code_only"}
+            adapter_path=Path(vo.__file__).resolve()
+            adapter_bytes=safe_read(adapter_path)
+            if not vo_enabled:
+                vo_gate=dict(VO_GATE) if pilot is None else {
+                    **VO_GATE, "reason": "No clean, scoped POS/morphology dependency is admitted; VO is disabled."
+                }
+            else:
+                vo_gate={
+                    "status":"enabled_pinned_opencorpora_train_only",
+                    "entries":binary["vo_entries"] if binary is not None else 0,
+                    "enabled":True,
+                    "reason":("RU Verb->Object is computed train-only from verified G2 train rows "
+                              "using pinned pymorphy3 2.0.6 and pymorphy3-dicts-ru 2.4.417150.4580142 "
+                              "OpenCorpora dictionary data (CC BY-SA 3.0). English VO stays blocked "
+                              "without an approved EN POS dependency; synthetic-only scope."),
+                    "scope":{"train_only":True,"synthetic_only":True,"real_unpc_allowed":False,
+                             "validation_parsed":False,"legacy_assets_used":False},
+                    "languages":{
+                        "ru":{**vo_stats["ru"],
+                              "selected_keys":stats["vo"]["ru"]["selected_keys"],
+                              "selected_entries":stats["vo"]["ru"]["selected_entries"]},
+                        "en":{"status":"blocked_no_approved_en_pos_dependency","pair_types":0,
+                              "observations":0,"weighted_units":0,"weighted_count":0.0,
+                              "weight_denominator":vo.VO_WEIGHT_DENOMINATOR,
+                              "selected_keys":0,"selected_entries":0},
+                    },
+                    "dependency":{**vo_dependency_meta,
+                                  "loaded_dictionary_meta":vo_dictionary_meta},
+                    "formula":{"reference":"scripts/build_ngrams.py",
+                               "search_window_tokens":5,
+                               "distance_weight_units_denominator":vo.VO_WEIGHT_DENOMINATOR,
+                               "distance_weight_units":list(vo.VO_DISTANCE_UNITS),
+                               "pmi_min":vo.VO_PMI_MIN,
+                               "strength":"c**0.55 * max(0.5, pmi - 0.8)",
+                               "document_run_script_gap_crossing":False,
+                               "vocabulary":"selected_train_only",
+                               "source_weight":"unit",
+                               "tie_break":"score_desc_then_lexical_asc",
+                               "packing":"global_both_languages_99.5pct_cap_over_200_then_u8_1..255"},
+                }
             result={
                 "schema_version":1,"stage":"G3","mode":r["mode"],"status":status,
                 "production_replacement_allowed":False,"training_allowed":False,
@@ -713,9 +844,7 @@ def _run(root,out,pilot=None):
                          "validation_sha256":r["validation_sha256"],"validation_bytes":r["validation_bytes"],
                          "validation_role":"byte_integrity_only_not_parsed"},
                 "train_counts":actual,"validation_counts_declared_by_g2_unparsed":declared_val,
-                "actual_train_source_usage":sources,"counts":stats,"vo_gate":(VO_GATE if pilot is None else {
-                    **VO_GATE, "reason": "No clean, scoped POS/morphology dependency is admitted; VO is disabled."
-                }),
+                "actual_train_source_usage":sources,"counts":stats,"vo_gate":vo_gate,
                 "dictionary_policy":{"caps":DICT_CAP,"order":"count_desc_then_lexical_asc",
                                      "frequency_kind":"raw_observed_lexical_tokens",
                                      "single_chars":"production_allowed_observed_only",
@@ -729,7 +858,9 @@ def _run(root,out,pilot=None):
                                 "tie_break":"score_desc_then_lexical_asc",
                                 "no_legacy_frequencies_caches_or_overlays":True},
                 "attempts":attempts,"t9ng":binary,"artifacts":file_records(target),
-                "producer":{"sha256":sha(safe_read(Path(__file__))),"references":references},
+                "producer":{"sha256":sha(safe_read(Path(__file__))),
+                            "vo_adapter":{"sha256":sha(adapter_bytes),"bytes":len(adapter_bytes)},
+                            "references":references},
             }
             (target/"ngram_receipt.json").write_bytes(canonical_json(result))
         # Same-parent atomic no-replace publication from G1 (no POSIX overwrite race).
@@ -741,10 +872,12 @@ def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input",required=True,help="verified synthetic G2 output directory")
     parser.add_argument("--output",required=True,help="new G3 candidate directory")
+    parser.add_argument("--vo-adapter",choices=VO_ADAPTERS,default="disabled",
+                        help="disabled (default) or pinned-opencorpora train-only RU Verb->Object")
     args=parser.parse_args(argv)
     try:
-        result=run(args.input,args.output)
-    except (GateError,IntakeError,OSError,sqlite3.Error) as exc:
+        result=run(args.input,args.output,vo_adapter=args.vo_adapter)
+    except (GateError,IntakeError,OSError,sqlite3.Error,vo.AdapterError) as exc:
         print("G3 rejected: "+str(exc))
         return 1
     print("G3 "+result["status"]+"; synthetic only; no training or production replacement")

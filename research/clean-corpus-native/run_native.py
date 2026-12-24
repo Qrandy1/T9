@@ -31,7 +31,7 @@ STAGES = {
     "g3": {"ru_dict.txt.gz", "en_dict.txt.gz", "observed_forms.tsv",
            "raw_bigrams.tsv", "raw_trigrams.tsv", "ngrams.bin.gz", "ngram_receipt.json"},
 }
-CODES = ["intake.py", "process.py", "ngrams.py", "make_fixtures.py", "run_native.py"]
+CODES = ["intake.py", "process.py", "ngrams.py", "vo_adapter.py", "make_fixtures.py", "run_native.py"]
 
 class PipelineError(Exception):
     pass

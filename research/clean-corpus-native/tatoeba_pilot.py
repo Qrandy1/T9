@@ -58,7 +58,7 @@ ALLOWED = ["text_use", "dataset_assembly", "cache_storage",
 DENIED = ["model_training", "morphology_derivation", "distribution",
           "dictionary_distribution", "ngram_distribution", "morphology_distribution",
           "weights_distribution", "dataset_distribution"]
-CODE_FILES = ["intake.py", "process.py", "ngrams.py", "run_native.py",
+CODE_FILES = ["intake.py", "process.py", "ngrams.py", "vo_adapter.py", "run_native.py",
               "tatoeba_pilot.py", "tatoeba_fixture.py", "tatoeba_dev.js", "make_fixtures.py"]
 REPO = native.PARENT
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\Z", re.ASCII)
