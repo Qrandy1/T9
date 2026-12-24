@@ -15213,7 +15213,9 @@
     if (skipForCommonEn) return null;
 
     const tr = transliterateWordToRu(
-      index, lowerQuery, { yoMode: cfg.yoMode, hyphenSupport: cfg.hyphenSupport, protectSlang: opts.protectSlang, fallbackToRules: false }, context
+      // The slang register is a protection list, not a recommendation vocabulary.
+      // Explicit selected-text transliteration retains its own protectSlang option.
+      index, lowerQuery, { yoMode: cfg.yoMode, hyphenSupport: cfg.hyphenSupport, protectSlang: false, fallbackToRules: false }, context
     );
     if (!tr || !tr.word || isIgnored(tr.word, context.ignoredWordsSet) || added.has(tr.word)) return null;
 
