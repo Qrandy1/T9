@@ -2,6 +2,8 @@
 
 ## План до v1.0
 
+> **G2 → RU dictionary → T9RM (24.12):** отдельный [builder](docs/FIREFOX_TRAIN_ONLY_MORPHOLOGY.md) привязан к train-only RU receipt, старый FrequencyWords-derived словарь запрещён; те же pinned OpenCorpora/toolchain, без old V2/embeddings/modern, validation не читается. 6/6 synthetic PASS; full-size synthetic T9RM 233985 B <245 KiB, штатный JS parser PASS. Реальный отдельный scope и качество ещё открыты.
+
 > **G2 → чистые частоты словарей (24.12):** добавлен независимый [builder](docs/FIREFOX_TRAIN_ONLY_DICTIONARIES.md) RU/EN для pinned SCOWL/OpenCorpora + train-only G2, без FrequencyWords, старых словарей и чтения validation. Фиксированная нормализация на 100M lexical tokens; 9/9 synthetic PASS, exact lexical-source CLI smoke RU450k/EN110641 на шести искусственных токенах. Требуется отдельный реальный G2 diagnostic scope и последующий unchanged quality gate; production/права не закрыты.
 
 > **G0/G1, 24.12 — разговорный резерв Tatoeba CC BY 2.0 FR:** приватно измерены 1 514 767 оригинальных предложений, RU 1 230 860 + EN 9 653 042 лексических токенов до G2. Источники и отдельная атрибуция закреплены в [отчёте](docs/CLEAN_CORPUS_TATOEBA_ATTRIBUTED_PILOT.md). Это не train; нужен новый смешанный допуск, глобальный dedup/DEV и split, затем G4. Данные и атрибуция не коммитятся; обучение, замена production и распространение не разрешены этим пилотом.
