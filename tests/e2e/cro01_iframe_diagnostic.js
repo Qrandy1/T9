@@ -1,5 +1,5 @@
 'use strict';
-// CRO-01: use a disposable copy of the exact built extension. No candidate,
+// CRO-01: instrument only the disposable built extension and restore it. No candidate,
 // field text, URL, slot ID, or production source is logged by the trace.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -16,57 +16,44 @@ function replaceOnce(source, old, next) {
 }
 
 function instrument(source) {
-  source=replaceOnce(source,'function ghostStillVisible(target){',`
-function ghostStillVisible(target){
-  const result=cro01OriginalGhostVisible(target);
-  if(cro01TraceKey) console.log('[CRO01] '+JSON.stringify({phase:'ghost-guard',result}));
+  // Avoid layout reads, logging, or guard re-evaluation before native key
+  // processing. Record only actual guard results, then log after dispatch.
+  for(const [name,args,callArgs] of [
+    ['protectedSuggestionViewReady','index=selectedIndex','index'],
+    ['ghostStillVisible','target','target'],
+    ['canAcceptSuggestion','target,index=selectedIndex','target,index'],
+    ['applySuggestion','index,options={}','index,options']
+  ]) {
+    const original='cro01Original_'+name;
+    source=replaceOnce(source,'function '+name+'('+args+'){',`
+function ${name}(${args}){
+  const result=${original}(${callArgs});
+  if(cro01Trace) cro01Trace.guards.push(['${name}',!!result]);
   return result;
 }
-function cro01OriginalGhostVisible(target){`);
-  source=replaceOnce(source,'function canAcceptSuggestion(target,index=selectedIndex){',`
-function canAcceptSuggestion(target,index=selectedIndex){
-  const result=cro01OriginalCanAccept(target,index);
-  if(cro01TraceKey) console.log('[CRO01] '+JSON.stringify({phase:'accept-guard',result:!!result}));
-  return result;
-}
-function cro01OriginalCanAccept(target,index=selectedIndex){`);
-  source=replaceOnce(source,'function applySuggestion(index,options={}){',`
-function applySuggestion(index,options={}){
-  const result=cro01OriginalApply(index,options);
-  if(cro01TraceKey) console.log('[CRO01] '+JSON.stringify({phase:'apply',result:!!result}));
-  return result;
-}
-function cro01OriginalApply(index,options={}){`);
-  return replaceOnce(source, 'function handleKeyDown(event){', `
-let cro01TraceKey=false;
-function cro01State(event, target = activeTarget) {
-  const el = target?.el;
-  const row = listEl && Array.from(listEl.children || []).find(node => privateRowIndex.get(node) === selectedIndex);
-  return {key:event.key, shift:event.shiftKey, trusted:event.isTrusted,
-    nested:window !== window.top, settingsReady, composing, programmatic:isProgrammaticEdit,
-    open:isOpen, suggestionCount:suggestions.length, selectedIndex, request:latestRequestId,
-    targetFocused:!!(target && isTargetFocused(target)), targetMatches:!!(target && activeTarget?.el === el),
-    selection:el?.selectionStart === undefined ? null : [el.selectionStart,el.selectionEnd],
-    inputLength:typeof el?.value === 'string' ? el.value.length : null,
-    contextValid:!!(suggestionContext && suggestionContext()), revision:protectedRevision,
-    paintedRevision:privateDisplayPainted, serial:protectedPaintSerial,
-    ackSerial:paintedProtectedSerial, labelCount:protectedLabels.size,
-    pendingSlots:pendingProtectedSlots.size, paintedSlots:paintedProtectedSlots.size,
-    selectedPainted:!!(row && Array.from(protectedLabels).some(([node,record])=>row.contains(node)&&paintedProtectedSlots.has(record.slot))),
-    frameIntact:protectedFrameIntact(), frameVisible:privateDisplayFrame?.style.visibility === 'visible',
-    channelReady:privateDisplayReady, viewReady:protectedSuggestionViewReady(),
-    popupReady:popupEl?.getAttribute('data-t9-privacy-ready') === 'true',
-    popupOpacity:popupEl ? Number(getComputedStyle(popupEl).opacity) : null,
-    documentFocus:document.hasFocus(), observedAt:Math.round(performance.now()),
-    defaultPrevented:event.defaultPrevented};
+function ${original}(${args}){`);
+  }
+  return replaceOnce(source,'function handleKeyDown(event){',`
+let cro01Trace=null;
+function cro01State(event){
+  const el=activeTarget?.el;
+  return {trusted:event.isTrusted,nested:window!==window.top,settingsReady,composing,
+    programmatic:isProgrammaticEdit,open:isOpen,suggestionCount:suggestions.length,
+    request:latestRequestId,selection:el?.selectionStart===undefined?null:[el.selectionStart,el.selectionEnd],
+    inputLength:typeof el?.value==='string'?el.value.length:null,
+    revision:protectedRevision,paintedRevision:privateDisplayPainted,serial:protectedPaintSerial,
+    ackSerial:paintedProtectedSerial,pendingSlots:pendingProtectedSlots.size,paintedSlots:paintedProtectedSlots.size,
+    frameVisible:privateDisplayFrame?.style.visibility==='visible',channelReady:privateDisplayReady,
+    hasContext:!!suggestionContext,defaultPrevented:event.defaultPrevented};
 }
 function handleKeyDown(event){
-  const trace = event.key === 'Tab' || event.key === 'End' || (event.shiftKey && event.key === 'ArrowLeft');
-  if(!trace) return cro01OriginalKeyDown(event);
-  console.log('[CRO01] '+JSON.stringify({phase:'before',...cro01State(event)}));
-  cro01TraceKey=true;
-  try {return cro01OriginalKeyDown(event);}
-  finally {cro01TraceKey=false;console.log('[CRO01] '+JSON.stringify({phase:'after',...cro01State(event)}));}
+  if(event.key!=='Tab')return cro01OriginalKeyDown(event);
+  const trace={before:cro01State(event),guards:[]};cro01Trace=trace;
+  try{return cro01OriginalKeyDown(event);}
+  finally{
+    cro01Trace=null;trace.after=cro01State(event);
+    queueMicrotask(()=>console.log('[CRO01-KEY] '+JSON.stringify(trace)));
+  }
 }
 function cro01OriginalKeyDown(event){`);
 }
@@ -103,29 +90,28 @@ async function waitMatched(frame, site) {
 async function run(baseUrl, mode) {
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'t9-cro01-'));
   let context;
+  const dir=path.resolve(__dirname,'../../dist/chrome');
+  const file=path.join(dir,'content.js'), original=await fs.readFile(file,'utf8');
   try {
-    const dir=path.join(temp,'extension');
-    await fs.cp(path.resolve(__dirname,'../../dist/chrome'),dir,{recursive:true});
-    const file=path.join(dir,'content.js');
-    await fs.writeFile(file,instrument(await fs.readFile(file,'utf8')));
+    await fs.writeFile(file,instrument(original));
     context=await chromium.launchPersistentContext(path.join(temp,'profile'),{
       headless:false,args:['--headless=new','--disable-extensions-except='+dir,'--load-extension='+dir,
         '--no-first-run','--no-default-browser-check']
     });
     context.on('page',page=>page.on('console',msg=>{
-      if(msg.text().startsWith('[CRO01] ')) console.log(msg.text());
+      if(msg.text().startsWith('[CRO01-KEY] ')) console.log(msg.text());
     }));
     const worker=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker',{timeout:20000});
     const ready=await worker.evaluate(async()=>{
-      await chrome.storage.local.set({learningEnabled:false});
       const idx=await ensureReady();
       if(idx?.symSpellPromise && !idx.symSpellReady) await idx.symSpellPromise;
       return Boolean(idx && idx.totalWords>100000);
     });
     assert.equal(ready,true,'dictionary ready');
+    await worker.evaluate(()=>chrome.storage.local.set({learningEnabled:false}));
     await resizedFrameCases(context,baseUrl,mode==='matched'?waitMatched:null);
   }finally{
-    try{if(context) await context.close();}finally{await fs.rm(temp,{recursive:true,force:true});}
+    try{if(context) await context.close();}finally{await fs.writeFile(file,original);await fs.rm(temp,{recursive:true,force:true});}
   }
 }
 
@@ -133,14 +119,14 @@ async function main(){
   const {server,baseUrl}=await startStaticServer();
   const results={original:[],matched:[]};
   try{
-    for(let i=0;i<5;i++) for(const mode of ['original','matched']){
+    for(let i=0;i<8;i++) for(const mode of ['original','matched']){
       console.log('[CRO01-START]',i,mode);
       try{await run(baseUrl,mode);results[mode].push('PASS');}
       catch(e){results[mode].push('FAIL');console.error('[CRO01-RESULT]',i,mode,e.stack);}
     }
   }finally{server.close();}
   console.log('[CRO01-TOTAL]',JSON.stringify(results));
-  assert.deepEqual(results.matched,Array(5).fill('PASS'));
+  assert.deepEqual(results.matched,Array(8).fill('PASS'));
   // Original results are diagnostic; separate untouched frames-only
   // command still fails if any original strict assertion fails.
 }
