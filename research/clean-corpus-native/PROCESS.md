@@ -10,7 +10,7 @@ From the worktree root:
     python -B research/clean-corpus-native/test_process.py -v
     python -B research/clean-corpus-native/test_process.py --scale 100
 
-Use the installed Python interpreter; no third-party packages. Linux uses python3 and the identical interface. The final small runs were tested on Windows Python 3.14; G2 imports G1's native Linux/Windows safe-directory, safe-file and atomic no-replace helpers without permissive fallback. Linux execution needs independent confirmation. Unsupported platform primitives cause failure rather than unsafe fallback.
+Use the installed Python interpreter; no third-party packages. Linux uses python3 and the identical interface. The final small runs were tested on Windows Python 3.14; G2 imports G1's native Linux/Windows safe-directory, safe-file and atomic no-replace helpers without permissive fallback. Linux was subsequently confirmed (all six G2 tests and large synthetic run); see [native pipeline report](../../docs/CLEAN_CORPUS_NATIVE_PIPELINE_REPORT.md). Unsupported platform primitives cause failure rather than unsafe fallback.
 
 The output contains exactly train.jsonl, validation.jsonl, process_receipt.json (canonical sorted-key UTF-8, LF terminated). Rows carry source_id, revision, doc_id, declared_family_id, family_id, lang, source_sha256, tokens, token_runs, split. Scoped identity is (source_id, revision, doc_id, lang); translations can share source/doc/revision, not language. family_id is a SHA-256 connected-component ID. tokens are flattened lexical forms; token_runs preserves punctuation/dropped-token gaps. Consumers must not count N-grams across run or language boundaries. No raw text is published.
 
