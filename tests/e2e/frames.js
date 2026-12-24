@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const {privateText} = require('./private_display');
 
-async function textareaKeys(frame, kb, label) {
+async function textareaKeys(frame, kb, label, beforeAccept = null) {
   const editor = frame.locator('#editor');
   const ghost = frame.locator('#ru-t9-extension-host .is-open[data-ghost-mode="inline"] .is-active .t9-word');
   const verify = async (text, start = text.length, end = text.length) => {
@@ -29,12 +29,14 @@ async function textareaKeys(frame, kb, label) {
   await kb.press('End');
   await ghost.waitFor({state:'visible', timeout:5000});
   const word = await privateText(frame, ghost);
+  if (beforeAccept) await beforeAccept(frame, 'selection-End-Tab');
   await kb.press('Tab');
   await verify(word + ' ');
   await kb.press('Backspace');
   await verify('прогр');
   await type('доброго ');
   assert.equal(await privateText(frame, ghost), 'времени суток');
+  if (beforeAccept) await beforeAccept(frame, 'next-word');
   await kb.press('Control+ArrowRight');
   await verify('доброго времени ');
   console.log('[PASS] Escape, selection, Tab, Backspace and Ctrl+Right', label);
@@ -73,7 +75,7 @@ async function shadowKeys(page, baseUrl) {
 }
 
 // A widget mounts in a 1px iframe and gets its final width later.
-async function resizedFrameCases(context, baseUrl) {
+async function resizedFrameCases(context, baseUrl, beforeAccept = null) {
   const page = await context.newPage();
   try {
     await page.goto(baseUrl + '/textarea.html');
@@ -108,6 +110,7 @@ async function resizedFrameCases(context, baseUrl) {
       assert.match(word, /^прогр.+/);
       const expected = word + ' ';
       assert.deepEqual(await read(), ['прогр', 5, 5]);
+      if (beforeAccept) await beforeAccept(child, 'initial-Tab');
       await kb.press('Tab');
       assert.deepEqual(await read(), [expected, expected.length, expected.length]);
       await kb.press('Control+z');
@@ -115,7 +118,7 @@ async function resizedFrameCases(context, baseUrl) {
       await kb.press('Control+Shift+z');
       assert.deepEqual(await read(), [expected, expected.length, expected.length]);
       console.log('[PASS] E2 resized iframe, inline Ghost, Tab, undo and redo', host);
-      await textareaKeys(child, kb, host + ' iframe');
+      await textareaKeys(child, kb, host + ' iframe', beforeAccept);
     }
   } finally { await page.close(); }
 }

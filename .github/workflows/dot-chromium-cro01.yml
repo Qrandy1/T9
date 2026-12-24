@@ -1,0 +1,52 @@
+name: T9 CRO-01 iframe native Tab diagnostic
+on:
+  push:
+    branches:
+      - test/dot-chromium-cro01
+    paths:
+      - .github/workflows/dot-chromium-cro01.yml
+      - tests/e2e/cro01_iframe_diagnostic.js
+      - tests/e2e/frames.js
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 15
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Confirm baseline runtime and install bundled Chromium
+        id: prepare
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          Write-Host "Diagnostic checkout: $(git rev-parse HEAD); baseline: 6cd999906db2d96218af733d7e5e5668f030fcc0"
+          git diff --exit-code 6cd999906db2d96218af733d7e5e5668f030fcc0 HEAD -- src content.js background.js engine.js options.js data build.js manifest.json manifest.chrome.json package.json package-lock.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node node_modules/playwright/cli.js install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build.js chrome
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check_release_package.js --target chrome
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $browser = node -p "require('playwright').chromium.executablePath()"
+          Write-Host "Chromium: $((Get-Item -LiteralPath $browser).VersionInfo.ProductVersion)"
+      - name: Original strict frames-only assertions
+        id: original
+        timeout-minutes: 5
+        shell: pwsh
+        run: node tests/e2e/run_e2e.js --frames-only
+      - name: Trace natural and acknowledged private display paths
+        if: always() && steps.prepare.outcome == 'success'
+        timeout-minutes: 6
+        shell: pwsh
+        run: node tests/e2e/cro01_iframe_diagnostic.js
