@@ -11,11 +11,11 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import re
 
-from intake import (PUBLISHER_FILES, PUBLISHER_SCOPES, MAX_DECODED, MAX_METADATA,
+from intake import (PUBLISHER_REAL_SOURCE, PUBLISHER_FILES, PUBLISHER_SCOPES, MAX_DECODED, MAX_METADATA,
                     IntakeError, canonical, exact, check, sha, json_value)
 
 G0_REVISION = "306672d0b8dd4139207ccb7037d3dd131e8629c7"
-SOURCE = "tatoeba-cc0-ru-en-2026-12-19"
+SOURCE = PUBLISHER_REAL_SOURCE
 LICENSE = "CC0-1.0"
 BASE_URL = "https://downloads.tatoeba.org/exports/per_language/"
 SNAPSHOT = "2026-12-19"

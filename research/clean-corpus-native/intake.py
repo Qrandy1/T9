@@ -46,6 +46,9 @@ SPECS = {
 # Separate exact publisher-shaped synthetic lane. Preserve the old synthetic
 # fixture catalog/receipts; do not make real source IDs admissible here.
 PUBLISHER_SOURCE = "synthetic-tatoeba-publisher-cc0"
+# Real identity is NOT in ALL_SPECS; it can only be used by the separately
+# authorized real quarantine entry point.
+PUBLISHER_REAL_SOURCE = "tatoeba-cc0-ru-en-2026-12-19"
 PUBLISHER_SCOPES = ["text_use", "dataset_assembly", "cache_storage",
                     "dictionary_derivation", "ngram_derivation"]
 PUBLISHER_CAP = 250_000
@@ -540,7 +543,7 @@ class SourceWriter:
             "doc_id": doc_id, "family_id": family, "lang": lang, "text": text,
             "source_sha256": self.src["artifacts"][role]["sha256"],
         }
-        if self.src["source_id"] == PUBLISHER_SOURCE:
+        if self.src["source_id"] in (PUBLISHER_SOURCE, PUBLISHER_REAL_SOURCE):
             row["last_modified"] = publisher_date(last_modified)
         else:
             check(last_modified is None, "unexpected publisher metadata")
@@ -615,8 +618,8 @@ def publisher_date(value):
     return value  # preserve literal metadata; do not infer a timezone
 
 
-def _stream_publisher_fixture(base, src, writer):
-    """Four exact member roles on invented data; never an operational real source."""
+def stream_publisher_members(base, src, writer):
+    """Parse four exact roles; caller must independently verify its admission mode."""
     db = writer.db
     db.execute("CREATE TABLE publisher_bases(id TEXT PRIMARY KEY, lang TEXT NOT NULL, "
                "parent TEXT NOT NULL) WITHOUT ROWID")
@@ -691,7 +694,7 @@ def _stream_local(base, src, writer):
 
 ADAPTERS = {
     "tatoeba_cc0": _stream_tatoeba,
-    "tatoeba_publisher_fixture": _stream_publisher_fixture,
+    "tatoeba_publisher_fixture": stream_publisher_members,
     "un_parallel": _stream_un,
     "project_local": _stream_local,
 }
