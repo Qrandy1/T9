@@ -1,0 +1,32 @@
+{
+  "checkout": {
+    "commit": "7e285c2abae1df9504a5accb3ac99ee449257682",
+    "tree": "c9d1538f85eb9960b50ee1ecbc2ae6c0f816f46d"
+  },
+  "publishedEquivalentCommit": "97739be2b8e238bea39293dd35dd95ff10b6b07b",
+  "strictExit": 1,
+  "outputExists": false,
+  "gate": {
+    "integrity": [],
+    "rights": [
+      "data/bigrams.json",
+      "data/en_dict.txt.gz",
+      "data/modern_dict.json",
+      "data/neural_lm.bin.gz",
+      "data/ngrams.bin.gz",
+      "data/ru_dict.txt.gz",
+      "data/ru_morph.bin.gz",
+      "data/slang_dict.json",
+      "data/starter_trigrams.json",
+      "emoji.js",
+      "icons/icon-128.png",
+      "icons/icon-48.png",
+      "originalCodeAndAssets",
+      "thirdPartyRightsAndLicenseScopes",
+      "actualCorpusAndModelLineage",
+      "noticesInBothPackages",
+      "releaseOwnerApproval"
+    ],
+    "checked": 12
+  }
+}

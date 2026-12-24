@@ -1,0 +1,377 @@
+{
+  "schema": "t9-resource-smoke-fixture-source-binding-1",
+  "productionRuntimeInventory": {
+    "previous_release_chain": {
+      "background.js": "8769e45c88019e9777e85ddf346a407b6c0e3b9fe4f76d4629b50c98c11bfd2d",
+      "content.js": "12bda6c9d51c1b2331d96a3e2bd26b6a769924c5888f7d16de7891d2bcee7289",
+      "data/bigrams.json": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73",
+      "data/en_dict.txt.gz": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+      "data/modern_dict.json": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe",
+      "data/neural_lm.bin.gz": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+      "data/ngrams.bin.gz": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+      "data/ru_dict.txt.gz": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db",
+      "data/ru_morph.bin.gz": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+      "data/slang_dict.json": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87",
+      "data/starter_trigrams.json": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9",
+      "emoji.js": "e79f887ab5c8cd549b5b0742c8dadf4dcf76476f1ebfe5d8a30da90d6932bb88",
+      "engine.js": "15e5e5b46091c0d904f8eead0bda9305329f12bd12e0fa0e7d21853210e9d80c",
+      "icons/icon-128.png": "48b6566b0395f43be7a13a9cb305f1316d3d8a68b0d2080ca859cb3fa9a9e0e2",
+      "icons/icon-48.png": "59ea745c9e83b6151699ea39efaeb708396d058eced9d558211cec1192ec9609",
+      "languages.js": "6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94",
+      "manifest.json": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+      "options.css": "aea748ea8ed082d6704b849c8b098f2da0eed11d0b1f0e09b36557a768b3c734",
+      "options.html": "0480e1a56a1844fd1b1a5e578520a9058ba12cd94cd7e60fc9fc04b705c4549e",
+      "options.js": "adf306a32a5bfdfa6741ca9817c50aa18cbb9cf7c9df8c08dcb1df2465ecb153",
+      "popup.css": "f1151a632de4031808cd235727a604152a697233b3ab21fce2abdb14ed7b4c5f",
+      "popup.html": "080bc114c6d092fc76a90df404a12e62e777ac4b75f1ef65f1be9b59e2c202ad",
+      "popup.js": "194c67c4c668d2ea281a9a34053873cb483bfe158d197d27c61ec52540b334e3",
+      "privacy-display.html": "b55182cefae55286b16f71f7c8bc38720450a9ad2343ea57055b2665b6d6fa8e",
+      "privacy-display.js": "ae885070e418122144da746d10739bf92a35265fc755a9b2961810e7e89f2a9a",
+      "settings.js": "0d9a009aaaed45e535cd7bd9fa4855f4406ebf6ec2ae12df0382e658c227dee3"
+    },
+    "delivered_candidate": {
+      "background.js": "1265c8b36150f70766a605d62ea7c3d35ab25a3020f9f3570d6cd986102e5a4f",
+      "content.js": "12bda6c9d51c1b2331d96a3e2bd26b6a769924c5888f7d16de7891d2bcee7289",
+      "data/bigrams.json": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73",
+      "data/en_dict.txt.gz": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+      "data/modern_dict.json": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe",
+      "data/neural_lm.bin.gz": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+      "data/ngrams.bin.gz": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+      "data/ru_dict.txt.gz": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db",
+      "data/ru_morph.bin.gz": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+      "data/slang_dict.json": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87",
+      "data/starter_trigrams.json": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9",
+      "emoji.js": "e79f887ab5c8cd549b5b0742c8dadf4dcf76476f1ebfe5d8a30da90d6932bb88",
+      "engine.js": "b86689ec26179acb5e6effba3a2b097ab12bd434d0beb669cc0507712363b689",
+      "icons/icon-128.png": "48b6566b0395f43be7a13a9cb305f1316d3d8a68b0d2080ca859cb3fa9a9e0e2",
+      "icons/icon-48.png": "59ea745c9e83b6151699ea39efaeb708396d058eced9d558211cec1192ec9609",
+      "languages.js": "6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94",
+      "manifest.json": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+      "options.css": "aea748ea8ed082d6704b849c8b098f2da0eed11d0b1f0e09b36557a768b3c734",
+      "options.html": "0480e1a56a1844fd1b1a5e578520a9058ba12cd94cd7e60fc9fc04b705c4549e",
+      "options.js": "adf306a32a5bfdfa6741ca9817c50aa18cbb9cf7c9df8c08dcb1df2465ecb153",
+      "popup.css": "f1151a632de4031808cd235727a604152a697233b3ab21fce2abdb14ed7b4c5f",
+      "popup.html": "080bc114c6d092fc76a90df404a12e62e777ac4b75f1ef65f1be9b59e2c202ad",
+      "popup.js": "194c67c4c668d2ea281a9a34053873cb483bfe158d197d27c61ec52540b334e3",
+      "privacy-display.html": "b55182cefae55286b16f71f7c8bc38720450a9ad2343ea57055b2665b6d6fa8e",
+      "privacy-display.js": "ae885070e418122144da746d10739bf92a35265fc755a9b2961810e7e89f2a9a",
+      "settings.js": "0d9a009aaaed45e535cd7bd9fa4855f4406ebf6ec2ae12df0382e658c227dee3"
+    }
+  },
+  "fixtures": {
+    "legacy": {
+      "files": 26,
+      "identical": [
+        "background.js",
+        "content.js",
+        "emoji.js",
+        "engine.js",
+        "icons/icon-128.png",
+        "icons/icon-48.png",
+        "languages.js",
+        "options.css",
+        "options.html",
+        "options.js",
+        "popup.css",
+        "popup.html",
+        "popup.js",
+        "privacy-display.html",
+        "privacy-display.js",
+        "settings.js"
+      ],
+      "changed": {
+        "data/bigrams.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73",
+          "fixtureSha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        "data/en_dict.txt.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+          "fixtureSha256": "e934f9b1f0d49776e283e56dd4cdced8cb5ae6b98f3fbed2d3e974185dd1a833"
+        },
+        "data/modern_dict.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe",
+          "fixtureSha256": "402137d26baaaa3277557c89c8803d836e167e01381f724048c8f48033dd9140"
+        },
+        "data/neural_lm.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+          "fixtureSha256": "2b2d6b9d7c7f683f776bdf5ac03770dc516f4f941f45825f5980c5e104f5d571"
+        },
+        "data/ngrams.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+          "fixtureSha256": "07fa23a274690d08b78afe5a8c99743cc14156bef0dadb99a2f51dbc6b296277"
+        },
+        "data/ru_dict.txt.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db",
+          "fixtureSha256": "f626ee4df43f5a3263815b312051eace8abbf44f272a4b0f4116f5b461fe916c"
+        },
+        "data/ru_morph.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+          "fixtureSha256": "093a327367d99243b50be26562e5788f64b03607a90129ab68e4a92b9ebf434b"
+        },
+        "data/slang_dict.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87",
+          "fixtureSha256": "138fd5bc40d92bc7374cfb4084fe2058ab049305a5d009caf5475363426461bd"
+        },
+        "data/starter_trigrams.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9",
+          "fixtureSha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        "manifest.json": {
+          "category": "fixture-version-and-json-format-only",
+          "sourceSha256": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+          "fixtureSha256": "93438566bf2743bbb0b144212c464d5df93cffa46a361b7600c7e292fb5d23a4"
+        }
+      },
+      "nonResourceRuntimeMatches": true,
+      "backgroundCodeSha256WithoutGeneratedFingerprint": "8769e45c88019e9777e85ddf346a407b6c0e3b9fe4f76d4629b50c98c11bfd2d"
+    },
+    "a": {
+      "files": 26,
+      "identical": [
+        "content.js",
+        "emoji.js",
+        "engine.js",
+        "icons/icon-128.png",
+        "icons/icon-48.png",
+        "languages.js",
+        "options.css",
+        "options.html",
+        "options.js",
+        "popup.css",
+        "popup.html",
+        "popup.js",
+        "privacy-display.html",
+        "privacy-display.js",
+        "settings.js"
+      ],
+      "changed": {
+        "background.js": {
+          "category": "generated-resource-fingerprint-line-only",
+          "sourceSha256": "1265c8b36150f70766a605d62ea7c3d35ab25a3020f9f3570d6cd986102e5a4f",
+          "fixtureSha256": "2dac865363e2f6aeaa1dd9b11267936c1b9d451bb1d87eebe780664f3e0ef24a"
+        },
+        "data/bigrams.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73",
+          "fixtureSha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        "data/en_dict.txt.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+          "fixtureSha256": "e934f9b1f0d49776e283e56dd4cdced8cb5ae6b98f3fbed2d3e974185dd1a833"
+        },
+        "data/modern_dict.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe",
+          "fixtureSha256": "402137d26baaaa3277557c89c8803d836e167e01381f724048c8f48033dd9140"
+        },
+        "data/neural_lm.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+          "fixtureSha256": "2b2d6b9d7c7f683f776bdf5ac03770dc516f4f941f45825f5980c5e104f5d571"
+        },
+        "data/ngrams.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+          "fixtureSha256": "07fa23a274690d08b78afe5a8c99743cc14156bef0dadb99a2f51dbc6b296277"
+        },
+        "data/ru_dict.txt.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db",
+          "fixtureSha256": "f626ee4df43f5a3263815b312051eace8abbf44f272a4b0f4116f5b461fe916c"
+        },
+        "data/ru_morph.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+          "fixtureSha256": "093a327367d99243b50be26562e5788f64b03607a90129ab68e4a92b9ebf434b"
+        },
+        "data/slang_dict.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87",
+          "fixtureSha256": "138fd5bc40d92bc7374cfb4084fe2058ab049305a5d009caf5475363426461bd"
+        },
+        "data/starter_trigrams.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9",
+          "fixtureSha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        "manifest.json": {
+          "category": "fixture-version-and-json-format-only",
+          "sourceSha256": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+          "fixtureSha256": "fa90abb9b9456c2946643adbd49da4e3a6e81799723686749c59cef796ff5469"
+        }
+      },
+      "nonResourceRuntimeMatches": true,
+      "backgroundCodeSha256WithoutGeneratedFingerprint": "047563f0e9b2fb61f64218f5398ee29403514c386d7a24757b99f23d42945105"
+    },
+    "b": {
+      "files": 26,
+      "identical": [
+        "content.js",
+        "emoji.js",
+        "engine.js",
+        "icons/icon-128.png",
+        "icons/icon-48.png",
+        "languages.js",
+        "options.css",
+        "options.html",
+        "options.js",
+        "popup.css",
+        "popup.html",
+        "popup.js",
+        "privacy-display.html",
+        "privacy-display.js",
+        "settings.js"
+      ],
+      "changed": {
+        "background.js": {
+          "category": "generated-resource-fingerprint-line-only",
+          "sourceSha256": "1265c8b36150f70766a605d62ea7c3d35ab25a3020f9f3570d6cd986102e5a4f",
+          "fixtureSha256": "93242cf7b39722f2b0d5035ea6389fde2b075157d52ba294c207c9bfa12d5502"
+        },
+        "data/bigrams.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73",
+          "fixtureSha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        "data/en_dict.txt.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+          "fixtureSha256": "f042420ab2b9f09ea0a381a16dd77e24b8aad97b8c739c8dcfea71767842d6bd"
+        },
+        "data/modern_dict.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe",
+          "fixtureSha256": "402137d26baaaa3277557c89c8803d836e167e01381f724048c8f48033dd9140"
+        },
+        "data/neural_lm.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+          "fixtureSha256": "02f8d6e85d6b57cac220dc57d685504a2db3804e76b4a93ae72932351c8454c0"
+        },
+        "data/ngrams.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+          "fixtureSha256": "f349ac5b5eb4547aeadeb28c15e05a2c44fc752a5f3e24847a0f59b06bd78945"
+        },
+        "data/ru_dict.txt.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db",
+          "fixtureSha256": "a28991f682035a00e0ec0f2ac773bce0e9e833a483b781256f99d500b27773a8"
+        },
+        "data/ru_morph.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+          "fixtureSha256": "f0a0c54cfbb841758fbe379a5b7f0cd9f78955be2f2da9cdd3afd9382a791053"
+        },
+        "data/slang_dict.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87",
+          "fixtureSha256": "138fd5bc40d92bc7374cfb4084fe2058ab049305a5d009caf5475363426461bd"
+        },
+        "data/starter_trigrams.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9",
+          "fixtureSha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        "manifest.json": {
+          "category": "fixture-version-and-json-format-only",
+          "sourceSha256": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+          "fixtureSha256": "fe5255aba387aea15ea7aeac01f015b5dde15e6e7eaa1fdd9716756f2aa71c5b"
+        }
+      },
+      "nonResourceRuntimeMatches": true,
+      "backgroundCodeSha256WithoutGeneratedFingerprint": "047563f0e9b2fb61f64218f5398ee29403514c386d7a24757b99f23d42945105"
+    },
+    "c": {
+      "files": 26,
+      "identical": [
+        "content.js",
+        "emoji.js",
+        "engine.js",
+        "icons/icon-128.png",
+        "icons/icon-48.png",
+        "languages.js",
+        "options.css",
+        "options.html",
+        "options.js",
+        "popup.css",
+        "popup.html",
+        "popup.js",
+        "privacy-display.html",
+        "privacy-display.js",
+        "settings.js"
+      ],
+      "changed": {
+        "background.js": {
+          "category": "generated-resource-fingerprint-line-only",
+          "sourceSha256": "1265c8b36150f70766a605d62ea7c3d35ab25a3020f9f3570d6cd986102e5a4f",
+          "fixtureSha256": "d237f73195feeef41819fb9f139a18065aed3c589abfacef7835ec305444a8fb"
+        },
+        "data/bigrams.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73",
+          "fixtureSha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        "data/en_dict.txt.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+          "fixtureSha256": "8dfadb42fecdc7a4295021fea198bdeaa807f8191828c00692fac2b2b860a747"
+        },
+        "data/modern_dict.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe",
+          "fixtureSha256": "402137d26baaaa3277557c89c8803d836e167e01381f724048c8f48033dd9140"
+        },
+        "data/neural_lm.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+          "fixtureSha256": "02f8d6e85d6b57cac220dc57d685504a2db3804e76b4a93ae72932351c8454c0"
+        },
+        "data/ngrams.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+          "fixtureSha256": "f349ac5b5eb4547aeadeb28c15e05a2c44fc752a5f3e24847a0f59b06bd78945"
+        },
+        "data/ru_dict.txt.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db",
+          "fixtureSha256": "037c17e277a6ce4f3ab99c4740b587fae9bbb8a92cf309262c26e212c4075bfd"
+        },
+        "data/ru_morph.bin.gz": {
+          "category": "synthetic-resource",
+          "sourceSha256": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+          "fixtureSha256": "f0a0c54cfbb841758fbe379a5b7f0cd9f78955be2f2da9cdd3afd9382a791053"
+        },
+        "data/slang_dict.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87",
+          "fixtureSha256": "138fd5bc40d92bc7374cfb4084fe2058ab049305a5d009caf5475363426461bd"
+        },
+        "data/starter_trigrams.json": {
+          "category": "synthetic-resource",
+          "sourceSha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9",
+          "fixtureSha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        "manifest.json": {
+          "category": "fixture-version-and-json-format-only",
+          "sourceSha256": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+          "fixtureSha256": "69c07503da8d3ecbb92d97063fa0bd582a73ed95555099a8b1e61086a21fd8df"
+        }
+      },
+      "nonResourceRuntimeMatches": true,
+      "backgroundCodeSha256WithoutGeneratedFingerprint": "047563f0e9b2fb61f64218f5398ee29403514c386d7a24757b99f23d42945105"
+    }
+  },
+  "officialBrowserArchiveSha256": "0bba1f8c3c0187f1a1fff7de07ff4eb25a6524eb8ed2de8d638a2eed1e310d1a",
+  "buildPreparationNote": "First isolated build failed because esbuild was not on module lookup path; used candidate already-installed locked dependencies through NODE_PATH (no dependency change). No browser ran on that failed preparation."
+}

@@ -1,0 +1,55 @@
+Excluded due to sealed/research dependencies (not run): test_stage16_7_metrics_and_protocol.js, test_relevance_and_perf.js, test_autocorrect_safety_i.js
+Running static check + 45 test suites (parallel, workers=2)...
+[PASS] build.js check (448 ms)
+[PASS] test_semantic_embeddings.js (24267 ms)
+[FAIL] test_neural_reranker.js (1116 ms) [exit 1]
+[PASS] test_v098_context.js (27286 ms)
+[PASS] test_usage_metrics.js (17695 ms)
+[PASS] test_v10_ios_engine.js (16873 ms)
+[PASS] test_v097_polish.js (11563 ms)
+[PASS] test_ru_morphology.js (16842 ms) [known failures: 2]
+[PASS] test_personal_heatmap_engine.js (9627 ms)
+[PASS] test_mobile_t9_ux.js (16168 ms)
+[PASS] test_stress_and_join_dedup.js (11374 ms)
+[PASS] test_autocorrect_v2_content.js (12030 ms)
+[PASS] test_calc_translit_stats.js (7120 ms)
+[PASS] test_settings_full.js (6691 ms)
+[PASS] test_regressions_and_popup.js (11721 ms)
+[PASS] test_mobile_t9_sprint.js (16440 ms)
+[PASS] test_phase2_edit_selection_editors.js (8576 ms)
+[PASS] test_editor_ux_hardening.js (8826 ms)
+[PASS] test_slang_and_live_speech.js (6966 ms)
+[PASS] test_adaptive_and_history.js (11090 ms)
+[PASS] test_autocorrect_v2_engine.js (3206 ms)
+[PASS] test_profile_privacy_rollback.js (53419 ms)
+[PASS] test_acknowledged_private_text.js (97 ms)
+[PASS] test_stage17_5_punctuation_control.js (52811 ms)
+[PASS] test_background_cleanup.js (5466 ms)
+[PASS] test_background_data_minimization.js (13276 ms)
+[PASS] test_cancelled_ce_fallback.js (381 ms)
+[PASS] test_content_bundle_budget.js (189 ms)
+[PASS] test_content_privacy_context.js (3194 ms)
+[PASS] test_content_privacy_host.js (8289 ms)
+[PASS] test_first_run_consent.js (543 ms)
+[PASS] test_formatted_input_contract.js (242 ms)
+[PASS] test_background_private_isolation.js (23056 ms)
+[PASS] test_ghost_geometry_oracle.js (91 ms)
+[PASS] test_incognito_renderer_target.js (238 ms)
+[PASS] test_ghost_display.js (3972 ms)
+[PASS] test_release_package.js (3146 ms)
+[PASS] test_release_preflight.js (1354 ms)
+[PASS] test_release_provenance.js (178 ms)
+[PASS] test_resource_cache_identity.js (564 ms)
+[PASS] test_protected_renderer_fail_closed.js (8682 ms)
+[PASS] test_stage19_e4_perf.js (436 ms)
+[PASS] test_speed_documents.js (6345 ms)
+[PASS] test_training_ngram_manifest.js (1217 ms)
+[PASS] test_stage20_profile_migration.js (7495 ms)
+[PASS] test_typing_speed.js (6934 ms)
+FAILED: 1/45 test suites (test_neural_reranker.js) in 226.59 s
+First run exit1 only test_neural_reranker.js expected warm scoring <1 ms parallel threshold; actual 1.226 ms. No criterion changed. 2 previously registered known failures observed in completed suites.
+One isolated targeted rerun of unchanged suite: exit0, original strict serial limit <0.25ms.
+Warm cached=0.0409 ms, cold p50=6.241 ms, cold avg=6.741 ms, incKv=1.447 ms.
+IDB snapshot wakeup=95.8 ms, gzip model fetches=0; ALL NEURAL RERANKER TESTS PASSED.
+One historic registered known failure neural_compose_please_send (total three known-failure records observed across completed suites).
+No threshold/code changes and no further broad rerun; 44/45 initial, 1/1 targeted isolated pass; 45 selected suites observed PASS at least once, 3/48 unrun.
