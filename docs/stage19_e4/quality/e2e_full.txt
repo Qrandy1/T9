@@ -1,0 +1,103 @@
+[E2E Fixtures] Built tests\e2e\dist\prosemirror.bundle.js (469.2 KB)
+[PASS] Ghost wrapping, nested scroll, resize, zoom and hidden keys textarea
+[CRO03-NATIVE] contenteditable soft wrap {"errors":{"caretDx":-0.015625,"caretDy":0,"lineDx":0,"lineDy":0,"dx":-0.015625,"dy":0},"rendered":{"slotDx0":0,"slotDy0":0,"renderedDx":-0.015625,"renderedDy":0}}
+[CRO03-NATIVE] contenteditable hard break {"errors":{"caretDx":-0.015625,"caretDy":0,"lineDx":0,"lineDy":0,"dx":-0.015625,"dy":0},"rendered":{"slotDx0":0,"slotDy0":0,"renderedDx":-0.015625,"renderedDy":0,"slotDx1":0,"slotDy1":0}}
+[CRO03-NATIVE] contenteditable nested scroll {"errors":{"caretDx":-0.015625,"caretDy":0,"lineDx":0,"lineDy":0,"dx":-0.015625,"dy":0},"rendered":{"slotDx0":0,"slotDy0":0,"renderedDx":-0.015625,"renderedDy":0,"slotDx1":0,"slotDy1":0}}
+[CRO03-NATIVE] contenteditable resize {"errors":{"caretDx":-0.015625,"caretDy":0,"lineDx":0,"lineDy":0,"dx":-0.015625,"dy":0},"rendered":{"slotDx0":0,"slotDy0":0,"renderedDx":-0.015625,"renderedDy":0,"slotDx1":0,"slotDy1":0}}
+[CRO03-NATIVE] contenteditable field resize {"errors":{"caretDx":-0.015625,"caretDy":0,"lineDx":0,"lineDy":0,"dx":-0.015625,"dy":0},"rendered":{"slotDx0":0,"slotDy0":0,"renderedDx":-0.015625,"renderedDy":0,"slotDx1":0,"slotDy1":0}}
+[CRO03-NATIVE] contenteditable 125% {"errors":{"caretDx":-0.015625,"caretDy":0,"lineDx":-0.5,"lineDy":-0.5,"dx":-0.015625,"dy":0},"rendered":{"slotDx0":0,"slotDy0":0,"renderedDx":-0.015625,"renderedDy":-0.5,"slotDx1":0,"slotDy1":0}}
+[PASS] Ghost wrapping, nested scroll, resize, zoom and hidden keys contenteditable
+[PASS] Ghost wrapping, nested scroll, resize, zoom and hidden keys textarea (open shadow root)
+[PASS] Escape, selection, Tab, Backspace and Ctrl+Right open Shadow DOM
+[PASS] Six layout bursts with and without a following word textarea
+[PASS] Six layout bursts with and without a following word contenteditable
+[PASS] Ghost typing {"kind":"textarea","pace":50,"actual":49.8,"n":18,"p95":31,"gaps":5,"blankFrames":45,"withdrawn":[]}
+[PASS] Ghost typing {"kind":"textarea","pace":60,"actual":59.7,"n":18,"p95":25,"gaps":5,"blankFrames":37,"withdrawn":[]}
+[PASS] Ghost typing {"kind":"textarea","pace":70,"actual":69.6,"n":18,"p95":17,"gaps":5,"blankFrames":32,"withdrawn":[]}
+[PASS] Ghost typing {"kind":"textarea","pace":100,"actual":99.1,"n":18,"p95":20,"gaps":5,"blankFrames":23,"withdrawn":[]}
+[PASS] Ghost typing {"kind":"contenteditable","pace":50,"actual":49.7,"n":18,"p95":18,"gaps":5,"blankFrames":44,"withdrawn":[]}
+[PASS] Ghost typing {"kind":"contenteditable","pace":60,"actual":59.7,"n":18,"p95":19,"gaps":5,"blankFrames":36,"withdrawn":[]}
+[PASS] Ghost typing {"kind":"contenteditable","pace":70,"actual":70,"n":18,"p95":18,"gaps":5,"blankFrames":32,"withdrawn":[]}
+[PASS] Ghost typing {"kind":"contenteditable","pace":100,"actual":98.8,"n":18,"p95":46,"gaps":5,"blankFrames":22,"withdrawn":[]}
+[PASS] DOM, model, serialization and history prosemirror Tab
+[PASS] DOM, model, serialization and history prosemirror Space
+[PASS] Escape, selection, prefix undo and Ctrl+Right prosemirror
+[PASS] DOM, model, serialization and history slate Tab
+[PASS] DOM, model, serialization and history slate Space
+[PASS] Escape, selection, prefix undo and Ctrl+Right slate
+[PASS] DOM, model, serialization and history react Tab
+[PASS] DOM, model, serialization and history react Space
+[PASS] Escape, selection, prefix undo and Ctrl+Right react
+[PASS] DOM, model, serialization and history quill Tab
+[PASS] DOM, model, serialization and history quill Space
+[PASS] Escape, selection, prefix undo and Ctrl+Right quill
+[PASS] B4 two tabs, both orders, 5 cache pairs
+[PASS] E2 resized iframe, inline Ghost, Tab, undo and redo 127.0.0.1
+[PASS] Escape, selection, Tab, Backspace and Ctrl+Right 127.0.0.1 iframe
+[PASS] E2 resized iframe, inline Ghost, Tab, undo and redo localhost
+[PASS] Escape, selection, Tab, Backspace and Ctrl+Right localhost iframe
+[PASS] A1 textarea
+[PASS] A1 contenteditable
+[PASS] A1 prosemirror
+[PASS] A2 case contenteditable
+[PASS] A2 layout contenteditable
+[PASS] A2 fix contenteditable
+[PASS] A2 case prosemirror
+[PASS] A2 layout prosemirror
+[PASS] A2 fix prosemirror
+[PASS] A2 case complex-no-atom prosemirror
+[PASS] A2 layout complex-no-atom prosemirror
+[PASS] A2 fix complex-no-atom prosemirror
+[PASS] A3 Tab slate
+[PASS] A3 Space slate
+[PASS] B5+B6 Space and selection textarea
+[PASS] A1 fast textarea
+[PASS] A1 click textarea
+[PASS] A1 Alt+2 textarea
+[PASS] A1 ArrowRight textarea
+[PASS] A1 Tab textarea
+[PASS] A1 IME textarea
+[PASS] A1 paste textarea
+[PASS] A1 focus textarea
+[PASS] A1 clipboard textarea
+[PASS] A1 composition textarea
+[PASS] A2 delayed fix textarea
+[PASS] A1 reorder textarea
+[PASS] B3 Tab textarea
+[PASS] B3 Space textarea
+[PASS] B3 Tab contenteditable
+[PASS] B3 Space contenteditable
+[PASS] B3 Tab prosemirror
+[PASS] B3 Space prosemirror
+[PASS] B3 Tab list textarea
+[PASS] E1 maxlength textarea
+[PASS] E1 shadow textarea
+[PASS] 17.5-C history textarea
+[PASS] 17.5-C Backspace textarea
+[PASS] 17.5-C history contenteditable
+[PASS] 17.5-C Backspace contenteditable
+[PASS] 17.5-C formatting contenteditable
+[PASS] 17.5-C scroll textarea
+[PASS] 17.5-C Ghost Compose textarea
+[PASS] 17.5-C snippet textarea
+[PASS] B1 Tab textarea
+[PASS] B1 Space textarea
+[PASS] B1 Tab contenteditable
+[PASS] B1 Space contenteditable
+[PASS] B1 Tab prosemirror
+[PASS] B1 Space prosemirror
+[PASS] B1 Tab react
+[PASS] B1 Space react
+[PASS] B2 Control+ArrowRight textarea
+[PASS] B2 Alt+ArrowRight textarea
+[PASS] B2 Alt+2 textarea
+[PASS] E2E textarea         (popup/ghost in viewport, Tab accept, Space autocorrect, Backspace undo, Ctrl+Z, 0 console errors)
+[PASS] E2E contenteditable  (popup/ghost in viewport, Tab accept, Space autocorrect, Backspace undo, Ctrl+Z, 0 console errors)
+[PASS] E2E prosemirror      (popup/ghost in viewport, Tab accept, Space autocorrect, Backspace undo, Ctrl+Z, 0 console errors)
+[PASS] C4 cross-host iframe (127.0.0.1 + localhost + nested), dynamic field mutation & SPA pushState
+[PASS] C5 autocorrect + Backspace exact rollback (fresh 1->0 & pre-existing 2->1 preserved)
+[PASS] C1 full reset + browser restart + settings-only reset
+[PASS] C2 export/import across two clean profiles + restart + selective dropped confirm
+[PASS] C3 learning-off Escape boundary + REAL Chromium Incognito window (0 storage/cache leaks)
+
+ALL E2E CHECKS PASSED: 3/3 fixtures + reliability + C1-C5 profile/privacy in Chromium (274.46 s)

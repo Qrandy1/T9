@@ -1,0 +1,859 @@
+{
+  "schema": "t9-stage19-e4-cold-profile/v1",
+  "evidenceClass": "real-chromium-extension",
+  "simulated": false,
+  "generatedAt": "2026-12-24T17:54:33.983Z",
+  "environment": {
+    "browserVersion": "161.0.8219.4",
+    "node": "v26.13.1",
+    "platform": "win32",
+    "cpu": "Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz"
+  },
+  "samplingIntervalUs": 500,
+  "firstQuery": {
+    "clientMs": 1359.6999999284744,
+    "engineTookMs": 1.2999999523162842,
+    "suggestions": [
+      "привет",
+      "привести",
+      "привело",
+      "привёл",
+      "привезли"
+    ],
+    "profile": {
+      "wallMs": 1484.328,
+      "activeMs": 1093.7709999999997,
+      "stages": {
+        "ensureNeuralSemanticIso": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "buildSemanticContextVector": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "neuralBuildPrefixBucketsForLang": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "neuralGetPrefixBucket": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "neuralEnsureSemanticInvCen": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "computeNeuralContextQuery": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "neuralRunTransformerWithKvCache": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "findNeuralPrefixCandidates": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "applyPrefixNeuralRerank": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "applyPrefixSemanticFloor": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "computeSemanticBoost": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "computeSemanticCosSim": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "querySuggestions": {
+          "selfMs": 0,
+          "incMs": 3.242
+        },
+        "gcMs": 84.386,
+        "idleMs": 148.074,
+        "programMs": 149.107
+      },
+      "topSelf": [
+        {
+          "fn": "buildSearchIndex",
+          "file": "engine.js",
+          "line": 1645,
+          "selfMs": 380.455,
+          "incMs": 650.039
+        },
+        {
+          "fn": "parseDictionaryText",
+          "file": "engine.js",
+          "line": 1360,
+          "selfMs": 191.765,
+          "incMs": 191.765
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "engine.js",
+          "line": 1812,
+          "selfMs": 97.287,
+          "incMs": 97.287
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 4253,
+          "selfMs": 81.437,
+          "incMs": 81.437
+        },
+        {
+          "fn": "sortOrderByFreqDesc",
+          "file": "engine.js",
+          "line": 1282,
+          "selfMs": 75.808,
+          "incMs": 75.808
+        },
+        {
+          "fn": "parseNeuralLmBuffer",
+          "file": "engine.js",
+          "line": 8034,
+          "selfMs": 34.176,
+          "incMs": 45.751
+        },
+        {
+          "fn": "ruPhoneticKey",
+          "file": "engine.js",
+          "line": 320,
+          "selfMs": 31.226,
+          "incMs": 33.248
+        },
+        {
+          "fn": "parseRuMorphBuffer",
+          "file": "engine.js",
+          "line": 4974,
+          "selfMs": 24.767,
+          "incMs": 29.345
+        },
+        {
+          "fn": "normalizeWithFold",
+          "file": "engine.js",
+          "line": 228,
+          "selfMs": 19.229,
+          "incMs": 19.229
+        },
+        {
+          "fn": "addToIndexMap",
+          "file": "engine.js",
+          "line": 1167,
+          "selfMs": 18.732,
+          "incMs": 18.732
+        },
+        {
+          "fn": "findExactNormRange",
+          "file": "engine.js",
+          "line": 1185,
+          "selfMs": 15.827,
+          "incMs": 15.827
+        },
+        {
+          "fn": "buildSearchIndex",
+          "file": "background.js",
+          "line": 1323,
+          "selfMs": 15.36,
+          "incMs": 665.399
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 4092,
+          "selfMs": 12.864,
+          "incMs": 12.864
+        },
+        {
+          "fn": "decodeMorphUtf8Bytes",
+          "file": "engine.js",
+          "line": 4929,
+          "selfMs": 10.591000000000001,
+          "incMs": 10.591000000000001
+        },
+        {
+          "fn": "parseDictionaryText",
+          "file": "background.js",
+          "line": 1319,
+          "selfMs": 8.664,
+          "incMs": 200.429
+        },
+        {
+          "fn": "add",
+          "file": "engine.js",
+          "line": 1071,
+          "selfMs": 7.5040000000000004,
+          "incMs": 7.5040000000000004
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 4189,
+          "selfMs": 7.023,
+          "incMs": 7.023
+        },
+        {
+          "fn": "parseCorpusNgramsBuffer",
+          "file": "engine.js",
+          "line": 9408,
+          "selfMs": 5.648,
+          "incMs": 12.818
+        },
+        {
+          "fn": "neuralReadQuantizedMatToF32",
+          "file": "engine.js",
+          "line": 7741,
+          "selfMs": 5.515,
+          "incMs": 5.515
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 3793,
+          "selfMs": 5.499,
+          "incMs": 5.499
+        },
+        {
+          "fn": "fetchBinaryGz",
+          "file": "background.js",
+          "line": 3904,
+          "selfMs": 5.374,
+          "incMs": 6.409
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 3716,
+          "selfMs": 5.092,
+          "incMs": 6.113
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 3606,
+          "selfMs": 4.406,
+          "incMs": 4.406
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 3968,
+          "selfMs": 4.234,
+          "incMs": 4.234
+        },
+        {
+          "fn": "ngramReadIdsToInt32",
+          "file": "engine.js",
+          "line": 9369,
+          "selfMs": 3.596,
+          "incMs": 3.596
+        },
+        {
+          "fn": "loadDictionaries",
+          "file": "background.js",
+          "line": 4308,
+          "selfMs": 3.465,
+          "incMs": 870.33
+        },
+        {
+          "fn": "addToDelMap",
+          "file": "engine.js",
+          "line": 1150,
+          "selfMs": 2.4099999999999997,
+          "incMs": 9.914
+        },
+        {
+          "fn": "indexSymSpellWord",
+          "file": "engine.js",
+          "line": 1500,
+          "selfMs": 2.227,
+          "incMs": 14.219
+        },
+        {
+          "fn": "hashCodesSkip",
+          "file": "engine.js",
+          "line": 296,
+          "selfMs": 2.078,
+          "incMs": 2.078
+        },
+        {
+          "fn": "fetchDictionaryText",
+          "file": "background.js",
+          "line": 3877,
+          "selfMs": 2.035,
+          "incMs": 3.072
+        },
+        {
+          "fn": "findExactWordIndexInArrays",
+          "file": "engine.js",
+          "line": 1201,
+          "selfMs": 1.637,
+          "incMs": 1.637
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 7062,
+          "selfMs": 1.214,
+          "incMs": 1.214
+        },
+        {
+          "fn": "generatePrefixDictCandidates",
+          "file": "engine.js",
+          "line": 10520,
+          "selfMs": 1.043,
+          "incMs": 1.043
+        },
+        {
+          "fn": "neuralReadF32Array",
+          "file": "engine.js",
+          "line": 7726,
+          "selfMs": 1.022,
+          "incMs": 1.022
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 4198,
+          "selfMs": 1.01,
+          "incMs": 1.01
+        },
+        {
+          "fn": "ngramReadCountsToOffsets",
+          "file": "engine.js",
+          "line": 9389,
+          "selfMs": 0.994,
+          "incMs": 0.994
+        },
+        {
+          "fn": "parseNeuralLmVocabBias",
+          "file": "engine.js",
+          "line": 7897,
+          "selfMs": 0.885,
+          "incMs": 0.885
+        },
+        {
+          "fn": "parseNeuralLmDenseWeights",
+          "file": "engine.js",
+          "line": 7924,
+          "selfMs": 0.72,
+          "incMs": 6.235
+        },
+        {
+          "fn": "mergeQueryCandidateLists",
+          "file": "engine.js",
+          "line": 14969,
+          "selfMs": 0.578,
+          "incMs": 0.578
+        },
+        {
+          "fn": "step",
+          "file": "engine.js",
+          "line": 1600,
+          "selfMs": 0.263,
+          "incMs": 8.818
+        }
+      ],
+      "topInclusive": [
+        {
+          "fn": "loadDictionaries",
+          "file": "background.js",
+          "line": 4308,
+          "selfMs": 3.465,
+          "incMs": 870.33
+        },
+        {
+          "fn": "buildSearchIndex",
+          "file": "background.js",
+          "line": 1323,
+          "selfMs": 15.36,
+          "incMs": 665.399
+        },
+        {
+          "fn": "buildSearchIndex",
+          "file": "engine.js",
+          "line": 1645,
+          "selfMs": 380.455,
+          "incMs": 650.039
+        },
+        {
+          "fn": "parseDictionaryText",
+          "file": "background.js",
+          "line": 1319,
+          "selfMs": 8.664,
+          "incMs": 200.429
+        },
+        {
+          "fn": "parseDictionaryText",
+          "file": "engine.js",
+          "line": 1360,
+          "selfMs": 191.765,
+          "incMs": 191.765
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "engine.js",
+          "line": 1812,
+          "selfMs": 97.287,
+          "incMs": 97.287
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 4245,
+          "selfMs": 0,
+          "incMs": 81.437
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 4253,
+          "selfMs": 81.437,
+          "incMs": 81.437
+        },
+        {
+          "fn": "sortOrderByFreqDesc",
+          "file": "engine.js",
+          "line": 1282,
+          "selfMs": 75.808,
+          "incMs": 75.808
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 4124,
+          "selfMs": 0,
+          "incMs": 51.383
+        },
+        {
+          "fn": "parseNeuralLmBuffer",
+          "file": "engine.js",
+          "line": 8034,
+          "selfMs": 34.176,
+          "incMs": 45.751
+        },
+        {
+          "fn": "ruPhoneticKey",
+          "file": "engine.js",
+          "line": 320,
+          "selfMs": 31.226,
+          "incMs": 33.248
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 4000,
+          "selfMs": 0,
+          "incMs": 29.345
+        },
+        {
+          "fn": "parseRuMorphBuffer",
+          "file": "engine.js",
+          "line": 4974,
+          "selfMs": 24.767,
+          "incMs": 29.345
+        },
+        {
+          "fn": "normalizeWithFold",
+          "file": "engine.js",
+          "line": 228,
+          "selfMs": 19.229,
+          "incMs": 19.229
+        },
+        {
+          "fn": "addToIndexMap",
+          "file": "engine.js",
+          "line": 1167,
+          "selfMs": 18.732,
+          "incMs": 18.732
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 4084,
+          "selfMs": 0,
+          "incMs": 18.496000000000002
+        },
+        {
+          "fn": "findExactNormRange",
+          "file": "engine.js",
+          "line": 1185,
+          "selfMs": 15.827,
+          "incMs": 15.827
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 3825,
+          "selfMs": 0,
+          "incMs": 15.244000000000002
+        },
+        {
+          "fn": "indexSymSpellWord",
+          "file": "engine.js",
+          "line": 1500,
+          "selfMs": 2.227,
+          "incMs": 14.219
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 4092,
+          "selfMs": 12.864,
+          "incMs": 12.864
+        },
+        {
+          "fn": "parseCorpusNgramsBuffer",
+          "file": "engine.js",
+          "line": 9408,
+          "selfMs": 5.648,
+          "incMs": 12.818
+        },
+        {
+          "fn": "decodeMorphUtf8Bytes",
+          "file": "engine.js",
+          "line": 4929,
+          "selfMs": 10.591000000000001,
+          "incMs": 10.591000000000001
+        },
+        {
+          "fn": "addToDelMap",
+          "file": "engine.js",
+          "line": 1150,
+          "selfMs": 2.4099999999999997,
+          "incMs": 9.914
+        },
+        {
+          "fn": "step",
+          "file": "engine.js",
+          "line": 1600,
+          "selfMs": 0.263,
+          "incMs": 8.818
+        },
+        {
+          "fn": "runSymSpellChunked",
+          "file": "engine.js",
+          "line": 1536,
+          "selfMs": 0,
+          "incMs": 8.726
+        },
+        {
+          "fn": "add",
+          "file": "engine.js",
+          "line": 1071,
+          "selfMs": 7.5040000000000004,
+          "incMs": 7.5040000000000004
+        },
+        {
+          "fn": "openIndexCacheDB",
+          "file": "background.js",
+          "line": 4185,
+          "selfMs": 0,
+          "incMs": 7.023
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 4189,
+          "selfMs": 7.023,
+          "incMs": 7.023
+        },
+        {
+          "fn": "fetchBinaryGz",
+          "file": "background.js",
+          "line": 3904,
+          "selfMs": 5.374,
+          "incMs": 6.409
+        },
+        {
+          "fn": "parseNeuralLmDenseWeights",
+          "file": "engine.js",
+          "line": 7924,
+          "selfMs": 0.72,
+          "incMs": 6.235
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 3716,
+          "selfMs": 5.092,
+          "incMs": 6.113
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 3785,
+          "selfMs": 0,
+          "incMs": 5.731
+        },
+        {
+          "fn": "writeNeuralLmToIDB",
+          "file": "background.js",
+          "line": 4082,
+          "selfMs": 0,
+          "incMs": 5.632
+        },
+        {
+          "fn": "neuralReadQuantizedMatToF32",
+          "file": "engine.js",
+          "line": 7741,
+          "selfMs": 5.515,
+          "incMs": 5.515
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 3793,
+          "selfMs": 5.499,
+          "incMs": 5.499
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 3606,
+          "selfMs": 4.406,
+          "incMs": 4.406
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 3960,
+          "selfMs": 0,
+          "incMs": 4.234
+        },
+        {
+          "fn": "(anonymous)",
+          "file": "background.js",
+          "line": 3968,
+          "selfMs": 4.234,
+          "incMs": 4.234
+        },
+        {
+          "fn": "ngramReadIdsToInt32",
+          "file": "engine.js",
+          "line": 9369,
+          "selfMs": 3.596,
+          "incMs": 3.596
+        }
+      ]
+    }
+  },
+  "symSpell": {
+    "waitMs": 261.7000000476837,
+    "symSpellCpuMs": 185.599999666214,
+    "symSpellWallMs": 465.7999999523163,
+    "fullSymSpellFromHandlerStartMs": null,
+    "profile": {
+      "wallMs": 321.946,
+      "activeMs": 122.044,
+      "stages": {
+        "ensureNeuralSemanticIso": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "buildSemanticContextVector": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "neuralBuildPrefixBucketsForLang": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "neuralGetPrefixBucket": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "neuralEnsureSemanticInvCen": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "computeNeuralContextQuery": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "neuralRunTransformerWithKvCache": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "findNeuralPrefixCandidates": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "applyPrefixNeuralRerank": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "applyPrefixSemanticFloor": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "computeSemanticBoost": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "computeSemanticCosSim": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "querySuggestions": {
+          "selfMs": 0,
+          "incMs": 0
+        },
+        "gcMs": 0,
+        "idleMs": 199.544,
+        "programMs": 0
+      },
+      "topSelf": [
+        {
+          "fn": "add",
+          "file": "engine.js",
+          "line": 1071,
+          "selfMs": 83.395,
+          "incMs": 89.033
+        },
+        {
+          "fn": "indexSymSpellWord",
+          "file": "engine.js",
+          "line": 1500,
+          "selfMs": 18.881,
+          "incMs": 114.732
+        },
+        {
+          "fn": "addToDelMap",
+          "file": "engine.js",
+          "line": 1150,
+          "selfMs": 7.8069999999999995,
+          "incMs": 96.84
+        },
+        {
+          "fn": "step",
+          "file": "engine.js",
+          "line": 1600,
+          "selfMs": 6.255,
+          "incMs": 122.044
+        },
+        {
+          "fn": "allocNode",
+          "file": "engine.js",
+          "line": 1028,
+          "selfMs": 5.638,
+          "incMs": 5.638
+        },
+        {
+          "fn": "clear",
+          "file": "engine.js",
+          "line": 1941,
+          "selfMs": 0.068,
+          "incMs": 0.068
+        },
+        {
+          "fn": "onSymSpellComplete",
+          "file": "background.js",
+          "line": 4314,
+          "selfMs": 0,
+          "incMs": 0.068
+        },
+        {
+          "fn": "invalidateQueryCache",
+          "file": "background.js",
+          "line": 833,
+          "selfMs": 0,
+          "incMs": 0.068
+        }
+      ],
+      "topInclusive": [
+        {
+          "fn": "step",
+          "file": "engine.js",
+          "line": 1600,
+          "selfMs": 6.255,
+          "incMs": 122.044
+        },
+        {
+          "fn": "indexSymSpellWord",
+          "file": "engine.js",
+          "line": 1500,
+          "selfMs": 18.881,
+          "incMs": 114.732
+        },
+        {
+          "fn": "addToDelMap",
+          "file": "engine.js",
+          "line": 1150,
+          "selfMs": 7.8069999999999995,
+          "incMs": 96.84
+        },
+        {
+          "fn": "add",
+          "file": "engine.js",
+          "line": 1071,
+          "selfMs": 83.395,
+          "incMs": 89.033
+        },
+        {
+          "fn": "allocNode",
+          "file": "engine.js",
+          "line": 1028,
+          "selfMs": 5.638,
+          "incMs": 5.638
+        },
+        {
+          "fn": "onSymSpellComplete",
+          "file": "background.js",
+          "line": 4314,
+          "selfMs": 0,
+          "incMs": 0.068
+        },
+        {
+          "fn": "invalidateQueryCache",
+          "file": "background.js",
+          "line": 833,
+          "selfMs": 0,
+          "incMs": 0.068
+        },
+        {
+          "fn": "clear",
+          "file": "engine.js",
+          "line": 1941,
+          "selfMs": 0.068,
+          "incMs": 0.068
+        }
+      ]
+    }
+  },
+  "workerStats": {
+    "indexReady": true,
+    "totalWords": 571836,
+    "loadedFromCache": false,
+    "indexCoreTimeMs": 707.3999999761581,
+    "indexLoadTimeMs": 1077.1999999284744,
+    "indexDecompressMs": 138.10000002384186,
+    "symSpellReady": true,
+    "symSpellHotReady": true,
+    "symSpellCpuMs": 185.599999666214,
+    "symSpellWallMs": 465.7999999523163,
+    "symSpellProgress": 1,
+    "del1Keys": 510836,
+    "corpusNgramsFromCache": false,
+    "corpusNgramsLoadMs": 109.39999997615814,
+    "ruMorphFromCache": false,
+    "neuralLmFromCache": false,
+    "neuralLmLoadMs": 236.5,
+    "bgStoreOriginalWords": true,
+    "pendingIdbWrites": 0
+  },
+  "workerHeapPostGc": {
+    "usedSize": 36457756,
+    "totalSize": 37527552,
+    "embedderHeapUsedSize": 31680,
+    "backingStorageSize": 40426396
+  }
+}

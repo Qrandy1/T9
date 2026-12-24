@@ -1,0 +1,106 @@
+Running static check + 46 test suites (parallel, workers=7)...
+
+[PASS] build.js check (448 ms)
+[PASS] test_v097_polish.js (20053 ms)
+[PASS] test_usage_metrics.js (25115 ms)
+[PASS] test_v10_ios_engine.js (28538 ms)
+[PASS] test_ru_morphology.js (36560 ms) [known failures: 2]
+[PASS] test_personal_heatmap_engine.js (13575 ms)
+[PASS] test_v098_context.js (42149 ms)
+[PASS] test_semantic_embeddings.js (43564 ms)
+[PASS] test_stress_and_join_dedup.js (19226 ms)
+[PASS] test_mobile_t9_ux.js (27796 ms)
+[PASS] test_calc_translit_stats.js (13194 ms)
+[PASS] test_settings_full.js (11701 ms)
+[PASS] test_autocorrect_v2_content.js (18686 ms)
+[PASS] test_phase2_edit_selection_editors.js (10175 ms)
+[PASS] test_regressions_and_popup.js (11426 ms)
+[PASS] test_mobile_t9_sprint.js (17220 ms)
+[PASS] test_relevance_and_perf.js (7470 ms)
+[PASS] test_autocorrect_v2_engine.js (2873 ms)
+[PASS] test_editor_ux_hardening.js (10305 ms)
+[PASS] test_acknowledged_private_text.js (294 ms)
+[PASS] test_slang_and_live_speech.js (8115 ms)
+[PASS] test_neural_reranker.js (66669 ms) [known failures: 1]
+[PASS] test_adaptive_and_history.js (14845 ms)
+[PASS] test_autocorrect_safety_i.js (8986 ms)
+[PASS] test_cancelled_ce_fallback.js (377 ms)
+[PASS] test_content_bundle_budget.js (273 ms)
+[PASS] test_background_cleanup.js (8479 ms)
+[PASS] test_content_privacy_context.js (3175 ms)
+[PASS] test_formatted_input_contract.js (318 ms)
+[PASS] test_stage16_7_metrics_and_protocol.js (14804 ms)
+[PASS] test_ghost_geometry_oracle.js (249 ms)
+[PASS] test_incognito_renderer_target.js (207 ms)
+[PASS] test_ghost_display.js (4222 ms)
+[PASS] test_background_data_minimization.js (15805 ms)
+[PASS] test_content_privacy_host.js (8785 ms)
+
+[FAIL] test_release_provenance.js (517 ms) [exit 1]
+✔ exact inventory passes independently of unresolved rights (28.4235ms)
+✔ tampering or absent file fails (11.9156ms)
+✔ unexpected file and directory fail (16.817ms)
+✖ symlink fails even for identical bytes (9.3893ms)
+✖ symlink in directory rejected (18.3155ms)
+✔ explicit evidence required for all records (13.6208ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 4
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 111.8694
+
+✖ failing tests:
+
+test at tests\test_release_provenance.js:43:1
+✖ symlink fails even for identical bytes (9.3893ms)
+  Error: EPERM: operation not permitted, symlink 'target' -> 'C:\Users\Aynar\AppData\Local\Temp\provenance-test-GjioVu\emoji.js'
+      at Object.symlinkSync (node:fs:2359:11)
+      at TestContext.<anonymous> (C:\Users\Aynar\OneDrive\Рабочий стол\t9-stage19-e4\tests\test_release_provenance.js:46:6)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'target',
+    dest: 'C:\\Users\\Aynar\\AppData\\Local\\Temp\\provenance-test-GjioVu\\emoji.js'
+  }
+
+test at tests\test_release_provenance.js:49:1
+✖ symlink in directory rejected (18.3155ms)
+  Error: EPERM: operation not permitted, symlink 'other' -> 'C:\Users\Aynar\AppData\Local\Temp\provenance-test-dkdOfg\data'
+      at Object.symlinkSync (node:fs:2359:11)
+      at TestContext.<anonymous> (C:\Users\Aynar\OneDrive\Рабочий стол\t9-stage19-e4\tests\test_release_provenance.js:52:6)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    errno: -4048,
+    code: 'EPERM',
+    syscall: 'symlink',
+    path: 'other',
+    dest: 'C:\\Users\\Aynar\\AppData\\Local\\Temp\\provenance-test-dkdOfg\\data'
+  }
+[PASS] test_release_preflight.js (4926 ms)
+[PASS] test_stage19_e3_perf_observatory.js (324 ms)
+[PASS] test_stage19_e4_perf.js (913 ms)
+[PASS] test_protected_renderer_fail_closed.js (13852 ms)
+[PASS] test_speed_documents.js (10457 ms)
+[PASS] test_release_package.js (16163 ms)
+[PASS] test_background_private_isolation.js (25983 ms)
+[PASS] test_training_ngram_manifest.js (8645 ms)
+[PASS] test_typing_speed.js (10254 ms)
+[PASS] test_profile_privacy_rollback.js (54773 ms)
+[PASS] test_stage17_5_punctuation_control.js (56599 ms)
+
+FAILED: 1/46 test suites (test_release_provenance.js) in 119.26 s

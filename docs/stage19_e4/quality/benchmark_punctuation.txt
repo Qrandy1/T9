@@ -1,0 +1,188 @@
+Сравнение с current (17.5-F.2, 183 примеров)
+Было: TP 56, FP 4, FN 218  ->  Стало: TP 167, FP 0, FN 109  (ΔTP 111, ΔFP -4, ΔFN -109)
+Убраны лишние вмешательства: 5
+  - conj_vse_tak_kak_nado [ввод]
+  - conj_vse_tak_kak_nado [выделение]
+  - conj_on_kak_budto [ввод]
+  - conj_on_kak_budto [выделение]
+  - intro_znachit [ввод]
+Новые лишние вмешательства: 0
+Закрыты пропуски: 89
+  - sub_ya_dumayu_chto [ввод]
+  - sub_ya_dumayu_chto [выделение]
+  - sub_ne_znayu_kak [ввод]
+  - sub_ne_znayu_kak [выделение]
+  - sub_skazhi_kogda [ввод]
+  - sub_skazhi_kogda [выделение]
+  - sub_esli_hochesh [выделение]
+  - sub_tot_dom_v_kotorom [выделение]
+  - sub_on_skazal_chto [ввод]
+  - sub_on_skazal_chto [выделение]
+  - sub_mne_kazhetsya_chto [ввод]
+  - sub_mne_kazhetsya_chto [выделение]
+  - sub_ya_znayu_pochemu [ввод]
+  - sub_ya_znayu_pochemu [выделение]
+  - sub_poedem_tuda_gde [ввод]
+  - sub_poedem_tuda_gde [выделение]
+  - sub_kogda_ya_prishel [выделение]
+  - sub_esli_by_znal [выделение]
+  - sub_esli_chto_zvoni [выделение]
+  - sub_zhdali_poka [ввод]
+  - sub_zhdali_poka [выделение]
+  - sub_ushel_poka_spal [ввод]
+  - sub_ushel_poka_spal [выделение]
+  - sub_sdelayu_kogda_smogu [ввод]
+  - sub_sdelayu_kogda_smogu [выделение]
+  - sub_ved_obeshal [ввод]
+  - sub_ved_obeshal [выделение]
+  - sub_hotya_ustal_prodolzhal [выделение]
+  - sub_film_o_kotorom [выделение]
+  - sub_tot_samy_sluchay [выделение]
+  - sub_vopros_kotory [выделение]
+  - sub_chelovek_kotory [выделение]
+  - sub_sdelay_kak_skazal [ввод]
+  - sub_sdelay_kak_skazal [выделение]
+  - sub_znal_chto_delaet [выделение]
+  - sub_mixed_chto_api [ввод]
+  - sub_mixed_chto_api [выделение]
+  - conj_tak_chto [ввод]
+  - conj_tak_chto [выделение]
+  - con_ya_hotel_a [выделение]
+  - con_ne_prishel_a [выделение]
+  - intro_k_sozhaleniyu [выделение]
+  - intro_my_k_sozhaleniyu [выделение]
+  - intro_vo_pervyh [выделение]
+  - intro_konechno [выделение]
+  - intro_po_moemu [выделение]
+  - intro_vprochem [выделение]
+  - intro_kstati [выделение]
+  - intro_takim_obrazom [выделение]
+  - intro_bezuslovno [выделение]
+  - intro_chestno_govorya [выделение]
+  - intro_drugimi_slovami [выделение]
+  - intro_navernoe [выделение]
+  - intro_kazhetsya [выделение]
+  - intro_on_po_moemu [ввод]
+  - intro_on_po_moemu [выделение]
+  - intro_on_chestno_govorya [выделение]
+  - intro_my_k_schastyu [выделение]
+  - intro_k_schastyu [выделение]
+  - intro_krome_togo [выделение]
+  - intro_mozhet_byt [ввод]
+  - intro_mozhet_byt [выделение]
+  - intro_v_obshem [выделение]
+  - intro_koroche_govorya [выделение]
+  - intro_mezhdu_prochim [выделение]
+  - enum_hleb_moloko_syr [выделение]
+  - part_chelovek_chitayushchiy [ввод]
+  - part_chelovek_chitayushchiy [выделение]
+  - adv_gulaya_po_parku [ввод]
+  - adv_gulaya_po_parku [выделение]
+  - adv_ulybayas_govoril [выделение]
+  - adv_prochitav_knigu [выделение]
+  - adv_sidya_za_stolom [ввод]
+  - adv_sidya_za_stolom [выделение]
+  - typo_privet_kak_dela [ввод]
+  - typo_privet_kak_dela [выделение]
+  - typo_moskva_stolica [ввод]
+  - typo_moskva_stolica [выделение]
+  - typo_10_15_minut [ввод]
+  - typo_10_15_minut [выделение]
+  - typo_kavychki [выделение]
+  - typo_mnogotochie [выделение]
+  - typo_tire_dialog [выделение]
+  - typo_space_before_comma [ввод]
+  - typo_space_before_comma [выделение]
+  - typo_space_before_colon [ввод]
+  - typo_space_before_colon [выделение]
+  - typo_space_before_comma_enum [ввод]
+  - typo_space_before_comma_enum [выделение]
+Новые пропуски: 4
+  - con_tiho_no [выделение]
+  - con_staralsya_odnako [выделение]
+  - intro_k_slovu [ввод]
+  - intro_v_chastnosti [ввод]
+
+Контрольный набор пунктуации 17.5-F.2: 183 примеров
+Вариант: current — Общие правила пунктуации и типографики (17.5-A/B)
+Режимы: ввод (пробел после каждого слова), выделение (T9_FIX_SELECTION), вставка (insertFromPaste)
+Автозамена слов, сниппеты, подсказки и обучение отключены: измеряются только знаки.
+
+== Автоматические изменения ==
+Режим     Примеров Границ  TP   FP   FN   Подск. Точность  Полнота   Лишние
+ввод      183      687     73   0    61   0      100.0%    54.5%     на 1000 границ: 0.00
+выделение 183      687     94   0    48   0      100.0%    66.2%     на 1000 границ: 0.00
+вставка   183      —       0    0    0    0      —         —         на 100 вставок: 0.00
+всего     549      1374    167  0    109  0      100.0%    60.5%     
+FP — лишние знаки; «Подск.» — применённые автоматически подсказки (нарушение).
+Точность = TP / (TP + FP + подсказки), лишние вмешательства = FP + подсказки.
+Вставка — сторожевой режим: текст не должен меняться, полнота не измеряется.
+
+== По знакам (ввод + выделение; вставка — только лишние) ==
+Знак        TP   FP   Подск.  FN   Точность  Полнота
+comma       137  0    0       107  100.0%    56.1%
+period      3    0    0       0    100.0%    100.0%
+dash        12   0    0       0    100.0%    100.0%
+ellipsis    1    0    0       0    100.0%    100.0%
+quote       4    0    0       2    100.0%    66.7%
+space       10   0    0       0    100.0%    100.0%
+
+== По категориям правил ==
+Категория             TP   FP   FN   Необяз.  Подсказок авто
+Придаточные           50   0    36   0        0
+Составные союзы       9    0    5    6        0
+Противопоставления    10   0    2    0        0
+Вводные слова         54   0    12   0        0
+Обращения             1    0    11   0        0
+Приветствия           0    0    8    0        0
+Уточнения             0    0    4    0        0
+Перечисления          2    0    12   0        0
+Причастные обороты    4    0    12   0        0
+Деепричастные обороты 7    0    5    0        0
+Типографика           30   0    2    0        0
+Технические строки    0    0    0    0        0
+Вопросы               0    0    0    0        0
+
+== Подсказки ==
+Подсказок в наборе (по режимам): 43
+Предложено вариантом: 0
+Применено автоматически (нарушение): 0
+
+== Защищённые примеры ==
+Вмешательств: 0
+
+== Отмена (Backspace) ==
+Проверено вмешательств при вводе: 68
+Восстановлен исходный текст: 68/68
+Без повторного срабатывания на том же пробеле: 68/68
+Без повторной вставки знака при дальнейшем вводе: 68/68
+
+== Задержка ==
+ввод       n=675   p50=0.323    мс  p95=0.744    мс  max=9.577 мс
+выделение  n=183   p50=0.371    мс  p95=0.750    мс  max=5.859 мс
+вставка    n=183   p50=0.127    мс  p95=0.271    мс  max=0.352 мс
+
+== Память ==
+heap до: 58.6 МиБ, после: 62.3 МиБ, прирост: 3.7 МиБ
+
+== Локальные счётчики ==
+Вмешательств при вводе: 68
+usageMetrics.punctuation: applied=68, undone=0, lateEdited=0
+Счётчик applied совпадает с числом вмешательств: да
+Текст примеров в storage.local: нет
+
+== Сценарии ==
+Настройка smartRussianCommas выключена           [ввод     ] вмешательств: 0/183
+Настройка smartRussianCommas выключена           [выделение] вмешательств: 0/183
+Русский язык отключён                            [ввод     ] вмешательств: 0/183
+Русский язык отключён                            [выделение] вмешательств: 0/183
+Чувствительное поле (type=password)              [ввод     ] вмешательств: 0/183
+Чувствительное поле (autocomplete=one-time-code) [ввод     ] вмешательств: 0/183
+
+== Сравнение вариантов на одних данных ==
+current    Общие правила пунктуации и типографики (17.5-A/B): TP 167, FP 0, FN 109
+rules_v2   Общие правила пунктуации и типографики (17.5-A/B): не запущен в этом прогоне
+model      Локальная модель (этап E): не реализован (этап E)
+
+== Гейт перед включением автоматических правок ==
+PASS: ноль вмешательств на защищённых примерах, подсказки не применяются автоматически.
