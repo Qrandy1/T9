@@ -2,6 +2,8 @@
 
 ## План до v1.0
 
+> **Реальный резервный G2 → чистые словари (25.12):** [результат](docs/FIREFOX_RESERVE_G2_DICTIONARIES.md) RU 450000, EN 110641; train-only 1M+1M, 80646 RU / 30276 EN наблюдаемых форм. Dictionary receipt `dee70aac69683d4cbf148b9754ab34093f160d65fc37baf2bbebbdd0f9f8638b`. Приватный диагностический ZIP передан, реальный T9RM ожидает два закреплённых wheel (сетевой timeout); quality gate ещё не выполнен. Не релиз.
+
 > **G2 → RU dictionary → T9RM (24.12):** отдельный [builder](docs/FIREFOX_TRAIN_ONLY_MORPHOLOGY.md) привязан к train-only RU receipt, старый FrequencyWords-derived словарь запрещён; те же pinned OpenCorpora/toolchain, без old V2/embeddings/modern, validation не читается. 6/6 synthetic PASS; full-size synthetic T9RM 233985 B <245 KiB, штатный JS parser PASS. Реальный отдельный scope и качество ещё открыты.
 
 > **G2 → чистые частоты словарей (24.12):** добавлен независимый [builder](docs/FIREFOX_TRAIN_ONLY_DICTIONARIES.md) RU/EN для pinned SCOWL/OpenCorpora + train-only G2, без FrequencyWords, старых словарей и чтения validation. Фиксированная нормализация на 100M lexical tokens; 9/9 synthetic PASS, exact lexical-source CLI smoke RU450k/EN110641 на шести искусственных токенах. Требуется отдельный реальный G2 diagnostic scope и последующий unchanged quality gate; production/права не закрыты.
