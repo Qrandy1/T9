@@ -31,3 +31,20 @@ DEV diagnostics, выполнялись последовательно без з
 [Windows CI run 51633568002](https://github.com/Qrandy1/T9/actions/runs/51633568002) на точном test-only commit daedd695. Статус при подготовке: queued. Три независимых jobs: full Chromium incl C1–C5 + ordinary A3 + private A3 + native A2; full Firefox + ordinary/private A3 + A2; native Chromium install/update и fault paths + Firefox update/restart с точным historical 12c2ed5 и synthetic fixture. Не объявлять pass по факту постановки CI. Порогов, таймаутов исходных тестов и production не меняли.
 
 Дальше: ретест/разбор любых интеграционных отказов, обновить PLAN с фактическим результатом, затем добавить только завершённые и проверенные learning durability, E4, network/permissions/provenance/corpus work. Остальные агенты продолжают свои независимые ветки. Сетевой proof C2 и источник/права, consent, версии, лицензии, финальная упаковка и подписание требуют отдельного решения. Уникальные hashes старых архивов не относятся к данному merge.
+
+## Первые реальные результаты (24.12.2026, 20:31 МСК)
+
+[51633568002](https://github.com/Qrandy1/T9/actions/runs/51633568002) фактически исполнил commit `daedd695`/tree `5c9a76d3`; оба пакета совпали с Linux inventory. Сверены job logs и exit codes:
+
+| Проверка | Реальный итог |
+|---|---|
+| Chromium full E2E (job 159598589288) | **PASS**, 94 PASS lines, 3/3 fixtures, reliability, C1–C5, реальное incognito C3; 257,00 s |
+| Chromium A3 ordinary / private | **33/118 PASS**, exact real private browser context, six editor fixtures |
+| Chromium native A2 | **22/22 transitions** (11+11 normal/real private), реальные положительные query/commit, no sensitive marker на фоне и в storage, clean private close; 11 дополнительных renderer-empty controls; без mock транспорта |
+| Firefox full E2E (job 159598590233) | **39 PASS lines**, step success |
+| Firefox A3 ordinary/private | **42 PASS**, step success |
+| Firefox A2 targeted harness | **PARTIAL**: 11 private transitions PASS, затем снято EBUSY на временном sqlite-shm при cleanup; cleanup мог скрыть первоначальный сценарный сбой |
+| Actual Chromium migration (job 159598590105) | **PASS 5/5 modes**: native/read/partial/options/reset; actual 0.9.9→0.9.10→0.9.11 events and previousVersion, fault/retry/IDB/restart preserved |
+| Actual Firefox migration | **PASS** update/repeat/restart, настоящий временный add-on; не signed store installation |
+
+Точечный test-only commit `7110437` сохраняет первичную ошибку, при отказе cleanup выдаёт обе ошибки и ограниченно повторяет удаление *собственного* temporary profile (никакие проверки, пороги и время сценария не ослаблены). [Retry 51634685680](https://github.com/Qrandy1/T9/actions/runs/51634685680) job 159602359425: cleanup уже не замаскировал причину; 11 private transitions PASS, далее ProseMirror DOM/model/submitted все `Прогр` вместо `прогр`. Источник settings.js:27 default autoCapitalize=true; test не фиксировал эту постороннюю к A2 настройку. Дифференциальное доказательство причины ещё не получено, поэтому не считать runtime regression исправленной. В `d250a7e` временный FF control copy явно задаёт autoCapitalize=false, ждёт сохранённое readback и оставляет точные исходные lower-case assertions, sensitive-message/renderer/model checks без изменений. Так фиксируется предусловие проверки privacy; обычная авто-капитализация по-прежнему тестируется отдельно. [Targeted retry 51635067155](https://github.com/Qrandy1/T9/actions/runs/51635067155) выполняется, итог не заявлен. Производственный runtime не менялся ни в одном retry.
