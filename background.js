@@ -1171,8 +1171,18 @@ function clearAllQueryContextCaches() {
   ruMorph?._slotCache?.clear();
   ruMorph?._semRowCache?.clear();
   semanticEmbeddings?._rowCache?.clear();
-  if (semanticEmbeddings) semanticEmbeddings._domainProfiles = null;
+  if (semanticEmbeddings) {
+    semanticEmbeddings._domainProfiles = null;
+    semanticEmbeddings._ruIso = null;
+    semanticEmbeddings._enIso = null;
+  }
   if (neuralLm) {
+    // Query-dependent lazy readiness (including negative prefix lookups) is
+    // reset together with the other query-context caches.
+    neuralLm.ruByPrefix1 = null;
+    neuralLm.ruByPrefix2 = null;
+    neuralLm.enByPrefix1 = null;
+    neuralLm.enByPrefix2 = null;
     ENGINE.clearNeuralContextCache(neuralLm);
     for (const array of Object.values(neuralLm.scratch || {})) array.fill(0);
   }
@@ -1203,6 +1213,21 @@ function runWithIncognitoOverrides(sender, index, fn) {
     // Private/no-store requests have no shared query or neural KV/context-cache hits.
     replace(neuralLm, 'ctxCache', null);
     replace(neuralLm, 'kvCache', null);
+    // Prefix buckets (positive and negative) are lazily created by queries;
+    // keep them in a per-request map and restore ordinary maps untouched.
+    for (const key of ['ruByPrefix1', 'ruByPrefix2', 'enByPrefix1', 'enByPrefix2']) {
+      replace(neuralLm, key, null);
+    }
+    if (semanticEmbeddings) {
+      const scratchRuIso = semanticEmbeddings._ruIso
+        ? ENGINE.createNeuralSemanticScratchIso(semanticEmbeddings._ruIso)
+        : null;
+      const scratchEnIso = semanticEmbeddings._enIso
+        ? ENGINE.createNeuralSemanticScratchIso(semanticEmbeddings._enIso)
+        : null;
+      replace(semanticEmbeddings, '_ruIso', scratchRuIso);
+      replace(semanticEmbeddings, '_enIso', scratchEnIso);
+    }
     if (neuralLm && neuralLm.scratch) {
       // Separate work arrays also prevent residual activation data in normal RAM.
       scratch = Object.fromEntries(Object.entries(neuralLm.scratch).map(

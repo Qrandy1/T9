@@ -122,13 +122,78 @@ const sender = (id, incognito) => ({
 });
 const mark = 'auditprivateuniquemarker';
 const query = { type: 'T9_QUERY', prefix: 'прог', prevWord: mark, limit: 5, waitSymSpell: true };
+const lazyBase = { type: 'T9_QUERY', neuralRerank: true, semanticRerank: true, limit: 5 };
+const lazyQueries = {
+  ru2Positive: { ...lazyBase, prefix: 'ко', prevWord: 'сформировать' },
+  ru2PositiveTopics: { ...lazyBase, prefix: 'ко', prevWord: 'сформировать', topicWords: ['кухня'] },
+  ru1Positive: { ...lazyBase, prefix: 'к', prevWord: 'сформировать', topicWords: ['кухня'] },
+  ru2Negative: { ...lazyBase, prefix: 'цъ', prevWord: 'сформировать' },
+  ru1Negative: { ...lazyBase, prefix: 'ъ', prevWord: 'сформировать' },
+  en2Positive: { ...lazyBase, prefix: 're', prevWord: 'please' },
+  en2PositiveTopics: { ...lazyBase, prefix: 're', prevWord: 'please', topicWords: ['report'] },
+  en1Positive: { ...lazyBase, prefix: 'r', prevWord: 'please', topicWords: ['report'] },
+  en2Negative: { ...lazyBase, prefix: 'qx', prevWord: 'please' }
+};
+const lazyNext = { type: 'T9_NEXT_WORD', prev2Word: 'нужно', prevWord: 'купить',
+  topicWords: ['аэропорт', 'рейс'], semanticRerank: true, neuralRerank: true, limit: 5 };
 
 function cacheSnapshot(w) {
   // Compare keys AND values (including model context vector/KV activations).
   // Static language tables are intentionally shared; they contain the shipped
   // dictionary/model, not private query strings or computed context.
+  // Query-dependent lazy structures are included: positive/negative prefix
+  // buckets, iso invCen/canonical readiness and object identities.
   return w.eval(`JSON.stringify((() => {
     const entries = m => m ? [...m.entries()] : null;
+    const refState = globalThis.__t9TestRefIds || (globalThis.__t9TestRefIds = { next: 1, ids: new WeakMap() });
+    const refId = o => {
+      if (!o || typeof o !== 'object') return 0;
+      let id = refState.ids.get(o);
+      if (!id) { id = refState.next++; refState.ids.set(o, id); }
+      return id;
+    };
+    const hashTyped = arr => {
+      if (!ArrayBuffer.isView(arr)) return null;
+      const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < bytes.length; i += 1) { h ^= bytes[i]; h = Math.imul(h, 16777619) >>> 0; }
+      return { length: arr.length, bytes: bytes.length, hash: h.toString(16).padStart(8, '0') };
+    };
+    const countNonZero = arr => {
+      if (!arr) return 0;
+      let n = 0;
+      for (let i = 0; i < arr.length; i += 1) if (arr[i] !== 0) n += 1;
+      return n;
+    };
+    const prefixMapSnapshot = m => {
+      if (m === null) return { state: 'null', ref: 0 };
+      if (m === undefined) return { state: 'undefined', ref: 0 };
+      if (!(m instanceof Map)) return { state: 'non-map', ref: refId(m) };
+      const entries = [];
+      for (const [key, value] of m.entries()) {
+        entries.push([key, value === null ? null : Array.from(value)]);
+      }
+      return { state: 'map', ref: refId(m), size: m.size, entries };
+    };
+    const isoSnapshot = iso => {
+      if (!iso) return null;
+      const readyRows = [];
+      if (iso.invCen) for (let i = 0; i < iso.invCen.length; i += 1) if (iso.invCen[i] !== 0) readyRows.push(i);
+      return {
+        ref: refId(iso),
+        start: iso.start,
+        count: iso.count,
+        modelIsNeuralLm: iso.model === neuralLm,
+        invRaw: hashTyped(iso.invRaw),
+        mean: hashTyped(iso.mean),
+        invCen: iso.invCen ? { ...hashTyped(iso.invCen), nonzero: readyRows.length, readyRows } : null,
+        ruCanonicalMask: iso.ruCanonicalMask ? {
+          ...hashTyped(iso.ruCanonicalMask), nonzero: countNonZero(iso.ruCanonicalMask)
+        } : null,
+        canonicalRows: iso.canonicalRows ? hashTyped(iso.canonicalRows) : null,
+        canonicalRowsMorphIsRuMorph: Boolean(iso.canonicalRows && iso.canonicalRowsMorph === ruMorph)
+      };
+    };
     const qKeys = [];
     queryCache.deleteWhere(k => { qKeys.push(k); return false; });
     return {
@@ -136,10 +201,42 @@ function cacheSnapshot(w) {
       ctx: entries(neuralLm.ctxCache), kv: entries(neuralLm.kvCache),
       scratch: neuralLm.scratch,
       morphology: entries(ruMorph._analysisCache), slots: entries(ruMorph._slotCache),
-      rows: entries(ruMorph._semRowCache), index: entries(searchIndex._ruNormIdxCache),
-      semantic: entries(semanticEmbeddings._rowCache), domain: semanticEmbeddings._domainProfiles
+      rows: entries(ruMorph._semRowCache), semRowCacheEmb: refId(ruMorph._semRowCacheEmb),
+      index: entries(searchIndex._ruNormIdxCache),
+      semantic: entries(semanticEmbeddings._rowCache), domain: semanticEmbeddings._domainProfiles,
+      prefix1ru: prefixMapSnapshot(neuralLm.ruByPrefix1),
+      prefix2ru: prefixMapSnapshot(neuralLm.ruByPrefix2),
+      prefix1en: prefixMapSnapshot(neuralLm.enByPrefix1),
+      prefix2en: prefixMapSnapshot(neuralLm.enByPrefix2),
+      ruIso: isoSnapshot(semanticEmbeddings._ruIso),
+      enIso: isoSnapshot(semanticEmbeddings._enIso),
+      semanticRowCacheRef: refId(semanticEmbeddings._rowCache),
+      domainProfilesRef: refId(semanticEmbeddings._domainProfiles),
+      ruMorphAnalysisRef: refId(ruMorph._analysisCache),
+      ruMorphSlotRef: refId(ruMorph._slotCache),
+      ruMorphSemRowRef: refId(ruMorph._semRowCache),
+      indexNormRef: refId(searchIndex._ruNormIdxCache),
+      ctxCacheRef: refId(neuralLm.ctxCache),
+      kvCacheRef: refId(neuralLm.kvCache),
+      scratchRef: refId(neuralLm.scratch)
     };
   })())`);
+}
+
+function assertSnapshotEqual(actual, expected, message) {
+  if (actual === expected) return;
+  let detail = '';
+  try {
+    const a = JSON.parse(actual);
+    const b = JSON.parse(expected);
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+    for (const key of keys) {
+      const av = JSON.stringify(a[key]);
+      const bv = JSON.stringify(b[key]);
+      if (av !== bv) detail += `${key}: before=${av.slice(0, 260)} after=${bv.slice(0, 260)}; `;
+    }
+  } catch (_) {}
+  assert.fail(message + (detail ? ' | ' + detail : ''));
 }
 
 async function main() {
@@ -150,6 +247,60 @@ async function main() {
   const private1 = sender(9, true);
   const private2 = sender(10, true);
   assert(ready.neuralVocabSize > 0 && ready.ruMorphNounCount > 0, 'test requires real neural/morphology resources');
+
+  // E4 private isolation: fresh worker, normal «прог» then private contextual
+  // «ко»+«сформировать» must not materialize or mutate ordinary lazy structures.
+  const lazyW = createWorker({ enabled: true, learningEnabled: true, adaptiveAutocorrect: true });
+  assert((await lazyW.send(opts, { type: 'T9_STATS', waitSymSpell: true })).ok);
+  const lazyNormal = sender(21, false);
+  const lazyPrivate = sender(22, true);
+  const lazyPrivate2 = sender(23, true);
+  assert(lazyW.eval('neuralLm.ruByPrefix1 === null && neuralLm.ruByPrefix2 === null && neuralLm.enByPrefix1 === null && neuralLm.enByPrefix2 === null && semanticEmbeddings._ruIso === null && semanticEmbeddings._enIso === null'));
+  assert((await lazyW.send(lazyNormal, { type: 'T9_QUERY', prefix: 'прог', limit: 5 })).ok);
+  const lazyAfterNormalProg = cacheSnapshot(lazyW);
+  assert(lazyW.eval('neuralLm.ruByPrefix1 === null && neuralLm.ruByPrefix2 === null && neuralLm.enByPrefix1 === null && neuralLm.enByPrefix2 === null && semanticEmbeddings._ruIso === null && semanticEmbeddings._enIso === null'), 'normal prefix >2 without context leaves lazy structures untouched');
+  assert((await lazyW.send(lazyPrivate, lazyQueries.ru2Positive)).ok);
+  assertSnapshotEqual(cacheSnapshot(lazyW), lazyAfterNormalProg, 'curator regression: private ко+сформировать must not mutate ordinary lazy structures');
+  assert(lazyW.eval('neuralLm.ruByPrefix2 === null && semanticEmbeddings._ruIso === null'), 'curator regression: ordinary prefix bucket/iso must remain null');
+  assert.strictEqual(lazyW.eval('activeIncognitoOverrides'), null);
+  const lazyMessages = Object.entries(lazyQueries).concat([['nextWord', lazyNext]]);
+  for (const [name, msg] of Object.entries(lazyQueries)) {
+    const result = await lazyW.send(lazyPrivate, msg);
+    assert(result.ok, 'lazy private ' + name + ': ' + JSON.stringify(result));
+    assertSnapshotEqual(cacheSnapshot(lazyW), lazyAfterNormalProg, 'lazy private ' + name + ': ordinary lazy structures changed');
+    assert.strictEqual(lazyW.eval('activeIncognitoOverrides'), null);
+  }
+  assert((await lazyW.send(lazyPrivate, lazyNext)).ok);
+  assertSnapshotEqual(cacheSnapshot(lazyW), lazyAfterNormalProg, 'lazy private nextWord: ordinary lazy structures changed');
+  assert((await lazyW.send(lazyNormal, lazyQueries.ru2PositiveTopics)).ok);
+  const lazyAfterNormalCtx = cacheSnapshot(lazyW);
+  assert(lazyW.eval('neuralLm.ruByPrefix2 instanceof Map && neuralLm.ruByPrefix2.has("ко") && neuralLm.ruByPrefix2.get("ко").length > 0'), 'normal context built its own RU prefix bucket');
+  assert(lazyW.eval('semanticEmbeddings._ruIso && semanticEmbeddings._ruIso.invCen && [...semanticEmbeddings._ruIso.invCen].some(v => v !== 0)'), 'normal context built its own iso readiness');
+  assert((await lazyW.send(lazyNormal, lazyNext)).ok);
+  const lazyAfterNext = cacheSnapshot(lazyW);
+  assert(lazyAfterNext.includes('"ruIso":{'), 'normal next-word context keeps iso state');
+  assert(lazyAfterNext.includes('"ruCanonicalMask":{'), 'normal next-word populated canonical mask readiness');
+  assert(lazyAfterNext.includes('"canonicalRows":{'), 'normal next-word populated canonical rows cache');
+  for (const [name, msg] of lazyMessages) {
+    const result = await lazyW.send(lazyPrivate, msg);
+    assert(result.ok, 'normal→private→normal ' + name + ': ' + JSON.stringify(result));
+    assertSnapshotEqual(cacheSnapshot(lazyW), lazyAfterNext, 'normal→private→normal ' + name + ': ordinary lazy snapshot changed');
+  }
+  const lazyNormalAgain = await lazyW.send(lazyNormal, lazyQueries.ru2PositiveTopics);
+  assert(lazyNormalAgain.ok, 'normal query after private requests still works');
+  const stripStats = s => { const o = JSON.parse(s); delete o.stats; return JSON.stringify(o); };
+  assert.strictEqual(stripStats(cacheSnapshot(lazyW)), stripStats(lazyAfterNext), 'normal request after private preserves ordinary lazy snapshot');
+  const lazyAfterNormalAgain = cacheSnapshot(lazyW);
+  lazyW.closeTab(22);
+  assertSnapshotEqual(cacheSnapshot(lazyW), lazyAfterNormalAgain, 'closing private tab preserves ordinary lazy snapshot');
+  assert.strictEqual(lazyW.eval('incognitoIgnoredByScope.size + incognitoSuppressedWordsByScope.size + incognitoSuppressedPairsByScope.size'), 0);
+  assert((await lazyW.send(lazyPrivate2, lazyQueries.ru2Positive)).ok);
+  assert.strictEqual(lazyW.eval('activeIncognitoOverrides'), null);
+  assertSnapshotEqual(cacheSnapshot(lazyW), lazyAfterNormalAgain, 'second private tab preserves ordinary lazy snapshot');
+  lazyW.eval('applyWordStoragePreference(false)');
+  assert(lazyW.eval('bgStoreOriginalWords === false && neuralLm.ruByPrefix1 === null && neuralLm.ruByPrefix2 === null && neuralLm.enByPrefix1 === null && neuralLm.enByPrefix2 === null && semanticEmbeddings._ruIso === null && semanticEmbeddings._enIso === null && (semanticEmbeddings._rowCache === null || semanticEmbeddings._rowCache.size === 0) && semanticEmbeddings._domainProfiles === null && ruMorph._semRowCache.size === 0'), 'switching to aggregate-only clears query-dependent lazy structures');
+  console.log('- E4 lazy structures isolated for private senders (prefixes/iso/canonical/close)');
+
   const normalSeed = { type: 'T9_QUERY', prefix: 'отб', prev2Word: 'отправить',
     prevWord: 'подробный', topicWords: ['офис', 'проект'], neuralRerank: true, limit: 5 };
   assert.strictEqual((await w.send(normal, normalSeed)).cached, false);
@@ -195,7 +346,7 @@ async function main() {
   for (const msg of requests) {
     const result = await w.send(private1, msg);
     assert(result.ok, msg.type + ': ' + JSON.stringify(result));
-    assert.strictEqual(cacheSnapshot(w), warm, msg.type + ': normal context state changed');
+    assertSnapshotEqual(cacheSnapshot(w), warm, msg.type + ': normal context state changed');
     assert.strictEqual(w.eval('activeIncognitoOverrides'), null, 'scope must be restored');
   }
   const countBefore = w.eval('neuralLm.ctxCache.size');
@@ -209,12 +360,27 @@ async function main() {
   const saved = cacheSnapshot(w);
   assert.throws(() => w.eval(`runWithIncognitoOverrides({tab:{id:9,incognito:true}}, searchIndex, () => {
     if (getEngineContext().queryCache !== null || neuralLm.ctxCache !== null || neuralLm.kvCache !== null) throw new Error('not bypassed');
+    if (neuralLm.ruByPrefix1 !== null || neuralLm.ruByPrefix2 !== null || neuralLm.enByPrefix1 !== null || neuralLm.enByPrefix2 !== null) throw new Error('prefix scratch not isolated');
     neuralLm.scratch.hLast.fill(12345);
+    neuralLm.ruByPrefix2 = new Map([['ко', new Uint16Array([1])], ['цъ', null]]);
+    neuralLm.enByPrefix1 = new Map([['qx', null]]);
+    const scratchIso = semanticEmbeddings._ruIso;
+    if (scratchIso) {
+      scratchIso.invCen[0] = 123;
+      scratchIso.ruCanonicalMask = new Int8Array(scratchIso.count);
+      scratchIso.ruCanonicalMask[0] = 1;
+      scratchIso.canonicalRows = new Int32Array([0, 1]);
+      scratchIso.canonicalRowsMorph = ruMorph;
+    } else {
+      semanticEmbeddings._ruIso = { start: 0, count: 1, invRaw: new Float32Array(1), invCen: new Float32Array([123]), mean: new Float32Array(1), model: neuralLm };
+    }
     ruMorph._analysisCache.set('exceptionprivatecanary', null);
+    ruMorph._semRowCache.set('exceptionprivatecanary', 0);
+    semanticEmbeddings._rowCache.set('exceptionprivatecanary', 0);
     searchIndex._ruNormIdxCache.set('exceptionprivatecanary', -1);
     throw new Error('synthetic private failure');
   })`), /synthetic private failure/);
-  assert.strictEqual(cacheSnapshot(w), saved);
+  assertSnapshotEqual(cacheSnapshot(w), saved);
   assert.strictEqual(w.eval('activeIncognitoOverrides'), null);
   console.log('✓ restoration on private query failure');
 
@@ -280,16 +446,33 @@ async function main() {
   assert.strictEqual((await split.send(splitSender, query)).cached, false);
   assert.strictEqual(split.eval('queryCache.getStats().size'), 0);
   assert.strictEqual(split.eval('neuralLm.ctxCache.size + neuralLm.kvCache.size'), 0);
+  const splitSnapshot = cacheSnapshot(split);
+  for (const [name, msg] of Object.entries(lazyQueries)) {
+    const result = await split.send(splitSender, msg);
+    assert(result.ok, 'split ' + name + ': ' + JSON.stringify(result));
+    assertSnapshotEqual(cacheSnapshot(split), splitSnapshot, 'split ' + name + ' changed ordinary lazy structures');
+  }
+  assert(split.eval('neuralLm.ruByPrefix1 === null && neuralLm.ruByPrefix2 === null && neuralLm.enByPrefix1 === null && neuralLm.enByPrefix2 === null'), 'split private worker keeps ordinary prefix maps null');
+  assert(split.eval('semanticEmbeddings._ruIso === null && semanticEmbeddings._enIso === null'), 'split private worker keeps ordinary iso null');
   assert(!JSON.stringify(split.storageWrites).includes(mark));
-  console.log('✓ split private worker without per-tab flag bypasses caches');
+  console.log('✓ split private worker without per-tab flag bypasses caches and lazy structures');
 
   const noStore = createWorker({ ...w.storage, ...require('./helpers/disclosure').accepted(false) }, w.sharedIdb);
   assert((await noStore.send(opts, { type: 'T9_STATS', waitSymSpell: true })).ok);
+  assert(noStore.eval('neuralLm.ruByPrefix1 === null && neuralLm.ruByPrefix2 === null && neuralLm.enByPrefix1 === null && neuralLm.enByPrefix2 === null && semanticEmbeddings._ruIso === null && semanticEmbeddings._enIso === null'), 'no-store starts without ordinary lazy structures');
   assert.strictEqual((await noStore.send(normal, query)).cached, false);
   assert.strictEqual((await noStore.send(normal, query)).cached, false);
   const noStoreSnapshot = cacheSnapshot(noStore);
   assert((await noStore.send(normal, next)).ok);
-  assert.strictEqual(cacheSnapshot(noStore), noStoreSnapshot, 'explicit no-store setting bypasses normal contextual caches');
-  console.log('✓ no-original-words mode also bypasses lexical query context caches');
+  assertSnapshotEqual(cacheSnapshot(noStore), noStoreSnapshot, 'explicit no-store setting bypasses normal contextual caches');
+  for (const [name, msg] of Object.entries(lazyQueries)) {
+    const result = await noStore.send(normal, msg);
+    assert(result.ok, 'no-store ' + name + ': ' + JSON.stringify(result));
+    assertSnapshotEqual(cacheSnapshot(noStore), noStoreSnapshot, 'no-store ' + name + ' changed ordinary lazy structures');
+  }
+  assert((await noStore.send(normal, lazyNext)).ok);
+  assertSnapshotEqual(cacheSnapshot(noStore), noStoreSnapshot, 'no-store next-word changed ordinary lazy structures');
+  assert(noStore.eval('neuralLm.ruByPrefix1 === null && neuralLm.ruByPrefix2 === null && neuralLm.enByPrefix1 === null && neuralLm.enByPrefix2 === null && semanticEmbeddings._ruIso === null && semanticEmbeddings._enIso === null'), 'aggregate-only keeps ordinary lazy structures null');
+  console.log('✓ no-original-words mode also bypasses lexical query context caches and lazy structures');
 }
 main().catch(err => { console.error(err); process.exitCode = 1; });
