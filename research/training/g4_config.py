@@ -5,10 +5,28 @@ import hashlib
 import json
 from pathlib import Path
 
-BRIDGE_VERSION = "g4-clean-v2-bridge-v1"
+BRIDGE_VERSION = "g4-clean-v2-bridge-v2"
 ADAPTER_SCHEMA_VERSION = 1
 CHECKPOINT_FAMILY = "t9-clean-v2-g4"
 CHECKPOINT_SCHEMA_VERSION = 1
+
+# Existing UNPC/prior-combined large-pilot modes stay exact and are never
+# silently reinterpreted as the new mixed-corpus contract.
+LEGACY_G2_MODES = ("real-unpc-large-pilot", "synthetic-unpc-large-pilot")
+MIXED_G2_MODE = "mixed-approved-clean-corpus-v1"
+MIXED_G2_POLICY_VERSION = "t9-mixed-g2-v1"
+MIXED_G2_CONTRACT_VERSION = "t9-mixed-g2-v1"
+LEGACY_G2_CONTRACT_VERSION = "t9-large-pilot-g2-v1"
+REAL_TRAINING_MODES = ("real-unpc-large-pilot", MIXED_G2_MODE)
+SYNTHETIC_TRAINING_MODES = ("synthetic-unpc-large-pilot",)
+# Classification only: being in this tuple never grants rights or admission.
+MIXED_SOURCE_FAMILIES = (
+    "tatoeba_cc0",
+    "tatoeba_attributed_originals",
+    "common_voice_ru",
+    "oasst2",
+    "unpc",
+)
 
 MAGIC = b"T9NL"
 FORMAT_VERSION = 1
@@ -140,10 +158,13 @@ def validate_config(obj):
         obj["adapter"],
         ("allowed_g2_modes", "allowed_g2_policy_versions",
          "train_token_target_per_language", "train_token_hard_cap_per_language",
-         "vocab_caps", "require_dev_clean", "forbid_closed_sets",
-         "max_g2_receipt_bytes"),
+         "train_selection_policy", "vocab_caps", "require_dev_clean",
+         "forbid_closed_sets", "max_g2_receipt_bytes"),
         "config.adapter",
     )
+    check(adapter["train_selection_policy"] in
+          ("refuse_if_exceeds", "deterministic_whole_family"),
+          "config.adapter.train_selection_policy invalid")
     check(isinstance(adapter["allowed_g2_modes"], list)
           and len(adapter["allowed_g2_modes"]) > 0
           and all(isinstance(x, str) and x for x in adapter["allowed_g2_modes"])

@@ -1,209 +1,219 @@
 # G4 — тренировочный мост G2 → чистая Neural V2 (T9NL v1)
 
-Ветка: `feature/savant-clean-v2-training-bridge`
-База: `origin/feature/clean-corpus-large-source-adapter` @ `8c1467cc4db3b36622128cb5ec7fe2d55fb3a4b9`
-Зона изменений: только `research/training/` и отметка в `PLAN.md`.
-Production (`build.js`, `src/`, root bundles, `data/`) не изменялся. Реальные корпуса не скачивались, реальное обучение не запускалось.
+**Ветка:** `feature/savant-clean-v2-training-bridge`
+**База:** `origin/feature/clean-corpus-large-source-adapter` @ `8c1467cc4db3b36622128cb5ec7fe2d55fb3a4b9`
+**Предыдущий коммит G4:** `6913a24`
+**Зона изменений:** только `research/training/` (и уже внесённая отметка в `PLAN.md`). Production, `build.js`, `src/`, root bundles, `data/`, словари и веса не изменялись. Реальные корпуса не скачивались, реальные тренировки не запускались.
 
-## Что готово
+## 1. Что реализовано
 
-1. **`g2_to_v2_adapter.py`** — отдельный воспроизводимый адаптер `G2 → native training inputs для Neural V2`.
-2. **`train_clean_v2.py`** — отдельный тренер без legacy-датасетов/сетевых загрузок/старого кэша, с идентичностью чекпоинта, resume-only-по-совпадению и обязательной отдельной owner authorization для реального G2 (`real-unpc-large-pilot`).
-3. **`configs/pilot_5m.json`** — первый пилот: 5 000 000 RU + 5 000 000 EN train-токенов (hard cap каждого 5 000 000), vocab caps 38 000 RU / 21 995 EN.
-4. **`configs/scale.json`** — масштабируемый профиль: весь train-сплит G2, без лимита токенов, те же безопасные пределы словаря и архитектура.
-5. **`configs/smoke.json`** + **`run_cpu_smoke.py`** — короткий синтетический CPU smoke: настоящие несколько optimizer-step, экспорт T9NL v1, парсинг production JS-парсером, parity.
-6. **`colab_train_clean_v2.ipynb`** — Colab-ноутбук, который не скачивает корпуса и работает только с явно указанным проверенным G2-каталогом.
-7. **`check_t9nl_parity.js`** — независимая проверка экспортированных байтов существующим `engine.js`/`parseNeuralLmBuffer` и сверка логитов с Python-эталоном.
-8. **`test_g4_training_bridge.py`** — 11 минимальных тестов: только выдуманные синтетические G2-данные, включая отказ реального train/resume/export без approval и при изменении корпуса/конфига.
+1. **`g2_to_v2_adapter.py`** — воспроизводимый G2 → native training inputs для Neural V2.
+   - Старый режим `real-unpc-large-pilot` / `synthetic-unpc-large-pilot` сохранён без переименования в новый.
+   - Новый отдельный режим смешанного корпуса: `mixed-approved-clean-corpus-v1`, policy `t9-mixed-g2-v1`.
+   - Проверяет точный receipt, SHA-256/размеры `train.jsonl`/`validation.jsonl`, canonical JSON, строки и `token_runs`, per-source counts, источники каждого документа, разделение train/validation, DEV/holdout 5-граммы и точные короткие примеры.
+   - Vocab и частоты строятся **только по train** (и только по выбранным train-семействам), validation в них не участвует.
+   - Поддерживает детерминированную whole-family выборку при языковых лимитах (без квот по источникам и без переноса исключённых семейств в validation).
+2. **`train_clean_v2.py`** — отдельный тренер без legacy-датасетов, скачиваний и старого кэша.
+   - Для реальных/смешанных G2 (`real-unpc-large-pilot`, `mixed-approved-clean-corpus-v1`) все три режима `train`, `--resume`, `--export-only` требуют отдельную owner authorization с внешне закреплённым SHA-256.
+   - Synthetic `synthetic-unpc-large-pilot` остаётся автономным: approval не нужен и лишний approval отвергается.
+   - Чекпоинты нового прогона: `checkpoints/last_clean_v2.pt`, `checkpoints/best_clean_v2.pt`, с exact corpus/config identity; старые `last_ckpt.pt`/`best_model.pt` и чужой корпус/config при resume отвергаются.
+3. **Конфигурации:**
+   - `configs/pilot_5m.json` — исходный UNPC/prior-combined профиль, 5M RU + 5M EN, политика `refuse_if_exceeds`;
+   - `configs/scale.json` — исходный масштабируемый профиль;
+   - **`configs/mixed_pilot_balanced.json`** — первый сбалансированный пилот на смешанном G2: 5 000 000 RU + 5 000 000 EN train-токенов, cap 5M/язык, `deterministic_whole_family`, vocab caps 38 000 RU / 21 995 EN;
+   - **`configs/mixed_scale.json`** — более крупный запуск: 20 000 000 RU + 20 000 000 EN train-токенов, cap 20M/язык, тот же T9NL v1-compatible словарь и архитектура;
+   - `configs/smoke.json` — короткий синтетический CPU smoke.
+4. **`G2_TO_G4_CONTRACT.md`** — машинный контракт для локального Дота (G2): точные поля mixed-receipt, source admissions, допустимые семейства, формат строк, что должно прийти в G4. Код Дота не изменялся.
+5. **`colab_train_clean_v2.ipynb`** — единая последовательность: проверка точного входа → G4 adapter → проверка receipt/owner authorization → проверка GPU/диска → короткий CUDA smoke с VRAM/throughput → полный train с checkpoint/resume → экспорт → JS parity.
+6. **`check_t9nl_parity.js`** — парсинг экспортированных байтов штатным `engine.js`/`parseNeuralLmBuffer` и сверка с Python-эталоном.
+7. **`test_g4_training_bridge.py`** — **16** минимальных тестов на выдуманных синтетических данных (старый и смешанный режимы, отказы, authorization, resume identity, timing).
 
-## Контракт входа G2
+## 2. Контракт смешанного G2 (кратко)
 
-Адаптер принимает **ровно** три файла в каталоге G2 (никакого `vocab.json`, `corpus_packed.npz`, `last_ckpt.pt` и т.п.):
+Полные детали и точные JSON-поля — в [`G2_TO_G4_CONTRACT.md`](G2_TO_G4_CONTRACT.md).
 
-```text
-train.jsonl
-validation.jsonl
-process_receipt.json
+Новый режим **не подделывает** `real-unpc-large-pilot`:
+
+- `mode = "mixed-approved-clean-corpus-v1"`, `policy.version = "t9-mixed-g2-v1"`;
+- ровно три файла: `train.jsonl`, `validation.jsonl`, `process_receipt.json`;
+- receipt связывает `manifest_sha256`, `scope_sha256`, `admission_receipt_sha256`, точные `train_sha256`/`train_bytes` и `validation_sha256`/`validation_bytes`, `counts` по языкам, `sources` и `config`;
+- каждый источник имеет точную `revision`, `source_family` из таксономии `tatoeba_cc0`, `tatoeba_attributed_originals`, `common_voice_ru`, `oasst2`, `unpc`, собственные `admission_receipt_sha256`, `license_evidence_sha256`, `artifact_sha256`, а также train/validation counts;
+- каждый документ содержит `source_id`, `revision`, `source_sha256` (обязан входить в `artifact_sha256` этого источника), `doc_id`, `declared_family_id`, `family_id`, `lang`, `tokens`, `token_runs`, `split`;
+- минимум два источника и минимум две разные `source_family`; фактическое соотношение источников и языков приходит из G2, G4 не придумывает квоты по источникам;
+- таксономия названий источников **не является разрешением**: нужны отдельные admission/license evidence и owner authorization для обучения.
+
+## 3. Owner authorization (реальный и смешанный режимы)
+
+Для `real-unpc-large-pilot` и `mixed-approved-clean-corpus-v1` команды `train`, `--resume` и `--export-only` требуют оба аргумента:
+
+```bash
+--owner-authorization <private>/owner_model_training_authorization.json \
+--owner-authorization-sha256 <externally-pinned-sha256>
 ```
 
-Проверяется:
-- canonical JSON receipt и точный набор его полей; `schema_version=1`, `stage="G2"`;
-- разрешённые режимы: `real-unpc-large-pilot` или `synthetic-unpc-large-pilot`; policy `g2-native-large-domain-v1`; `real_product_decontamination=false`; `pilot_admission_sha256 == scope_sha256`;
-- точные SHA-256 и размеры `train.jsonl` и `validation.jsonl` из receipt, повторно до и после чтения; число строк, records, groups, лексические токены RU/EN и per-source counts;
-- каждая строка — canonical JSON с точными полями G2, `split` соответствует файлу, `tokens` совпадает с развёрнутыми `token_runs`, все токены — нормализованные RU/EN-формы длиной ≤ 28;
-- train/validation не пересекаются по `family_id`, `declared_family_id`, `(source_id, doc_id)` и хэшу точной последовательности токенов;
-- DEV/holdout-деконтаминация переиспользует `train_neural_lm.load_benchmark_decontam_sets` и `compute_decontam_filter_hash`: проверяются 5-граммы и точные короткие примеры в обоих сплитах; любое совпадение — отказ;
-- закрытый `RELEASE_TEST` не читается; пути с `release_test`, `neural_cache`, `neural_corpora` и т.п. отвергаются до чтения;
-- вход и выход должны быть вне Git checkout и без path alias (8.3/short name, symlink и т.п.);
-- выход — новый каталог, без перезаписи.
+Authorization — canonical JSON вне Git checkout, с точными полями:
+`schema_version=1`, `authorization_kind="owner-model-training-authorization"`, `decision="owner-approved-clean-neural-v2-training"`,
+`scope=["model_training"]`, `model_training_allowed=true`,
+`production_replacement_allowed=false`, `distribution_allowed=false`, `dataset_distribution_allowed=false`, `weights_distribution_allowed=false`,
+`approved_at_utc` (`YYYY-MM-DDTHH:MM:SSZ`),
+`profile`, `bridge_receipt_sha256`, `g2_receipt_sha256`, `g2_contract_version`,
+`g2_manifest_sha256`, `g2_scope_sha256`, `g2_pilot_admission_sha256`, `g2_admission_receipt_sha256`,
+`corpus_identity_sha256`, `vocab_order_sha256`, `config_sha256`, `architecture_sha256`,
+`training_config_sha256`, `sources_sha256`, `source_identities`, `g2_train_sha256`, `g2_validation_sha256`.
 
-**Vocab и частоты строятся строго по train-сплиту.** Validation кодируется тем же train-vocab (OOV → `<unk>`) и сохраняется отдельно только для оценки; он не влияет на vocab и `token_freq`.
+Отказ гарантирован при отсутствии файла/аргумента, неверном SHA, не-canonical JSON, неверном scope/булевых флагах, изменении корпуса/bridge receipt/manifest/config/архитектуры/sources, а также при попытке передать approval в synthetic smoke.
 
-### Отдельная owner authorization для реального обучения
+## 4. Команды
 
-- **Реальный `G2→G4` адаптер может готовить данные** без неё (он только создаёт private bridge output).
-- **Все три реальных режима** `train`, `--resume` и `--export-only` для bridge с `input.g2_mode == "real-unpc-large-pilot"` требуют одновременно `--owner-authorization <path>` и `--owner-authorization-sha256 <externally pinned sha>`. Без любого из них или при несовпадении SHA тренер отказывает до создания output/загрузки чекпоинта.
-- **Synthetic smoke автономен:** для `synthetic-unpc-large-pilot` approval не нужен; передача approval в synthetic-режиме намеренно отвергается, чтобы не смешивать реальный допуск и smoke.
-- Owner authorization — canonical JSON вне Git checkout, с точными полями:
-  `schema_version=1`, `authorization_kind="owner-model-training-authorization"`, `decision="owner-approved-clean-neural-v2-training"`, `scope=["model_training"]`, `model_training_allowed=true`, `production_replacement_allowed=false`, `distribution_allowed=false`, `dataset_distribution_allowed=false`, `weights_distribution_allowed=false`, `approved_at_utc` в формате `YYYY-MM-DDTHH:MM:SSZ`, `profile`, `bridge_receipt_sha256`, `g2_receipt_sha256`, `g2_manifest_sha256`, `g2_scope_sha256`, `g2_pilot_admission_sha256`, `corpus_identity_sha256`, `vocab_order_sha256`, `config_sha256`, `architecture_sha256`, `training_config_sha256`, `sources_sha256`, `source_identities` (`[{"source_id": ..., "revision": ...}]` в отсортированном порядке), `g2_train_sha256`, `g2_validation_sha256`.
-- Эти значения вычисляются из точного `bridge_receipt.json`, `config/config_sha256`, `sources` и версии `G4_BRIDGE_VERSION`; при изменении корпуса, bridge receipt, конфига, архитектуры, training-параметров или списка источников старая авторизация перестаёт подходить.
-- `bridge_receipt_sha256`, `config_sha256` и остальные поля проверяются по значению; разрешение `production_replacement` и `distribution` явно запрещены и не принимаются.
-- В Colab-ноутбуке есть отдельная ячейка ввода `OWNER_AUTHORIZATION_PATH` / `OWNER_AUTHORIZATION_SHA256` и проверки до запуска обучения; для synthetic она печатает, что approval не требуется.
+Требования: Python 3.10+ с `numpy` и `torch` (для обучения), Node для JS parity. Запуск из корня checkout. Все приватные пути должны быть вне Git checkout; родительские каталоги выходов должны существовать.
 
-### Формат выхода адаптера
-
-Новый каталог вне Git содержит ровно четыре файла:
-- `vocab.json` — `special_tokens` (5), `ru_count`, `en_count`, `words` (сначала все RU ID, затем все EN ID), `train_token_id_counts`, `vocab_order_sha256`, `train_only=true`;
-- `train.npz` — `tokens` (int32; перед каждым `token_run` вставлен `<bos>`), `doc_starts` (int64), `doc_langs` (uint8; 0=ru, 1=en);
-- `validation.npz` — та же схема отдельно;
-- `bridge_receipt.json` — полные source/token receipts, upstream G2 hashes, vocab, train/validation counts, DEV decontamination counts, gates и SHA-256 выходных файлов.
-
-## Команды
-
-Требования: Python 3.10+ с `numpy` и `torch` (для обучения; адаптер работает и без torch), Node для `check_t9nl_parity.js`. Запускать из корня checkout. Все `--output`/`--bridge-dir`/`--output-dir` должны быть вне репозитория; родительский каталог должен существовать.
-
-### 1. Адаптер G2 → V2 inputs
+### 4.1. G2 → G4 adapter (смешанный корпус)
 
 ```bash
 python -B research/training/g2_to_v2_adapter.py \
-  --g2-dir <private>/g2_output \
-  --output <private>/g4_pilot_5m \
-  --config research/training/configs/pilot_5m.json
+  --g2-dir <private>/mixed_g2_output \
+  --output <private>/g4_mixed_pilot \
+  --config research/training/configs/mixed_pilot_balanced.json
 ```
 
-Для масштабируемого варианта замените конфиг на `research/training/configs/scale.json`.
+Для большего запуска — `configs/mixed_scale.json`. Для старого режима — `configs/pilot_5m.json` или `configs/smoke.json`.
 
-### 2. Обучение (GPU/Colab)
-
-Реальный `real-unpc-large-pilot` bridge требует approval (см. раздел выше); для synthetic его не передавайте.
+### 4.2. Полный train (реальный/смешанный G2)
 
 ```bash
 python -B research/training/train_clean_v2.py \
-  --bridge-dir <private>/g4_pilot_5m \
-  --output-dir <private>/train_pilot_5m \
-  --config research/training/configs/pilot_5m.json \
+  --bridge-dir <private>/g4_mixed_pilot \
+  --output-dir <private>/train_mixed_pilot \
+  --config research/training/configs/mixed_pilot_balanced.json \
   --device cuda \
   --owner-authorization <private>/owner_model_training_authorization.json \
   --owner-authorization-sha256 <externally-pinned-sha256>
 ```
 
-Возобновление **только** с тем же корпусом, конфигурацией и той же действующей authorization:
+Resume после обрыва:
 
 ```bash
 python -B research/training/train_clean_v2.py \
-  --bridge-dir <private>/g4_pilot_5m \
-  --output-dir <private>/train_pilot_5m \
-  --config research/training/configs/pilot_5m.json \
+  --bridge-dir <private>/g4_mixed_pilot \
+  --output-dir <private>/train_mixed_pilot \
+  --config research/training/configs/mixed_pilot_balanced.json \
   --device cuda --resume \
   --owner-authorization <private>/owner_model_training_authorization.json \
   --owner-authorization-sha256 <externally-pinned-sha256>
 ```
 
-`--resume` отвергнет старый `last_ckpt.pt`/`best_model.pt`, чекпоинт другой модели, другого корпуса, другого vocab или другой конфигурации: в чекпоинте хранятся `checkpoint_family="t9-clean-v2-g4"`, `bridge_version`, `adapter_receipt_sha256`, `corpus_identity_sha256`, `vocab_order_sha256`, `config_sha256`, `identity_sha256` и точный dict `training`. Каталог чекпоинтов: `checkpoints/last_clean_v2.pt`, `checkpoints/best_clean_v2.pt`.
-
-Экспорт без обучения (только из совпадающего чекпоинта; для real тоже нужна authorization):
+Export-only:
 
 ```bash
 python -B research/training/train_clean_v2.py \
-  --bridge-dir <private>/g4_pilot_5m \
-  --output-dir <private>/train_pilot_5m \
-  --config research/training/configs/pilot_5m.json \
+  --bridge-dir <private>/g4_mixed_pilot \
+  --output-dir <private>/train_mixed_pilot \
+  --config research/training/configs/mixed_pilot_balanced.json \
   --device cuda --export-only \
   --owner-authorization <private>/owner_model_training_authorization.json \
   --owner-authorization-sha256 <externally-pinned-sha256>
 ```
 
-### 3. Проверка JS-парсером и parity
+### 4.3. JS parity
 
 ```bash
 node research/training/check_t9nl_parity.js \
-  <private>/train_pilot_5m/neural_lm.bin.gz \
-  <private>/train_pilot_5m/parity_probe.json \
+  <private>/train_mixed_pilot/neural_lm.bin.gz \
+  <private>/train_mixed_pilot/parity_probe.json \
   <path-to-repo>
 ```
 
-### 4. CPU smoke и тесты
+### 4.4. CPU smoke и тесты
 
 ```bash
 python -B research/training/run_cpu_smoke.py --work-dir <fresh-dir-outside-git>
 python -B -m unittest research/training/test_g4_training_bridge.py -v
 ```
 
-CPU smoke создаёт синтетический G2 существующей synthetic-only фикстурой `research/clean-corpus-native/large_fixture.py` + `large_pilot.py`, прогоняет G4-адаптер, 3 реальных optimizer-step на CPU, экспортирует `neural_lm.bin.gz` и проверяет JS-парсером/parity. Это **не модель качества и не production-вес**.
+## 5. Фактические результаты
 
-## Фактически полученные результаты
-
-### CPU smoke (Windows, Python 3.14.3, torch 2.16.0+cpu, Node 26.13.1)
+### 5.1. Синтетический CPU smoke (Windows, Python 3.14.3, torch 2.16.0+cpu, Node 26.13.1)
 
 Команда:
 
 ```powershell
-python -B research/training/run_cpu_smoke.py --work-dir %TEMP%\t9-g4-cpu-smoke-run2
+python -B research/training/run_cpu_smoke.py --work-dir %TEMP%\t9-g4-cpu-smoke-run3
 ```
 
-Выходные данные находятся вне Git: `C:\Users\Aynar\AppData\Local\Temp\t9-g4-cpu-smoke-run2`.
-- synthetic G2 mode: `synthetic-unpc-large-pilot` (owner authorization не требуется, `owner_model_training_authorization_required=false`);
-- adapter profile: `smoke`, vocab `1 029` (5 special + 512 RU + 512 EN), train 106 records / 3 392 lexical tokens (RU 1 632, EN 1 760), validation 201 records / 6 432 lexical tokens (RU 3 328, EN 3 104);
+Выход вне Git: `C:\Users\Aynar\AppData\Local\Temp\t9-g4-cpu-smoke-run3`.
+
+- synthetic G2 mode: `synthetic-unpc-large-pilot`; owner authorization не требуется/не проверялась (`owner_model_training_authorization_required=false`);
+- adapter profile `smoke`: vocab `1 029` (5 special + 512 RU + 512 EN), train 106 records / 3 392 lexical tokens (RU 1 632, EN 1 760), validation 201 records / 6 432 lexical tokens (RU 3 328, EN 3 104);
 - `validation_used_for_vocab_or_freq: false`, `network_used: false`, `old_cache_used: false`, DEV 5-gram hits `0/0`, short exact hits `0/0`;
-- обучение: 3 optimizer step, `loss=5.241122 → 4.852091`;
-  - **nominal tokens per step:** `batch_size * grad_accum_steps * seq_len = 4 * 1 * 32 = 128`;
-  - **фактические loss-bearing targets:** первый шаг `110`, всего за 3 шага `324` из `384` nominal (исключены `<pad>/<unk>/<bos>` цели); это разные величины, а не одно и то же число;
-  - **первый измеренный шаг (ordinary):** `0.5227119000628591 с`, `nominal=244.88 ток/с`, `loss-bearing=210.44 цел./с`;
-  - **по видам шагов:** ordinary `1` шаг, `0.522712 с`; QAT `2` шага, суммарно `0.417161 с`, среднее `0.20858 с`;
-  - **validation:** `1` прогон, `0.121771 с`; **checkpoint:** `4` сохранения, суммарно `0.251576 с`; training wall `1.335553 с`;
-  - **ETA:** логируется в каждом `g4-step` как `eta_seconds` по среднему времени уже измеренных шагов; финальный `last_logged_eta_seconds=0.0`;
-  - **peak RSS:** `367 734 784` байт (~350.7 МиБ) — включает Python/PyTorch для tiny vocab/batch; это не GPU-замер;
-- экспорт T9NL v1 прошёл: `vocab_size=1029`, `ru_count=512`, `en_count=512`, `dim=128`, `ffn_dim=512`, `num_layers=4`, `num_heads=4`, `topic_hidden_dim=128`;
-- JS parser `parseNeuralLmBuffer` принял экспортированные байты; parity: `2` пробы (RU/EN), `8` кандидатов, `max_abs_diff=0.014721` при допуске `0.25`;
-- `consoleErrors: []`; gates `quality_claim=false`, `production_replacement_allowed=false`, `distribution_allowed=false`, `closed_release_test_read=false`, `owner_model_training_authorization_required=false`, `owner_model_training_authorization_verified=false`.
+- 3 optimizer steps, loss `5.241122 → 4.852091`;
+- nominal (`batch_size * grad_accum * seq_len`) = `4 * 1 * 32 = 128` токенов/шаг; **фактические loss-bearing targets**: шаг 1 = `110`, всего `324/384`;
+- первый шаг: `step_kind=ordinary`, `0.1959573000203818 с`, `653.2 nominal ток/с`, `561.35 loss-bearing целей/с`;
+- ordinary steps: `1` шаг, `0.195957 с`; QAT steps: `2` шага, `0.42888 с` (среднее `0.21444 с`);
+- validation: `1` прогон, `0.040678 с`; checkpoint: `4` сохранения, `0.159402 с`; training wall `0.83113 с`;
+- ETA логируется в `g4-step` по измеренным `loss_bearing_targets_per_second` (`eta_basis=measured_loss_bearing_targets_per_second`); первый шаг показывает `eta_expected_remaining_loss_bearing_targets=220.0`, `eta_seconds=0.391915`;
+- peak RSS: `369 029 120` байт (~351.9 МиБ) — это CPU/PyTorch smoke с vocab=1029/batch=4, **не GPU-замер и не обещание скорости**;
+- экспорт T9NL v1: `vocab_size=1029`, `ru_count=512`, `en_count=512`, `dim=128`, `ffn_dim=512`, `num_layers=4`, `num_heads=4`, `topic_hidden_dim=128`;
+- production JS parser `parseNeuralLmBuffer` принял экспортированные байты; parity: `2` пробы (RU/EN), `8` кандидатов, `max_abs_diff=0.014721` при допуске `0.25`;
+- gates: `quality_claim=false`, `production_replacement_allowed=false`, `distribution_allowed=false`, `closed_release_test_read=false`, `owner_model_training_authorization_required=false`, `owner_model_training_authorization_verified=false`.
 
 **SHA-256 smoke-артефактов (вне Git):**
-- `bridge_receipt.json`: `af7f2309b61cc83ed9e89257411db94e83da7ceab54b878422db27a8e19134a5`
-- `training_receipt.json`: `922133d7bad481b498e9020de84455c8362991b1b7321f44dc6c84cb2d6e226b`
+- `bridge_receipt.json`: `0ca4bbc037a0d874bf680c0e1759ad3e895fe995088b195c5fb563e153d1948a`
+- `training_receipt.json`: `42ed5b2e9404daef50e4ca68e7fa6f631c82e9dff16abe9cda0d088fd585c9db`
 - `neural_lm.bin.gz`: `cf8577d85e5bcbd4f9a597ee25cc54976979af08e62472ee7692be307ba0862a`
 - `neural_lm.bin.gz.manifest.json`: `4666823b19a5e5c5a1bed9a6cccf3fb0ff9e79df8e71f2803e393aecbcb438f5`
 - `parity_probe.json`: `ff763b0b80aa4cdccbfb402553909fce88a092f141c22d7710fc52af9d3d921c`
-- `adapter/vocab.json`: `2608c4c54a59b2be4b3c1b400411032039a0da508a900f5141a0f2fcf9428949`
+- `adapter/vocab.json`: `f9d77bbc06cce31e4970102774ca4f7bd5e1c26d87845ecdaafccce216396e8e`
 - `adapter/train.npz`: `21ed42bef03d06a684217417a0f4c4e9692deff5137c3b783b029434c3e36040`
 - `adapter/validation.npz`: `cd2cf20088ea677f0af42fe51166a2e7840131bded3f25819ccc33ce75dae588`
-- `identity_sha256`: `964c0b64211f93b4c745335453dba4ec9dc7e3e81a87041f69420823405c2113`
+- `identity_sha256`: `8cdade72767659222ea5b7a92fa116494e0c6268b5ed26813f8740582ca026f3`
 
-**SHA-256 файлов моста:**
-- `g2_to_v2_adapter.py`: `367219cc6787998e2b9bf7604d225eeff0b1bb5f88b799ffcdf725e87d74b409`
-- `train_clean_v2.py`: `2946e59800088e81a84248b95638490ee7bc483955b1d3feabbc6ab68d8c0c0d`
-- `g4_config.py`: `0070347863d9481143de32e0b52131bcad58567c7be130b87d1717c557b71fa1`
-- `check_t9nl_parity.js`: `579b171b66fcd371ff0f5bd1d4d6f188b47019e1322bfa40115754532c7dd31b`
-- `run_cpu_smoke.py`: `122ca906804e52fc187e62c32736dc5187e3ecbf1628f34380166b054e8eb8b6`
-- `configs/pilot_5m.json`: `6497f0b7ea97c281bbd3728a3c4c8ef4dbd47b0ff4a4d70a988372d2b6dc288c`
-- `configs/scale.json`: `57153366d5e698c3ecfa8b570951b70f15da286809c911fe0b349dd9a805648b`
-- `configs/smoke.json`: `1f5c19000e04bc5ff6fa32db89ac67f81db8bd4eb266895774839476ad5e3125`
-
-### Минимальные тесты
+### 5.2. Тесты
 
 ```powershell
 python -B -m unittest research/training/test_g4_training_bridge.py -v
 ```
 
-Фактически: **11 тестов, все PASS** (`Ran 11 tests in 17.062s`, Windows, последний контрольный прогон). Покрыто: детерминированность адаптера, train-only vocab (validation-only слова отсутствуют в vocab), отказ при подмене train/validation/receipt/лишнем файле/legacy-пути/превышении hard cap, отказ при DEV 5-gram в train и validation, отказ `--resume` со старым чекпоинтом и чужим identity, реальные train/resume/export-only без approval отвергаются, owner authorization с неверным SHA/scope/флагами/привязкой к корпусу/config/источникам отвергается, synthetic smoke остаётся автономным и отвергает лишний approval, экспорт+JS-совместимый чекпоинт и корректный повторный resume, статическая проверка отсутствия сетевых/legacy-загрузчиков.
+Фактически: **16 тестов, все PASS** (`Ran 16 tests in 14.566s`, Windows, последний контрольный прогон). Проверяются:
+- старый режим: детерминированность, train-only vocab (validation-only слова отсутствуют в vocab), подмена train/validation/receipt/лишний файл/legacy-путь/hard cap/DEV 5-gram, старый чекпоинт и чужой identity;
+- новый смешанный режим: exact mixed receipt, source families/admission/license/artifact bindings, отсутствие source quotas, детерминированная whole-family выборка, подмена файла/receipt/source artifact, mode confusion (mixed ↔ real ↔ unknown), старый G2 с mixed-конфигом и mixed G2 со старым конфигом;
+- owner authorization: отказ real и mixed train/resume/export-only без approval; отказ при неверном SHA/scope/флагах/contract/admission/config/sources/corpus; synthetic smoke остаётся автономным; лишний approval в synthetic отвергается;
+- неизвестный/подменённый режим в bridge receipt отвергается;
+- экспорт T9NL v1 совместим с production JS-контрактом, resume с тем же identity работает.
 
-## Ожидаемые RAM/VRAM и масштабирование batch
+### 5.3. SHA-256 файлов моста (текущий коммит)
 
-- Параметры модели при максимальном словаре 60 000: **8 629 472** параметра (~34.52 МБ fp32).
-- Ожидаемая память обучения в fp32: веса `~34.5 МБ` + EMA `~34.5 МБ` + AdamW states `~69.0 МБ` + градиенты `~34.5 МБ` ≈ **173 МБ** только на параметры/оптимизатор; остальное — активации и PyTorch/CUDA-контекст.
-- **VRAM (оценка, не измерено на GPU):** для конфигурации пилота `batch_size=128`, `seq_len=32`, `k_global=2048` ожидается порядка **1–2 ГБ** с CUDA-контекстом; для `batch_size=256` — порядка **2–4 ГБ**. Это ориентир для T4 16 ГБ, а не гарантия: фактический пик записывается в `training_receipt.json` → `training_metrics.cuda_max_memory_allocated_bytes` после запуска на целевой GPU. CPU smoke с batch=4 измерен отдельно (`peak_rss_bytes=367 734 784`), он не заменяет GPU-замер.
-- **RAM на CPU/в хосте для 5M+5M токенов:** массивы train/validation (`int32`) ≈ 40–60 МБ, vocab и prefix-таблицы ~ несколько десятков МБ; основной вклад даёт PyTorch. Для пилота рекомендуется запас не менее 2–4 ГБ свободной RAM; это оценка, а не измеренный максимум для 5M токенов.
-- **Время, throughput и ETA:** первый измеренный CPU-шаг — `0.522712 с` (ordinary шаг; `nominal_tokens_per_step=128`, `loss_bearing_targets=110`); это крошечный synthetic vocab=1029/batch=4/k=32, по нему нельзя обещать GPU-время пилота. В `training_receipt.json` раздельно сохраняются `throughput.nominal_tokens_per_step` / `measured_nominal_tokens_total` и фактическое `first_step_loss_bearing_targets` / `measured_loss_bearing_targets_total`, а также `timing_breakdown_seconds` по `ordinary_steps`, `qat_steps`, `validation`, `checkpoint`, `training_wall`. ETA в логах `g4-step` считается по среднему времени уже измеренных шагов (`eta_seconds`), а точное оставшееся время зависит от batch и GPU.
+- `g2_to_v2_adapter.py`: `194d202062719d4cf8b10a2433eb567820facf7ce56c57cc5e84154680f08248`
+- `train_clean_v2.py`: `5af7af5fceff597b7d61623e9a6faf72df8bf87e145c923c7c8f7de8d07947a8`
+- `g4_config.py`: `def3ce8dc7a1d76996bd3d780319ac32c2421fae50257e8b57fb84b91a17fcf1`
+- `check_t9nl_parity.js`: `579b171b66fcd371ff0f5bd1d4d6f188b47019e1322bfa40115754532c7dd31b`
+- `run_cpu_smoke.py`: `122ca906804e52fc187e62c32736dc5187e3ecbf1628f34380166b054e8eb8b6`
+- `configs/mixed_pilot_balanced.json`: `e48dc583d86b74b5082fb9e789bcda3489798b33dcb08e01af7b5f980a4e10fd`
+- `configs/mixed_scale.json`: `73774c594acd0fcf1e318894348e08c6f8f3991b3472c62b1c6991c117dee990`
+- `configs/pilot_5m.json`: `50605d11f8328d60b5607862fdd86b3778ccb920e23cd209f4e6592ad558da55`
+- `configs/scale.json`: `4430abcc87557d3787bba78ff00420da97e1a70eddc5960c66c581dd04bdf529`
+- `configs/smoke.json`: `4a114c6b6f130eb08767ae0bb3a3412068a7a595a52c1ed3d831a82f1dd2ab8e`
+- `colab_train_clean_v2.ipynb`: `2dfff0e4fa12f00944ae24772c406b14f6c62706540948d322a0ba2602ce41e5`
+
+## 6. Ожидаемые RAM/VRAM и масштабирование
+
+- Модель при cap словаря 60 000: **8 629 472** параметра (~34.52 МБ fp32).
+- Ожидаемая память обучения в fp32: веса `~34.5 МБ` + EMA `~34.5 МБ` + AdamW states `~69.0 МБ` + градиенты `~34.5 МБ` ≈ **173 МБ** только на параметры/оптимизатор; остальное — активации и CUDA-контекст.
+- **VRAM (оценка, не измерено на GPU):** для конфигурации пилота `batch_size=128`, `seq_len=32`, `k_global=2048` ожидается порядка **1–2 ГБ** с CUDA-контекстом; для `batch_size=256` — порядка **2–4 ГБ**. Это ориентир для T4 16 ГБ, не гарантия. Фактический пик пишется в `training_receipt.json` → `training_metrics.cuda_max_memory_allocated_bytes`; короткий CUDA smoke в ноутбуке выводит его до полного запуска.
+- **RAM на CPU/хосте для 5M+5M токенов:** массивы train/validation (`int32`) ≈ 40–60 МБ, vocab и prefix-таблицы — несколько десятков МБ; основной вклад даёт PyTorch. Рекомендуется запас не менее 2–4 ГБ RAM. CPU smoke — только проверка исполняемости и parity, не обещание GPU-скорости.
+- **Время и ETA:** в `g4-step` и `training_receipt.json` раздельно хранятся:
+  - nominal (`batch_size * grad_accum_steps * seq_len`) и фактические `loss_bearing_targets` (цели вне `<pad>/<unk>/<bos>`), соответствующие throughput-метрики;
+  - `step_kind` (`ordinary`/`qat`) и время по каждому виду шагов;
+  - время validation и checkpoint отдельно (`timing_breakdown_seconds`);
+  - ETA считается по измеренным `loss_bearing_targets_per_second` (`eta_basis=measured_loss_bearing_targets_per_second`), а не только по nominal batch×32.
 - **Масштабирование batch:**
-  - увеличить `training.batch_size` в конфиге (растёт память активаций на микро-батч);
-  - или увеличить `training.grad_accum_steps` — эффективный батч = `batch_size * grad_accum_steps`, память активаций не растёт пропорционально (backward выполняется на каждом микро-батче), но шаг становится дольше;
-  - nominal токены на optimizer step = `batch_size * grad_accum_steps * seq_len` (`32`); фактические loss-bearing targets меньше из-за `<pad>/<unk>/<bos>` и отдельно пишутся в `throughput`/`timing_breakdown_seconds`;
+  - увеличить `training.batch_size` — растёт память активаций микро-батча;
+  - увеличить `training.grad_accum_steps` — эффективный батч `batch_size * grad_accum_steps`, память активаций не растёт пропорционально (backward выполняется на каждом микро-батче), шаг дольше;
   - число optimizer-шагов на эпоху = `floor(num_chunks / batch_size / grad_accum_steps)`;
-  - после изменения конфига нужен новый adapter output и новый training output: `config_sha256` и `identity_sha256` входят в строгую проверку, старый checkpoint не будет молча переиспользован.
+  - после изменения конфига нужен новый adapter output и новый training output (`config_sha256` и `identity_sha256` входят в строгую проверку).
 
-## Ограничения и trade-off
+## 7. Ограничения и trade-off
 
-- Это **исследовательский кандидат**, а не релизное качество: CPU smoke проверяет только исполняемость моста, экспорт, формат T9NL v1 и JS-parity.
-- Реальная owner authorization — это явный внешний файл с внешне закреплённым SHA; она не заменяет проверку прав на корпус и не разрешает production replacement или distribution.
-- Без `neural_lm.bin.gz` теряются семантический канал, нейрореранкер, 2-словный Ghost Compose и адаптация стиля под сайт; точный список — в разделе зависимостей от нейромодели.
-- N-граммы, словари, морфология и остальные ресурсы всё равно требуют отдельного подтверждения прав; G4 не меняет их права и не заявляет очистку.
-- `RELEASE_TEST` не читается и не используется для выбора модель/гиперпараметров; DEV/holdout участвуют только как фильтр деконтаминации.
+- Это исследовательский мост, а не релизная модель: CPU smoke проверяет исполняемость, T9NL v1-совместимость, JS parsing и parity; качество новой модели не заявлено (`quality_claim=false`).
+- G2-корпус и его права не сертифицируются G4: каждый источник должен иметь собственные admission/license evidence; N-граммы, словари, морфология и остальные ресурсы требуют отдельного подтверждения прав.
+- Owner authorization разрешает только `model_training`; она не разрешает production replacement или distribution.
+- Закрытый `RELEASE_TEST` не читается и не используется для выбора модели/гиперпараметров; DEV/holdout участвуют только как фильтр деконтаминации.

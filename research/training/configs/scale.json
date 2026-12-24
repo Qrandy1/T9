@@ -12,6 +12,7 @@
     ],
     "train_token_target_per_language": null,
     "train_token_hard_cap_per_language": null,
+    "train_selection_policy": "refuse_if_exceeds",
     "vocab_caps": {
       "ru": 38000,
       "en": 21995

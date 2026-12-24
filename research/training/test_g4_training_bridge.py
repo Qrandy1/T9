@@ -21,7 +21,10 @@ if str(NATIVE) not in sys.path:
 
 import g2_to_v2_adapter as adapter
 import train_clean_v2 as trainer
-from g4_config import (G4Error, SPECIAL_COUNT, TARGET_RU_VOCAB, TARGET_EN_VOCAB, canonical_bytes)
+from g4_config import (
+    BRIDGE_VERSION, G4Error, MIXED_G2_MODE, MIXED_SOURCE_FAMILIES,
+    SPECIAL_COUNT, TARGET_RU_VOCAB, TARGET_EN_VOCAB, canonical_bytes,
+)
 import intake as native_intake
 import large_fixture
 import large_pilot
@@ -33,6 +36,8 @@ EN_RE = __import__("re").compile(adapter.EN_WORD)
 SMOKE_CONFIG = HERE / "configs" / "smoke.json"
 PILOT_CONFIG = HERE / "configs" / "pilot_5m.json"
 SCALE_CONFIG = HERE / "configs" / "scale.json"
+MIXED_PILOT_CONFIG = HERE / "configs" / "mixed_pilot_balanced.json"
+MIXED_SCALE_CONFIG = HERE / "configs" / "mixed_scale.json"
 
 
 def _count_scripts(rows):
@@ -55,6 +60,79 @@ def _read_rows(path):
     return out
 
 
+def _sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def write_mixed_g2(src_g2, dst_g2):
+    """Build an invented mixed-contract G2 from the synthetic large fixture.
+
+    This is a test fixture only: every source, admission hash and corpus row
+    is invented; no real Tatoeba/Common Voice/OASST2/UNPC bytes are read.
+    """
+    if dst_g2.exists():
+        shutil.rmtree(dst_g2)
+    dst_g2.mkdir(parents=True)
+    shutil.copyfile(src_g2 / "train.jsonl", dst_g2 / "train.jsonl")
+    shutil.copyfile(src_g2 / "validation.jsonl", dst_g2 / "validation.jsonl")
+    old = json.loads((src_g2 / "process_receipt.json").read_text(encoding="utf-8"))
+    rows = _read_rows(dst_g2 / "train.jsonl") + _read_rows(dst_g2 / "validation.jsonl")
+    source_shas = {}
+    for row in rows:
+        source_shas.setdefault((row["source_id"], row["revision"]), set()).add(row["source_sha256"])
+    family_map = {
+        large_pilot.SYN_CV: "common_voice_ru",
+        large_pilot.SYN_TAT: "tatoeba_cc0",
+        large_pilot.SYN_UN_SOURCE: "unpc",
+    }
+    sources = []
+    for src in old["sources"]:
+        key = (src["source_id"], src["revision"])
+        family = family_map.get(src["source_id"])
+        assert family in MIXED_SOURCE_FAMILIES, src["source_id"]
+        sources.append({
+            "source_id": src["source_id"],
+            "revision": src["revision"],
+            "source_family": family,
+            "admission_receipt_sha256": _sha("invented source admission:" + src["source_id"]),
+            "license_evidence_sha256": _sha("invented source license:" + src["source_id"]),
+            "artifact_sha256": sorted(source_shas[key]),
+            "train": src["train"],
+            "validation": src["validation"],
+        })
+    receipt = {
+        "schema_version": 1,
+        "stage": "G2",
+        "mode": MIXED_G2_MODE,
+        "manifest_sha256": _sha("invented mixed manifest"),
+        "scope_sha256": _sha("invented mixed scope"),
+        "admission_receipt_sha256": _sha("invented mixed admission receipt"),
+        "train_sha256": old["train_sha256"],
+        "train_bytes": old["train_bytes"],
+        "validation_sha256": old["validation_sha256"],
+        "validation_bytes": old["validation_bytes"],
+        "counts": {
+            "train": old["counts"]["train"],
+            "validation": old["counts"]["validation"],
+        },
+        "sources": sources,
+        "config": {
+            "train_cap_per_language": {"ru": 5000, "en": 5000},
+            "validation_percent": 25,
+            "seed": 20261224,
+        },
+        "policy": {
+            "version": "t9-mixed-g2-v1",
+            "boundary": "token_runs_preserve_gap",
+            "normalization": "NFC_lowercase_fold_yo",
+            "real_product_decontamination": False,
+        },
+        "dedup_work": {"invented_fixture": True},
+    }
+    (dst_g2 / "process_receipt.json").write_bytes(canonical_bytes(receipt))
+    return receipt
+
+
 class G4BridgeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -69,6 +147,12 @@ class G4BridgeTests(unittest.TestCase):
         cls.bridge = cls.root / "bridge"
         cls.bridge_receipt = adapter.adapt(cls.g2, cls.bridge, SMOKE_CONFIG,
                                             verbose=False)
+        cls.mixed_g2 = cls.root / "mixed_g2"
+        cls.mixed_g2_receipt = write_mixed_g2(cls.g2, cls.mixed_g2)
+        cls.mixed_bridge = cls.root / "mixed_bridge"
+        cls.mixed_bridge_receipt = adapter.adapt(
+            cls.mixed_g2, cls.mixed_bridge, MIXED_PILOT_CONFIG, verbose=False
+        )
         cls.reference = adapter._load_train_module()
 
     @classmethod
@@ -118,12 +202,30 @@ class G4BridgeTests(unittest.TestCase):
         pilot, _ = adapter.load_config(PILOT_CONFIG)
         scale, _ = adapter.load_config(SCALE_CONFIG)
         smoke, _ = adapter.load_config(SMOKE_CONFIG)
+        mixed_pilot, _ = adapter.load_config(MIXED_PILOT_CONFIG)
+        mixed_scale, _ = adapter.load_config(MIXED_SCALE_CONFIG)
         self.assertEqual(pilot["adapter"]["train_token_target_per_language"],
                          {"ru": 5_000_000, "en": 5_000_000})
         self.assertEqual(pilot["adapter"]["train_token_hard_cap_per_language"],
                          {"ru": 5_000_000, "en": 5_000_000})
         self.assertEqual(scale["adapter"]["train_token_hard_cap_per_language"], None)
-        for cfg in (pilot, scale, smoke):
+        self.assertEqual(mixed_pilot["adapter"]["train_token_target_per_language"],
+                         {"ru": 5_000_000, "en": 5_000_000})
+        self.assertEqual(mixed_pilot["adapter"]["train_token_hard_cap_per_language"],
+                         {"ru": 5_000_000, "en": 5_000_000})
+        self.assertEqual(mixed_pilot["adapter"]["train_selection_policy"],
+                         "deterministic_whole_family")
+        self.assertEqual(mixed_scale["adapter"]["train_token_hard_cap_per_language"],
+                         {"ru": 20_000_000, "en": 20_000_000})
+        self.assertEqual(mixed_scale["adapter"]["train_selection_policy"],
+                         "deterministic_whole_family")
+        self.assertEqual(mixed_pilot["adapter"]["allowed_g2_modes"], [MIXED_G2_MODE])
+        self.assertEqual(mixed_scale["adapter"]["allowed_g2_modes"], [MIXED_G2_MODE])
+        self.assertEqual(set(MIXED_SOURCE_FAMILIES), {
+            "tatoeba_cc0", "tatoeba_attributed_originals",
+            "common_voice_ru", "oasst2", "unpc",
+        })
+        for cfg in (pilot, scale, smoke, mixed_pilot, mixed_scale):
             arch = cfg["architecture"]
             self.assertEqual(
                 (arch["dim"], arch["num_layers"], arch["num_heads"],
@@ -248,6 +350,145 @@ class G4BridgeTests(unittest.TestCase):
         with self.assertRaisesRegex(G4Error, "hard cap"):
             adapter.adapt(self.g2, self._fresh_dir("out_cap"), path, verbose=False)
 
+    def test_mixed_mode_adapter_contract_and_source_receipt(self):
+        br = self.mixed_bridge_receipt
+        self.assertEqual(br["input"]["g2_mode"], MIXED_G2_MODE)
+        self.assertEqual(br["input"]["g2_contract_version"], "t9-mixed-g2-v1")
+        self.assertEqual(br["input"]["g2_admission_receipt_sha256"],
+                         self.mixed_g2_receipt["admission_receipt_sha256"])
+        self.assertTrue(br["gates"]["mixed_corpus_contract"])
+        families = {s["source_family"] for s in br["sources"]}
+        self.assertTrue({"common_voice_ru", "tatoeba_cc0", "unpc"} <= families)
+        for src in br["sources"]:
+            self.assertIsNotNone(src["admission_receipt_sha256"])
+            self.assertIsNotNone(src["license_evidence_sha256"])
+            self.assertTrue(src["artifact_sha256"])
+        self.assertFalse(br["vocab"]["validation_used_for_vocab_or_freq"])
+        self.assertEqual(br["vocab"]["built_from"], "selected_train_split_only")
+        self.assertFalse(br["train"]["selection"]["source_quotas_applied"])
+        self.assertEqual(br["train"]["selection"]["excluded_families"], 0)
+        # Existing UNPC/prior-combined mode is not reinterpreted as mixed.
+        self.assertEqual(self.bridge_receipt["input"]["g2_mode"],
+                         "synthetic-unpc-large-pilot")
+        self.assertEqual(self.bridge_receipt["input"]["g2_contract_version"],
+                         "t9-large-pilot-g2-v1")
+        self.assertFalse(self.bridge_receipt["gates"]["mixed_corpus_contract"])
+
+    def test_mixed_mode_deterministic_family_selection(self):
+        cfg = json.loads(MIXED_PILOT_CONFIG.read_text(encoding="utf-8"))
+        cfg["adapter"]["train_token_target_per_language"] = {"ru": 1000, "en": 1000}
+        cfg["adapter"]["train_token_hard_cap_per_language"] = {"ru": 1000, "en": 1000}
+        cfg_path = self.root / "mixed_selection_config.json"
+        cfg_path.write_bytes(canonical_bytes(cfg))
+        out1 = self._fresh_dir("mixed_selected_1")
+        out2 = self._fresh_dir("mixed_selected_2")
+        r1 = adapter.adapt(self.mixed_g2, out1, cfg_path, verbose=False)
+        r2 = adapter.adapt(self.mixed_g2, out2, cfg_path, verbose=False)
+        for name in ("bridge_receipt.json", "vocab.json", "train.npz", "validation.npz"):
+            self.assertEqual((out1 / name).read_bytes(), (out2 / name).read_bytes(), name)
+        self.assertEqual(r1, r2)
+        self.assertLessEqual(r1["train"]["lexical_tokens"]["ru"], 1000)
+        self.assertLessEqual(r1["train"]["lexical_tokens"]["en"], 1000)
+        self.assertGreater(r1["train"]["lexical_tokens"]["ru"], 0)
+        self.assertGreater(r1["train"]["lexical_tokens"]["en"], 0)
+        self.assertGreater(r1["train"]["selection"]["excluded_families"], 0)
+        self.assertEqual(r1["train"]["records"],
+                         r1["train"]["selection"]["selected_train_records"])
+        self.assertLess(r1["train"]["records"], r1["g2_train_full"]["records"])
+        self.assertEqual(r1["validation"]["records"],
+                         r1["input"]["g2_counts"]["validation"]["records"])
+        self.assertFalse(r1["train"]["selection"]["source_quotas_applied"])
+
+    def test_mixed_mode_rejects_tamper_and_mode_confusion(self):
+        # File tamper.
+        bad = self._fresh_dir("mixed_tamper_file")
+        shutil.copytree(self.mixed_g2, bad)
+        with (bad / "train.jsonl").open("ab") as f:
+            f.write(b"\n")
+        with self.assertRaises(G4Error):
+            adapter.adapt(bad, self._fresh_dir("out_mixed_tamper_file"),
+                           MIXED_PILOT_CONFIG, verbose=False)
+
+        # Receipt source artifact binding mismatch.
+        bad = self._fresh_dir("mixed_bad_artifact")
+        shutil.copytree(self.mixed_g2, bad)
+        rec = json.loads((bad / "process_receipt.json").read_text(encoding="utf-8"))
+        rec["sources"][0]["artifact_sha256"] = ["f" * 64]
+        (bad / "process_receipt.json").write_bytes(canonical_bytes(rec))
+        with self.assertRaisesRegex(G4Error, "source_sha256 is not an admitted artifact"):
+            adapter.adapt(bad, self._fresh_dir("out_mixed_bad_artifact"),
+                           MIXED_PILOT_CONFIG, verbose=False)
+
+        # Unknown source family.
+        bad = self._fresh_dir("mixed_unknown_family")
+        shutil.copytree(self.mixed_g2, bad)
+        rec = json.loads((bad / "process_receipt.json").read_text(encoding="utf-8"))
+        rec["sources"][0]["source_family"] = "unknown_family"
+        (bad / "process_receipt.json").write_bytes(canonical_bytes(rec))
+        with self.assertRaisesRegex(G4Error, "source_family"):
+            adapter.adapt(bad, self._fresh_dir("out_mixed_unknown_family"),
+                           MIXED_PILOT_CONFIG, verbose=False)
+
+        # Mixed receipt relabeled as the existing UNPC real mode (old schema mismatch).
+        bad = self._fresh_dir("mixed_relabeled_real")
+        shutil.copytree(self.mixed_g2, bad)
+        rec = json.loads((bad / "process_receipt.json").read_text(encoding="utf-8"))
+        rec["mode"] = "real-unpc-large-pilot"
+        (bad / "process_receipt.json").write_bytes(canonical_bytes(rec))
+        with self.assertRaises(G4Error):
+            adapter.adapt(bad, self._fresh_dir("out_mixed_relabeled_real"),
+                           PILOT_CONFIG, verbose=False)
+        with self.assertRaises(G4Error):
+            adapter.adapt(bad, self._fresh_dir("out_mixed_relabeled_mixedcfg"),
+                           MIXED_PILOT_CONFIG, verbose=False)
+
+        # Mixed receipt with unknown mode, and old G2 fed to the mixed config.
+        bad = self._fresh_dir("mixed_unknown_mode")
+        shutil.copytree(self.mixed_g2, bad)
+        rec = json.loads((bad / "process_receipt.json").read_text(encoding="utf-8"))
+        rec["mode"] = "mixed-approved-clean-corpus-v2"
+        (bad / "process_receipt.json").write_bytes(canonical_bytes(rec))
+        with self.assertRaises(G4Error):
+            adapter.adapt(bad, self._fresh_dir("out_mixed_unknown_mode"),
+                           MIXED_PILOT_CONFIG, verbose=False)
+        with self.assertRaises(G4Error):
+            adapter.adapt(self.g2, self._fresh_dir("out_old_with_mixed_cfg"),
+                           MIXED_PILOT_CONFIG, verbose=False)
+        with self.assertRaises(G4Error):
+            adapter.adapt(self.mixed_g2, self._fresh_dir("out_mixed_with_old_cfg"),
+                           SMOKE_CONFIG, verbose=False)
+
+    def test_trainer_rejects_unknown_mode_in_bridge_receipt(self):
+        bad = self._fresh_dir("bridge_unknown_mode")
+        shutil.copytree(self.mixed_bridge, bad)
+        rec = json.loads((bad / "bridge_receipt.json").read_text(encoding="utf-8"))
+        rec["input"]["g2_mode"] = "unknown-mode"
+        (bad / "bridge_receipt.json").write_bytes(canonical_bytes(rec))
+        with self.assertRaisesRegex(G4Error, "unknown or inconsistent G2 bridge mode/contract"):
+            trainer.train(bad, self._fresh_dir("out_unknown_bridge_mode"),
+                           MIXED_PILOT_CONFIG, device_name="cpu", verbose=False)
+
+    def test_mixed_real_modes_require_owner_authorization(self):
+        # mixed mode is treated as a real training mode
+        for label, kwargs in (("train", {}), ("resume", {"resume": True}),
+                               ("export", {"export_only": True})):
+            out = self._fresh_dir("out_mixed_no_auth_" + label)
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(G4Error, "requires explicit --owner-authorization"):
+                    trainer.train(self.mixed_bridge, out, MIXED_PILOT_CONFIG,
+                                   device_name="cpu", verbose=False, **kwargs)
+                self.assertFalse(out.exists())
+        br = trainer.load_bridge(self.mixed_bridge, MIXED_PILOT_CONFIG)
+        auth_path, auth_pin, auth_obj = self._write_owner_authorization(
+            "mixed_auth_unit.json", br
+        )
+        loaded = trainer.load_owner_authorization(auth_path, auth_pin, br)
+        self.assertEqual(loaded["sha256"], auth_pin)
+        self.assertEqual(auth_obj["g2_contract_version"], "t9-mixed-g2-v1")
+        self.assertEqual(auth_obj["g2_admission_receipt_sha256"],
+                         self.mixed_g2_receipt["admission_receipt_sha256"])
+        self.assertEqual(loaded["authorization"]["scope"], ["model_training"])
+
     def test_trainer_rejects_old_checkpoint_and_foreign_identity(self):
         # An old-style checkpoint from the legacy trainer must never be resumed.
         out = self._fresh_dir("resume_old")
@@ -275,7 +516,7 @@ class G4BridgeTests(unittest.TestCase):
         payload = {
             "checkpoint_family": "t9-clean-v2-g4",
             "checkpoint_schema_version": 1,
-            "bridge_version": "g4-clean-v2-bridge-v1",
+            "bridge_version": BRIDGE_VERSION,
             "identity_sha256": "0" * 64,
             "state_dict": {}, "optimizer": {}, "epoch": 1,
             "step_in_epoch": 0, "global_step": 0,
@@ -375,6 +616,8 @@ class G4BridgeTests(unittest.TestCase):
             {"config_sha256": "f" * 64},
             {"sources_sha256": "f" * 64},
             {"g2_receipt_sha256": "f" * 64},
+            {"g2_contract_version": "t9-mixed-g2-v1"},
+            {"g2_admission_receipt_sha256": "f" * 64},
         )
         for i, override in enumerate(invalid_overrides):
             p, pin, _ = self._write_owner_authorization(

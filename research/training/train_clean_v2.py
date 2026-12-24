@@ -40,11 +40,16 @@ from g4_config import (  # noqa: E402
     G4Error,
     HEAD_DIM,
     MAX_ATTN_WINDOW,
+    LEGACY_G2_CONTRACT_VERSION,
+    MIXED_G2_CONTRACT_VERSION,
+    MIXED_G2_MODE,
     NUM_HEADS,
     NUM_LAYERS,
+    REAL_TRAINING_MODES,
     ROPE_BASE,
     RU_WORD,
     SEQ_LEN,
+    SYNTHETIC_TRAINING_MODES,
     SPECIAL_COUNT,
     SPECIAL_TOKENS,
     TOKEN_BOS,
@@ -76,8 +81,8 @@ PARITY_FILE = "parity_probe.json"
 BRIDGE_RECEIPT_FIELDS = {
     "schema_version", "stage", "bridge_version", "status", "profile",
     "config_sha256", "adapter_config", "architecture", "input", "sources",
-    "vocab", "train", "validation", "dev_decontamination", "gates",
-    "outputs", "corpus_identity_sha256",
+    "vocab", "train", "validation", "g2_train_full", "dev_decontamination",
+    "gates", "outputs", "corpus_identity_sha256",
 }
 
 OWNER_AUTH_SCHEMA_VERSION = 1
@@ -89,8 +94,9 @@ OWNER_AUTH_FIELDS = {
     "scope", "model_training_allowed", "production_replacement_allowed",
     "distribution_allowed", "dataset_distribution_allowed",
     "weights_distribution_allowed", "approved_at_utc",
-    "bridge_receipt_sha256", "g2_receipt_sha256", "g2_manifest_sha256",
-    "g2_scope_sha256", "g2_pilot_admission_sha256", "corpus_identity_sha256",
+    "bridge_receipt_sha256", "g2_receipt_sha256", "g2_contract_version",
+    "g2_manifest_sha256", "g2_scope_sha256", "g2_pilot_admission_sha256",
+    "g2_admission_receipt_sha256", "corpus_identity_sha256",
     "vocab_order_sha256", "config_sha256", "architecture_sha256",
     "training_config_sha256", "sources_sha256", "source_identities",
     "g2_train_sha256", "g2_validation_sha256",
@@ -120,8 +126,12 @@ def owner_authorization_bindings(br):
     inp = rec.get("input")
     check(isinstance(inp, dict), "G4 bridge input receipt missing")
     for key in ("g2_receipt_sha256", "g2_manifest_sha256", "g2_scope_sha256",
-                "g2_pilot_admission_sha256", "g2_train_sha256", "g2_validation_sha256"):
+                "g2_pilot_admission_sha256", "g2_admission_receipt_sha256",
+                "g2_train_sha256", "g2_validation_sha256"):
         check(is_hex64(inp.get(key)), f"G4 bridge input receipt missing {key}")
+    check(isinstance(inp.get("g2_contract_version"), str)
+          and bool(inp["g2_contract_version"]),
+          "G4 bridge input receipt missing g2_contract_version")
     cfg = br["cfg"]
     source_identities = [
         {"source_id": s["source_id"], "revision": s["revision"]}
@@ -131,9 +141,11 @@ def owner_authorization_bindings(br):
         "profile": cfg["profile"],
         "bridge_receipt_sha256": br["receipt_sha"],
         "g2_receipt_sha256": inp["g2_receipt_sha256"],
+        "g2_contract_version": inp["g2_contract_version"],
         "g2_manifest_sha256": inp["g2_manifest_sha256"],
         "g2_scope_sha256": inp["g2_scope_sha256"],
         "g2_pilot_admission_sha256": inp["g2_pilot_admission_sha256"],
+        "g2_admission_receipt_sha256": inp["g2_admission_receipt_sha256"],
         "corpus_identity_sha256": rec["corpus_identity_sha256"],
         "vocab_order_sha256": br["vocab_order_sha"],
         "config_sha256": br["config_sha"],
@@ -150,7 +162,7 @@ def load_owner_authorization(path, pinned_sha, br):
     """Load explicit real-training owner authorization pinned by external SHA."""
     if path is None or path == "" or pinned_sha is None or pinned_sha == "":
         raise G4Error(
-            "real-unpc-large-pilot training/resume/export requires explicit "
+            "real or mixed training/resume/export requires explicit "
             "--owner-authorization and --owner-authorization-sha256"
         )
     check(is_hex64(pinned_sha) and pinned_sha != "0" * 64,
@@ -256,6 +268,18 @@ def load_bridge(bridge_dir, config_path):
           and receipt["bridge_version"] == BRIDGE_VERSION
           and receipt["status"] == "adapter_complete_not_trained",
           "G4 bridge receipt schema/stage/status mismatch")
+    check(type(receipt["input"]) is dict
+          and isinstance(receipt["sources"], list) and len(receipt["sources"]) > 0,
+          "G4 bridge receipt input/sources missing")
+    g2_mode = receipt["input"].get("g2_mode")
+    g2_contract = receipt["input"].get("g2_contract_version")
+    if g2_mode == MIXED_G2_MODE:
+        check(g2_contract == MIXED_G2_CONTRACT_VERSION,
+              "mixed G2 bridge contract version mismatch")
+    else:
+        check(g2_mode in ("real-unpc-large-pilot", "synthetic-unpc-large-pilot")
+              and g2_contract == LEGACY_G2_CONTRACT_VERSION,
+              "unknown or inconsistent G2 bridge mode/contract")
     check(receipt["profile"] == cfg["profile"]
           and receipt["config_sha256"] == config_sha,
           "G4 bridge receipt was made with a different config/profile")
@@ -602,11 +626,15 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
     br = load_bridge(bridge_dir, config_path)
     cfg = br["cfg"]
     tr = cfg["training"]
-    is_real = br["receipt"]["input"].get("g2_mode") == "real-unpc-large-pilot"
+    g2_mode = br["receipt"]["input"].get("g2_mode")
+    check(g2_mode in REAL_TRAINING_MODES or g2_mode in SYNTHETIC_TRAINING_MODES,
+          "unknown G2 mode in G4 bridge receipt")
+    is_real = g2_mode in REAL_TRAINING_MODES
     owner_auth = None
     if is_real:
-        # Explicit separate owner authorization is mandatory for real train,
-        # resume and export-only. Never derive it from a config boolean.
+        # Explicit separate owner authorization is mandatory for real and
+        # mixed-corpus train, resume and export-only. Never derive it from a
+        # config boolean.
         owner_auth = load_owner_authorization(
             owner_authorization, owner_authorization_sha256, br
         )
@@ -1001,8 +1029,14 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
                 first_step_loss_bearing = loss_bearing_targets
                 first_step_kind = step_kind
             mean_step = sum(step_times) / len(step_times)
+            mean_loss_bearing = sum(loss_bearing_per_step) / len(loss_bearing_per_step)
+            measured_lb_rate = sum(loss_bearing_per_step) / max(sum(step_times), 1e-9)
             remaining_steps = max(0, total_steps - global_step)
-            eta_seconds = remaining_steps * mean_step
+            expected_remaining_lb = remaining_steps * mean_loss_bearing
+            eta_seconds = (
+                expected_remaining_lb / measured_lb_rate
+                if measured_lb_rate > 0 else remaining_steps * mean_step
+            )
             last_eta_seconds = eta_seconds
             if verbose and (total_steps <= 10 or global_step == 1
                              or global_step % 100 == 0 or global_step == total_steps):
@@ -1020,6 +1054,9 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
                     "loss_bearing_targets": loss_bearing_targets,
                     "nominal_tokens_per_second": round(nominal_tokens_per_step / max(elapsed, 1e-9), 1),
                     "loss_bearing_targets_per_second": round(loss_bearing_targets / max(elapsed, 1e-9), 1),
+                    "eta_basis": "measured_loss_bearing_targets_per_second",
+                    "eta_expected_remaining_loss_bearing_targets": round(expected_remaining_lb, 3),
+                    "eta_measured_loss_bearing_targets_per_second": round(measured_lb_rate, 6),
                     "eta_seconds": round(eta_seconds, 6),
                     "validation_seconds_total": round(sum(validation_times), 6),
                     "checkpoint_seconds_total": round(sum(checkpoint_times), 6),
@@ -1083,7 +1120,16 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
             ),
             "measured_nominal_tokens_total": len(step_times) * nominal_tokens_per_step,
             "measured_loss_bearing_targets_total": sum(loss_bearing_per_step),
+            "measured_loss_bearing_targets_per_second_mean": (
+                sum(loss_bearing_per_step) / sum(step_times)
+                if step_times and sum(step_times) > 0 else None
+            ),
             "loss_bearing_definition": "targets with y not in {pad(0), unk(1), bos(2)}",
+            "loss_bearing_targets_per_first_step": first_step_loss_bearing,
+        },
+        "eta": {
+            "basis": "measured_loss_bearing_targets_per_second",
+            "last_logged_eta_seconds": last_eta_seconds,
         },
         "timing_breakdown_seconds": {
             "ordinary_steps": {

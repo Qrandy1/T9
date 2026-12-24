@@ -42,6 +42,11 @@ from g4_config import (  # noqa: E402
     BRIDGE_VERSION,
     EN_WORD,
     G4Error,
+    LEGACY_G2_CONTRACT_VERSION,
+    MIXED_G2_CONTRACT_VERSION,
+    MIXED_G2_MODE,
+    MIXED_G2_POLICY_VERSION,
+    MIXED_SOURCE_FAMILIES,
     RU_WORD,
     SPECIAL_COUNT,
     SPECIAL_TOKENS,
@@ -79,6 +84,17 @@ G2_ROW_FIELDS = {
     "source_id", "revision", "doc_id", "declared_family_id", "family_id", "lang",
     "source_sha256", "tokens", "token_runs", "split",
 }
+MIXED_G2_RECEIPT_FIELDS = {
+    "schema_version", "stage", "mode", "manifest_sha256", "scope_sha256",
+    "admission_receipt_sha256", "train_sha256", "validation_sha256",
+    "train_bytes", "validation_bytes", "counts", "sources", "config",
+    "policy", "dedup_work",
+}
+MIXED_SOURCE_FIELDS = {
+    "source_id", "revision", "source_family", "admission_receipt_sha256",
+    "license_evidence_sha256", "artifact_sha256", "train", "validation",
+}
+MIXED_SOURCE_FAMILY_SET = frozenset(MIXED_SOURCE_FAMILIES)
 G2_COUNT_FIELDS = {"records", "groups", "lexical_tokens"}
 G2_SOURCE_STATS_FIELDS = {"records", "groups", "lexical_tokens"}
 FORBIDDEN_PATH_MARKERS = (
@@ -157,17 +173,126 @@ def _check_source_stats(obj, where):
     return obj
 
 
+def _is_nonzero_sha(value):
+    return is_hex64(value) and value != "0" * 64
+
+
+def _validate_counts_pair(rec, sources, label):
+    for split in ("train", "validation"):
+        records = sum(s[split]["records"] for s in sources)
+        ru = sum(s[split]["lexical_tokens"]["ru"] for s in sources)
+        en = sum(s[split]["lexical_tokens"]["en"] for s in sources)
+        check(records == rec["counts"][split]["records"]
+              and ru == rec["counts"][split]["lexical_tokens"]["ru"]
+              and en == rec["counts"][split]["lexical_tokens"]["en"],
+              f"G2 source {label}{split} counts disagree with top-level counts")
+
+
+def _validate_mixed_receipt(rec, raw, cfg):
+    exact_fields(rec, MIXED_G2_RECEIPT_FIELDS, "mixed G2 receipt")
+    check(canonical_bytes(rec) == raw, "mixed G2 receipt is not canonical JSONL/JSON")
+    check(_is_int(rec["schema_version"]) and rec["schema_version"] == 1
+          and rec["stage"] == "G2" and rec["mode"] == MIXED_G2_MODE,
+          "mixed G2 receipt schema/stage/mode")
+    check(MIXED_G2_MODE in cfg["adapter"]["allowed_g2_modes"],
+          "mixed G2 mode is not allowed by this profile")
+    for key in ("manifest_sha256", "scope_sha256", "admission_receipt_sha256",
+                 "train_sha256", "validation_sha256"):
+        check(_is_nonzero_sha(rec[key]), f"mixed G2 receipt invalid {key}")
+    for key in ("train_bytes", "validation_bytes"):
+        check(_is_int(rec[key]) and rec[key] > 0, f"mixed G2 receipt invalid {key}")
+    check(type(rec["counts"]) is dict
+          and set(rec["counts"]) == {"train", "validation"},
+          "mixed G2 receipt must have exact train/validation counts")
+    _check_counts(rec["counts"]["train"], "mixed G2 counts.train")
+    _check_counts(rec["counts"]["validation"], "mixed G2 counts.validation")
+
+    policy = exact_fields(
+        rec["policy"],
+        ("version", "boundary", "normalization", "real_product_decontamination"),
+        "mixed G2 policy",
+    )
+    check(policy["version"] == MIXED_G2_POLICY_VERSION
+          and policy["version"] in cfg["adapter"]["allowed_g2_policy_versions"],
+          "mixed G2 policy version is not allowed by this profile")
+    check(policy["boundary"] == "token_runs_preserve_gap"
+          and policy["normalization"] == "NFC_lowercase_fold_yo"
+          and policy["real_product_decontamination"] is False,
+          "mixed G2 policy contract mismatch")
+
+    config = exact_fields(
+        rec["config"],
+        ("train_cap_per_language", "validation_percent", "seed"),
+        "mixed G2 config",
+    )
+    caps = exact_fields(config["train_cap_per_language"], ("ru", "en"),
+                         "mixed G2 train_cap_per_language")
+    for lang in ("ru", "en"):
+        check(caps[lang] is None or (_is_int(caps[lang]) and caps[lang] > 0),
+              f"mixed G2 train cap invalid for {lang}")
+        if caps[lang] is not None:
+            check(rec["counts"]["train"]["lexical_tokens"][lang] <= caps[lang],
+                  f"mixed G2 train {lang} exceeds its receipt cap")
+    check(_is_int(config["validation_percent"]) and 1 <= config["validation_percent"] <= 99,
+          "mixed G2 validation_percent invalid")
+    check(_is_int(config["seed"]) and config["seed"] >= 0, "mixed G2 seed invalid")
+    check(type(rec["dedup_work"]) is dict, "mixed G2 dedup_work must be an object")
+
+    sources = rec["sources"]
+    check(isinstance(sources, list) and len(sources) >= 2,
+          "mixed G2 requires at least two separately admitted sources")
+    source_index = {}
+    families_seen = set()
+    for src in sources:
+        exact_fields(src, MIXED_SOURCE_FIELDS, "mixed G2 source")
+        check(isinstance(src["source_id"], str) and src["source_id"]
+              and bool(ID_RE.fullmatch(src["source_id"])),
+              "mixed G2 source_id invalid")
+        check(_is_nonzero_sha(src["revision"]),
+              "mixed G2 source revision invalid")
+        check(src["source_family"] in MIXED_SOURCE_FAMILY_SET,
+              "mixed G2 source_family is not in the documented taxonomy")
+        check(_is_nonzero_sha(src["admission_receipt_sha256"]),
+              "mixed G2 source admission_receipt_sha256 invalid")
+        check(_is_nonzero_sha(src["license_evidence_sha256"]),
+              "mixed G2 source license_evidence_sha256 invalid")
+        check(isinstance(src["artifact_sha256"], list) and len(src["artifact_sha256"]) > 0
+              and len(set(src["artifact_sha256"])) == len(src["artifact_sha256"])
+              and all(_is_nonzero_sha(x) for x in src["artifact_sha256"]),
+              "mixed G2 source artifact_sha256 invalid")
+        _check_source_stats(src["train"], "mixed G2 source train")
+        _check_source_stats(src["validation"], "mixed G2 source validation")
+        key = (src["source_id"], src["revision"])
+        check(key not in source_index, "duplicate mixed G2 source identity")
+        source_index[key] = {
+            "source_family": src["source_family"],
+            "artifact_sha256": set(src["artifact_sha256"]),
+            "admission_receipt_sha256": src["admission_receipt_sha256"],
+            "license_evidence_sha256": src["license_evidence_sha256"],
+        }
+        families_seen.add(src["source_family"])
+    check(len(families_seen) >= 2,
+          "mixed G2 requires at least two distinct source families")
+    _validate_counts_pair(rec, sources, "mixed ")
+    return source_index
+
+
 def validate_g2_receipt(raw, cfg):
-    """Validate the exact G2 large-pilot receipt and return receipt + sha."""
+    """Validate the exact G2 receipt and return receipt, sha and source index."""
     check(len(raw) <= cfg["adapter"]["max_g2_receipt_bytes"],
           "G2 receipt exceeds configured byte limit")
     rec = strict_json(raw, "G2 receipt")
+    check(type(rec) is dict, "G2 receipt must be an object")
+    check(_is_int(rec.get("schema_version")) and rec.get("schema_version") == 1
+          and rec.get("stage") == "G2", "G2 receipt schema/stage")
+    check(rec.get("mode") in cfg["adapter"]["allowed_g2_modes"],
+          "G2 mode is not allowed by this profile")
+    if rec.get("mode") == MIXED_G2_MODE:
+        source_index = _validate_mixed_receipt(rec, raw, cfg)
+        return rec, sha256_bytes(raw), source_index
+
     exact_fields(rec, G2_RECEIPT_FIELDS, "G2 receipt")
     check(canonical_bytes(rec) == raw, "G2 receipt is not canonical JSONL/JSON")
-    check(_is_int(rec["schema_version"]) and rec["schema_version"] == 1
-          and rec["stage"] == "G2", "G2 receipt schema/stage")
-    check(rec["mode"] in cfg["adapter"]["allowed_g2_modes"],
-          "G2 mode is not allowed by this profile")
     for key in ("intake_sha256", "intake_receipt_sha256", "manifest_sha256",
                  "scope_sha256", "train_sha256", "validation_sha256",
                  "pilot_admission_sha256"):
@@ -200,26 +325,24 @@ def validate_g2_receipt(raw, cfg):
 
     sources = rec["sources"]
     check(isinstance(sources, list) and len(sources) > 0, "G2 sources missing")
-    source_keys = set()
+    source_index = {}
     for src in sources:
         check(type(src) is dict, "G2 source entry must be an object")
         check(isinstance(src.get("source_id"), str) and src["source_id"]
               and is_hex64(src.get("revision")), "G2 source identity invalid")
         key = (src["source_id"], src["revision"])
-        check(key not in source_keys, "duplicate G2 source")
-        source_keys.add(key)
+        check(key not in source_index, "duplicate G2 source")
         _check_source_stats(src.get("train"), "G2 source train")
         _check_source_stats(src.get("validation"), "G2 source validation")
+        source_index[key] = {
+            "source_family": None,
+            "artifact_sha256": None,
+            "admission_receipt_sha256": None,
+            "license_evidence_sha256": None,
+        }
 
-    for split in ("train", "validation"):
-        records = sum(s[split]["records"] for s in sources)
-        ru = sum(s[split]["lexical_tokens"]["ru"] for s in sources)
-        en = sum(s[split]["lexical_tokens"]["en"] for s in sources)
-        check(records == rec["counts"][split]["records"]
-              and ru == rec["counts"][split]["lexical_tokens"]["ru"]
-              and en == rec["counts"][split]["lexical_tokens"]["en"],
-              f"G2 source {split} counts disagree with top-level counts")
-    return rec, sha256_bytes(raw), source_keys
+    _validate_counts_pair(rec, sources, "")
+    return rec, sha256_bytes(raw), source_index
 
 
 def _token_lang(token):
@@ -230,7 +353,7 @@ def _token_lang(token):
     raise G4Error("G2 token is not a normalized RU/EN lexical form")
 
 
-def _validate_row(row, split, source_keys):
+def _validate_row(row, split, source_index):
     exact_fields(row, G2_ROW_FIELDS, "G2 row")
     check(row.get("split") == split, "G2 row split mismatch")
     check(row.get("lang") in ("ru", "en"), "G2 row language invalid")
@@ -238,11 +361,16 @@ def _validate_row(row, split, source_keys):
         value = row.get(key)
         check(isinstance(value, str) and bool(ID_RE.fullmatch(value)),
               f"G2 row invalid {key}")
+    source_key = (row.get("source_id"), row.get("revision"))
+    source_info = source_index.get(source_key)
     check(isinstance(row.get("source_id"), str) and row["source_id"]
-          and is_hex64(row.get("revision"))
-          and (row["source_id"], row["revision"]) in source_keys,
+          and _is_nonzero_sha(row.get("revision"))
+          and source_info is not None,
           "G2 row unknown source/revision")
-    check(is_hex64(row.get("source_sha256")), "G2 row invalid source_sha256")
+    check(_is_nonzero_sha(row.get("source_sha256")), "G2 row invalid source_sha256")
+    if source_info.get("artifact_sha256") is not None:
+        check(row["source_sha256"] in source_info["artifact_sha256"],
+              "G2 row source_sha256 is not an admitted artifact of this source")
     tokens = row.get("tokens")
     check(isinstance(tokens, list) and len(tokens) > 0, "G2 row missing tokens")
     for tok in tokens:
@@ -291,6 +419,9 @@ def _scan_split(
             lambda: {"records": 0, "lexical_tokens": {"ru": 0, "en": 0, "total": 0}}
         ),
         "source_shas": collections.defaultdict(set),
+        "family_tokens": collections.defaultdict(
+            lambda: {"records": 0, "lexical_tokens": {"ru": 0, "en": 0, "total": 0}}
+        ),
         "dev_5gram_hits": 0,
         "dev_short_exact_hits": 0,
         "ru_counts": collections.Counter(),
@@ -340,6 +471,11 @@ def _scan_split(
             src["lexical_tokens"]["ru"] += row_lang_counts["ru"]
             src["lexical_tokens"]["en"] += row_lang_counts["en"]
             src["lexical_tokens"]["total"] += len(tokens)
+            fam = stats["family_tokens"][row["family_id"]]
+            fam["records"] += 1
+            fam["lexical_tokens"]["ru"] += row_lang_counts["ru"]
+            fam["lexical_tokens"]["en"] += row_lang_counts["en"]
+            fam["lexical_tokens"]["total"] += len(tokens)
 
             # DEV/validation 5-gram and exact short-example leakage audit.
             if len(tokens) >= 5:
@@ -369,13 +505,144 @@ def _scan_split(
     return stats
 
 
-def _encode_split(path, *, split, rec, source_keys, ru_to_id, en_to_id):
+def _select_train_families(train_stats, hard_cap, seed):
+    """Deterministic whole-family selection by SHA-256 rank, no source quotas."""
+    all_families = set(train_stats["families"])
+    full_tokens = dict(train_stats["lexical_tokens"])
+    info = {
+        "method": "deterministic_whole_family_sha256_rank_no_source_quota",
+        "seed": int(seed),
+        "hard_cap_per_language": hard_cap,
+        "source_quotas_applied": False,
+        "g2_train_lexical_tokens": full_tokens,
+        "g2_train_records": train_stats["records"],
+        "g2_train_families": len(all_families),
+    }
+    if hard_cap is None:
+        info["method"] = "all_train_rows_no_hard_cap"
+        info.update({
+            "selected_families": len(all_families),
+            "excluded_families": 0,
+            "selected_train_records": train_stats["records"],
+            "selected_train_lexical_tokens": full_tokens,
+            "excluded_train_records": 0,
+            "excluded_train_lexical_tokens": {"ru": 0, "en": 0, "total": 0},
+        })
+        return None, info
+
+    ranked = []
+    for family, data in train_stats["family_tokens"].items():
+        rank = sha256_bytes(f"t9-g4-train-select-v1\0{int(seed)}\0{family}".encode("utf-8"))
+        ranked.append((rank, family, data))
+    ranked.sort(key=lambda item: (item[0], item[1]))
+
+    selected = set()
+    used = {"ru": 0, "en": 0, "total": 0}
+    selected_records = selected_families = 0
+    excluded_records = excluded_families = 0
+    excluded = {"ru": 0, "en": 0, "total": 0}
+    for _rank, family, data in ranked:
+        lc = data["lexical_tokens"]
+        if (used["ru"] + lc["ru"] <= hard_cap["ru"]
+                and used["en"] + lc["en"] <= hard_cap["en"]):
+            selected.add(family)
+            selected_families += 1
+            selected_records += data["records"]
+            for k in ("ru", "en", "total"):
+                used[k] += lc[k]
+        else:
+            excluded_families += 1
+            excluded_records += data["records"]
+            for k in ("ru", "en", "total"):
+                excluded[k] += lc[k]
+    check(used["ru"] > 0 and used["en"] > 0,
+          "deterministic whole-family train selection produced no tokens for one language")
+    info.update({
+        "selected_families": selected_families,
+        "excluded_families": excluded_families,
+        "selected_train_records": selected_records,
+        "selected_train_lexical_tokens": used,
+        "excluded_train_records": excluded_records,
+        "excluded_train_lexical_tokens": excluded,
+    })
+    return selected, info
+
+
+def _count_selected_train(path, rec, source_index, selected_families):
+    """Recount tokens/sources for selected train families only (train-only vocab)."""
+    expected_sha = rec["train_sha256"]
+    expected_bytes = rec["train_bytes"]
+    expected_records = rec["counts"]["train"]["records"]
+    h = hashlib.sha256()
+    total_bytes = 0
+    rows = 0
+    records = 0
+    runs_count = 0
+    ru_counts = collections.Counter()
+    en_counts = collections.Counter()
+    lexical = {"ru": 0, "en": 0, "total": 0}
+    sources = collections.defaultdict(
+        lambda: {"records": 0, "lexical_tokens": {"ru": 0, "en": 0, "total": 0}}
+    )
+    source_shas = collections.defaultdict(set)
+    with native_intake.safe_input(path) as stream:
+        while True:
+            raw = stream.readline(MAX_G2_LINE_BYTES + 1)
+            if not raw:
+                break
+            check(len(raw) <= MAX_G2_LINE_BYTES and raw.endswith(b"\n"),
+                  "G2 row is oversized or missing LF")
+            total_bytes += len(raw)
+            check(total_bytes <= expected_bytes, "G2 file exceeds receipt byte count")
+            h.update(raw)
+            rows += 1
+            check(rows <= expected_records, "G2 file exceeds receipt row count")
+            row = strict_json(raw, "G2 row")
+            check(canonical_bytes(row) == raw, "G2 row is not canonical JSON")
+            tokens, runs = _validate_row(row, "train", source_index)
+            if selected_families is not None and row["family_id"] not in selected_families:
+                continue
+            records += 1
+            runs_count += len(runs)
+            key = (row["source_id"], row["revision"])
+            source_shas[key].add(row["source_sha256"])
+            lc = {"ru": 0, "en": 0}
+            for tok in tokens:
+                lang = _token_lang(tok)
+                lc[lang] += 1
+                (ru_counts if lang == "ru" else en_counts)[tok] += 1
+            lexical["ru"] += lc["ru"]
+            lexical["en"] += lc["en"]
+            lexical["total"] += len(tokens)
+            src = sources[key]
+            src["records"] += 1
+            src["lexical_tokens"]["ru"] += lc["ru"]
+            src["lexical_tokens"]["en"] += lc["en"]
+            src["lexical_tokens"]["total"] += len(tokens)
+    check(rows == expected_records, "G2 row count differs from receipt")
+    check(total_bytes == expected_bytes and h.hexdigest() == expected_sha,
+          "G2 train hash changed while counting selected families")
+    return {
+        "records": records,
+        "runs": runs_count,
+        "encoded_tokens": lexical["total"] + runs_count,
+        "lexical_tokens": lexical,
+        "ru_counts": ru_counts,
+        "en_counts": en_counts,
+        "sources": dict(sources),
+        "source_shas": source_shas,
+    }
+
+
+def _encode_split(path, *, split, rec, source_index, ru_to_id, en_to_id,
+                  family_filter=None):
     expected_sha = rec[f"{split}_sha256"]
     expected_bytes = rec[f"{split}_bytes"]
     expected_records = rec["counts"][split]["records"]
     h = hashlib.sha256()
     total_bytes = 0
     rows = 0
+    emitted = 0
     unk = 0
     bos = 0
     tokens_out = []
@@ -396,7 +663,10 @@ def _encode_split(path, *, split, rec, source_keys, ru_to_id, en_to_id):
             check(rows <= expected_records, "G2 file exceeds receipt row count")
             row = strict_json(raw, "G2 row")
             check(canonical_bytes(row) == raw, "G2 row is not canonical JSON")
-            tokens, runs = _validate_row(row, split, source_keys)
+            tokens, runs = _validate_row(row, split, source_index)
+            if family_filter is not None and row["family_id"] not in family_filter:
+                continue
+            emitted += 1
             for run in runs:
                 tokens_out.append(TOKEN_BOS)
                 bos += 1
@@ -425,7 +695,8 @@ def _encode_split(path, *, split, rec, source_keys, ru_to_id, en_to_id):
         "tokens": tokens_arr,
         "doc_starts": starts_arr,
         "doc_langs": langs_arr,
-        "records": rows,
+        "records": emitted,
+        "scanned_records": rows,
         "encoded_tokens": int(len(tokens_arr)),
         "unk_tokens": unk,
         "bos_tokens": bos,
@@ -463,8 +734,7 @@ def _cleanup_g4_stage(stage):
     stage.rmdir()
 
 
-def _source_receipts(rec, train_stats, validation_stats):
-    out = []
+def _verify_full_source_counts(rec, train_stats, validation_stats):
     for src in rec["sources"]:
         key = (src["source_id"], src["revision"])
         tr = train_stats["sources"].get(key)
@@ -479,13 +749,37 @@ def _source_receipts(rec, train_stats, validation_stats):
             == src["validation"]["lexical_tokens"],
             "G2 actual per-source rows disagree with receipt",
         )
+
+
+def _source_receipts(rec, train_stats, validation_stats, source_index):
+    out = []
+    for src in rec["sources"]:
+        key = (src["source_id"], src["revision"])
+        info = source_index.get(key, {})
+        tr = train_stats["sources"].get(key)
+        va = validation_stats["sources"].get(key)
+        check(tr is not None or va is not None, "G2 source has no output rows")
+        tr_records = (tr or {"records": 0})["records"]
+        tr_tokens = (tr or {"lexical_tokens": {"ru": 0, "en": 0, "total": 0}})["lexical_tokens"]
+        va_records = (va or {"records": 0})["records"]
+        va_tokens = (va or {"lexical_tokens": {"ru": 0, "en": 0, "total": 0}})["lexical_tokens"]
+        check(tr_records <= src["train"]["records"]
+              and va_records == src["validation"]["records"]
+              and all(tr_tokens[k] <= src["train"]["lexical_tokens"][k] for k in ("ru", "en", "total"))
+              and va_tokens == src["validation"]["lexical_tokens"],
+              "G2 actual per-source rows disagree with receipt")
+        artifact_shas = info.get("artifact_sha256")
         out.append({
             "source_id": src["source_id"],
             "revision": src["revision"],
-            "train_records": (tr or {"records": 0})["records"],
-            "train_lexical_tokens": (tr or {"lexical_tokens": {"ru": 0, "en": 0, "total": 0}})["lexical_tokens"],
-            "validation_records": (va or {"records": 0})["records"],
-            "validation_lexical_tokens": (va or {"lexical_tokens": {"ru": 0, "en": 0, "total": 0}})["lexical_tokens"],
+            "source_family": info.get("source_family"),
+            "admission_receipt_sha256": info.get("admission_receipt_sha256"),
+            "license_evidence_sha256": info.get("license_evidence_sha256"),
+            "artifact_sha256": sorted(artifact_shas) if artifact_shas is not None else None,
+            "train_records": tr_records,
+            "train_lexical_tokens": tr_tokens,
+            "validation_records": va_records,
+            "validation_lexical_tokens": va_tokens,
             "source_sha256": sorted(
                 set(train_stats["source_shas"].get(key, set()))
                 | set(validation_stats["source_shas"].get(key, set()))
@@ -521,48 +815,100 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
 
     rec_path = g2_dir / "process_receipt.json"
     raw_rec = native_intake.safe_read(rec_path, cfg["adapter"]["max_g2_receipt_bytes"])
-    rec, receipt_sha, source_keys = validate_g2_receipt(raw_rec, cfg)
+    rec, receipt_sha, source_index = validate_g2_receipt(raw_rec, cfg)
 
     reference = _load_train_module()
     forbidden_5grams, short_examples = reference.load_benchmark_decontam_sets(str(REPO))
     filter_hash = reference.compute_decontam_filter_hash(str(REPO))
 
     train_stats = _scan_split(
-        g2_dir / "train.jsonl", split="train", rec=rec, source_keys=source_keys,
+        g2_dir / "train.jsonl", split="train", rec=rec, source_keys=source_index,
         forbidden_5grams=forbidden_5grams, short_examples=short_examples,
         collect_counts=True, collect_pass1=True,
     )
     validation_stats = _scan_split(
-        g2_dir / "validation.jsonl", split="validation", rec=rec, source_keys=source_keys,
+        g2_dir / "validation.jsonl", split="validation", rec=rec, source_keys=source_index,
         forbidden_5grams=forbidden_5grams, short_examples=short_examples,
     )
 
+    _verify_full_source_counts(rec, train_stats, validation_stats)
     for field in ("families", "declared_families", "source_doc_keys", "exact_hashes"):
         check(not (train_stats[field] & validation_stats[field]),
               f"train/validation leakage detected in {field}")
 
     hard_cap = cfg["adapter"]["train_token_hard_cap_per_language"]
     target = cfg["adapter"]["train_token_target_per_language"]
+    selection_policy = cfg["adapter"]["train_selection_policy"]
     for lang in ("ru", "en"):
-        actual = train_stats["lexical_tokens"][lang]
-        check(actual > 0, f"no train tokens for language {lang}")
-        if hard_cap is not None:
+        check(train_stats["lexical_tokens"][lang] > 0,
+              f"no train tokens for language {lang}")
+
+    selected_families = None
+    train_effective = train_stats
+    if hard_cap is not None and selection_policy == "refuse_if_exceeds":
+        for lang in ("ru", "en"):
+            actual = train_stats["lexical_tokens"][lang]
             check(actual <= hard_cap[lang],
                   f"train {lang} tokens exceed configured hard cap "
                   f"({hard_cap[lang]}); refusing instead of silently truncating")
+        _selected_for_info, selection_info = _select_train_families(
+            train_stats, hard_cap, cfg["training"]["seed"]
+        )
+        selection_info["method"] = "refuse_if_exceeds_not_exceeded"
+        selection_info["selected_families"] = len(train_stats["families"])
+        selection_info["excluded_families"] = 0
+        selection_info["selected_train_records"] = train_stats["records"]
+        selection_info["selected_train_lexical_tokens"] = dict(train_stats["lexical_tokens"])
+        selection_info["excluded_train_records"] = 0
+        selection_info["excluded_train_lexical_tokens"] = {"ru": 0, "en": 0, "total": 0}
+    elif hard_cap is not None:
+        selection_info = None
+        selected, selection_info = _select_train_families(
+            train_stats, hard_cap, cfg["training"]["seed"]
+        )
+        if selected != set(train_stats["families"]):
+            selected_families = selected
+            selected_count = _count_selected_train(
+                g2_dir / "train.jsonl", rec, source_index, selected_families
+            )
+            check(selected_count["records"] == selection_info["selected_train_records"]
+                  and selected_count["lexical_tokens"]
+                  == selection_info["selected_train_lexical_tokens"],
+                  "deterministic train selection count mismatch")
+            train_effective = {
+                **train_stats,
+                "records": selected_count["records"],
+                "runs": selected_count["runs"],
+                "encoded_tokens": selected_count["encoded_tokens"],
+                "lexical_tokens": selected_count["lexical_tokens"],
+                "ru_counts": selected_count["ru_counts"],
+                "en_counts": selected_count["en_counts"],
+                "sources": selected_count["sources"],
+                "source_shas": selected_count["source_shas"],
+                "families": set(selected_families),
+                "family_tokens": {
+                    k: v for k, v in train_stats["family_tokens"].items()
+                    if k in selected_families
+                },
+            }
+    else:
+        _selected_for_info, selection_info = _select_train_families(
+            train_stats, None, cfg["training"]["seed"]
+        )
+
     target_shortfall = None
     if target is not None:
         target_shortfall = {
-            lang: max(0, target[lang] - train_stats["lexical_tokens"][lang])
+            lang: max(0, target[lang] - train_effective["lexical_tokens"][lang])
             for lang in ("ru", "en")
         }
 
-    # Vocabulary is built strictly from the train split.
+    # Vocabulary is built strictly from the selected train split.
     ru_cap = cfg["adapter"]["vocab_caps"]["ru"]
     en_cap = cfg["adapter"]["vocab_caps"]["en"]
-    ru_vocab = [w for w, _ in sorted(train_stats["ru_counts"].items(),
+    ru_vocab = [w for w, _ in sorted(train_effective["ru_counts"].items(),
                                       key=lambda kv: (-kv[1], kv[0]))[:ru_cap]]
-    en_vocab = [w for w, _ in sorted(train_stats["en_counts"].items(),
+    en_vocab = [w for w, _ in sorted(train_effective["en_counts"].items(),
                                       key=lambda kv: (-kv[1], kv[0]))[:en_cap]]
     check(len(ru_vocab) > 0 and len(en_vocab) > 0,
           "vocabulary must contain both RU and EN forms")
@@ -578,21 +924,31 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
     )
 
     train_enc = _encode_split(
-        g2_dir / "train.jsonl", split="train", rec=rec, source_keys=source_keys,
-        ru_to_id=ru_to_id, en_to_id=en_to_id,
+        g2_dir / "train.jsonl", split="train", rec=rec, source_index=source_index,
+        ru_to_id=ru_to_id, en_to_id=en_to_id, family_filter=selected_families,
     )
     validation_enc = _encode_split(
-        g2_dir / "validation.jsonl", split="validation", rec=rec, source_keys=source_keys,
+        g2_dir / "validation.jsonl", split="validation", rec=rec, source_index=source_index,
         ru_to_id=ru_to_id, en_to_id=en_to_id,
     )
+    check(train_enc["records"] == train_effective["records"]
+          and sum(train_enc["id_counts"].values()) == train_effective["encoded_tokens"],
+          "encoded train differs from selected train stats")
+    check(validation_enc["records"] == validation_stats["records"],
+          "encoded validation differs from scanned validation stats")
 
     for key in ("ru_counts", "en_counts"):
         train_stats.pop(key, None)
-    train_out = _split_summary(train_stats, train_enc)
+    train_out = _split_summary(train_effective, train_enc)
     validation_out = _split_summary(validation_stats, validation_enc)
-    check(train_out["lexical_tokens"] == {"ru": train_stats["lexical_tokens"]["ru"],
-                                           "en": train_stats["lexical_tokens"]["en"],
-                                           "total": train_stats["lexical_tokens"]["total"]},
+    g2_train_full_out = {
+        "records": train_stats["records"],
+        "runs": train_stats["runs"],
+        "families": len(train_stats["families"]),
+        "lexical_tokens": dict(train_stats["lexical_tokens"]),
+        "encoded_tokens": train_stats["encoded_tokens"],
+    }
+    check(train_out["lexical_tokens"] == train_effective["lexical_tokens"],
           "internal train summary mismatch")
 
     with native_intake.safe_directory(out.parent):
@@ -651,10 +1007,23 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
                           {"train.jsonl", "validation.jsonl", "process_receipt.json"},
                           "G2 inventory changed during adaptation")
 
+                g2_mode = rec["mode"]
+                is_mixed = g2_mode == MIXED_G2_MODE
+                g2_contract = (MIXED_G2_CONTRACT_VERSION if is_mixed
+                                else LEGACY_G2_CONTRACT_VERSION)
+                g2_admission = (rec["admission_receipt_sha256"] if is_mixed
+                                 else rec["pilot_admission_sha256"])
+                g2_pilot_admission = rec.get("pilot_admission_sha256", g2_admission)
+                g2_max_cap = (rec["config"]["train_cap_per_language"] if is_mixed
+                               else rec["config"]["max_train_lexical_tokens_per_language"])
+
                 corpus_identity = sha256_bytes(canonical_bytes({
                     "bridge_version": BRIDGE_VERSION,
                     "profile": cfg["profile"],
                     "g2_receipt_sha256": receipt_sha,
+                    "g2_mode": g2_mode,
+                    "g2_contract_version": g2_contract,
+                    "g2_admission_receipt_sha256": g2_admission,
                     "g2_train_sha256": rec["train_sha256"],
                     "g2_validation_sha256": rec["validation_sha256"],
                     "vocab_order_sha256": vocab_order_sha,
@@ -672,22 +1041,25 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
                     "architecture": cfg["architecture"],
                     "input": {
                         "g2_receipt_sha256": receipt_sha,
-                        "g2_mode": rec["mode"],
+                        "g2_mode": g2_mode,
+                        "g2_contract_version": g2_contract,
                         "g2_policy_version": rec["policy"]["version"],
                         "g2_manifest_sha256": rec["manifest_sha256"],
                         "g2_scope_sha256": rec["scope_sha256"],
-                        "g2_pilot_admission_sha256": rec["pilot_admission_sha256"],
-                        "g2_intake_sha256": rec["intake_sha256"],
-                        "g2_intake_receipt_sha256": rec["intake_receipt_sha256"],
+                        "g2_pilot_admission_sha256": g2_pilot_admission,
+                        "g2_admission_receipt_sha256": g2_admission,
+                        "g2_intake_sha256": rec.get("intake_sha256"),
+                        "g2_intake_receipt_sha256": rec.get("intake_receipt_sha256"),
                         "g2_train_sha256": rec["train_sha256"],
                         "g2_train_bytes": rec["train_bytes"],
                         "g2_validation_sha256": rec["validation_sha256"],
                         "g2_validation_bytes": rec["validation_bytes"],
-                        "g2_config_max_train_lexical_tokens_per_language":
-                            rec["config"]["max_train_lexical_tokens_per_language"],
+                        "g2_config_max_train_lexical_tokens_per_language": g2_max_cap,
                         "g2_counts": rec["counts"],
                     },
-                    "sources": _source_receipts(rec, train_stats, validation_stats),
+                    "sources": _source_receipts(
+                        rec, train_effective, validation_stats, source_index
+                    ),
                     "vocab": {
                         "special_count": SPECIAL_COUNT,
                         "ru_count": ru_count,
@@ -698,7 +1070,7 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
                         "ru_vocab_cap": ru_cap,
                         "en_vocab_cap": en_cap,
                         "vocab_order_sha256": vocab_order_sha,
-                        "built_from": "train_split_only",
+                        "built_from": "selected_train_split_only",
                         "validation_used_for_vocab_or_freq": False,
                     },
                     "train": {
@@ -706,11 +1078,13 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
                         "target_per_language": target,
                         "hard_cap_per_language": hard_cap,
                         "target_shortfall_per_language": target_shortfall,
+                        "selection": selection_info,
                     },
                     "validation": {
                         **validation_out,
                         "role": "eval_only_never_vocab_or_freq",
                     },
+                    "g2_train_full": g2_train_full_out,
                     "dev_decontamination": {
                         "method": "train_neural_lm.load_benchmark_decontam_sets",
                         "filter_hash": filter_hash,
@@ -727,6 +1101,8 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
                         "legacy_dataset_used": False,
                         "old_cache_used": False,
                         "validation_used_for_vocab_or_freq": False,
+                        "mixed_corpus_contract": is_mixed,
+                        "source_quotas_applied": False,
                         "checkpoint_loaded": False,
                         "trained": False,
                         "quality_claim": False,

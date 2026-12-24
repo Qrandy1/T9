@@ -18,6 +18,7 @@
       "ru": 5000000,
       "en": 5000000
     },
+    "train_selection_policy": "refuse_if_exceeds",
     "vocab_caps": {
       "ru": 38000,
       "en": 21995
