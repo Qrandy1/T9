@@ -122,6 +122,164 @@ def row_for(raw: bytes) -> dict:
     return {'bytes':len(raw), 'sha256':sha(raw)}
 
 
+# V2 lineage is a local, pinned consistency contract. It does not interpret a
+# receipt's rights claims as owner authorization or bypass the strict publisher.
+LINEAGE_TYPES={
+    'verified-starter-v1':{'data/bigrams.json','data/starter_trigrams.json'},
+    'native-g3-v1':{'data/en_dict.txt.gz','data/ru_dict.txt.gz','data/ngrams.bin.gz'},
+    'curator-dictionary-v1':{'data/en_dict.txt.gz','data/ru_dict.txt.gz'},
+    'curator-morphology-v1':{'data/ru_morph.bin.gz'},
+    'actual-model-export-v1':{'data/neural_lm.bin.gz'},
+    'verified-lexical-json-v1':{'data/modern_dict.json','data/slang_dict.json'},
+}
+RECEIPT_PATH=re.compile(r'receipts/[a-z0-9][a-z0-9_-]{0,80}\.json')
+EMPTY_COMPATIBLE={'data/modern_dict.json','data/slang_dict.json'}
+EMPTY_BYTES=b'{}\n'
+
+
+def lineage_members(rel,row,base):
+    lineage=row.get('lineage')
+    if not isinstance(lineage,dict):raise ValueError('missing resource lineage')
+    kind=lineage.get('kind')
+    if row['disposition']!='replace-local-test-only':
+        if lineage!={'kind':'base-resource-ab-comparator',**base}:
+            raise ValueError('retained resource must bind exact base as A/B comparator only')
+        return {}
+    if kind=='empty-compatible-v1' and rel in EMPTY_COMPATIBLE and lineage=={'kind':'empty-compatible-v1','recipe':'UTF8_EMPTY_OBJECT_LF_NO_INPUTS'}:
+        return {}
+    if kind!='receipt-bound' or set(lineage)!={'kind','receiptType','receiptPath','receipt'} or not isinstance(lineage.get('receiptType'),str) or lineage.get('receiptType') not in LINEAGE_TYPES or rel not in LINEAGE_TYPES[lineage['receiptType']]:
+        raise ValueError('unsupported resource producer lineage type')
+    receipt_path=lineage['receiptPath']
+    if not isinstance(receipt_path,str) or not RECEIPT_PATH.fullmatch(receipt_path):raise ValueError('unsafe/noncanonical producer receipt name')
+    return {receipt_path:metadata(lineage['receipt'])}
+
+
+def _hash(value):return isinstance(value,str) and HEX.fullmatch(value) is not None
+
+
+def lineage_output(rel,lineage,receipt):
+    """Return the artifact metadata actually recorded by a supported producer.
+
+    This is receipt-to-byte binding, not a signature check. External operator
+    review pins actual evidence; the helper never manufactures legal clearance.
+    """
+    kind=lineage['receiptType'];name=Path(rel).name
+    if kind=='verified-starter-v1':
+        if receipt.get('schemaVersion')!=1 or receipt.get('status')!='RESEARCH_ONLY_NO_GO_STARTER_JSON' or receipt.get('legalReleaseAuthority')!='NONE' or receipt.get('productionReplacementAllowed') is not False or receipt.get('trainingAllowed') is not False or receipt.get('validationReadByWrapper') is not False or not all(_hash(receipt.get(k)) for k in ('g2ReceiptSha256','g3ReceiptSha256','trainSha256','validationSha256','scopeSha256','manifestSha256','builderSha256','wrapperSha256')):
+            raise ValueError('invalid verified starter producer receipt')
+        metadata(receipt.get('builderReceipt'))
+        outputs=receipt.get('outputs')
+        if not isinstance(outputs,dict) or set(outputs)!={'bigrams.json','starter_trigrams.json'}:raise ValueError('starter producer outputs mismatch')
+        return metadata(outputs[name])
+    if kind=='native-g3-v1':
+        if type(receipt.get('schema_version')) is not int or receipt['schema_version']!=1 or receipt.get('stage')!='G3' or receipt.get('status')!='complete' or receipt.get('production_replacement_allowed') is not False or receipt.get('training_allowed') is not False or not all(_hash(receipt.get(k)) for k in ('process_receipt_sha256','train_sha256','validation_sha256','manifest_sha256','scope_sha256')) or not isinstance(receipt.get('actual_train_source_usage'),list) or not receipt['actual_train_source_usage']:
+            raise ValueError('invalid native G3 producer receipt')
+        artifacts=receipt.get('artifacts');record=artifacts.get(name) if isinstance(artifacts,dict) else None
+        if not isinstance(record,dict):raise ValueError('G3 artifact missing from producer receipt')
+        return metadata({k:record.get(k) for k in ('bytes','sha256')})
+    if kind=='curator-dictionary-v1':
+        if receipt.get('status')!='research_only' or not isinstance(receipt.get('inputs'),dict) or set(receipt['inputs'])!=({'us','gb','counts','builder'} if rel.endswith('en_dict.txt.gz') else {'dictionary_wheel','reader_wheel','frequencies','builder'}) or not all(_hash(v) for v in receipt['inputs'].values()):
+            raise ValueError('invalid curator dictionary receipt')
+        return metadata({'bytes':receipt.get('output_bytes'),'sha256':receipt.get('output_sha256')})
+    if kind=='curator-morphology-v1':
+        if receipt.get('status')!='research_only' or receipt.get('no_legacy_neural_or_embedding') is not True or receipt.get('modern_dict_used') is not False or not isinstance(receipt.get('inputs'),dict) or set(receipt['inputs'])!={'dictionary','builder','pymorphy','dict_wheel','dawg','setuptools'} or not all(_hash(v) for v in receipt['inputs'].values()):
+            raise ValueError('invalid curator morphology receipt')
+        return metadata({'bytes':receipt.get('gzip_bytes'),'sha256':receipt.get('gzip_sha256')})
+    if kind=='verified-lexical-json-v1':
+        if type(receipt.get('schemaVersion')) is not int or receipt['schemaVersion']!=1 or receipt.get('status')!='RESEARCH_ONLY_NO_GO_LEXICAL_JSON' or receipt.get('legalReleaseAuthority')!='NONE' or receipt.get('productionReplacementAllowed') is not False or not _hash(receipt.get('producerSha256')) or not _hash(receipt.get('manifestSha256')) or receipt.get('legacyOverlayRead') is not False or receipt.get('qualityAcceptance') is not False or not isinstance(receipt.get('inputs'),dict) or not receipt['inputs']:
+            raise ValueError('invalid lexical JSON producer receipt')
+        for input_meta in receipt['inputs'].values():
+            if not isinstance(input_meta,dict) or not _hash(input_meta.get('receiptSha256')):raise ValueError('missing approved lexical input lineage')
+            metadata({k:input_meta.get(k) for k in ('bytes','sha256')})
+        outputs=receipt.get('outputs')
+        if not isinstance(outputs,dict) or not set(outputs)<={'modern_dict.json','slang_dict.json'} or name not in outputs:raise ValueError('lexical JSON output identity mismatch')
+        return metadata(outputs[name])
+    if kind=='actual-model-export-v1':
+        # Forward contract for real exporter evidence, not generated by this
+        # script. No producer or training receipts yet means this path is blocked.
+        if set(receipt)!={'schemaVersion','status','legalReleaseAuthority','producer','inputs','outputs'} or type(receipt.get('schemaVersion')) is not int or receipt['schemaVersion']!=1 or receipt['status']!='RESEARCH_ONLY_NO_GO_MODEL_EXPORT' or receipt['legalReleaseAuthority']!='NONE':raise ValueError('invalid actual model export receipt')
+        producer=receipt['producer'];inputs=receipt['inputs'];outputs=receipt['outputs']
+        if not isinstance(producer,dict) or set(producer)!={'revision','codeSha256'} or not isinstance(producer['revision'],str) or not re.fullmatch(r'[0-9a-f]{40,64}',producer['revision']) or not _hash(producer['codeSha256']):raise ValueError('model exporter identity missing')
+        roles={'g2-receipt','g3-receipt','training-receipt','checkpoint','config','vocab'}
+        if not isinstance(inputs,dict) or set(inputs)!=roles:raise ValueError('model export must bind actual training/checkpoint/config/vocab lineage')
+        for evidence in inputs.values():metadata(evidence)
+        if not isinstance(outputs,dict) or set(outputs)!={name}:raise ValueError('model export output identity mismatch')
+        return metadata(outputs[name])
+    raise ValueError('unsupported producer receipt')
+
+
+def verify_lineage(plan,blobs,base):
+    for rel,row in plan.items():
+        if 'lineage' not in row:continue # legacy manifest adapter only
+        lineage_members(rel,row,base)
+        if row['disposition']!='replace-local-test-only':continue
+        actual=row_for(blobs[rel]);lineage=row['lineage']
+        if lineage['kind']=='empty-compatible-v1':
+            if blobs[rel]!=EMPTY_BYTES:raise ValueError('empty-compatible resource violates exact no-input recipe')
+        else:
+            r=blobs[lineage['receiptPath']]
+            if row_for(r)!=lineage['receipt'] or lineage_output(rel,lineage,strict_json(r))!=actual:
+                raise ValueError('producer receipt output bytes/SHA mismatch')
+
+
+def base_resource_metadata(source,base):
+    """Use committed generated fingerprint + Git blob sizes, not old JSON/model
+    contents, for manifest preparation. Stage builds verify these against real
+    pinned base bytes before any A/B candidate is accepted.
+    """
+    raw=git_output(source,'cat-file','blob',base['commit']+':background.js').decode('utf-8')
+    matches=re.findall(r'^const T9_RESOURCE_FINGERPRINT = Object\.freeze\((\{.*\})\);$',raw,re.M)
+    if len(matches)!=1:raise ValueError('pinned source lacks unique generated resource fingerprint')
+    f=strict_json(matches[0].encode());files=f.get('files')
+    if f.get('version')!=1 or not isinstance(files,dict):raise ValueError('invalid pinned generated fingerprint')
+    return {rel:metadata({'bytes':int(git_output(source,'cat-file','-s',base['commit']+':'+rel)), 'sha256':files.get(rel)}) for rel in RESOURCES}
+
+
+def create_lineage_manifest(source,input_dir,plan_file,plan_sha,commit_id,tree_id,output):
+    source=source.resolve(strict=True);base=require_identity(source,commit_id,tree_id)
+    input_dir=require_external(input_dir);plan_file=require_external(plan_file,directory=False);require_external(output.parent)
+    if input_dir==plan_file.parent or input_dir in plan_file.parents:raise ValueError('lineage plan must be separate from exact resource input directory')
+    if not output.is_absolute() or output.exists() or output.is_symlink() or not _hash(plan_sha):raise ValueError('new external manifest output and separately pinned plan SHA required')
+    raw=safe_read(plan_file.parent,plan_file.name,MAX_MANIFEST)
+    if sha(raw)!=plan_sha:raise ValueError('lineage plan SHA mismatch')
+    plan_doc=strict_json(raw)
+    if set(plan_doc)!={'schemaVersion','scope','base','legalReleaseAuthority','resources'} or type(plan_doc.get('schemaVersion')) is not int or plan_doc['schemaVersion']!=2 or plan_doc['scope']!='LOCAL_STAGING_NO_GO' or plan_doc['base']!=base or plan_doc['legalReleaseAuthority']!='NONE' or not isinstance(plan_doc['resources'],dict) or set(plan_doc['resources'])!=set(RESOURCES):raise ValueError('invalid unified nine-resource lineage plan')
+    existing=base_resource_metadata(source,base);rows={};receipts={};replace=set()
+    for rel,raw_row in sorted(plan_doc['resources'].items()):
+        if not isinstance(raw_row,dict) or set(raw_row)!={'disposition','rights','lineage'}:raise ValueError('invalid lineage plan resource row')
+        disposition,rights=raw_row['disposition'],raw_row['rights']
+        if disposition=='replace-local-test-only' and rights in ('OPERATOR_APPROVED_LOCAL_TEST_ONLY','OPERATOR_REVIEWED_REPLACEMENT_PREFLIGHT'):
+            replace.add(rel)
+        elif disposition in ('retain-disputed-ab-only','retain-unreviewed-ab-only','retain-reviewed-ab-only') and rights=={'retain-disputed-ab-only':'DISPUTED','retain-unreviewed-ab-only':'UNREVIEWED','retain-reviewed-ab-only':'OPERATOR_REVIEWED_LOCAL_TEST_ONLY'}[disposition]:
+            if rel in DISPUTED and rights!='DISPUTED':raise ValueError('retained T9NL/T9NG must remain disputed')
+        else:raise ValueError('non-local resource disposition or rights claim')
+        for path,meta in lineage_members(rel,raw_row,base).items():
+            if path in receipts and receipts[path]!=meta:raise ValueError('conflicting producer receipt identity')
+            receipts[path]=meta
+        rows[rel]=dict(raw_row)
+    if not replace:raise ValueError('unified manifest must stage at least one actual replacement')
+    # The plan is separate from the input directory: only actual replacement
+    # files and pinned producer receipts are admitted by exact member tree.
+    verify_member_tree(input_dir,{**dict.fromkeys(replace),**receipts},plan_file,'pinned-candidate-manifest-v2')
+    blobs=read_verified_members(input_dir,receipts)
+    for rel in sorted(replace):blobs[rel]=safe_read(input_dir,rel)
+    for rel,row in rows.items():
+        actual=row_for(blobs[rel]) if rel in replace else existing[rel]
+        if rel in replace and actual==existing[rel]:raise ValueError('no-op replacement must be explicitly retained')
+        row.update(actual)
+    verify_lineage(rows,blobs,base)
+    result={**plan_doc,'resources':rows}
+    body=(json.dumps(result,sort_keys=True,indent=2)+'\n').encode()
+    if require_identity(source,commit_id,tree_id)!=base:raise ValueError('pinned source changed during manifest preparation')
+    # Atomic no-overwrite publication; this is a manifest for operator review,
+    # not its own approval. Stage still requires a separately reviewed SHA.
+    with tempfile.NamedTemporaryFile(prefix='.t9-lineage-',dir=output.parent,delete=False) as f:
+        pending=Path(f.name);f.write(body);f.flush();os.fsync(f.fileno())
+    try:os.link(pending,output)
+    finally:pending.unlink()
+    return {'status':'NO_GO_MANIFEST_REVIEW_REQUIRED','manifestSha256':sha(body),'resources':len(rows),'replacements':sorted(replace),'legalReleaseAuthority':'NONE'}
+
+
 def approved_plan(manifest: dict, base: dict, original: dict[str,bytes]) -> tuple[dict,dict,str]:
     """Validate complete names and operator-staged scope before reading bytes.
 
@@ -144,7 +302,9 @@ def approved_plan(manifest: dict, base: dict, original: dict[str,bytes]) -> tupl
             else:
                 plan[rel] = {**row_for(original[rel]), 'disposition':'retain-disputed-ab-only' if rel in DISPUTED else 'retain-unreviewed-ab-only', 'rights':'DISPUTED' if rel in DISPUTED else 'UNREVIEWED'}
         return plan,members,'private-research-archive'
-    if set(manifest) != {'schemaVersion','scope','base','resources'} or type(manifest['schemaVersion']) is not int or manifest['schemaVersion'] != 1 or manifest['scope'] != 'LOCAL_STAGING_NO_GO' or manifest['base'] != base:
+    version=manifest.get('schemaVersion');v2=type(version) is int and version==2
+    expected_fields={'schemaVersion','scope','base','resources'} | ({'legalReleaseAuthority'} if v2 else set())
+    if set(manifest) != expected_fields or type(version) is not int or version not in (1,2) or manifest['scope'] != 'LOCAL_STAGING_NO_GO' or manifest['base'] != base or (v2 and manifest['legalReleaseAuthority']!='NONE'):
         raise ValueError('invalid local candidate scope/base/schema')
     rows = manifest['resources']
     if not isinstance(rows,dict) or set(rows) != set(RESOURCES):
@@ -152,7 +312,7 @@ def approved_plan(manifest: dict, base: dict, original: dict[str,bytes]) -> tupl
     plan, members = {}, {}
     for rel in RESOURCES:
         row = rows[rel]
-        if not isinstance(row,dict) or set(row) != {'bytes','sha256','disposition','rights'}:
+        if not isinstance(row,dict) or set(row) != {'bytes','sha256','disposition','rights'} | ({'lineage'} if v2 else set()):
             raise ValueError('unexpected candidate resource fields')
         expected = metadata({k:row[k] for k in ('bytes','sha256')})
         disposition, rights = row['disposition'], row['rights']
@@ -171,7 +331,12 @@ def approved_plan(manifest: dict, base: dict, original: dict[str,bytes]) -> tupl
             raise ValueError('resource disposition/rights incompatible with local staging')
     if not members:
         raise ValueError('candidate has no replacement resources')
-    return plan,members,'pinned-candidate-manifest-v1'
+    if v2:
+        for rel,row in plan.items():
+            for path,meta in lineage_members(rel,row,base).items():
+                if path in members and members[path]!=meta:raise ValueError('conflicting producer receipt identity')
+                members[path]=meta
+    return plan,members,'pinned-candidate-manifest-v2' if v2 else 'pinned-candidate-manifest-v1'
 
 
 def verify_member_tree(root: Path, members: dict, manifest: Path, mode: str) -> None:
@@ -271,6 +436,7 @@ def stage(source: Path, input_dir: Path, manifest_file: Path, manifest_sha256: s
     plan,members,mode=approved_plan(report_manifest,base,original)
     verify_member_tree(input_dir,members,manifest_file,mode)
     blobs=read_verified_members(input_dir,members)
+    verify_lineage(plan,blobs,base)
     for rel,row in plan.items():
         if 'source' in row and row_for(original[rel]) == row_for(blobs[row['source']]):
             raise ValueError('replacement bytes equal pinned base; no implicit relabeling')
@@ -331,6 +497,16 @@ def stage(source: Path, input_dir: Path, manifest_file: Path, manifest_sha256: s
 
 
 def main(argv=None) -> int:
+    argv=list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0]=='manifest':
+        p=argparse.ArgumentParser(description='Create a nine-resource local lineage manifest for separate review; no release authority.')
+        for name in ('source','input-dir','plan','output'):p.add_argument('--'+name,type=Path,required=True)
+        for name in ('plan-sha256','commit','tree'):p.add_argument('--'+name,required=True)
+        a=p.parse_args(argv[1:])
+        try:report=create_lineage_manifest(a.source,a.input_dir,a.plan,a.plan_sha256,a.commit,a.tree,a.output)
+        except (ValueError,OSError,subprocess.SubprocessError) as exc:
+            print(json.dumps({'status':'BLOCKED_LOCAL_MANIFEST','reason':str(exc) if type(exc) is ValueError else type(exc).__name__}),file=sys.stderr);return 1
+        print(json.dumps(report,sort_keys=True));return 0
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('source','input-dir','manifest','output'):
         p.add_argument('--'+name,type=Path,required=True)

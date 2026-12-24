@@ -1,0 +1,259 @@
+{
+  "baselineFingerprint": "5e722cf15d2052ed2d56767d241ac7084f9635fe531670704fe4f21330e38c98",
+  "baselineInventorySha256": "d0699281c3cf6d9953b369948b0e438027304acfb3fcd6f3bd63373087dee934",
+  "baselineMetrics": "previously measured exact e7726b94 staged comparison, no repeat",
+  "emptyJsonSha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+  "execution": {
+    "archiveDataPublished": false,
+    "concurrentBrowserOrBenchmarkWork": false,
+    "emptyJsonQualityAccepted": false,
+    "firstHarnessAttempt": "import error before any actual build/test; corrected harness only",
+    "onePredictRun": true,
+    "predictGate": "FAIL avg 5.043 ms vs <5.0; no retry",
+    "privateStageInitialAttempt": "offline npm cache absent, fail-closed no output; public locked dependency install only, retry exact helper succeeded before benchmark",
+    "rawLogsPublished": false
+  },
+  "historicalComparator": {
+    "basicCorrection": "112/112",
+    "hardCorrection": "121/121",
+    "hardFalsePositives": "0/184",
+    "ksrTop1Pct": 30.9,
+    "ksrTop3Pct": 38.9,
+    "predictMirrorPct": 87.3,
+    "predictMrr": 0.858,
+    "predictPreviousLatencyMs": 8.907,
+    "predictTop1Pct": 80.9,
+    "realisticKsrTop1Pct": 43.6,
+    "realisticKsrTop3Pct": 52.8,
+    "sentenceFalsePositives": "0/53",
+    "source": "docs/FIREFOX_V1_STAGED_RESOURCES.md"
+  },
+  "modelAndCorpus": "old T9NL/T9NG retained, disputed A/B only",
+  "scope": "PRIVATE_RESEARCH_NO_GO",
+  "variants": {
+    "no_modern": {
+      "benchmarks": {
+        "correction": {
+          "aggregateLines": [
+            "Точность на опечатках : 112/112 (100.0%) [цель = 112/112]",
+            "Контекст-префикс (v98): 5/5",
+            "Ложные срабатывания  : слова 0/40 (0.0%), пары 0/16, предложения 0/53 слов [цель = 0]",
+            "Сбои API (ok !== true): 0 [цель = 0]",
+            "Производительность   : cold avg 2.381 мс, warm LRU avg 0.020 мс, SymSpell CPU 1850.8 мс (wall 1902.7 мс), delKeys=521753, corpusTriKeys=34422, corpusVoKeys=2582, heap=57.2 МБ, cacheHitRate=33.6% (552/1500)",
+            "Размер content.js    : 313.4 КБ (320898 Б) [порог <= 320.0 КБ] OK",
+            "Content init/фрейм   : 0.729 мс (tiny iframe 0.074 мс, skipped=true, lazy=true) [порог <= 3.0 мс] OK",
+            "Фоновый heap (bg)    : 57.2 МБ [порог <= 85.0 МБ] OK"
+          ],
+          "exit": 0
+        },
+        "hard": {
+          "aggregateLines": [
+            "Точность на сложных опечатках : 121/121 (100.0%) [цель = 121/121]",
+            "Ложные срабатывания (слова/конт): 5/184 (2.7%) [цель = 0.0%]",
+            "Персональная модель (adj+_omit) : 2/2",
+            "Сбои API (ok !== true)          : 0 [цель = 0]"
+          ],
+          "exit": 1
+        }
+      },
+      "changedRuntime": [
+        "background.js",
+        "data/modern_dict.json"
+      ],
+      "changedSource": [
+        "data/modern_dict.json"
+      ],
+      "fingerprint": "d06b03d00409572c7e836be351a2f9b23b0278a28026bc7b492a3f4b4f883e76",
+      "inventorySha256": "92db8a2e7ffa8c1579c8994f8af583506e0a2c4568769bbb727df95cc978f2ad",
+      "parsers": {
+        "data/bigrams.json": {
+          "decodedBytes": 111676,
+          "format": "T9_JSON",
+          "topLevelKeys": 1019
+        },
+        "data/en_dict.txt.gz": {
+          "decodedBytes": 1090105,
+          "format": "T9_DICTIONARY_TEXT",
+          "wordRows": 85077
+        },
+        "data/modern_dict.json": {
+          "decodedBytes": 3,
+          "format": "T9_JSON",
+          "topLevelKeys": 0
+        },
+        "data/neural_lm.bin.gz": {
+          "decodedBytes": 9798884,
+          "dim": 128,
+          "enCount": 21995,
+          "format": "T9NL",
+          "numLayers": 4,
+          "ruCount": 38000,
+          "version": 1,
+          "vocabSize": 60000
+        },
+        "data/ngrams.bin.gz": {
+          "biEntryCount": 130752,
+          "biKeyCount": 20079,
+          "decodedBytes": 1463344,
+          "format": "T9NG",
+          "triEntryCount": 115159,
+          "triKeyCount": 34422,
+          "version": 2,
+          "voEntryCount": 16202,
+          "voKeyCount": 2582,
+          "vocabSize": 31328
+        },
+        "data/ru_dict.txt.gz": {
+          "decodedBytes": 10268492,
+          "format": "T9_DICTIONARY_TEXT",
+          "wordRows": 450000
+        },
+        "data/ru_morph.bin.gz": {
+          "adjLemmaCount": 10000,
+          "decodedBytes": 985965,
+          "exactVerbCount": 4312,
+          "format": "T9RM",
+          "nounLemmaCount": 27399,
+          "nounParadigmCount": 365,
+          "verbStemCount": 4193,
+          "version": 1
+        },
+        "data/slang_dict.json": {
+          "decodedBytes": 161621,
+          "format": "T9_JSON",
+          "topLevelKeys": 2
+        },
+        "data/starter_trigrams.json": {
+          "decodedBytes": 20354,
+          "format": "T9_JSON",
+          "topLevelKeys": 223
+        }
+      },
+      "runtimeFiles": 26,
+      "runtimeUnchanged": true
+    },
+    "no_modern_no_slang": {
+      "benchmarks": {
+        "correction": {
+          "aggregateLines": [
+            "Точность на опечатках : 112/112 (100.0%) [цель = 112/112]",
+            "Контекст-префикс (v98): 5/5",
+            "Ложные срабатывания  : слова 0/40 (0.0%), пары 0/16, предложения 1/53 слов [цель = 0]",
+            "Сбои API (ok !== true): 0 [цель = 0]",
+            "Производительность   : cold avg 2.476 мс, warm LRU avg 0.016 мс, SymSpell CPU 1645.6 мс (wall 1685.6 мс), delKeys=521753, corpusTriKeys=34422, corpusVoKeys=2582, heap=56.2 МБ, cacheHitRate=33.6% (552/1500)",
+            "Размер content.js    : 313.4 КБ (320898 Б) [порог <= 320.0 КБ] OK",
+            "Content init/фрейм   : 0.469 мс (tiny iframe 0.045 мс, skipped=true, lazy=true) [порог <= 3.0 мс] OK",
+            "Фоновый heap (bg)    : 56.2 МБ [порог <= 85.0 МБ] OK"
+          ],
+          "exit": 1
+        },
+        "hard": {
+          "aggregateLines": [
+            "Точность на сложных опечатках : 121/121 (100.0%) [цель = 121/121]",
+            "Ложные срабатывания (слова/конт): 20/184 (10.9%) [цель = 0.0%]",
+            "Персональная модель (adj+_omit) : 2/2",
+            "Сбои API (ok !== true)          : 0 [цель = 0]"
+          ],
+          "exit": 1
+        },
+        "ksr": {
+          "aggregateLines": [
+            "[KSR Benchmark | DEV] Слов: 535077, нейро: 60000 слов (dim=128), предложений: 93",
+            "[DEV MIRROR] Top-1 27.7% -> 34.1%, Top-3 36.4% -> 41.5%",
+            "Прирост KSR (одинаковый контекст): Top-1 +7.8 п.п. (30.6%), Top-3 +6.2 п.п. (38.2%), queries=2768, avg=3.034 мс/шаг, apiErr=0, textMismatch=0",
+            "Режим реального ввода (Ghost Compose + Ctrl+→ + autoSpace + punct): Top-1 43.1%, Top-3 52.0% (raw=5423, composeFull=29, composeWord=108, autoSpace=590, smartPunct=63, acFixes=2)"
+          ],
+          "exit": 0
+        },
+        "predict": {
+          "aggregateLines": [
+            "[Predict Benchmark | DEV] Слов: 535077, векторов: 59995 (RU: 38000, EN: 21995), нейро: 60000 слов (RU: 38000, EN: 21995, dim=128), кейсов: 215",
+            "[DEV MIRROR] Top-1 45.3% -> 87.3% (42.0 п.п.), MRR 0.536 -> 0.915",
+            "[DEV OVERALL] Top-1 42.3% -> 80.9%, MRR 0.505 -> 0.858, Mirror Top-1 87.3% (base 45.3%)",
+            "Прирост семантики+нейро: Top-1 +38.6 п.п., Top-3 +32.6 п.п., Top-5 +28.8 п.п., MRR +0.352, avg=5.043 мс (p50=4.319, p95=10.805)",
+            "Срезы D2: Dedup (205 уник.): Top-1 80.0%, MRR 0.851 | Primary-only Top-1: 74.4% | Ghost Compose: triggered=48/215, first-token Top-1=80.9%, full-phrase Top-1=65.6% | API errors=0",
+            "Анти-регрессия neutral_control: MRR 0.986 -> 0.986 (+0.000)"
+          ],
+          "exit": 1
+        }
+      },
+      "changedRuntime": [
+        "background.js",
+        "data/modern_dict.json",
+        "data/slang_dict.json"
+      ],
+      "changedSource": [
+        "data/modern_dict.json",
+        "data/slang_dict.json"
+      ],
+      "fingerprint": "6c9290607043720f6d80fe547cb62afaec69b4cfd99feb0dba36981859c7a18e",
+      "inventorySha256": "3e7981ec116896f16171640b5cefdd315fc952ca404090d325bc69152aee6b56",
+      "parsers": {
+        "data/bigrams.json": {
+          "decodedBytes": 111676,
+          "format": "T9_JSON",
+          "topLevelKeys": 1019
+        },
+        "data/en_dict.txt.gz": {
+          "decodedBytes": 1090105,
+          "format": "T9_DICTIONARY_TEXT",
+          "wordRows": 85077
+        },
+        "data/modern_dict.json": {
+          "decodedBytes": 3,
+          "format": "T9_JSON",
+          "topLevelKeys": 0
+        },
+        "data/neural_lm.bin.gz": {
+          "decodedBytes": 9798884,
+          "dim": 128,
+          "enCount": 21995,
+          "format": "T9NL",
+          "numLayers": 4,
+          "ruCount": 38000,
+          "version": 1,
+          "vocabSize": 60000
+        },
+        "data/ngrams.bin.gz": {
+          "biEntryCount": 130752,
+          "biKeyCount": 20079,
+          "decodedBytes": 1463344,
+          "format": "T9NG",
+          "triEntryCount": 115159,
+          "triKeyCount": 34422,
+          "version": 2,
+          "voEntryCount": 16202,
+          "voKeyCount": 2582,
+          "vocabSize": 31328
+        },
+        "data/ru_dict.txt.gz": {
+          "decodedBytes": 10268492,
+          "format": "T9_DICTIONARY_TEXT",
+          "wordRows": 450000
+        },
+        "data/ru_morph.bin.gz": {
+          "adjLemmaCount": 10000,
+          "decodedBytes": 985965,
+          "exactVerbCount": 4312,
+          "format": "T9RM",
+          "nounLemmaCount": 27399,
+          "nounParadigmCount": 365,
+          "verbStemCount": 4193,
+          "version": 1
+        },
+        "data/slang_dict.json": {
+          "decodedBytes": 3,
+          "format": "T9_JSON",
+          "topLevelKeys": 0
+        },
+        "data/starter_trigrams.json": {
+          "decodedBytes": 20354,
+          "format": "T9_JSON",
+          "topLevelKeys": 223
+        }
+      },
+      "runtimeFiles": 26,
+      "runtimeUnchanged": true
+    }
+  }
+}
