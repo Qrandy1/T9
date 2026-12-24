@@ -21,6 +21,14 @@ Distributed under [approved terms and scope, exact section of LICENSE]
 [verbatim applicable notices, including required third-party acknowledgments]
 ```
 
+## Условные строки для замен
+
+[Отдельный кандидат](../../research/firefox-clean-assets/README.md) пока не поставляется. После выбора использовать строки только для заменённых файлов, добавив подтверждённого правообладателя, условия и SHA по форме выше.
+
+- T9 icons (48 and 128 px). Rasterized from project-specific SVG geometry without embedded font or third-party icon artwork.
+- T9 Russian and English emoji suggestions. Independently compiled word associations, normalized and exported as a frozen JavaScript map. Emoji glyphs are rendered by the platform.
+- Для train-only словарей, Tatoeba attributed originals и UNPC см. [условные строки и фактические SHA](RESOURCE_CREDITS.md). Сохранить раздельные указания CC0 и CC BY 2.0 FR, добавить требуемую атрибуцию выбранных записей. Применимость к каждому выходу проверить отдельно.
+
 ## Historical checkout — fill only for retained inputs
 
 - T9 version `[1.0.0 after approval]`; copyright `[year, actual holder(s)]`; code license `[owner-approved full license and scope]`; notice contact `[approved contact]`; release identity in external RECEIPT.json (never embed a self-referential commit hash).

@@ -1,5 +1,11 @@
 # План развития RU/EN T9-автодополнения
 
+## Firefox-first · кандидаты активов от ac96a12
+
+- [x] Старые PNG и emoji.js прослежены до 0df511b, права не установлены. [Независимый вариант](research/firefox-clean-assets/README.md) оставлен отдельно. Повторная генерация совпала, Node smoke штатного lookup PASS для 389 ключей и 130 символов.
+- [x] В [условные Credits](docs/amo-v1-release-prep/RESOURCE_CREDITS.md) добавлены 5240cb3, 01d0874 и фактические UNPC SHA из 473405f. Итоговые SHA и применимость зависят от фактической сборки.
+- [ ] Выбор владельца, интеграция выбранных файлов, проверка UI, права и финальные gates открыты. Runtime и lock не менялись.
+
 ## Firefox-first 1.0.0 · комплект AMO от e7726b9
 
 - [x] [Чеклист и команды из чистого checkout](docs/amo-v1-release-prep/OWNER_CHECKLIST.md), [инструкция внутри ZIP](docs/AMO_FIREFOX_SOURCE_BUILD.md), [RU/EN](docs/amo-v1-release-prep/LISTING_RU_EN.md), [шаблоны лицензии и уведомлений](docs/amo-v1-release-prep/NOTICE_TEMPLATE.md), [код, шрифты и графика](docs/amo-v1-release-prep/COMPONENTS.md), [условные Credits](docs/amo-v1-release-prep/RESOURCE_CREDITS.md). Полный Copyright SCOWL совпал с SHA-256 из EN pilot.
