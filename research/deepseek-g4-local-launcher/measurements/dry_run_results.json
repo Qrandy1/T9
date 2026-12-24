@@ -1,0 +1,334 @@
+{
+  "all_checks_pass": true,
+  "bridge": {
+    "bridge_receipt_sha256": "f5d187d0d7e7619e372964f62c6dd750bc6ec8efaa29abd1847c673200914aef",
+    "files": [
+      "bridge_receipt.json",
+      "train.npz",
+      "validation.npz",
+      "vocab.json"
+    ],
+    "identity_sha256": "691039bcc5d2984b63bfc08e681a8cc6aad436cd1a7cf57ec459f7b0e20ba5da",
+    "initial_eta": {
+      "basis": {
+        "best_checkpoint_s": 0.949737,
+        "last_checkpoint_s": 1.825669,
+        "ordinary_step_s": 0.199512,
+        "qat_step_s": 0.116241,
+        "validation_event_s": 3.755953
+      },
+      "checkpoint_seconds": 24.757,
+      "remaining_best_saves_worst": 3,
+      "remaining_last_saves": 12,
+      "remaining_ordinary_steps": 5,
+      "remaining_qat_steps": 7,
+      "remaining_seconds": 49.552,
+      "remaining_validation_events": 3,
+      "step_seconds": 3.446,
+      "validation_seconds": 11.268
+    },
+    "schedule": {
+      "batch_size": 256,
+      "best_checkpoint_worst_steps": [
+        4,
+        8,
+        12
+      ],
+      "epochs": 1,
+      "evaluation_event_steps": [
+        4,
+        8,
+        12
+      ],
+      "grad_accum_steps": 1,
+      "has_validation": true,
+      "last_checkpoint_save_steps": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "nominal_tokens_per_step": 8192,
+      "nominal_tokens_total": 98304,
+      "num_train_chunks": 4451,
+      "num_validation_chunks": 888,
+      "ordinary_steps": 5,
+      "profile": "mixed_pilot_balanced_gtx1650_fp32",
+      "qat_first_step": 6,
+      "qat_start_step_raw": 6,
+      "qat_steps": 7,
+      "seq_len": 32,
+      "steps_per_epoch": 17,
+      "total_steps": 12,
+      "validation_batches_per_event": 1
+    },
+    "status": "bridge_ready"
+  },
+  "bridge_cmd": {
+    "returncode": 0,
+    "seconds": 24.324,
+    "stderr": ""
+  },
+  "checks": {
+    "bridge_prepared_cleanly": true,
+    "checkpoints_manifest_hashes_match": true,
+    "final_manifest_complete": true,
+    "idempotent_rerun_verified_complete": true,
+    "interrupted_after_checkpoint": true,
+    "negative_gates_all_refused": true,
+    "no_foreign_resume_or_ack": true,
+    "progress_log_short_and_complete": true,
+    "resume_used_checkpoint": true,
+    "same_command_resume_completed": true,
+    "schedule_eta_real_chunks": true
+  },
+  "created_utc": "2026-12-24T20:50:14Z",
+  "evidence_files": [
+    "dry_run_results.json",
+    "dry_run_progress.txt",
+    "dry_run_final_manifest.json",
+    "dry_run_parity_result.json"
+  ],
+  "final": {
+    "checkpoints": {
+      "best_clean_v2.pt": {
+        "bytes": 16446507,
+        "sha256": "555ba56b86fe35a2a4c853e2a557218c7a6e665ee85a456bee4afdc4ce800901"
+      },
+      "last_clean_v2.pt": {
+        "bytes": 16446507,
+        "sha256": "6a658b7dca3ea2ddec7edbf94d18bd743c9bbf927900dbb99ebe7e03a862a7bd"
+      }
+    },
+    "identity_sha256": "691039bcc5d2984b63bfc08e681a8cc6aad436cd1a7cf57ec459f7b0e20ba5da",
+    "initial_eta": {
+      "basis": {
+        "best_checkpoint_s": 0.949737,
+        "last_checkpoint_s": 1.825669,
+        "ordinary_step_s": 0.199512,
+        "qat_step_s": 0.116241,
+        "validation_event_s": 3.755953
+      },
+      "checkpoint_seconds": 24.757,
+      "remaining_best_saves_worst": 3,
+      "remaining_last_saves": 12,
+      "remaining_ordinary_steps": 5,
+      "remaining_qat_steps": 7,
+      "remaining_seconds": 49.552,
+      "remaining_validation_events": 3,
+      "step_seconds": 3.446,
+      "validation_seconds": 11.268
+    },
+    "model_bytes": 1014169,
+    "model_sha256": "1bd5802a278f8f4220f3bf2eacde0c2fc60a8d117b3594d924432d8119d3c929",
+    "output_manifest_matches_state": true,
+    "parity_max_abs_diff": 0.012433,
+    "parity_status": "t9nl-js-parity-ok",
+    "profile": "mixed_pilot_balanced_gtx1650_fp32",
+    "schedule": {
+      "batch_size": 256,
+      "best_checkpoint_worst_steps": [
+        4,
+        8,
+        12
+      ],
+      "epochs": 1,
+      "evaluation_event_steps": [
+        4,
+        8,
+        12
+      ],
+      "grad_accum_steps": 1,
+      "has_validation": true,
+      "last_checkpoint_save_steps": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "nominal_tokens_per_step": 8192,
+      "nominal_tokens_total": 98304,
+      "num_train_chunks": 4451,
+      "num_validation_chunks": 888,
+      "ordinary_steps": 5,
+      "profile": "mixed_pilot_balanced_gtx1650_fp32",
+      "qat_first_step": 6,
+      "qat_start_step_raw": 6,
+      "qat_steps": 7,
+      "seq_len": 32,
+      "steps_per_epoch": 17,
+      "total_steps": 12,
+      "validation_batches_per_event": 1
+    },
+    "status": "launcher_complete",
+    "throughput": {
+      "first_step_kind": "ordinary",
+      "first_step_loss_bearing_targets": 5790,
+      "first_step_loss_bearing_targets_per_second": 3486.1167659035277,
+      "first_step_nominal_tokens_per_second": 4932.343444953662,
+      "loss_bearing_definition": "targets with y not in {pad(0), unk(1), bos(2)}",
+      "measured_loss_bearing_targets_total": 56988,
+      "measured_nominal_tokens_total": 81920,
+      "nominal_definition": "batch_size * grad_accum_steps * seq_len(32)",
+      "nominal_tokens_per_step": 8192
+    },
+    "timing_breakdown": {
+      "checkpoint": {
+        "count": 13,
+        "max_seconds": 0.190566,
+        "mean_seconds": 0.113854,
+        "min_seconds": 0.086836,
+        "total_seconds": 1.480098
+      },
+      "ordinary_steps": {
+        "count": 3,
+        "loss_bearing_targets_total": 16674,
+        "max_seconds": 1.660874,
+        "mean_seconds": 0.631545,
+        "min_seconds": 0.110149,
+        "total_seconds": 1.894636
+      },
+      "qat_steps": {
+        "count": 7,
+        "loss_bearing_targets_total": 40314,
+        "max_seconds": 0.188154,
+        "mean_seconds": 0.126935,
+        "min_seconds": 0.104486,
+        "total_seconds": 0.888545
+      },
+      "training_wall": 5.072593,
+      "validation": {
+        "count": 3,
+        "max_seconds": 0.323554,
+        "mean_seconds": 0.26487,
+        "min_seconds": 0.213801,
+        "total_seconds": 0.794611
+      }
+    },
+    "training_metrics_summary": {
+      "amp_enabled": false,
+      "cuda_max_memory_allocated_bytes": 765322240,
+      "first_step_seconds": 1.660873799934052,
+      "global_step": 12,
+      "mean_step_seconds": 0.27831804999150334,
+      "peak_rss_bytes": 1631338496,
+      "precision": "fp32",
+      "steps_measured": 10,
+      "total_training_seconds": 5.0725933000212535
+    },
+    "training_receipt_sha256": "659be29d6278d94d8d052e5490fabdf4398a299c295dd67f9f1cb17e2e66138c"
+  },
+  "fixture": {
+    "config_rel": "research/training/configs/mixed_pilot_balanced_gtx1650_fp32.json",
+    "config_sha256": "16e80f9f0695d9b49a58cd0a3446ec9049d43c3891e1e195a7e0d31febb59627",
+    "g2": {
+      "train": {
+        "groups": 660,
+        "lexical_tokens": {
+          "en": 50000,
+          "ru": 50000,
+          "total": 100000
+        },
+        "records": 2637
+      },
+      "validation": {
+        "groups": 133,
+        "lexical_tokens": {
+          "en": 10000,
+          "ru": 10000,
+          "total": 20000
+        },
+        "records": 531
+      }
+    },
+    "note": "tiny synthetic fixture checkout/profile (512+512 vocab, 12 steps, B256 fp32) named like the agreed profile for launcher dry-run only; not production config",
+    "repo_commit": "1ad66111fada4b78e5f51770095e6a3817a9b845",
+    "synthetic_test_owner_authorization_note": "canonical test-only authorization generated in temp for synthetic inputs; not a real permission",
+    "synthetic_test_owner_authorization_sha256": "7319ac3edeb19d2718599445ad6e00314f5ec399e7fc718132c4dfc35b336c0d",
+    "temp_root": "C:\\Users\\Aynar\\AppData\\Local\\Temp\\opencode\\t9-g4-launcher-dryrun-c249ep8n"
+  },
+  "negative_checks": {
+    "foreign_output_refused": {
+      "foreign_file_intact": true,
+      "refused": true,
+      "returncode": 2
+    },
+    "insufficient_disk": {
+      "output_absent": true,
+      "refused": true,
+      "returncode": 2
+    },
+    "tampered_auth_scope": {
+      "output_absent": true,
+      "refused": true,
+      "returncode": 2
+    },
+    "wrong_auth_sha": {
+      "output_absent": true,
+      "refused": true,
+      "returncode": 2
+    },
+    "wrong_bridge_sha": {
+      "output_absent": true,
+      "refused": true,
+      "returncode": 2
+    },
+    "wrong_config_sha": {
+      "output_absent": true,
+      "refused": true,
+      "returncode": 2
+    },
+    "wrong_gpu_substring": {
+      "output_absent": true,
+      "refused": true,
+      "returncode": 2
+    }
+  },
+  "quality_claim": false,
+  "real_corpus_used": false,
+  "run1_interrupt": {
+    "checkpoint_bytes": 16445675,
+    "checkpoint_exists": true,
+    "killed_after_checkpoint": true,
+    "returncode": 1,
+    "seconds_to_checkpoint": 21.076,
+    "state_exists": true,
+    "stderr_tail": [],
+    "stdout_tail": [
+      "2026-12-24T20:51:28Z [+   0.96s] [preflight] WARNING: free RAM 960 MiB below recommended 4096 MiB; close heavy apps if training slows/swaps",
+      "2026-12-24T20:51:28Z [+   0.96s] [train] starting trainer subprocess",
+      "2026-12-24T20:51:37Z [+  10.26s] [train] start profile=mixed_pilot_balanced_gtx1650_fp32 steps=12 steps/ep=17 batch=256 amp=False/fp32 vocab=1029",
+      "2026-12-24T20:51:39Z [+  12.35s] [step] 1/12 (8.3%) ordinary loss=4.311294 targets=5707 step=2.092s targets/s=2728 val_total=0.00s ckpt_total=0.00s launcher_ETA=38.8s wall=2.1s",
+      "2026-12-24T20:51:40Z [+  12.84s] [checkpoint] last_clean_v2.pt bytes=16445675 (periodic checkpoint observed)"
+    ]
+  },
+  "run2_resume": {
+    "returncode": 0,
+    "seconds": 31.763,
+    "stderr_tail": []
+  },
+  "run3_idempotent": {
+    "returncode": 0,
+    "seconds": 10.847,
+    "stderr_tail": []
+  },
+  "schema": "t9.g4-local-launcher-dryrun.v1",
+  "synthetic_only": true,
+  "temp_cleaned": true
+}

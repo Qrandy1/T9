@@ -1,0 +1,40 @@
+2026-12-24T20:51:27Z [+   0.00s] [start] command=run version=g4-local-launcher-v1 commit=1ad66111fada profile=mixed_pilot_balanced_gtx1650_fp32 config_sha=16e80f9f0695
+2026-12-24T20:51:27Z [+   0.30s] [eta] real chunks=4451 val_chunks=888 steps/epoch=17 total_steps=12 ordinary=5 qat=7 eval_events=3 last_saves=12 initial_ETA=49.6s
+2026-12-24T20:51:28Z [+   0.96s] [preflight] gpu=NVIDIA GeForce GTX 1650 free_vram=2339.0MiB free_ram=959.8MiB free_disk=101834.3MiB
+2026-12-24T20:51:28Z [+   0.96s] [preflight] WARNING: free RAM 960 MiB below recommended 4096 MiB; close heavy apps if training slows/swaps
+2026-12-24T20:51:28Z [+   0.96s] [train] starting trainer subprocess
+2026-12-24T20:51:37Z [+  10.26s] [train] start profile=mixed_pilot_balanced_gtx1650_fp32 steps=12 steps/ep=17 batch=256 amp=False/fp32 vocab=1029
+2026-12-24T20:51:39Z [+  12.35s] [step] 1/12 (8.3%) ordinary loss=4.311294 targets=5707 step=2.092s targets/s=2728 val_total=0.00s ckpt_total=0.00s launcher_ETA=38.8s wall=2.1s
+2026-12-24T20:51:40Z [+  12.84s] [checkpoint] last_clean_v2.pt bytes=16445675 (periodic checkpoint observed)
+2026-12-24T20:51:47Z [+   0.00s] [start] command=run version=g4-local-launcher-v1 commit=1ad66111fada profile=mixed_pilot_balanced_gtx1650_fp32 config_sha=16e80f9f0695
+2026-12-24T20:51:48Z [+   0.27s] [eta] real chunks=4451 val_chunks=888 steps/epoch=17 total_steps=12 ordinary=5 qat=7 eval_events=3 last_saves=12 initial_ETA=49.6s
+2026-12-24T20:51:48Z [+   0.79s] [preflight] gpu=NVIDIA GeForce GTX 1650 free_vram=2311.0MiB free_ram=1497.4MiB free_disk=101818.3MiB
+2026-12-24T20:51:48Z [+   0.79s] [preflight] WARNING: free RAM 1497 MiB below recommended 4096 MiB; close heavy apps if training slows/swaps
+2026-12-24T20:51:48Z [+   0.84s] [resume] validated matching last_clean_v2.pt identity; resuming
+2026-12-24T20:51:48Z [+   0.84s] [train] starting trainer subprocess
+2026-12-24T20:51:48Z [+   0.87s] [checkpoint] last_clean_v2.pt bytes=16445675 (periodic checkpoint observed)
+2026-12-24T20:52:03Z [+  15.83s] [train] start profile=mixed_pilot_balanced_gtx1650_fp32 steps=12 steps/ep=17 batch=256 amp=False/fp32 vocab=1029
+2026-12-24T20:52:05Z [+  17.70s] [checkpoint] last_clean_v2.pt bytes=16446507 (periodic checkpoint observed)
+2026-12-24T20:52:05Z [+  18.04s] [val] step 4: p2=49.93930986648171 chosen=ema validation_seconds=0.323554
+2026-12-24T20:52:05Z [+  18.21s] [checkpoint] best_clean_v2.pt bytes=16446507 (periodic checkpoint observed)
+2026-12-24T20:52:06Z [+  18.44s] [qat] QAT enabled at step 6
+2026-12-24T20:52:06Z [+  18.72s] [checkpoint] last_clean_v2.pt bytes=16446507 (periodic checkpoint observed)
+2026-12-24T20:52:06Z [+  19.23s] [checkpoint] last_clean_v2.pt bytes=16446507 (periodic checkpoint observed)
+2026-12-24T20:52:07Z [+  19.28s] [val] step 8: p2=50.424830934628055 chosen=ema validation_seconds=0.213801
+2026-12-24T20:52:07Z [+  19.74s] [checkpoint] best_clean_v2.pt bytes=16446507 (periodic checkpoint observed)
+2026-12-24T20:52:07Z [+  19.74s] [checkpoint] last_clean_v2.pt bytes=16446507 (periodic checkpoint observed)
+2026-12-24T20:52:08Z [+  20.25s] [checkpoint] last_clean_v2.pt bytes=16446507 (periodic checkpoint observed)
+2026-12-24T20:52:08Z [+  20.44s] [step] 12/12 (100.0%) qat loss=3.987736 targets=5654 step=0.122s targets/s=46430 val_total=0.54s ckpt_total=1.29s launcher_ETA=0.5s wall=4.6s
+2026-12-24T20:52:08Z [+  20.44s] [checkpoint] last_clean_v2.pt bytes=16446507 (periodic checkpoint observed)
+2026-12-24T20:52:08Z [+  20.70s] [val] step 12: p2=50.563551239812725 chosen=raw validation_seconds=0.257256
+2026-12-24T20:52:09Z [+  21.28s] [checkpoint] best_clean_v2.pt bytes=16446507 (periodic checkpoint observed)
+2026-12-24T20:52:09Z [+  21.28s] [checkpoint] last_clean_v2.pt bytes=16446507 (periodic checkpoint observed)
+2026-12-24T20:52:10Z [+  22.65s] [train] trainer completed via resume path
+2026-12-24T20:52:11Z [+  23.84s] [parity] t9nl-js-parity-ok probes=2 max_abs_diff=0.012433 tolerance=0.25
+2026-12-24T20:52:11Z [+  23.99s] [done] status=launcher_complete model=1bd5802a278f8f42... manifest=C:\Users\Aynar\AppData\Local\Temp\opencode\t9-g4-launcher-dryrun-c249ep8n\train_out\local_launch_manifest.json
+2026-12-24T20:52:11Z [+  23.99s] [done] output=C:\Users\Aynar\AppData\Local\Temp\opencode\t9-g4-launcher-dryrun-c249ep8n\train_out final_manifest=C:\Users\Aynar\AppData\Local\Temp\opencode\t9-g4-launcher-dryrun-c249ep8n\train_state\final_manifest.json
+2026-12-24T20:52:20Z [+   0.00s] [start] command=run version=g4-local-launcher-v1 commit=1ad66111fada profile=mixed_pilot_balanced_gtx1650_fp32 config_sha=16e80f9f0695
+2026-12-24T20:52:21Z [+   0.37s] [eta] real chunks=4451 val_chunks=888 steps/epoch=17 total_steps=12 ordinary=5 qat=7 eval_events=3 last_saves=12 initial_ETA=49.6s
+2026-12-24T20:52:21Z [+   0.37s] [resume] final manifest already complete; verifying output and parity
+2026-12-24T20:52:22Z [+   1.87s] [parity] t9nl-js-parity-ok probes=2 max_abs_diff=0.012433 tolerance=0.25
+2026-12-24T20:52:22Z [+   1.87s] [done] already complete; verified manifest/parity

@@ -1,0 +1,17 @@
+{
+  "batch_size": 256,
+  "best_checkpoint_s": 0.949737,
+  "export_s": 1.182534,
+  "first_step_kind": "ordinary",
+  "first_step_s": 1.8346940000774339,
+  "last_checkpoint_s": 1.825669,
+  "loss_bearing_fraction": 0.735608,
+  "note": "GTX 1650 G4 B256 fp32 synthetic full-60k measurement (research/deepseek-g4-native-gpu-smoke, 24.12.2026); used only for initial ETA before live progress updates",
+  "ordinary_step_steady_s": 0.199512,
+  "precision": "fp32",
+  "qat_step_steady_s": 0.116241,
+  "setup_s": 8.897821,
+  "source_profile": "pilot_5m_gtx1650_fp32",
+  "validation_batches": 16,
+  "validation_event_s": 3.755953
+}

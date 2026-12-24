@@ -1,0 +1,34 @@
+{
+  "candidates_checked": 8,
+  "dim": 128,
+  "en_count": 512,
+  "ffn_dim": 512,
+  "max_abs_diff": 0.012433,
+  "model": "neural_lm.bin.gz",
+  "model_sha256": "1bd5802a278f8f4220f3bf2eacde0c2fc60a8d117b3594d924432d8119d3c929",
+  "num_heads": 4,
+  "num_layers": 4,
+  "per_probe": [
+    {
+      "candidates": 4,
+      "ctx_len": 6,
+      "lang": "ru",
+      "max_abs_diff": 0.004218,
+      "topic_count": 3
+    },
+    {
+      "candidates": 4,
+      "ctx_len": 6,
+      "lang": "en",
+      "max_abs_diff": 0.012433,
+      "topic_count": 3
+    }
+  ],
+  "probes": 2,
+  "ru_count": 512,
+  "special_count": 5,
+  "status": "t9nl-js-parity-ok",
+  "tolerance": 0.25,
+  "topic_hidden_dim": 128,
+  "vocab_size": 1029
+}

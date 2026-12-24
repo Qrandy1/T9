@@ -1,0 +1,379 @@
+{
+  "attempts": 2,
+  "checkpoints": {
+    "best_clean_v2.pt": {
+      "bytes": 16446507,
+      "sha256": "555ba56b86fe35a2a4c853e2a557218c7a6e665ee85a456bee4afdc4ce800901"
+    },
+    "last_clean_v2.pt": {
+      "bytes": 16446507,
+      "sha256": "6a658b7dca3ea2ddec7edbf94d18bd743c9bbf927900dbb99ebe7e03a862a7bd"
+    }
+  },
+  "created_utc": "2026-12-24T20:52:11Z",
+  "distribution_allowed": false,
+  "exact_checks": {
+    "bridge_files": {
+      "bridge_receipt.json": {
+        "bytes": 216318,
+        "sha256": "f5d187d0d7e7619e372964f62c6dd750bc6ec8efaa29abd1847c673200914aef"
+      },
+      "train.npz": {
+        "bytes": 465525,
+        "sha256": "d3b1a3fcc05b93791da9cfacb51816783dd35738d72fc9fbcac666ad1b46fcd3"
+      },
+      "validation.npz": {
+        "bytes": 93731,
+        "sha256": "4ebf7b007d87b93f097041c0943a4baa609465c7feacba3343dc552db6863284"
+      },
+      "vocab.json": {
+        "bytes": 18566,
+        "sha256": "95f4b7b51ee49bbf6f31a8ba08060087706d1ad4ea52ba7bd921a8e622bed4db"
+      }
+    },
+    "bridge_receipt_sha256": "f5d187d0d7e7619e372964f62c6dd750bc6ec8efaa29abd1847c673200914aef",
+    "checkout_commit": "1ad66111fada4b78e5f51770095e6a3817a9b845",
+    "config_relpath": "research/training/configs/mixed_pilot_balanced_gtx1650_fp32.json",
+    "config_sha256": "16e80f9f0695d9b49a58cd0a3446ec9049d43c3891e1e195a7e0d31febb59627",
+    "identity_sha256": "691039bcc5d2984b63bfc08e681a8cc6aad436cd1a7cf57ec459f7b0e20ba5da",
+    "output_dir": "C:\\Users\\Aynar\\AppData\\Local\\Temp\\opencode\\t9-g4-launcher-dryrun-c249ep8n\\train_out",
+    "owner_authorization_sha256": "7319ac3edeb19d2718599445ad6e00314f5ec399e7fc718132c4dfc35b336c0d",
+    "profile": "mixed_pilot_balanced_gtx1650_fp32"
+  },
+  "g2_mode": "real-unpc-large-pilot",
+  "initial_eta": {
+    "basis": {
+      "best_checkpoint_s": 0.949737,
+      "last_checkpoint_s": 1.825669,
+      "ordinary_step_s": 0.199512,
+      "qat_step_s": 0.116241,
+      "validation_event_s": 3.755953
+    },
+    "checkpoint_seconds": 24.757,
+    "remaining_best_saves_worst": 3,
+    "remaining_last_saves": 12,
+    "remaining_ordinary_steps": 5,
+    "remaining_qat_steps": 7,
+    "remaining_seconds": 49.552,
+    "remaining_validation_events": 3,
+    "step_seconds": 3.446,
+    "validation_seconds": 11.268
+  },
+  "launcher_version": "g4-local-launcher-v1",
+  "manifest_version": 1,
+  "model_output": {
+    "bytes": 1014169,
+    "file": "neural_lm.bin.gz",
+    "manifest_file": "neural_lm.bin.gz.manifest.json",
+    "manifest_sha256": "cca1800fcbfb4a04b84aaa1c2012d1688f168a8a8c6707f2ba8b4b27ff85cf85",
+    "parity_file": "parity_probe.json",
+    "parity_sha256": "f5dba8d8e4edcc6c9c23c4bfd9fea137c29aaded4f563da15b507b54f386f78c",
+    "sha256": "1bd5802a278f8f4220f3bf2eacde0c2fc60a8d117b3594d924432d8119d3c929"
+  },
+  "notes": [
+    "Owner authorization was verified against exact bridge/config/profile; launcher never creates or edits it.",
+    "No network downloader is invoked by launcher/adapter/trainer.",
+    "Validation evaluate_model is the production function (hardcoded AMP eval on CUDA even for fp32 training); timing is recorded in receipt.",
+    "Checkpoint/Drive speed and preparation time are separate from measured training ETA."
+  ],
+  "parity": {
+    "candidates_checked": 8,
+    "en_count": 512,
+    "max_abs_diff": 0.012433,
+    "probes": 2,
+    "ru_count": 512,
+    "sha256": "303d103bbd54838afb1a16987a92b456df39b1b2c1d377065a833cab96a22226",
+    "status": "t9nl-js-parity-ok",
+    "tolerance": 0.25,
+    "vocab_size": 1029
+  },
+  "preflight": {
+    "cuda_version": "13.0",
+    "disk_free_mb_output_drive": 101818.3,
+    "effective_free_vram_mb": 2311.0,
+    "gpu_name": "NVIDIA GeForce GTX 1650",
+    "gpu_total_vram_mb": 4095.7,
+    "min_free_disk_mb_required": 2048.0,
+    "min_free_vram_mb_required": 1200.0,
+    "nvidia_smi": [
+      "NVIDIA GeForce GTX 1650, 621.24, 4096, 2311, 32"
+    ],
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.3",
+    "ram_available_mb": 1497.4,
+    "ram_recommended_mb": 4096.0,
+    "ram_total_mb": 16215.1,
+    "ram_warning": "free RAM 1497 MiB below recommended 4096 MiB; close heavy apps if training slows/swaps",
+    "torch": "2.14.1+cu130",
+    "torch_free_vram_mb": 3288.8
+  },
+  "production_replacement_allowed": false,
+  "quality_claim": false,
+  "schedule": {
+    "batch_size": 256,
+    "best_checkpoint_worst_steps": [
+      4,
+      8,
+      12
+    ],
+    "epochs": 1,
+    "evaluation_event_steps": [
+      4,
+      8,
+      12
+    ],
+    "grad_accum_steps": 1,
+    "has_validation": true,
+    "last_checkpoint_save_steps": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "nominal_tokens_per_step": 8192,
+    "nominal_tokens_total": 98304,
+    "num_train_chunks": 4451,
+    "num_validation_chunks": 888,
+    "ordinary_steps": 5,
+    "profile": "mixed_pilot_balanced_gtx1650_fp32",
+    "qat_first_step": 6,
+    "qat_start_step_raw": 6,
+    "qat_steps": 7,
+    "seq_len": 32,
+    "steps_per_epoch": 17,
+    "total_steps": 12,
+    "validation_batches_per_event": 1
+  },
+  "status": "launcher_complete",
+  "timings": {
+    "launcher_initial_eta": {
+      "basis": {
+        "best_checkpoint_s": 0.949737,
+        "last_checkpoint_s": 1.825669,
+        "ordinary_step_s": 0.199512,
+        "qat_step_s": 0.116241,
+        "validation_event_s": 3.755953
+      },
+      "checkpoint_seconds": 24.757,
+      "remaining_best_saves_worst": 3,
+      "remaining_last_saves": 12,
+      "remaining_ordinary_steps": 5,
+      "remaining_qat_steps": 7,
+      "remaining_seconds": 49.552,
+      "remaining_validation_events": 3,
+      "step_seconds": 3.446,
+      "validation_seconds": 11.268
+    },
+    "launcher_schedule": {
+      "batch_size": 256,
+      "best_checkpoint_worst_steps": [
+        4,
+        8,
+        12
+      ],
+      "epochs": 1,
+      "evaluation_event_steps": [
+        4,
+        8,
+        12
+      ],
+      "grad_accum_steps": 1,
+      "has_validation": true,
+      "last_checkpoint_save_steps": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "nominal_tokens_per_step": 8192,
+      "nominal_tokens_total": 98304,
+      "num_train_chunks": 4451,
+      "num_validation_chunks": 888,
+      "ordinary_steps": 5,
+      "profile": "mixed_pilot_balanced_gtx1650_fp32",
+      "qat_first_step": 6,
+      "qat_start_step_raw": 6,
+      "qat_steps": 7,
+      "seq_len": 32,
+      "steps_per_epoch": 17,
+      "total_steps": 12,
+      "validation_batches_per_event": 1
+    },
+    "receipt_metrics": {
+      "amp_enabled": false,
+      "cuda_max_memory_allocated_bytes": 765322240,
+      "device": "cuda",
+      "epoch": 1,
+      "first_step_seconds": 1.660873799934052,
+      "global_step": 12,
+      "last_logged_eta_seconds": 0.0,
+      "last_step_seconds": 0.1217733999947086,
+      "mean_step_seconds": 0.27831804999150334,
+      "mode": "train",
+      "model_parameters": 1022213,
+      "peak_rss_bytes": 1631338496,
+      "precision": "fp32",
+      "resumed_from_checkpoint": "last_clean_v2.pt",
+      "step_in_epoch": 12,
+      "steps_measured": 10,
+      "throughput": {
+        "first_step_kind": "ordinary",
+        "first_step_loss_bearing_targets": 5790,
+        "first_step_loss_bearing_targets_per_second": 3486.1167659035277,
+        "first_step_nominal_tokens_per_second": 4932.343444953662,
+        "loss_bearing_definition": "targets with y not in {pad(0), unk(1), bos(2)}",
+        "measured_loss_bearing_targets_total": 56988,
+        "measured_nominal_tokens_total": 81920,
+        "nominal_definition": "batch_size * grad_accum_steps * seq_len(32)",
+        "nominal_tokens_per_step": 8192
+      },
+      "timing_breakdown_seconds": {
+        "checkpoint": {
+          "count": 13,
+          "max_seconds": 0.190566,
+          "mean_seconds": 0.113854,
+          "min_seconds": 0.086836,
+          "total_seconds": 1.480098
+        },
+        "ordinary_steps": {
+          "count": 3,
+          "loss_bearing_targets_total": 16674,
+          "max_seconds": 1.660874,
+          "mean_seconds": 0.631545,
+          "min_seconds": 0.110149,
+          "total_seconds": 1.894636
+        },
+        "qat_steps": {
+          "count": 7,
+          "loss_bearing_targets_total": 40314,
+          "max_seconds": 0.188154,
+          "mean_seconds": 0.126935,
+          "min_seconds": 0.104486,
+          "total_seconds": 0.888545
+        },
+        "training_wall": 5.072593,
+        "validation": {
+          "count": 3,
+          "max_seconds": 0.323554,
+          "mean_seconds": 0.26487,
+          "min_seconds": 0.213801,
+          "total_seconds": 0.794611
+        }
+      },
+      "total_training_seconds": 5.0725933000212535,
+      "validation_last": {
+        "chosen": "raw",
+        "step": 12,
+        "val_causal_topic_only": true,
+        "val_global": 5.022879600524902,
+        "val_p2_exact_top1": 45.223700120918984,
+        "val_p2_fallback_ratio": 71.31957690306919,
+        "val_p2_fallback_top1": 52.71091660588378,
+        "val_p2_top1": 50.563551239812725,
+        "val_prefix": 2.9884560108184814,
+        "validation_seconds": 0.257256
+      }
+    }
+  },
+  "training_receipt": {
+    "amp_enabled": null,
+    "file": "training_receipt.json",
+    "g2_mode": "real-unpc-large-pilot",
+    "owner_model_training_authorization_verified": true,
+    "precision": null,
+    "profile": "mixed_pilot_balanced_gtx1650_fp32",
+    "sha256": "659be29d6278d94d8d052e5490fabdf4398a299c295dd67f9f1cb17e2e66138c",
+    "status": "training-export-complete",
+    "training_metrics": {
+      "amp_enabled": false,
+      "cuda_max_memory_allocated_bytes": 765322240,
+      "device": "cuda",
+      "epoch": 1,
+      "first_step_seconds": 1.660873799934052,
+      "global_step": 12,
+      "last_logged_eta_seconds": 0.0,
+      "last_step_seconds": 0.1217733999947086,
+      "mean_step_seconds": 0.27831804999150334,
+      "mode": "train",
+      "model_parameters": 1022213,
+      "peak_rss_bytes": 1631338496,
+      "precision": "fp32",
+      "resumed_from_checkpoint": "last_clean_v2.pt",
+      "step_in_epoch": 12,
+      "steps_measured": 10,
+      "throughput": {
+        "first_step_kind": "ordinary",
+        "first_step_loss_bearing_targets": 5790,
+        "first_step_loss_bearing_targets_per_second": 3486.1167659035277,
+        "first_step_nominal_tokens_per_second": 4932.343444953662,
+        "loss_bearing_definition": "targets with y not in {pad(0), unk(1), bos(2)}",
+        "measured_loss_bearing_targets_total": 56988,
+        "measured_nominal_tokens_total": 81920,
+        "nominal_definition": "batch_size * grad_accum_steps * seq_len(32)",
+        "nominal_tokens_per_step": 8192
+      },
+      "timing_breakdown_seconds": {
+        "checkpoint": {
+          "count": 13,
+          "max_seconds": 0.190566,
+          "mean_seconds": 0.113854,
+          "min_seconds": 0.086836,
+          "total_seconds": 1.480098
+        },
+        "ordinary_steps": {
+          "count": 3,
+          "loss_bearing_targets_total": 16674,
+          "max_seconds": 1.660874,
+          "mean_seconds": 0.631545,
+          "min_seconds": 0.110149,
+          "total_seconds": 1.894636
+        },
+        "qat_steps": {
+          "count": 7,
+          "loss_bearing_targets_total": 40314,
+          "max_seconds": 0.188154,
+          "mean_seconds": 0.126935,
+          "min_seconds": 0.104486,
+          "total_seconds": 0.888545
+        },
+        "training_wall": 5.072593,
+        "validation": {
+          "count": 3,
+          "max_seconds": 0.323554,
+          "mean_seconds": 0.26487,
+          "min_seconds": 0.213801,
+          "total_seconds": 0.794611
+        }
+      },
+      "total_training_seconds": 5.0725933000212535,
+      "validation_last": {
+        "chosen": "raw",
+        "step": 12,
+        "val_causal_topic_only": true,
+        "val_global": 5.022879600524902,
+        "val_p2_exact_top1": 45.223700120918984,
+        "val_p2_fallback_ratio": 71.31957690306919,
+        "val_p2_fallback_top1": 52.71091660588378,
+        "val_p2_top1": 50.563551239812725,
+        "val_prefix": 2.9884560108184814,
+        "validation_seconds": 0.257256
+      }
+    }
+  }
+}
