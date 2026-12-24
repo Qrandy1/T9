@@ -73,3 +73,25 @@ Exact above-one link counts: `1.00001` 1691; `1.00002` 933; `1.00003` 290; `1.00
 Narrow change: link scores remain mandatory, numeric lexical grammar/length and exact finite nonnegative range now 0..1.00024 (Decimal comparison prevents rounding just-above-bound values into the admitted range); group score is optional exactly for `{fromDoc,toDoc}`, when present strictly 0..1. All other attributes, ID/reference checks, document family logic, selection, privacy, dedup and existing resource limits are unchanged. Scores are metadata validation only, not weights or filtering/ranking thresholds; no clamping or value rewriting.
 
 Windows targeted tests: 11 PASS (new accepted max/absent group, rejected missing link score, just-over-max, nonfinite/negative and invalid group scores; prior ten tests unchanged). The new parser byte hash is `338adf3b818564e81480d9c3c531f584838c3afb6dae3a2fd39f437fbac85b69`. Updated canonical full-XCES evidence and existing manifest/authorization/review receipts are private. **A new independent review pin binding this code and new evidence, and separate owner post-review consent, are required before retrying G1**. No general audit or corpus re-download is needed. Keep all prior failed outputs private and never reuse them as completed G1.
+
+
+## Follow-up: full paired TEI header metadata and conservative pair quarantine (2026-12-24)
+
+The independent score review and separate owner consent for `473405f` passed preflight; first complete XCES pass validated all 135,690 links groups. G1 fail-closed on a later TEI header language disagreement; no complete G1, G2 or G3, no reusable intermediate output. Exact same downloaded archive hashes; no new acquisition.
+
+A metadata-only scan of all 135,690 XCES-referenced pairs (271,380 headers) found:
+
+| Observation | RU | EN |
+|---|---:|---:|
+| Header language conflict with archive | 1,606 | 175 |
+| Canonical publication symbol | 127,140 | 127,140 |
+| Noncanonical publication symbol | 8,548 | 8,548 |
+| Malformed XML header | 2 | 2 |
+| Other security/format exceptions | 0 | 0 |
+| Bounded header read-ahead bytes | 4,737,361,746 | 3,790,572,717 |
+
+All four malformed headers (two linked pairs) had Expat code 4 (invalid token), independently confirmed. No empty language sets; conflicting language sets are nonempty. Across pairs: 125,465 eligible matching canonical symbols; 10,225 rejected union, including 8,547 noncanonical symbol reason, 1,705 language disagreement reason and 2 invalid XML pairs (reasons overlap, do not sum). Zero contradictory canonical symbols among eligible pairs. This is header metadata only, not assurance of valid selected raw sentence bodies, language accuracy, rights or quality. No publisher IDs, source excerpts or private receipts in Git.
+
+The narrow patch only quarantines a whole paired document **before** family selection when the header language metadata disagrees or the header-only XML parser encounters the specifically observed invalid-token code before header completion. The full selected raw parser retains strict header language and sentence ID/language/structure validation. Unknown XML errors, unsafe DTD/entity/processing instructions, ZIP/XCES structure/integrity/limits, mismatched authoritative base symbols and duplicate/unresolved IDs remain fatal. No wrong language, broken header or guessed family is admitted. A unique `metadata_rejected_pairs_total` supplements per-reason counts. Existing privacy, language normalization, dedup, DEV, split, family, score and token limits unchanged.
+
+Windows: 13/13 targeted regressions PASS, including pair exclusions, still-fatal raw header mismatch, other XML syntax errors and internal DTD. Updated parser SHA-256 `f7de3d9a5a34edf83b7c7a7a39e3dfe882f1821356704bb9b2795848407f8b32`. New full-header canonical evidence and original exact manifest/authorization are private. Independent review and separate post-review owner format consent are required before retrying; no redownload, G4 or model training.

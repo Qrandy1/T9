@@ -623,8 +623,13 @@ class Header:
         self.stack.pop()
         if tag == "teiHeader":
             self.header_done = True
-            require(not self.languages or self.languages == {self.lang},
-                    "TEI header language disagrees with member")
+            self.validate_language()
+
+    def validate_language(self):
+        # Full selected-document parser remains strict. HeaderOnly below can
+        # quarantine a whole pair before selection, never admit wrong language.
+        require(not self.languages or self.languages == {self.lang},
+                "TEI header language disagrees with member")
 
     def finish(self):
         require(self.header_done, "missing TEI metadata")
@@ -643,6 +648,15 @@ class Header:
 
 
 class HeaderOnly(Header):
+    def validate_language(self):
+        self.language_mismatch = bool(self.languages and self.languages != {self.lang})
+
+    def identity(self):
+        require(self.header_done, "incomplete TEI metadata")
+        if self.language_mismatch:
+            return None, None, "header_language_mismatch"
+        return super().identity()
+
     def end(self, tag):
         super().end(tag)
         if self.header_done:
@@ -658,6 +672,16 @@ def read_raw_symbol(archive, path, lang):
         except HeaderComplete:
             require(h.header_done, "incomplete TEI metadata")
             return (*h.identity(), min(xml.tell(), MAX_HEADER_DECODED))
+        except expat.ExpatError as exc:
+            # The verified header-only scan observed invalid-token syntax in
+            # two paired documents. Quarantine only this local syntax defect;
+            # other XML errors, entity/DTD/security/limit failures remain fatal.
+            invalid_token = expat.errors.codes[expat.errors.XML_ERROR_INVALID_TOKEN]
+            if exc.code != invalid_token or h.header_done:
+                raise
+            used = xml.tell()
+            require(0 < used <= MAX_HEADER_DECODED, "malformed TEI header read exceeds bound")
+            return None, None, "header_invalid_token", used
     raise UnpcFormatError("missing TEI header end")
 
 
@@ -684,7 +708,8 @@ def metadata_pass(db, stream, lang):
 
 
 def identify_families(db, seed):
-    rejected = {"missing_symbol":0, "multiple_symbols":0, "noncanonical_symbol":0}
+    rejected = {"missing_symbol":0, "multiple_symbols":0, "noncanonical_symbol":0,
+                "header_language_mismatch":0, "header_invalid_token":0}
     for pid, en_base, ru_base, en_reject, ru_reject, n in db.execute(
             "SELECT p.id,e.symbol,r.symbol,e.rejection,r.rejection,p.nonempty_links FROM pairs p "
             "JOIN docs e ON p.en_doc=e.id JOIN docs r ON p.ru_doc=r.id ORDER BY p.id"):
@@ -838,6 +863,7 @@ def iter_records(ru_stream, en_stream, xces_stream, db_path, *, max_families,
         require(all(n == first.groups for n in metadata_documents.values()),
                 "missing raw metadata for referenced XCES groups")
         metadata_rejections = identify_families(db, selection_seed)
+        metadata_rejected_total = db.execute("SELECT COUNT(*) FROM pairs WHERE symbol=''").fetchone()[0]
         available = db.execute("SELECT COUNT(*) FROM families").fetchone()[0]
         require(available > 0, "no eligible nonempty aligned families")
         selected = min(available, max_families)
@@ -878,6 +904,7 @@ def iter_records(ru_stream, en_stream, xces_stream, db_path, *, max_families,
             "metadata_documents": metadata_documents,
             "metadata_decoded_bytes": metadata_bytes,
             "metadata_rejected_pairs_by_reason": metadata_rejections,
+            "metadata_rejected_pairs_total": metadata_rejected_total,
             "xces_groups": first.groups, "xces_links": first.links,
             "xces_nonempty_links": first.nonempty_links,
             "xces_empty_links": first.empty_links,
