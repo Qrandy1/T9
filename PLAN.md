@@ -2,7 +2,7 @@
 
 ## План до v1.0
 
-> **Реальный резерв G2, 25.12:** полный [пакет атрибуции/credits](docs/FIREFOX_RESERVE_ACTUAL_CREDITS.md) для 283590 выбранных Tatoeba CC BY записей (train+validation), 1335 авторов, exact source IDs verified, raw text отсутствует. Actual RU/EN/T9RM готовы; G4 v4 load_bridge PASS, 1099 только OOV-коллизий исключены; владельцем разрешены локальные диагностические Neural V2 и T9NG/VO. Фактические веса/N-граммы и quality/rights gates ещё ожидаются. Не релиз.
+> **Реальный резерв G2, 25.12:** полный [пакет атрибуции/credits](docs/FIREFOX_RESERVE_ACTUAL_CREDITS.md) для 283590 выбранных Tatoeba CC BY записей (train+validation), 1335 авторов, exact source IDs verified, raw text отсутствует. Actual RU/EN/T9RM готовы; G4 v4 load_bridge PASS, 1099 только OOV-коллизий исключены; владельцем разрешены локальные диагностические Neural V2 и T9NG/VO. Фактические T9NG/VO и 6-resource stage готовы по отчётам: T9NG with VO 136958 B (JS parser PASS); Neural V2 2040/2040 шагов, 311.3 s, validation 60.90%, 8705212 B, но FP32↔JS parity FAIL 0.460137 > 0.25, не принят. Quality/rights gates открыты. Не релиз.
 
 > **Conversation reserve G2 (24.12):** параллельно UNPC получен отдельный реальный диагностический [резерв](docs/CLEAN_CORPUS_CONVERSATION_RESERVE.md) без UNPC: 478816 G1, 1M RU+1M EN train, 939504 validation; strict mixed receipt e50fa3bb, checked cross-split/DEV overlap0. 4 разговорных источника, исходная OASST2 40-hex revision сохранена, attribution sidecar отдельно. Приватный G4 pilot только после exact bridge/config owner training approval; нет качества или релизного допуска.
 
