@@ -2457,11 +2457,12 @@ recordLastAutocorrect(target,wordInfo,replacement,triggerChar,isSnippet,reason,{
 hidePopup(true);showAutocorrectToast(target,wordInfo.prefix,replacement,isSnippet);if(!isSnippet&&triggerChar===" "&&settings.showSuggestions&&
 settings.bigramSuggestions){updateForTarget(target,{ignoreDismissed:true})}return true}function tryAsyncAutocorrectAfterTrigger(target,wordInfo,triggerChar,commitOpts=null){
 const expectedSignature=getFieldSignature(target,wordInfo);const wantYo=settings.yoMode==="force";const autoReqId=++latestAutocorrectRequestId;
-const epoch=layoutEpoch;const expectedContextPrefix=target.kind==="input"?(target.el.value||"").slice(Math.max(0,wordInfo.start-48),wordInfo.
-start):null;function sameContext(actual,expected,layout){if(actual===expected)return true;if(!layout||epoch!==layoutEpoch||actual.length!==expected.
-length)return false;for(let i=0;i<actual.length;i++){if(actual[i]!==expected[i]&&(!/[a-z]/i.test(expected[i])||FALLBACK_EN_TO_RU[expected[i]]!==
-actual[i]))return false}return true}let committedWord=false;function commitFinalWord(wordToCommit,isReplacement,actionId){if(committedWord||
-!commitOpts||!settings.learningEnabled||!wordToCommit)return;if(isReplacement?!commitOpts.shouldCommit:!commitOpts.commitRawIfNoFix)return;committedWord=
+const epoch=layoutEpoch;const ceStart=wordInfo.wordRange?.startContainer;const ceOffset=wordInfo.wordRange?.startOffset;const ceParent=ceStart?.
+parentNode;const expectedContextPrefix=target.kind==="input"?(target.el.value||"").slice(Math.max(0,wordInfo.start-48),wordInfo.start):null;
+function sameContext(actual,expected,layout){if(actual===expected)return true;if(!layout||epoch!==layoutEpoch||actual.length!==expected.length)
+return false;for(let i=0;i<actual.length;i++){if(actual[i]!==expected[i]&&(!/[a-z]/i.test(expected[i])||FALLBACK_EN_TO_RU[expected[i]]!==actual[i]))
+return false}return true}let committedWord=false;function commitFinalWord(wordToCommit,isReplacement,actionId){if(committedWord||!commitOpts||
+!settings.learningEnabled||!wordToCommit)return;if(isReplacement?!commitOpts.shouldCommit:!commitOpts.commitRawIfNoFix)return;committedWord=
 true;sendBackgroundMessage({type:"T9_COMMIT_WORD",actionId:actionId||void 0,word:wordToCommit,prevWord:wordInfo.prevWord||null,prev2Word:wordInfo.
 prev2Word||null,skipBoostAndBigram:!isReplacement&&Boolean(commitOpts.skipBoostAndBigram),learningEnabled:settings.learningEnabled,autoLearnThreshold:settings.
 autoLearnThreshold},()=>{})}pendingAutoTrigger={id:autoReqId,kind:target.kind,el:target.el,start:wordInfo.start,endWithTrigger:wordInfo.end+
@@ -2504,56 +2505,57 @@ return}const sel=getSelectionForNode(target.el);if(!sel||sel.rangeCount===0||!se
 el.contains(caretRange.startContainer))return;const baseSuffix=wordInfo.prefix+triggerChar;const prevExtraLen=replacePrevWord?wordInfo.prevWord.
 length+1:0;const segments=collectBackwardSegments(target.el,caretRange,prevExtraLen+baseSuffix.length+FAST_TYPING_ASYNC_MAX_AFTER+(layout?32:
 4),layout?12:3);const rawBack=segments.map(s=>s.text).join("");const normBack=rawBack.replace(/\u00A0/g," ");const baseIdx=normBack.endsWith(
-baseSuffix)?normBack.length-baseSuffix.length:normBack.lastIndexOf(baseSuffix);if(baseIdx<0)return;if(layout&&wordInfo.blockSignatureText){const left=wordInfo.
-blockSignatureText.slice(0,-wordInfo.prefix.length);const actual=normBack.slice(Math.max(0,baseIdx-left.length),baseIdx).replace(/[\u200B-\u200D\uFEFF]/g,
-" ");if(!sameContext(actual,left,layout))return}const afterLen=normBack.length-(baseIdx+baseSuffix.length);if(delayed&&!afterLen||afterLen<0||
-afterLen>FAST_TYPING_ASYNC_MAX_AFTER)return;if(afterLen>0&&/[\r\n]/.test(normBack.slice(baseIdx+baseSuffix.length)))return;let spanStartIdx=baseIdx;
-let originalSpan=wordInfo.prefix;let finalReplacement=replacement;if(replacePrevWord){if(baseIdx<prevExtraLen)return;const rawPrevWithSpace=normBack.
-slice(baseIdx-prevExtraLen,baseIdx);if(!rawPrevWithSpace.endsWith(" ")||rawPrevWithSpace.slice(0,-1).toLowerCase()!==wordInfo.prevWord.toLowerCase()){
-return}const rawPrevWord=rawPrevWithSpace.slice(0,-1);spanStartIdx=baseIdx-prevExtraLen;originalSpan=`${rawPrevWord} ${wordInfo.prefix}`;if(response.
-prevReplacement){const fixedPrev=applyCase(response.prevReplacement,rawPrevWord);finalReplacement=`${fixedPrev} ${wordInfo.prefix}`}else{finalReplacement=
-applyCase(response.autocorrect,rawPrevWord)}if(finalReplacement===originalSpan||ignoredWordsSet.has(finalReplacement.toLowerCase())){commitFinalWord(
-wordInfo.prefix,false);return}}if(afterLen>0&&spanStartIdx>0&&WORD_CHAR_RE.test(normBack[spanStartIdx-1]))return;const totalSuffixLen=normBack.
-length-spanStartIdx;const expectedSpanWithAfter=normBack.slice(spanStartIdx);const range=buildRangeForSuffix(segments,caretRange,totalSuffixLen);
-if(!range||range.toString().replace(/\u00A0/g," ")!==expectedSpanWithAfter)return;const rawTypedAfter=afterLen>0?rawBack.slice(rawBack.length-
-afterLen):"";if(!replaceContentEditableText(target.el,range,finalReplacement+triggerChar+rawTypedAfter))return false;if(!isSensitiveField(target.
-el)){recordSpeed(target,0,countChars(finalReplacement)-countChars(originalSpan),0,false);recordSessionTopicWord(finalReplacement,target)}const canTrackCe=Boolean(
-target&&target.el&&!isSensitiveField(target.el));const ceLogId=canTrackCe?`ac-${Date.now()}-${++autocorrectLogSeq}`:null;const ceActionId=ceLogId||
-`ac-${Date.now()}-${++autocorrectLogSeq}`;commitFinalWord(finalReplacement,true,ceActionId);if(afterLen===0){recordLastAutocorrect(target,replacePrevWord?
-{...wordInfo,prefix:originalSpan}:wordInfo,finalReplacement,triggerChar,false,response.autocorrectReason||(replacePrevWord?"lookback":"typo"),
-{logId:ceLogId,actionId:ceActionId});hidePopup(true)}else if(settings.showSuggestions){updateForTarget(target,{ignoreDismissed:true})}showAutocorrectToast(
-target,originalSpan,finalReplacement)})}function tryUndoLastAcceptedSuggestion(target){if(!settings.backspaceUndoEnabled||!target||!target.el)
-return false;const rec=lastAcceptedSuggestion;if(!rec||!rec.canBackspaceUndo||!rec.insertedText||!rec.originalPrefix)return false;if(rec.el!==
-target.el||rec.kind!==target.kind)return false;if(Date.now()-rec.timestamp>8e3){lastAcceptedSuggestion=null;return false}if(target.kind==="i\
-nput"){const el=target.el;if(typeof el.selectionStart!=="number"||el.selectionStart!==el.selectionEnd)return false;if(el.selectionStart!==rec.
-endWithSpace)return false;if((el.value||"").slice(rec.start,rec.endWithSpace)!==rec.insertedText)return false;if(!replaceInputFieldText(el,rec.
-originalPrefix,rec.start,rec.endWithSpace))return false}else{const sel=getSelectionForNode(target.el);if(!sel||sel.rangeCount===0||!sel.isCollapsed)
-return false;const caretRange=editorRange(target.el,sel);if(!target.el.contains(caretRange.startContainer))return false;const len=rec.insertedText.
-length;const segments=collectBackwardSegments(target.el,caretRange,len+16,4);const normBack=segments.map(s=>s.text).join("").replace(/\u00A0/g,
-" ");if(normBack.slice(-len)!==rec.insertedText)return false;const undoRange=buildRangeForSuffix(segments,caretRange,len);if(!undoRange)return false;
-if(!replaceCompletionRange(target.el,undoRange,rec.originalPrefix))return false}reverseSuggestionSpeed(target,rec.speedGain);latestRequestId+=
-1;lastAcceptedSuggestion=null;lastAutoInsertedSpace=null;lastCompletedByT9Sig=null;const restoredToken=getTokenBeforeCursor(target);dismissedSignature=
-restoredToken?getFieldSignature(target,restoredToken):null;hidePopup(true);if(rec.learned){sendBackgroundMessage({type:"T9_ROLLBACK_SELECTIO\
-N",actionId:rec.actionId||void 0,word:rec.word,prevWord:rec.prevWord||null,prev2Word:rec.prev2Word||null},()=>{})}if(!isSensitiveField(target.
-el)&&rec.originalPrefix&&rec.word){const undoneTokens=new Set(String(rec.word).trim().toLowerCase().split(/\s+/).filter(Boolean));if(undoneTokens.
-size>0&&sessionTopicWords.length>0){sessionTopicWords=sessionTopicWords.filter(w=>!undoneTokens.has(w));topicCacheState.at=0}if(settings.learningEnabled){
-sendBackgroundMessage({type:"T9_RECORD_DISMISSAL",afterUndo:true,prefix:rec.originalPrefix,word:rec.word},()=>{})}}debugLog("One-Backspace U\
-ndo подсказки");return true}function tryRollbackAcceptedSelection(target){const rec=lastAcceptedSuggestion;if(!rec||!rec.learned||!target||
-!target.el)return false;if(rec.el!==target.el||rec.kind!==target.kind){lastAcceptedSuggestion=null;return false}if(Date.now()-rec.timestamp>
-8e3){lastAcceptedSuggestion=null;return false}if(target.kind==="input"){const el=target.el;if(el.selectionStart!==el.selectionEnd)return false;
-if(el.selectionStart<=rec.start||el.selectionStart>rec.endWithSpace){return false}}else{const sel=getSelectionForNode(target.el);if(!sel||sel.
-rangeCount===0||!sel.isCollapsed)return false;const caretRange=sel.getRangeAt(0);if(!target.el.contains(caretRange.startContainer))return false}
-lastAcceptedSuggestion=null;lastCompletedByT9Sig=null;sendBackgroundMessage({type:"T9_ROLLBACK_SELECTION",actionId:rec.actionId||void 0,word:rec.
-word,prevWord:rec.prevWord||null,prev2Word:rec.prev2Word||null},()=>{});debugLog("Откат обучения принятой подсказки (Backspace)");
-return true}function rememberPunctuationUndo(edit){const previous=punctuationExceptions.get(edit.el)||[];punctuationExceptions.set(edit.el,previous.
-concat(edit.punctuationSignatures).slice(-32));cancelPendingLateEdit(edit.punctuationMetricId);sendBackgroundMessage({type:"T9_RECORD_USAGE_\
-EVENT",kind:"punctuation_undone",id:edit.punctuationMetricId,rule:edit.punctuationRule},()=>{})}const punctuationHistory=new WeakMap;function observePunctuationUndo(target){
-if(!target)return;const edit=lastAutocorrect||punctuationHistory.get(target.el);if(!edit||!edit.isComma||target.el!==edit.el)return;if(target.
-kind==="input"){const unit=inputHistory.get(target.el);if(!unit||target.el.value!==unit.before||unit.start!==edit.start+edit.originalWord.length)
-return}else{const sel=getSelectionForNode(edit.el);if(!sel||!sel.rangeCount)return;const range=sel.getRangeAt(0);if(!edit.el.contains(range.
-endContainer))return;const end=range.cloneRange();end.collapse(false);const restored=collectBackwardSegments(edit.el,end,140).map(s=>s.text).
-join("").replace(/\u00A0/g," ");if(restored.slice(-140)!==edit.beforeCaret)return;if(!sel.isCollapsed)sel.collapseToEnd()}if(punctuationHistory.
-get(edit.el)!==edit){punctuationHistory.set(edit.el,edit);rememberPunctuationUndo(edit)}hideAutocorrectToast(true)}function tryUndoLastAutocorrect(target,options={}){
+baseSuffix)?normBack.length-baseSuffix.length:normBack.lastIndexOf(baseSuffix);if(baseIdx<0)return;const anchor=buildRangeForSuffix(segments,
+caretRange,normBack.length-baseIdx);if(!anchor||anchor.startContainer!==ceStart||anchor.startOffset!==ceOffset||ceStart.parentNode!==ceParent)
+return;if(layout&&wordInfo.blockSignatureText){const left=wordInfo.blockSignatureText.slice(0,-wordInfo.prefix.length);const actual=normBack.
+slice(Math.max(0,baseIdx-left.length),baseIdx).replace(/[\u200B-\u200D\uFEFF]/g," ");if(!sameContext(actual,left,layout))return}const afterLen=normBack.
+length-(baseIdx+baseSuffix.length);if(delayed&&!afterLen||afterLen<0||afterLen>FAST_TYPING_ASYNC_MAX_AFTER)return;if(afterLen>0&&/[\r\n]/.test(
+normBack.slice(baseIdx+baseSuffix.length)))return;let spanStartIdx=baseIdx;let originalSpan=wordInfo.prefix;let finalReplacement=replacement;
+if(replacePrevWord){if(baseIdx<prevExtraLen)return;const rawPrevWithSpace=normBack.slice(baseIdx-prevExtraLen,baseIdx);if(!rawPrevWithSpace.
+endsWith(" ")||rawPrevWithSpace.slice(0,-1).toLowerCase()!==wordInfo.prevWord.toLowerCase()){return}const rawPrevWord=rawPrevWithSpace.slice(
+0,-1);spanStartIdx=baseIdx-prevExtraLen;originalSpan=`${rawPrevWord} ${wordInfo.prefix}`;if(response.prevReplacement){const fixedPrev=applyCase(
+response.prevReplacement,rawPrevWord);finalReplacement=`${fixedPrev} ${wordInfo.prefix}`}else{finalReplacement=applyCase(response.autocorrect,
+rawPrevWord)}if(finalReplacement===originalSpan||ignoredWordsSet.has(finalReplacement.toLowerCase())){commitFinalWord(wordInfo.prefix,false);
+return}}if(afterLen>0&&spanStartIdx>0&&WORD_CHAR_RE.test(normBack[spanStartIdx-1]))return;const totalSuffixLen=normBack.length-spanStartIdx;
+const expectedSpanWithAfter=normBack.slice(spanStartIdx);const range=buildRangeForSuffix(segments,caretRange,totalSuffixLen);if(!range||range.
+toString().replace(/\u00A0/g," ")!==expectedSpanWithAfter)return;const rawTypedAfter=afterLen>0?rawBack.slice(rawBack.length-afterLen):"";if(!replaceContentEditableText(
+target.el,range,finalReplacement+triggerChar+rawTypedAfter))return false;if(!isSensitiveField(target.el)){recordSpeed(target,0,countChars(finalReplacement)-
+countChars(originalSpan),0,false);recordSessionTopicWord(finalReplacement,target)}const canTrackCe=Boolean(target&&target.el&&!isSensitiveField(
+target.el));const ceLogId=canTrackCe?`ac-${Date.now()}-${++autocorrectLogSeq}`:null;const ceActionId=ceLogId||`ac-${Date.now()}-${++autocorrectLogSeq}`;
+commitFinalWord(finalReplacement,true,ceActionId);if(afterLen===0){recordLastAutocorrect(target,replacePrevWord?{...wordInfo,prefix:originalSpan}:
+wordInfo,finalReplacement,triggerChar,false,response.autocorrectReason||(replacePrevWord?"lookback":"typo"),{logId:ceLogId,actionId:ceActionId});
+hidePopup(true)}else if(settings.showSuggestions){updateForTarget(target,{ignoreDismissed:true})}showAutocorrectToast(target,originalSpan,finalReplacement)})}
+function tryUndoLastAcceptedSuggestion(target){if(!settings.backspaceUndoEnabled||!target||!target.el)return false;const rec=lastAcceptedSuggestion;
+if(!rec||!rec.canBackspaceUndo||!rec.insertedText||!rec.originalPrefix)return false;if(rec.el!==target.el||rec.kind!==target.kind)return false;
+if(Date.now()-rec.timestamp>8e3){lastAcceptedSuggestion=null;return false}if(target.kind==="input"){const el=target.el;if(typeof el.selectionStart!==
+"number"||el.selectionStart!==el.selectionEnd)return false;if(el.selectionStart!==rec.endWithSpace)return false;if((el.value||"").slice(rec.
+start,rec.endWithSpace)!==rec.insertedText)return false;if(!replaceInputFieldText(el,rec.originalPrefix,rec.start,rec.endWithSpace))return false}else{
+const sel=getSelectionForNode(target.el);if(!sel||sel.rangeCount===0||!sel.isCollapsed)return false;const caretRange=editorRange(target.el,sel);
+if(!target.el.contains(caretRange.startContainer))return false;const len=rec.insertedText.length;const segments=collectBackwardSegments(target.
+el,caretRange,len+16,4);const normBack=segments.map(s=>s.text).join("").replace(/\u00A0/g," ");if(normBack.slice(-len)!==rec.insertedText)return false;
+const undoRange=buildRangeForSuffix(segments,caretRange,len);if(!undoRange)return false;if(!replaceCompletionRange(target.el,undoRange,rec.originalPrefix))
+return false}reverseSuggestionSpeed(target,rec.speedGain);latestRequestId+=1;lastAcceptedSuggestion=null;lastAutoInsertedSpace=null;lastCompletedByT9Sig=
+null;const restoredToken=getTokenBeforeCursor(target);dismissedSignature=restoredToken?getFieldSignature(target,restoredToken):null;hidePopup(
+true);if(rec.learned){sendBackgroundMessage({type:"T9_ROLLBACK_SELECTION",actionId:rec.actionId||void 0,word:rec.word,prevWord:rec.prevWord||
+null,prev2Word:rec.prev2Word||null},()=>{})}if(!isSensitiveField(target.el)&&rec.originalPrefix&&rec.word){const undoneTokens=new Set(String(
+rec.word).trim().toLowerCase().split(/\s+/).filter(Boolean));if(undoneTokens.size>0&&sessionTopicWords.length>0){sessionTopicWords=sessionTopicWords.
+filter(w=>!undoneTokens.has(w));topicCacheState.at=0}if(settings.learningEnabled){sendBackgroundMessage({type:"T9_RECORD_DISMISSAL",afterUndo:true,
+prefix:rec.originalPrefix,word:rec.word},()=>{})}}debugLog("One-Backspace Undo подсказки");return true}function tryRollbackAcceptedSelection(target){
+const rec=lastAcceptedSuggestion;if(!rec||!rec.learned||!target||!target.el)return false;if(rec.el!==target.el||rec.kind!==target.kind){lastAcceptedSuggestion=
+null;return false}if(Date.now()-rec.timestamp>8e3){lastAcceptedSuggestion=null;return false}if(target.kind==="input"){const el=target.el;if(el.
+selectionStart!==el.selectionEnd)return false;if(el.selectionStart<=rec.start||el.selectionStart>rec.endWithSpace){return false}}else{const sel=getSelectionForNode(
+target.el);if(!sel||sel.rangeCount===0||!sel.isCollapsed)return false;const caretRange=sel.getRangeAt(0);if(!target.el.contains(caretRange.startContainer))
+return false}lastAcceptedSuggestion=null;lastCompletedByT9Sig=null;sendBackgroundMessage({type:"T9_ROLLBACK_SELECTION",actionId:rec.actionId||
+void 0,word:rec.word,prevWord:rec.prevWord||null,prev2Word:rec.prev2Word||null},()=>{});debugLog("Откат обучения принятой подсказки (Backspa\
+ce)");return true}function rememberPunctuationUndo(edit){const previous=punctuationExceptions.get(edit.el)||[];punctuationExceptions.set(edit.
+el,previous.concat(edit.punctuationSignatures).slice(-32));cancelPendingLateEdit(edit.punctuationMetricId);sendBackgroundMessage({type:"T9_R\
+ECORD_USAGE_EVENT",kind:"punctuation_undone",id:edit.punctuationMetricId,rule:edit.punctuationRule},()=>{})}const punctuationHistory=new WeakMap;
+function observePunctuationUndo(target){if(!target)return;const edit=lastAutocorrect||punctuationHistory.get(target.el);if(!edit||!edit.isComma||
+target.el!==edit.el)return;if(target.kind==="input"){const unit=inputHistory.get(target.el);if(!unit||target.el.value!==unit.before||unit.start!==
+edit.start+edit.originalWord.length)return}else{const sel=getSelectionForNode(edit.el);if(!sel||!sel.rangeCount)return;const range=sel.getRangeAt(
+0);if(!edit.el.contains(range.endContainer))return;const end=range.cloneRange();end.collapse(false);const restored=collectBackwardSegments(edit.
+el,end,140).map(s=>s.text).join("").replace(/\u00A0/g," ");if(restored.slice(-140)!==edit.beforeCaret)return;if(!sel.isCollapsed)sel.collapseToEnd()}
+if(punctuationHistory.get(edit.el)!==edit){punctuationHistory.set(edit.el,edit);rememberPunctuationUndo(edit)}hideAutocorrectToast(true)}function tryUndoLastAutocorrect(target,options={}){
 const fromToastClick=Boolean(options&&options.fromToastClick);if(!fromToastClick&&!settings.backspaceUndoEnabled)return false;if(!lastAutocorrect||
 lastAutocorrect.el!==target.el)return false;const expectedSlice=lastAutocorrect.replacedWord+lastAutocorrect.triggerChar;const restored=lastAutocorrect.
 originalWord+lastAutocorrect.triggerChar;if(lastAutocorrect.kind==="input"&&target.kind==="input"){const el=target.el;if(el.selectionStart!==

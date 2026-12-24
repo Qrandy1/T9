@@ -201,6 +201,10 @@
     const wantYo = settings.yoMode === 'force';
     const autoReqId = ++latestAutocorrectRequestId;
     const epoch = layoutEpoch;
+    // Snapshot primitives, not a live Range that follows later DOM mutations.
+    const ceStart = wordInfo.wordRange?.startContainer;
+    const ceOffset = wordInfo.wordRange?.startOffset;
+    const ceParent = ceStart?.parentNode;
     const expectedContextPrefix =
       target.kind === 'input'
         ? (target.el.value || '').slice(Math.max(0, wordInfo.start - 48), wordInfo.start)
@@ -425,6 +429,9 @@
           ? normBack.length - baseSuffix.length
           : normBack.lastIndexOf(baseSuffix);
         if (baseIdx < 0) return;
+        const anchor = buildRangeForSuffix(segments, caretRange, normBack.length - baseIdx);
+        if (!anchor || anchor.startContainer !== ceStart || anchor.startOffset !== ceOffset ||
+            ceStart.parentNode !== ceParent) return;
         if (layout && wordInfo.blockSignatureText) {
           const left = wordInfo.blockSignatureText.slice(0, -wordInfo.prefix.length);
           const actual = normBack.slice(Math.max(0, baseIdx - left.length), baseIdx)

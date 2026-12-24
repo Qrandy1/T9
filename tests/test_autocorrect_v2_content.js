@@ -203,6 +203,7 @@ async function run() {
   const storageListeners = [];
   const bgMessageListeners = [];
   let autocorrectDelayMs = 0;
+  let heldAutocorrect = null;
   const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 
   function makeChrome(isBg) {
@@ -223,7 +224,15 @@ async function run() {
                 if (typeof cb === 'function') cb(out);
                 resolve(out);
               };
-              if (!isBg && msg.type === 'T9_AUTOCORRECT' && autocorrectDelayMs > 0) {
+              if (!isBg && msg.type === 'T9_AUTOCORRECT' && heldAutocorrect) {
+                assert.equal(msg.word, 'сревер', 'held reply targets the test typo');
+                assert(!heldAutocorrect.release, 'only one held correction per case');
+                const synthetic = { ok: true, autocorrect: 'сервер', autocorrectReason: 'typo' };
+                heldAutocorrect.release = () => {
+                  if (typeof cb === 'function') cb(synthetic);
+                  resolve(synthetic);
+                };
+              } else if (!isBg && msg.type === 'T9_AUTOCORRECT' && autocorrectDelayMs > 0) {
                 setTimeout(deliver, autocorrectDelayMs);
               } else {
                 deliver();
@@ -559,6 +568,56 @@ async function run() {
   await waitUntil(() => ce.textContent === 'привет как', 800);
   assert.strictEqual(ce.textContent, 'привет как', 'Fast typing in contenteditable must preserve typed suffix after async autocorrect');
   console.log('✓ Fast-typing async autocorrect resilience (<input> + Toast Undo + cancel + contenteditable) passed');
+
+  // EDC-02: hold an explicit synthetic typo reply at the transport boundary;
+  // existing cases above independently cover real ranking and fast typing.
+  for (const move of ['control', 'other-paragraph', 'same-node-other-offset', 'replaced-node']) {
+    const editor = doc.createElement('div');
+    editor.setAttribute('contenteditable', 'true');
+    const p1 = doc.createElement('p'), p2 = doc.createElement('p');
+    const first = doc.createTextNode(move === 'same-node-other-offset' ? 'сревер сревер' : 'сревер');
+    const second = doc.createTextNode('сревер ');
+    p1.appendChild(first); p2.appendChild(second);
+    editor.appendChild(p1); editor.appendChild(p2); doc.body.appendChild(editor);
+    editor.focus();
+    const offset = move === 'same-node-other-offset' ? 6 : first.data.length;
+    doc.getSelection().collapse(first, offset);
+    heldAutocorrect = {};
+    const kd = new MockEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    editor.dispatchEvent(kd);
+    assert(!kd.defaultPrevented, move + ': must use async path');
+    first.data = first.data.slice(0, offset) + ' ' + first.data.slice(offset);
+    doc.getSelection().collapse(first, offset + 1);
+    editor.dispatchEvent(new MockEvent('input', { bubbles: true, inputType: 'insertText', data: ' ' }));
+    assert(await waitUntil(() => Boolean(heldAutocorrect.release), 5000), move + ': response queued');
+    const held = heldAutocorrect;
+    if (move === 'other-paragraph') doc.getSelection().collapse(second, second.data.length);
+    if (move === 'same-node-other-offset') {
+      first.data += ' ';
+      doc.getSelection().collapse(first, first.data.length);
+    }
+    if (move === 'replaced-node') {
+      const replacementNode = doc.createTextNode(first.data);
+      p1.removeChild(first); p1.appendChild(replacementNode);
+      doc.getSelection().collapse(replacementNode, replacementNode.data.length);
+    }
+    const before = editor.textContent;
+    const beforeCaret = doc.getSelection().getRangeAt(0);
+    const beforeNode = beforeCaret.startContainer, beforeOffset = beforeCaret.startOffset;
+    heldAutocorrect = null;
+    held.release();
+    await tick(50);
+    if (move === 'control') {
+      assert.equal(p1.textContent, 'сервер ');
+      assert.equal(p2.textContent, 'сревер ');
+    } else {
+      assert.equal(editor.textContent, before, move + ': stale response must leave text unchanged');
+      assert.equal(doc.getSelection().getRangeAt(0).startContainer, beforeNode, move + ': caret node');
+      assert.equal(doc.getSelection().getRangeAt(0).startOffset, beforeOffset, move + ': caret offset');
+    }
+    doc.body.removeChild(editor);
+  }
+  console.log('✓ EDC-02 original location, moved caret and replaced DOM node');
 }
 
 run().catch((err) => {
