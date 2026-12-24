@@ -95,3 +95,23 @@ All four malformed headers (two linked pairs) had Expat code 4 (invalid token), 
 The narrow patch only quarantines a whole paired document **before** family selection when the header language metadata disagrees or the header-only XML parser encounters the specifically observed invalid-token code before header completion. The full selected raw parser retains strict header language and sentence ID/language/structure validation. Unknown XML errors, unsafe DTD/entity/processing instructions, ZIP/XCES structure/integrity/limits, mismatched authoritative base symbols and duplicate/unresolved IDs remain fatal. No wrong language, broken header or guessed family is admitted. A unique `metadata_rejected_pairs_total` supplements per-reason counts. Existing privacy, language normalization, dedup, DEV, split, family, score and token limits unchanged.
 
 Windows: 13/13 targeted regressions PASS, including pair exclusions, still-fatal raw header mismatch, other XML syntax errors and internal DTD. Updated parser SHA-256 `f7de3d9a5a34edf83b7c7a7a39e3dfe882f1821356704bb9b2795848407f8b32`. New full-header canonical evidence and original exact manifest/authorization are private. Independent review and separate post-review owner format consent are required before retrying; no redownload, G4 or model training.
+
+
+## Follow-up: selected-body language metadata and whole-family quarantine (2026-12-25)
+
+Independent TEI review and separate owner format consent for `dbdfcfc` passed preflight. Both XCES passes, all 271,380 TEI headers and exact family ranking passed; 108,364 eligible families, 3,000 selected. Strict full text reader then refused G1 on `raw sentence needs exact publisher ID/language`. No complete G1, no G2/G3/quality result and no reusable partial output. Source artifacts and exact scope remain unchanged.
+
+One targeted selected-body metadata-only scan reconstructed exact 3,000 ranked families / 3,458 linked groups / 6,916 documents, 1,276,482 sentence references (aligned EN 604,919, RU 595,830). It found **only** declared sentence language disagreements:
+
+| Observation | RU | EN |
+|---|---:|---:|
+| Selected raw sentences | 648,295 | 628,187 |
+| Sentence language conflicts | 15,172 | 189 |
+| Documents with conflicting language | 856 | 21 |
+| Empty sentences (unaligned) | 14 | 31 |
+
+The first offending RU document had 18 sentences, four tagged EN. Every sentence had exactly `{id,lang}`, every paragraph exactly `{id}`; zero missing, invalid or duplicate IDs, unknown hierarchy/attributes, malformed XML, security/limit errors, unresolved XCES refs, or aligned empty sentences. Whole canonical family union requiring quarantine: **782**; retained preselected families: **2,218**. This does not measure final accepted lexical tokens or guarantee full G2/G3 feasibility. No sentence text, publisher IDs or private receipts in this report.
+
+Narrow adaptation adds a metadata-only body prescreen of every original selected document, validating exactly the existing RawDoc hierarchy/ID/header/security/size checks and discarding all sentence characters without retaining them. A present-but-mismatching sentence language is recorded solely as a whole-family rejection. After both language prescreens, deselect that complete canonical family (all versions and both languages), with no backfill or rank changes. The original strict RawDoc materialization remains unchanged in semantics, including exact sentence ID/language, alignment reference and aligned nonempty checks. Missing/extra attributes, duplicate/unknown IDs, DTD/entities, malformed XML, unknown structure, limits and all other source/format errors remain fatal. Same archive and selection seed; original preselected and retained family counts reported separately, and raw language-prescreen counts recorded. No text or fallback output from a quarantined family. Candidate shortfalls remain explicit.
+
+Windows 14/14 targeted tests PASS. New test verifies whole-family exclusion across language and edition variants, no replacement by a previously unselected family, strictly fatal unknown sentence attributes and unchanged actual RawDoc language gate. Parser SHA-256 `d905415b1e76f451f9b1df2e062bd5be7d00a3ed0b8dad93b10b17478031ee4b`. New evidence and original authorization are private; fresh independent review and post-review owner format consent required before retry. No download, training, publication or replacement.

@@ -747,8 +747,7 @@ class RawDoc(Header):
         elif self.stack == ["TEI.2", "text"] and tag == "body":
             require(not attrs, "unexpected TEI body attributes")
         elif self.stack == ["TEI.2","text","body","p"] and tag == "s":
-            require(set(attrs) == {"id", "lang"} and attrs["lang"] == self.lang,
-                    "raw sentence needs exact publisher ID/language")
+            self.validate_sentence_attrs(attrs)
             self.sid = valid_sid(attrs["id"])
             self.fragments = []
             self.chars_count = 0
@@ -764,6 +763,10 @@ class RawDoc(Header):
             # external inclusions, nested sentences, and unknown tags.
             raise UnpcFormatError("unexpected raw XML hierarchy")
         self.stack.append(tag)
+
+    def validate_sentence_attrs(self, attrs):
+        require(set(attrs) == {"id", "lang"} and attrs["lang"] == self.lang,
+                "raw sentence needs exact publisher ID/language")
 
     def end(self, tag):
         if not self.header_done:
@@ -806,6 +809,83 @@ class RawDoc(Header):
                                   (self.doc,)).fetchone()[0]
         require(missing == 0, "XCES referenced sentence missing in selected raw document")
         self.db.commit()
+
+
+class RawLanguageProbe(RawDoc):
+    """Selected-document metadata prescreen; never retains or emits text.
+
+    The RawDoc hierarchy, identifiers, header identity and limits still apply.
+    A present but mismatching sentence lang marks the *whole family* for
+    exclusion before the second XCES pass; it never admits the sentence.
+    """
+    def __init__(self, db, lang, doc):
+        super().__init__(db, lang, doc)
+        self.wrong_language = 0
+
+    def validate_sentence_attrs(self, attrs):
+        require(set(attrs) == {"id", "lang"}, "raw sentence needs exact publisher ID/language")
+        self.wrong_language += int(attrs["lang"] != self.lang)
+
+    def chars(self, text):
+        if not self.header_done:
+            return Header.chars(self, text)
+        if self.sid is None:
+            require(not text or text.isspace(), "unexpected raw XML non-sentence text")
+        else:
+            self.chars_count += len(text)
+            require(self.chars_count <= MAX_SENTENCE_CHARS, "raw sentence character budget exceeded")
+            # Never retain a sentence fragment.
+
+    def end(self, tag):
+        if not self.header_done:
+            return Header.end(self, tag)
+        require(self.stack and self.stack[-1] == tag, "invalid raw XML closure")
+        if tag == "s":
+            self.sid = None
+            self.chars_count = 0
+            if self.sentences % 4096 == 0:
+                self.db.commit()
+        self.stack.pop()
+
+    def finish(self):
+        require(self.root_seen and self.header_done and not self.stack and self.sid is None and self.sentences > 0,
+                "empty or incomplete raw XML document")
+        expected = self.db.execute("SELECT original_symbol,symbol FROM docs WHERE id=?", (self.doc,)).fetchone()
+        require(self.identity() == (*expected, None), "TEI publication metadata changed between passes")
+        self.db.commit()
+
+
+def probe_selected_family_languages(db, stream, lang, rejected):
+    """Check every originally selected member, including already flagged families.
+
+    Selection is not modified during scanning. All other failures stay fatal;
+    whole canonical family exclusion happens only after both languages finish.
+    """
+    require(lang in ("ru", "en"), "invalid raw language")
+    docs = decoded = sentences = wrong_sentences = wrong_docs = 0
+    stream.seek(0)
+    with zipfile.ZipFile(stream, "r") as archive:
+        for doc_id, path, symbol in db.execute(
+                "SELECT d.id,d.path,p.symbol FROM pairs p JOIN families f ON f.symbol=p.symbol "
+                "JOIN docs d ON d.id=CASE WHEN ?='ru' THEN p.ru_doc ELSE p.en_doc END "
+                "WHERE f.selected=1 AND p.nonempty_links>0 ORDER BY d.path", (lang,)):
+            docs += 1
+            handler = RawLanguageProbe(db, lang, doc_id)
+            info = archive.getinfo(path)
+            limit = min(MAX_RAW_DECODED, MAX_RAW_TOTAL_DECODED - decoded, info.file_size)
+            require(limit > 0, "selected raw decoded total exceeds policy")
+            with archive.open(info, "r") as xml:
+                decoded += safe_xml(xml, handler, limit, {"TEI.2"})
+                require(not xml.read(1), "trailing ZIP member content")
+            require(decoded <= MAX_RAW_TOTAL_DECODED, "selected raw decoded total exceeds policy")
+            sentences += handler.sentences
+            if handler.wrong_language:
+                wrong_docs += 1
+                wrong_sentences += handler.wrong_language
+                rejected.add(symbol)
+                require(len(rejected) <= MAX_SELECTED_FAMILIES, "body language rejection budget exceeded")
+    return {"documents":docs, "decoded_bytes":decoded, "sentences":sentences,
+            "wrong_language_documents":wrong_docs, "wrong_language_sentences":wrong_sentences}
 
 
 def raw_pass(db, stream, lang):
@@ -871,6 +951,21 @@ def iter_records(ru_stream, en_stream, xces_stream, db_path, *, max_families,
         db.execute("UPDATE families SET selected=1 WHERE symbol IN "
                    "(SELECT symbol FROM families ORDER BY rank,symbol LIMIT ?)", (selected,))
         db.commit()
+        preselected = selected
+        body_probe = {}
+        body_rejected = set()
+        preselected_groups = db.execute("SELECT COUNT(*) FROM pairs p JOIN families f ON f.symbol=p.symbol "
+                                        "WHERE f.selected=1 AND p.nonempty_links>0").fetchone()[0]
+        for lang, stream in (("ru", ru_stream), ("en", en_stream)):
+            body_probe[lang] = probe_selected_family_languages(db, stream, lang, body_rejected)
+            require(body_probe[lang]["documents"] == preselected_groups,
+                    "selected raw language prescreen document count mismatch")
+        db.executemany("UPDATE families SET selected=0 WHERE symbol=? AND selected=1",
+                       ((symbol,) for symbol in sorted(body_rejected)))
+        db.commit()
+        selected = db.execute("SELECT COUNT(*) FROM families WHERE selected=1").fetchone()[0]
+        require(selected > 0 and selected == preselected - len(body_rejected),
+                "no eligible selected families after language quarantine or accounting mismatch")
         xces_stream.seek(0)
         second = Xces(db, selection_seed, scan=False)
         with gzip.GzipFile(fileobj=xces_stream, mode="rb") as xml:
@@ -908,7 +1003,9 @@ def iter_records(ru_stream, en_stream, xces_stream, db_path, *, max_families,
             "xces_groups": first.groups, "xces_links": first.links,
             "xces_nonempty_links": first.nonempty_links,
             "xces_empty_links": first.empty_links,
-            "families_available": available, "families_selected": selected,
+            "families_available": available, "families_preselected": preselected,
+            "families_selected": selected, "body_language_rejected_families": len(body_rejected),
+            "body_language_prescreen": body_probe,
             "selected_groups": second.selected_groups,
             "selected_nonempty_links": second.selected_links,
             "selected_all_references": second.selected_refs,
