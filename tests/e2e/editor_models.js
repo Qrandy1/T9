@@ -177,6 +177,7 @@ async function editorMatrix(baseUrl, {context, serviceWorker, firefoxDir}) {
         await performFullReset();
         await chrome.storage.local.set(patch);
       }, settings);
+      await require('./consent_fixture').consent(context, serviceWorker);
       try { await run(context); }
       finally { await serviceWorker.evaluate(() => performFullReset()); }
     }

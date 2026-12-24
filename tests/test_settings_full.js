@@ -111,7 +111,7 @@ assert(!S.matchSitePattern('badexample.com', '*.example.com'));
 console.log('✓ settings.js mergeSettings migration, clamping & wildcard checks passed');
 
 // Shared browser mock harness
-let storageData = {};
+let storageData = require('./helpers/disclosure').accepted();
 let storageListeners = [];
 let bgMessageListeners = [];
 let capturedConsole = [];
@@ -135,6 +135,7 @@ function makeChrome(isBg) {
       onInstalled: { addListener() {} },
       openOptionsPage() {},
       sendMessage(msg, cb, senderOverride) {
+        msg = require('./helpers/disclosure').editorMessage(storageData, msg);
         return new Promise((resolve) => {
           let settled = false;
           const finish = (resp) => {
@@ -438,6 +439,7 @@ class MockDocument extends MockNode {
 async function runTests() {
   // Boot Chrome-style SW with lazy importScripts('languages.js') and importScripts('settings.js')
   const bgObj = {
+    crypto,
     console: mockConsole, setTimeout, clearTimeout, performance: globalThis.performance, URL,
     Date, Math, Map, Set, RegExp, Array, Object, JSON, Promise, Number, String, Boolean, Error,
     Float64Array, Int32Array, Uint8Array, Blob, Response, DecompressionStream,
@@ -680,6 +682,8 @@ async function runTests() {
   assert.strictEqual(storageData.storeOriginalWords,false);
   storageToggle.checked=true;
   storageToggle.dispatchEvent(new MockEvent('change',{bubbles:true}));
+  assert.equal(storageData.storeOriginalWords,false);
+  assert((await bgChrome.runtime.sendMessage(require('./helpers/disclosure').choose('personal',storageData.privacyDisclosureCommit),undefined,ADMIN_UI)).ok);
   await waitPolicy(()=>storageData.storeOriginalWords===true && !storageToggle.disabled);
   assert.strictEqual(storageToggle.checked,true);
 

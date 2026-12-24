@@ -292,6 +292,7 @@ const MIRROR_CASES = CASES.filter((tc) => tc.part !== 'extended');
 
 function createEnv() {
   const storageData = {
+    ...require(path.join(ROOT, 'tests/helpers/disclosure')).accepted(),
     enabled: true,
     learningEnabled: true,
     yoMode: 'force',
@@ -364,7 +365,7 @@ function createEnv() {
       };
       let handled = false;
       for (const fn of listeners) {
-        if (fn(msg, sender, finish) === true) handled = true;
+        if (fn(require(path.join(ROOT, 'tests/helpers/disclosure')).editorMessage(storageData, msg), sender, finish) === true) handled = true;
       }
       if (!handled && !done) reject(new Error('Unhandled message ' + msg.type));
     });

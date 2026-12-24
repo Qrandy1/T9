@@ -9,12 +9,12 @@ const path = require('node:path');
 
 // Playwright handles native keyboard input. Install the unpacked add-on
 // in the same disposable profile via Firefox's WebDriver BiDi endpoint.
-async function launchFirefox(path) {
+async function launchFirefox(path, {fresh = false, profile = ''} = {}) {
   const listener = net.createServer().listen(0, '127.0.0.1');
   await once(listener, 'listening');
   const {port} = listener.address();
   listener.close();
-  const context = await firefox.launchPersistentContext('', {
+  const context = await firefox.launchPersistentContext(profile, {
     args: ['--remote-debugging-port=' + port]
   });
   try {
@@ -30,6 +30,7 @@ async function launchFirefox(path) {
       await send(1, 'session.new', {capabilities: {}});
       await send(2, 'webExtension.install', {extensionData: {type: 'path', path}});
     } finally { ws.close(); }
+    if (!fresh) await require('./consent_fixture').consent(context);
     return context;
   } catch (error) {
     await context.close();

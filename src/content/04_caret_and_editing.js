@@ -717,7 +717,7 @@
 
   // Undo restores the temporary replacement selection. Restore the user's
   // original caret only for this exact undo unit, leaving native history intact.
-  const inputHistory = new WeakMap();
+  let inputHistory = new WeakMap();
   function restoreInputSelection(el, type) {
     const edit = inputHistory.get(el);
     if (!edit) return;

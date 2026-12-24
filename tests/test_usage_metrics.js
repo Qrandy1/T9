@@ -18,7 +18,7 @@ const {
 const ROOT = process.argv[2] || path.resolve(__dirname, '..');
 
 function createIncognitoCapableBg(rootDir) {
-  const storageData = {
+  const storageData = { ...require('./helpers/disclosure').accepted(),
     enabled: true,
     learningEnabled: true,
     autoLearnThreshold: 1,
@@ -53,6 +53,7 @@ function createIncognitoCapableBg(rootDir) {
         },
         onInstalled: { addListener() {} },
         sendMessage(msg, cb, senderOverride) {
+          msg = require('./helpers/disclosure').editorMessage(storageData, msg);
           return new Promise((resolve, reject) => {
             let settled = false;
             const finish = (resp) => {

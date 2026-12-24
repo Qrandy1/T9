@@ -503,6 +503,7 @@ async function main() {
       serviceWorker = await context.waitForEvent('serviceworker', { timeout: 20000 });
     }
     await waitForExtensionReady(serviceWorker);
+    await require('./consent_fixture').consent(context, serviceWorker);
     if (framesOnly) {
       await serviceWorker.evaluate(() => chrome.storage.local.set({learningEnabled:false}));
       await require('./frames').resizedFrameCases(context, baseUrl);
@@ -519,12 +520,14 @@ async function main() {
       }
       await editorMatrix(baseUrl, {context, serviceWorker});
       if (editorsOnly) return;
+      await require('./consent_fixture').consent(context, serviceWorker);
       await require('./cache').cacheCases(context, serviceWorker);
       await serviceWorker.evaluate(() => chrome.storage.local.set({learningEnabled: false}));
       try {
         await require('./frames').resizedFrameCases(context, baseUrl);
       } finally {
         await serviceWorker.evaluate(() => performFullReset());
+        await require('./consent_fixture').consent(context, serviceWorker);
       }
 
       await require('./reliability').runReliability({

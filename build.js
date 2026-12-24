@@ -41,6 +41,7 @@ const BUNDLES = {
     'src/background/03_adaptive_and_storage.js',
     'src/background/04_dictionaries_and_idb.js',
     'src/background/05_queries_and_learning.js',
+    'src/background/05b_disclosure.js',
     'src/background/06_message_handlers.js'
   ],
   'content.js': [
@@ -57,6 +58,7 @@ const BUNDLES = {
   ],
   'options.js': [
     'src/options/01_dom_and_state.js',
+    'src/options/01b_disclosure.js',
     'src/options/02_render_settings_and_lists.js',
     'src/options/03_diagnostics_and_stats.js',
     'src/options/04_backup_and_init.js',

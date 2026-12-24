@@ -13,6 +13,7 @@ async function run() {
   const messages = [];
   let word, correction;
   clientChrome.runtime.sendMessage = (message, reply) => {
+    if (message.type === 'T9_DISCLOSURE_STATE') return reply({ok:true,active:true,token:'synthetic'});
     messages.push(message);
     reply({ok: true, suggestions: [word], autocorrect: correction});
   };
@@ -121,6 +122,7 @@ async function delayedLayout() {
   });
   const replies = [];
   clientChrome.runtime.sendMessage = (m, reply) => {
+    if (m.type === 'T9_DISCLOSURE_STATE') return reply({ok:true,active:true,token:'synthetic'});
     if (m.type === 'T9_AUTOCORRECT' && m.word === 'уверены') {
       assert.equal(m.prevWord, 'yt');
       replies.push(() => reply({ok:true, autocorrect:'не уверены', autocorrectReason:'lookback',

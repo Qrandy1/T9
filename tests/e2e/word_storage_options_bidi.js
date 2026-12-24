@@ -19,6 +19,7 @@ async function optionsProbe(endpoint){
     throw Error('Timed out: '+label);
   };
   const id=name=>document.getElementById(name);
+  if(location.hash==='#disclosure')return;
   const result={};
   try{
     document.querySelector('[data-tab="privacy"]').click();
@@ -29,6 +30,8 @@ async function optionsProbe(endpoint){
       const active=await browser.runtime.sendMessage({type:'T9_WORD_STORAGE_POLICY'});
       check(stored.storeOriginalWords===enabled&&active.ok&&active.storeOriginalWords===enabled,'actual stored and active policy');
     }
+    await wait(()=>!id('disclosure-actions').disabled,'review');
+    id('disclosure-personal').click();
     await verify(true);
     cb.click();
     await verify(false);
@@ -40,13 +43,13 @@ async function optionsProbe(endpoint){
     result.exportWarning=true;
     // Do not download or copy anything; only verify the pre-action warning.
     id('btn-reset-all').click();
-    check(id('reset-feedback').textContent.includes('Хранение исходных слов снова включится'),'reset scope warning');
+    check(id('reset-feedback').textContent.includes('T9 будет ждать нового согласия'),'reset scope warning');
     check((await browser.storage.local.get('storeOriginalWords')).storeOriginalWords===false,'first reset click must not re-enable storage');
     result.resetWarning=true;
     id('btn-reset-all').click();
     await wait(()=>id('reset-feedback').classList.contains('is-ok'),'verified full reset');
     document.querySelector('[data-tab="privacy"]').click();
-    await verify(true);
+    await verify(false);
     result.resetDefaultVerified=true;
     result.ok=true;
   }catch(e){result.error=String(e);result.ok=false;}

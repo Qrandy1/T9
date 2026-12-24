@@ -35,6 +35,7 @@ async function launch(profile){
       if(idx?.symSpellPromise&&!idx.symSpellReady)await idx.symSpellPromise;
       return !!(idx?.totalWords>100000);
     }).catch(()=>false),'real dictionaries ready',30000);
+    await require('./consent_fixture').consent(context,worker);
     return {context,worker,extId};
   }catch(e){await context.close();throw e;}
 }

@@ -11,7 +11,7 @@ const { clone, tick } = require('./helpers/mock_env');
 const ROOT = process.argv[2] || path.resolve(__dirname, '..');
 
 function createWorker(initialStorage = {}, sharedIdb = new Map(), split = false) {
-  const storage = clone(initialStorage);
+  const storage = clone({...require('./helpers/disclosure').accepted(), ...initialStorage});
   const storageListeners = [];
   const removalListeners = [];
   const messageListeners = [];
@@ -108,7 +108,7 @@ function createWorker(initialStorage = {}, sharedIdb = new Map(), split = false)
         let settled = false;
         const reply = result => { settled = true; resolve(clone(result)); };
         let handled = false;
-        for (const fn of messageListeners) if (fn(msg, sender, reply) === true) handled = true;
+        for (const fn of messageListeners) if (fn(require('./helpers/disclosure').editorMessage(storage, msg), sender, reply) === true) handled = true;
         if (!handled && !settled) reject(new Error('Unhandled message: ' + msg.type));
       });
     }
@@ -283,7 +283,7 @@ async function main() {
   assert(!JSON.stringify(split.storageWrites).includes(mark));
   console.log('✓ split private worker without per-tab flag bypasses caches');
 
-  const noStore = createWorker({ ...w.storage, storeOriginalWords: false }, w.sharedIdb);
+  const noStore = createWorker({ ...w.storage, ...require('./helpers/disclosure').accepted(false) }, w.sharedIdb);
   assert((await noStore.send(opts, { type: 'T9_STATS', waitSymSpell: true })).ok);
   assert.strictEqual((await noStore.send(normal, query)).cached, false);
   assert.strictEqual((await noStore.send(normal, query)).cached, false);

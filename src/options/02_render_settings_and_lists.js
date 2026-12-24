@@ -117,6 +117,7 @@
     });
   }
 
+  let policyToken = '';
   function renderWordStoragePolicy() {
     if (!optStoreOriginalWordsEl || !wordStorageStatusEl) return;
     optStoreOriginalWordsEl.checked = currentStoreOriginalWords === true;
@@ -137,7 +138,7 @@
         reject(new Error('Фоновая служба недоступна')); return;
       }
       const message = { type: 'T9_WORD_STORAGE_POLICY' };
-      if (typeof value === 'boolean') message.storeOriginalWords = value;
+      if (typeof value === 'boolean') { message.storeOriginalWords = value; message.expected = policyToken; }
       let done = false;
       const timer = setTimeout(() => finish(null, new Error('Время подтверждения истекло')), 15000);
       function finish(response, error) {
@@ -146,7 +147,7 @@
         clearTimeout(timer);
         if (error || !response || !response.ok || typeof response.storeOriginalWords !== 'boolean') {
           reject(error || new Error(response?.error || response?.reason || 'Нет подтверждения фоновой службы'));
-        } else resolve(response.storeOriginalWords);
+        } else { policyToken = response.expected; resolve(response.storeOriginalWords); }
       }
       try {
         const ret = chrome.runtime.sendMessage(message, (response) => {

@@ -506,7 +506,7 @@ async function run() {
     'content.js'
   ]);
 
-  const storageData = {
+  const storageData = { ...require('./helpers/disclosure').accepted(),
     popupLayout: 'ghost',
     insertSpaceAfterAccept: true,
     showAutocorrectToast: true,
@@ -529,6 +529,7 @@ async function run() {
         onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
         onInstalled: { addListener() {} },
         sendMessage(msg, cb, senderOverride) {
+          msg = require('./helpers/disclosure').editorMessage(storageData, msg);
           return new Promise((resolve) => {
             let settled = false;
             const finish = (resp) => {

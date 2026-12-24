@@ -2541,7 +2541,7 @@ if (chrome.runtime.onInstalled && typeof chrome.runtime.onInstalled.addListener 
     // Never fall back to writing defaults after a failed read.
     migrateInstalledSettings().catch(() => {
       console.warn('T9: settings migration incomplete');
-    });
+    }).then(showDisclosureIfNeeded);
   });
 }
 
@@ -2564,9 +2564,7 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
       invalidateQueryCache();
     }
 
-    if (changes.storeOriginalWords) {
-      applyWordStoragePreference(changes.storeOriginalWords.newValue);
-    }
+    if (Object.keys(disclosureKeys).some(k => changes[k])) invalidateDisclosure();
 
     if (changes.userDict) {
       const nextVal = changes.userDict.newValue;

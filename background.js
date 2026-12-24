@@ -2754,16 +2754,16 @@ function computeUsageMetricsSummary() {
 }
 // Retention contract: false pauses automatic lexical writes, including RAM rollback
 // mutations. Existing data is not erased; explicit extension-owned edits and
-// numeric aggregates remain independent. Missing key preserves legacy behavior.
+// numeric aggregates remain independent. Missing receipt closes the gate.
 // The processing boundary is loadUserData/onChanged: events processed before
 // the observed opt-out are valid prior-profile operations and pending writes may
 // finish; events processed after it must not add lexical mutations to any timer.
-let bgStoreOriginalWords = true;
+let bgStoreOriginalWords = false;
 
 // The same application path is used by observed storage changes and the
 // extension-owned, readback-verified settings control.
 function applyWordStoragePreference(value) {
-  const next = value !== false;
+  const next = value === true;
   if (next === bgStoreOriginalWords) return;
   bgStoreOriginalWords = next;
   if (!next) {
@@ -3275,7 +3275,7 @@ function loadUserData() {
   const epoch = storageResetEpoch;
   userDataReadyPromise = readMigrationSettings({
     uiStyleVersion: 0,
-    storeOriginalWords: true,
+    ...disclosureKeys,
     userDict: {},
     ignoredWords: {},
     userBoosts: {},
@@ -3290,7 +3290,7 @@ function loadUserData() {
     usageMetrics: {}
   }).then((items) => {
     bgSettings = SETTINGS_MOD.mergeSettings(items);
-    bgStoreOriginalWords = items.storeOriginalWords !== false;
+    bgStoreOriginalWords = !disclosureBusy && !disclosureFailed && verifiedDisclosure(items)?.mode === 'personal';
     if ((Number(items.uiStyleVersion) || 0) < 2) {
       // Preserve explicit layouts. The marker is safe to retry on next startup.
       const stylePatch = { uiStyleVersion: 2 };
@@ -3502,7 +3502,7 @@ function buildFullResetPayload() {
     payload: {
       ...freshSettings,
       uiStyleVersion: 2,
-      storeOriginalWords: true,
+      storeOriginalWords: false,
       userDict: {},
       ignoredWords: {},
       suppressedAutocorrects: {},
@@ -3560,7 +3560,7 @@ function resetProfileMemory(freshSettings) {
   e2eLatencySumMs = 0;
   e2eLatencyCount = 0;
   bgSettings = freshSettings;
-  bgStoreOriginalWords = true;
+  bgStoreOriginalWords = false;
   // Clear the old index's query-derived caches before dropping its reference.
   clearAllQueryContextCaches();
   // Do not write a new snapshot merely because settings reverted to defaults.
@@ -3586,6 +3586,7 @@ function resetProfileMemory(freshSettings) {
 }
 
 async function performFullReset() {
+  invalidateDisclosure();
   const resetEpoch = ++storageResetEpoch;
   cancelAllPendingPersistTimers();
 
@@ -3618,7 +3619,7 @@ async function performFullReset() {
     if (idbResult && idbResult.ok === false) {
       throw new Error(idbResult.error || 'Failed to clear IndexedDB cache');
     }
-    return { ok: true, settings: freshSettings, storeOriginalWords: true, idbCleared: Boolean(idbResult && idbResult.cleared) };
+    return { ok: true, settings: freshSettings, storeOriginalWords: false, idbCleared: Boolean(idbResult && idbResult.cleared) };
   } finally {
     pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
     pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
@@ -7079,7 +7080,7 @@ if (chrome.runtime.onInstalled && typeof chrome.runtime.onInstalled.addListener 
     // Never fall back to writing defaults after a failed read.
     migrateInstalledSettings().catch(() => {
       console.warn('T9: settings migration incomplete');
-    });
+    }).then(showDisclosureIfNeeded);
   });
 }
 
@@ -7102,9 +7103,7 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
       invalidateQueryCache();
     }
 
-    if (changes.storeOriginalWords) {
-      applyWordStoragePreference(changes.storeOriginalWords.newValue);
-    }
+    if (Object.keys(disclosureKeys).some(k => changes[k])) invalidateDisclosure();
 
     if (changes.userDict) {
       const nextVal = changes.userDict.newValue;
@@ -7206,6 +7205,141 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
     }
   });
 }
+// A preference alone (including a legacy true) is never a grant.
+// Publish the matching commit only AFTER reading back the staged receipt.
+// A worker lost between those writes leaves a closed gate on the next boot.
+const disclosureKeys = {
+  privacyDisclosureDecision: null, privacyDisclosureCommit: null, storeOriginalWords: null
+};
+let disclosureEpoch = 0;
+let disclosureBusy = 0;
+let disclosureFailed = false;
+let disclosureSnapshot = null;
+
+function verifiedDisclosure(items) {
+  const d = items?.privacyDisclosureDecision;
+  if (!d || Array.isArray(d) || Object.keys(d).length !== 6 ||
+      d.schema !== 1 || d.revision !== 1 ||
+      !['basic', 'personal', 'later'].includes(d.mode) ||
+      typeof d.page !== 'boolean' || typeof d.privateWindows !== 'boolean' ||
+      typeof d.token !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(d.token) ||
+      d.token !== items.privacyDisclosureCommit ||
+      items.storeOriginalWords !== (d.mode === 'personal')) return null;
+  return d;
+}
+
+function invalidateDisclosure() {
+  disclosureEpoch++;
+  disclosureSnapshot = null;
+  applyWordStoragePreference(false);
+  incognitoIgnoredByScope.clear();
+  incognitoSuppressedWordsByScope.clear();
+  incognitoSuppressedPairsByScope.clear();
+  clearAllQueryContextCaches();
+}
+
+async function readDisclosure() {
+  const epoch = disclosureEpoch;
+  const items = await readProfileStorage(disclosureKeys);
+  if (epoch !== disclosureEpoch || !items ||
+      Object.keys(disclosureKeys).some(k => !Object.hasOwn(items, k))) throw Error('Disclosure read failed');
+  const decision = disclosureFailed ? null : verifiedDisclosure(items);
+  disclosureSnapshot = decision;
+  applyWordStoragePreference(decision?.mode === 'personal');
+  return decision;
+}
+
+function disclosureState(d, sender) {
+  const privateWindow = isIncognitoSender(sender);
+  const active = Boolean(d && d.mode !== 'later' && (!privateWindow || d.privateWindows));
+  const result = { ok: true, active, token: active ? d.token : '', page: active && d.page };
+  if (isTrustedAdminSender(sender)) {
+    result.mode = d?.mode || 'pending';
+    result.expected = d?.token || '';
+    result.privateWindows = Boolean(d?.privateWindows);
+    result.readOnly = privateWindow;
+    result.storeOriginalWords = active && d.mode === 'personal';
+  }
+  return result;
+}
+
+function isDisclosureWriter(sender) {
+  return isTrustedAdminSender(sender) && !isIncognitoSender(sender) &&
+    sender.url.split(/[?#]/)[0] === chrome.runtime.getURL('') + 'options.html' &&
+    !sender.frameId;
+}
+
+async function failDisclosure(epoch) {
+  disclosureFailed = true;
+  invalidateDisclosure();
+  // Never restore a previous grant. Removal also works at the quota limit.
+  if (epoch === storageResetEpoch) {
+    try {
+      if (chrome.storage.local.remove) await chrome.storage.local.remove('privacyDisclosureCommit');
+      else await storageLocalSetAsync({ privacyDisclosureCommit: '' }, epoch);
+    } catch (_) {}
+  }
+}
+
+async function changeDisclosure(message, sender) {
+  const epoch = storageResetEpoch;
+  const settingsRevision = migrationSettingsRevision;
+  let previous;
+  try {
+    previous = await readDisclosure();
+  } catch (error) {
+    await failDisclosure(epoch);
+    throw error;
+  }
+  if (message.expected !== (previous?.token || '')) throw Error('Stale decision');
+  // The legacy control may tighten an active policy. Granting or broadening
+  // requires the separate disclosure buttons, even after an import or reset.
+  const legacy = message.type === 'T9_WORD_STORAGE_POLICY';
+  if (legacy && (message.storeOriginalWords !== false || previous?.mode !== 'personal')) {
+    throw Error('Review disclosure');
+  }
+  const { mode, page, privateWindows } = legacy ? { ...previous, mode: 'basic' } : message;
+  if (!['later', 'basic', 'personal'].includes(mode) ||
+      typeof page !== 'boolean' || typeof privateWindows !== 'boolean') throw Error('Invalid choice');
+  const decision = {
+    schema: 1, revision: 1, mode, page: mode !== 'later' && page,
+    privateWindows: mode !== 'later' && privateWindows, token: crypto.randomUUID()
+  };
+  const staged = {
+    privacyDisclosureDecision: decision, storeOriginalWords: mode === 'personal',
+    privacyDisclosureCommit: ''
+  };
+  const checkCurrent = () => {
+    if (epoch !== storageResetEpoch || settingsRevision !== migrationSettingsRevision) throw Error('Superseded');
+  };
+  try {
+    invalidateDisclosure();
+    await persistVerifiedProfilePatch({ privacyDisclosureCommit: '' }, epoch);
+    await Promise.allSettled([...inFlightBackgroundMessages]);
+    await waitForProfileStorageWrites();
+    checkCurrent();
+    await persistVerifiedProfilePatch(staged, epoch);
+    checkCurrent();
+    await storageLocalSetAsync({ privacyDisclosureCommit: decision.token }, epoch);
+    await verifyProfileStoragePatch({ ...staged, privacyDisclosureCommit: decision.token });
+    checkCurrent();
+    disclosureFailed = false;
+    disclosureSnapshot = decision;
+    applyWordStoragePreference(mode === 'personal');
+    return disclosureState(decision, sender);
+  } catch (error) {
+    await failDisclosure(epoch);
+    throw error;
+  }
+}
+
+async function showDisclosureIfNeeded() {
+  let decision;
+  try { decision = await readDisclosure(); } catch (_) {}
+  if (!decision && chrome.tabs?.create && !isIncognitoSender(null)) {
+    try { await chrome.tabs.create({ url: chrome.runtime.getURL('options.html#disclosure') }); } catch (_) {}
+  }
+}
 function isIncognitoSender(sender) {
   // Browser-provided sender metadata, not client-supplied message fields.
   return Boolean(
@@ -7240,6 +7374,16 @@ const PROFILE_ADMIN_TYPES = new Set([
   'T9_UNSUPPRESS_AUTOCORRECT', 'T9_CLEAR_SUPPRESSED_AUTOCORRECTS',
   'T9_CLEAR_AUTOCORRECT_LOG', 'T9_CLEAR_USAGE_METRICS', 'T9_CLEAR_TYPING_STATS',
   'T9_REMOVE_PERSONAL_KEY_PAIR', 'T9_CLEAR_STATS', 'T9_FULL_RESET', 'T9_WORD_STORAGE_POLICY'
+]);
+
+const EDITOR_TYPES = new Set([
+  'T9_GET_SITE_POLICY', 'T9_QUERY', 'T9_AUTOCORRECT',
+  'T9_FIX_SELECTION', 'T9_TRANSLIT_SELECTION', 'T9_FIND_LAYOUT_SPAN',
+  'T9_NEXT_WORD', 'T9_LEARN_WORD', 'T9_RECORD_SELECTION',
+  'T9_RECORD_DISMISSAL', 'T9_ROLLBACK_SELECTION', 'T9_COMMIT_WORD',
+  'T9_IGNORED_ADD', 'T9_LOG_AUTOCORRECT', 'T9_MARK_AUTOCORRECT_UNDO',
+  'T9_SUPPRESS_AUTOCORRECT', 'T9_REPORT_LATENCY', 'T9_RECORD_USAGE_EVENT',
+  'T9_REPORT_TYPING_STATS'
 ]);
 
 let profileMaintenanceQueue = Promise.resolve();
@@ -7329,98 +7473,90 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || typeof message !== 'object') return false;
   const admin = PROFILE_ADMIN_TYPES.has(message.type);
   const trusted = isTrustedAdminSender(sender);
-  if (admin && !trusted) {
+  const preference = message.type === 'T9_WORD_STORAGE_POLICY';
+  const decisionWrite = message.type === 'T9_DISCLOSURE_CHOOSE' ||
+    (preference && Object.hasOwn(message, 'storeOriginalWords'));
+  const reset = message.type === 'T9_FULL_RESET';
+  if ((admin && !trusted) || (decisionWrite && !isDisclosureWriter(sender)) ||
+      (reset && isIncognitoSender(sender))) {
     sendResponse({ ok: false, reason: 'forbidden_sender' });
     return false;
   }
-  const preferenceRead = message.type === 'T9_WORD_STORAGE_POLICY' &&
-    !Object.prototype.hasOwnProperty.call(message, 'storeOriginalWords');
-  const maintenance = (admin && message.type !== 'T9_STATS' && !preferenceRead) ||
-    (!isIncognitoWebSender(sender) && (message.type === 'T9_IGNORED_ADD' || message.type === 'T9_SUPPRESS_AUTOCORRECT'));
+  if (message.type === 'T9_DISCLOSURE_STATE' || (preference && !decisionWrite)) {
+    // A storage event can arrive before the writer has finished verification.
+    profileMaintenanceQueue.then(readDisclosure)
+      .then(d => sendResponse(disclosureState(d, sender)))
+      .catch(() => sendResponse({ ok: false, reason: 'disclosure_unavailable' }));
+    return true;
+  }
+  if (!admin && !decisionWrite && !EDITOR_TYPES.has(message.type)) return false;
+  const manual = message.type === 'T9_IGNORED_ADD' || message.type === 'T9_SUPPRESS_AUTOCORRECT';
+  const editor = !admin && !decisionWrite && !(manual && trusted);
+  const maintenance = decisionWrite || (admin && message.type !== 'T9_STATS') ||
+    (!isIncognitoWebSender(sender) && manual);
+  const blocked = { ok: false, blocked: true, reason: 'disclosure_required', allowed: false };
+  const epoch = disclosureEpoch;
+  const current = () => !editor || (!disclosureBusy && !disclosureFailed && epoch === disclosureEpoch);
+
+  async function dispatch() {
+    if (editor) {
+      const d = disclosureSnapshot || await readDisclosure();
+      if (!current() || !d || d.mode === 'later' || message.disclosureToken !== d.token ||
+          (isIncognitoSender(sender) && !d.privateWindows)) return blocked;
+    }
+    return new Promise(resolve => {
+      if (handleBackgroundMessage(message, sender, result => resolve(current() ? result : blocked), current) === false) {
+        resolve({ ok: false, reason: 'unhandled' });
+      }
+    });
+  }
+
+  if (decisionWrite || reset) {
+    if (disclosureBusy) {
+      sendResponse({ ok: false, reason: 'profile_maintenance' });
+      return false;
+    }
+    disclosureBusy++;
+  }
   if (maintenance) {
-    pendingProfileMaintenance += 1;
+    pendingProfileMaintenance++;
     profileMaintenanceQueue = profileMaintenanceQueue.then(async () => {
-      let response;
       try {
+        if (decisionWrite) return await changeDisclosure(message, sender);
         await Promise.allSettled([...inFlightBackgroundMessages]);
         await waitForProfileStorageWrites();
-        response = await new Promise((resolve) => {
-          if (handleBackgroundMessage(message, sender, resolve) === false) {
-            resolve({ ok: false, reason: 'unhandled' });
-          }
-        });
+        return await dispatch();
       } catch (_) {
-        response = { ok: false, error: 'Profile operation failed' };
+        return { ok: false, error: 'Profile operation failed' };
       } finally {
-        pendingProfileMaintenance -= 1;
+        if (decisionWrite || reset) disclosureBusy--;
+        pendingProfileMaintenance--;
       }
-      sendResponse(response);
-    }).catch(() => {});
+    });
+    profileMaintenanceQueue.then(sendResponse).catch(() => {});
     return true;
   }
   if (pendingProfileMaintenance) {
     sendResponse({ ok: false, reason: 'profile_maintenance' });
     return false;
   }
-
-  let done;
-  const pending = new Promise((resolve) => { done = resolve; });
+  const pending = dispatch().catch(() => blocked);
   inFlightBackgroundMessages.add(pending);
-  const complete = () => {
+  pending.then(result => {
     inFlightBackgroundMessages.delete(pending);
-    done();
-  };
-  try {
-    const keepChannel = handleBackgroundMessage(message, sender, (response) => {
-      complete();
-      sendResponse(response);
-    });
-    if (!keepChannel) complete();
-    return keepChannel;
-  } catch (err) {
-    complete();
-    throw err;
-  }
+    sendResponse(result);
+  }).catch(() => {});
+  return true;
 });
 
-function handleBackgroundMessage(message, sender, sendResponse) {
-  if (!message || typeof message !== 'object') {
-    return false;
-  }
-  // The message is extension-owned only and serialized with profile
-  // maintenance by the outer listener. No client-supplied sender metadata.
-  if (message.type === 'T9_WORD_STORAGE_POLICY') {
-    (async () => {
-      try {
-        await loadUserData();
-        const write = Object.prototype.hasOwnProperty.call(message, 'storeOriginalWords');
-        if (write) {
-          if (typeof message.storeOriginalWords !== 'boolean') {
-            sendResponse({ ok: false, error: 'Invalid word storage preference' });
-            return;
-          }
-          await persistVerifiedProfilePatch({ storeOriginalWords: message.storeOriginalWords });
-        }
-        const stored = await readProfileStorage({ storeOriginalWords: true });
-        const enabled = stored.storeOriginalWords !== false;
-        if (write) {
-          if (enabled !== message.storeOriginalWords) throw new Error('Word storage preference changed before confirmation');
-          applyWordStoragePreference(enabled);
-        }
-        if (enabled !== bgStoreOriginalWords) throw new Error('Word storage preference not yet observed by background');
-        sendResponse({ ok: true, storeOriginalWords: bgStoreOriginalWords });
-      } catch (error) {
-        sendResponse({ ok: false, error: String(error) });
-      }
-    })();
-    return true;
-  }
+function handleBackgroundMessage(message, sender, sendResponse, current) {
   const incognito = isIncognitoSender(sender);
   const incognitoWeb = isIncognitoWebSender(sender);
 
   if (message.type === 'T9_GET_SITE_POLICY') {
     loadUserData()
       .then(() => {
+        if (!current()) return sendResponse({ ok: false });
         const policy = evaluateSenderSitePolicy(sender);
         sendResponse({
           ok: true,
@@ -7441,6 +7577,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     const readyStartedAt = performance.now();
     ensureReady()
       .then(async (index) => {
+        if (!current()) return sendResponse({ ok: false });
         const readyWaitMs = performance.now() - readyStartedAt;
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', suggestions: [], autocorrect: null, tookMs: 0 });
@@ -7448,6 +7585,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
         }
         if (message.waitSymSpell && index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
+          if (!current()) return sendResponse({ ok: false });
         }
         const res = runWithIncognitoOverrides(sender, index, () =>
           querySuggestions(index, message.prefix, message.limit, {
@@ -7505,6 +7643,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     const readyStartedAt = performance.now();
     ensureReady()
       .then(async (index) => {
+        if (!current()) return sendResponse({ ok: false });
         const readyWaitMs = performance.now() - readyStartedAt;
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', autocorrect: null, tookMs: 0 });
@@ -7512,6 +7651,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
         }
         if (message.waitSymSpell && index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
+          if (!current()) return sendResponse({ ok: false });
         }
         const res = runWithIncognitoOverrides(sender, index, () =>
           queryAutocorrectOnly(index, message.word, {
@@ -7565,12 +7705,14 @@ function handleBackgroundMessage(message, sender, sendResponse) {
   if (message.type === 'T9_FIX_SELECTION') {
     ensureReady()
       .then(async (index) => {
+        if (!current()) return sendResponse({ ok: false });
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', fixedText: String(message.text || ''), changedCount: 0 });
           return;
         }
         if (index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
+          if (!current()) return sendResponse({ ok: false });
         }
         const startedAt = performance.now();
         const result = runWithIncognitoOverrides(sender, index, () =>
@@ -7623,12 +7765,14 @@ function handleBackgroundMessage(message, sender, sendResponse) {
   if (message.type === 'T9_TRANSLIT_SELECTION') {
     ensureReady()
       .then(async (index) => {
+        if (!current()) return sendResponse({ ok: false });
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', transliteratedText: String(message.text || ''), changedCount: 0 });
           return;
         }
         if (index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
+          if (!current()) return sendResponse({ ok: false });
         }
         const startedAt = performance.now();
         const result = runWithIncognitoOverrides(sender, index, () =>
@@ -7664,6 +7808,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
   if (message.type === 'T9_FIND_LAYOUT_SPAN') {
     ensureReady()
       .then((index) => {
+        if (!current()) return sendResponse({ ok: false });
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', startIdx: -1 });
           return;
@@ -7687,6 +7832,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     const readyStartedAt = performance.now();
     ensureReady()
       .then(() => {
+        if (!current()) return sendResponse({ ok: false });
         const readyWaitMs = performance.now() - readyStartedAt;
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', suggestions: [], tookMs: 0 });
@@ -7736,6 +7882,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     }
     ensureReady()
       .then(() => {
+        if (!current()) return sendResponse({ ok: false });
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, added: false, reason: 'site_disabled' });
           return;
@@ -7764,6 +7911,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     }
     ensureReady()
       .then(() => {
+        if (!current()) return sendResponse({ ok: false });
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, skipped: 'site_disabled' });
           return;
@@ -7814,6 +7962,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     }
     loadUserData()
       .then(() => {
+        if (!current()) return sendResponse({ ok: false });
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, recorded: false, reason: 'site_disabled' });
           return;
@@ -7839,6 +7988,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     }
     ensureReady()
       .then(() => {
+        if (!current()) return sendResponse({ ok: false });
         const actionId = message.actionId ? String(message.actionId) : '';
         if (actionId) {
           const rb = rollbackLearningAction(actionId);
@@ -7861,6 +8011,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     }
     ensureReady()
       .then((index) => {
+        if (!current()) return sendResponse({ ok: false });
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, learned: false, skipped: 'site_disabled' });
           return;
@@ -7998,7 +8149,9 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     }
     ensureReady()
       .then(async () => {
+        if (!current()) return sendResponse({ ok: false });
         await waitForProfileStorageWrites();
+        if (!current()) return sendResponse({ ok: false });
         const trusted = isTrustedAdminSender(sender);
         if (!bgStoreOriginalWords && !trusted) {
           sendResponse({ ok: false, added: false, reason: 'word_storage_disabled', persisted: false });
@@ -8132,6 +8285,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     }
     loadUserData()
       .then(() => {
+        if (!current()) return sendResponse({ ok: false });
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, entry: null, skipped: 'site_disabled' });
           return;
@@ -8176,6 +8330,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     }
     ensureReady()
       .then(() => {
+        if (!current()) return sendResponse({ ok: false });
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({
             ok: false,
@@ -8252,7 +8407,9 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     }
     loadUserData()
       .then(async () => {
+        if (!current()) return sendResponse({ ok: false });
         await waitForProfileStorageWrites();
+        if (!current()) return sendResponse({ ok: false });
         const trusted = isTrustedAdminSender(sender);
         if (!bgStoreOriginalWords && !trusted) {
           sendResponse({ ok: false, reason: 'word_storage_disabled', persisted: false });
@@ -8389,6 +8546,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     }
     loadUserData()
       .then(async () => {
+        if (!current()) return sendResponse({ ok: false });
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, skipped: 'site_disabled' });
           return;
@@ -8460,6 +8618,7 @@ function handleBackgroundMessage(message, sender, sendResponse) {
     }
     loadUserData()
       .then(() => {
+        if (!current()) return sendResponse({ ok: false });
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, skipped: 'site_disabled' });
           return;

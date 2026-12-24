@@ -34,6 +34,7 @@ function mount(initial = {}, subframe = false, deferSettings = false, respond = 
   const chrome = {
     runtime: { lastError: null, getURL: f => 'moz-extension://synthetic/' + f,
       sendMessage(msg, cb) {
+        if (msg.type === 'T9_DISCLOSURE_STATE') return cb({ok:true,active:true,page:true,token:'synthetic'});
         payloads.push(plain(msg));
         if (msg.type === 'T9_GET_SITE_POLICY') cb({ ok: true, allowed: true, topAllowed: true, frameAllowed: true });
         else if (!respond?.(msg, cb)) cb({ ok: true, suggestions: [] });

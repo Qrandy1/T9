@@ -4,19 +4,16 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const fs = require('node:fs');
 const http = require('node:http');
-const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { firefox } = require('playwright');
+const { launch } = require('./disclosure_firefox');
 const { prepare, inspect, verify, seed, stale } = require('./stage20_profile_migration');
 
 async function session(oldBuild, candidate, stages, profile, snapshot) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 't9-stage20-ff-'));
-  const listener = net.createServer().listen(0, '127.0.0.1');
-  await once(listener, 'listening');
-  const { port } = listener.address();
-  listener.close();
-  let context, ws, receive;
+  let context, receive;
+  const userDir = profile || path.join(temp, 'fresh');
+  fs.mkdirSync(userDir, {recursive:true});
   // Playwright has no worker.evaluate for Firefox extension backgrounds.
   // Return only the synthetic fixture and observations over loopback.
   const server = http.createServer((req, res) => {
@@ -32,20 +29,7 @@ async function session(oldBuild, candidate, stages, profile, snapshot) {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const endpoint = 'http://127.0.0.1:' + server.address().port + '/report';
-    context = await firefox.launchPersistentContext(profile, { args: ['--remote-debugging-port=' + port] });
-    ws = new WebSocket('ws://127.0.0.1:' + port + '/session');
-    await once(ws, 'open');
-    let sequence = 0;
-    async function send(method, params) {
-      ws.send(JSON.stringify({ id: ++sequence, method, params }));
-      const [message] = await once(ws, 'message', { signal: AbortSignal.timeout(30000) });
-      const reply = JSON.parse(message.data);
-      assert.equal(reply.id, sequence);
-      assert.equal(reply.type, 'success', message.data);
-      return reply.result;
-    }
-    const { capabilities } = await send('session.new', { capabilities: {} });
-    console.log('Firefox', capabilities.browserVersion);
+    context = await launch(userDir);
     let id;
     for (const [stage, version, previous] of stages) {
       const dir = path.join(temp, stage);
@@ -55,7 +39,7 @@ async function session(oldBuild, candidate, stages, profile, snapshot) {
         '.catch(e => ({failure: String(e), stack: e.stack})).then(data => fetch(' +
         JSON.stringify(endpoint) + ', {method: "POST", body: JSON.stringify(data)}));\n');
       const report = new Promise(resolve => { receive = resolve; });
-      const { extension } = await send('webExtension.install', { extensionData: { type: 'path', path: dir } });
+      const { extension } = await context.install(dir);
       if (!id) id = extension;
       assert.equal(extension, id);
       assert.equal(id, 'ru-t9@dev.local');
@@ -73,7 +57,6 @@ async function session(oldBuild, candidate, stages, profile, snapshot) {
     }
     return snapshot;
   } finally {
-    ws?.close();
     server.close();
     if (context) await context.close();
     fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5 });

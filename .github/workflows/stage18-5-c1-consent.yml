@@ -1,0 +1,145 @@
+name: Stage 18.5 C1 consent candidate
+on:
+  push:
+    branches: [feature/stage18.5-c1-first-run-consent]
+    paths-ignore: ['docs/**', 'PLAN.md']
+permissions:
+  contents: read
+jobs:
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Check protected files, dependencies and browser
+        id: prepare
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          Write-Host "Exact checkout: $(git rev-parse HEAD); tree: $(git rev-parse 'HEAD^{tree}')"
+          git diff --exit-code 975700cb65f792a47106016727084beac2589749 HEAD -- src/engine engine.js data manifest.json manifest.chrome.json settings.js languages.js emoji.js icons package.json package-lock.json privacy-display.html privacy-display.js scripts/release_test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node node_modules/playwright/cli.js install ${{ matrix.browser }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build.js check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build.js all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check_release_package.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $browser = node -p "require('playwright').${{ matrix.browser }}.executablePath()"
+          Write-Host "Browser binary: $((Get-Item -LiteralPath $browser).VersionInfo.ProductVersion)"
+      - name: First run, failures, retention, withdrawal, import, reset and restart
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          if ('${{ matrix.browser }}' -eq 'firefox') { node tests/e2e/first_run.js --firefox }
+          else { node tests/e2e/first_run.js }
+      - name: Full Chromium E2E including actual C1–C5
+        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'chromium'
+        timeout-minutes: 10
+        shell: pwsh
+        run: node tests/e2e/run_e2e.js
+      - name: Full Firefox E2E
+        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'firefox'
+        timeout-minutes: 10
+        shell: pwsh
+        run: node tests/e2e/run_e2e.js --firefox
+      - name: Chromium ordinary A3
+        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'chromium'
+        timeout-minutes: 4
+        shell: pwsh
+        run: node tests/e2e/content_privacy.js --chromium
+      - name: Chromium actual private A3 and editor matrix
+        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'chromium'
+        timeout-minutes: 6
+        shell: pwsh
+        run: node tests/e2e/content_privacy_chromium_incognito.js
+      - name: Chromium native sensitive field transitions A2
+        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'chromium'
+        timeout-minutes: 5
+        shell: pwsh
+        run: node tests/e2e/sensitive_fields_chromium_native.js
+      - name: Firefox ordinary and actual private A3
+        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'firefox'
+        timeout-minutes: 5
+        shell: pwsh
+        run: node tests/e2e/content_privacy.js
+      - name: Firefox sensitive field transitions A2
+        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'firefox'
+        timeout-minutes: 7
+        shell: pwsh
+        run: node tests/e2e/sensitive_fields.js
+  migration:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Prepare exact candidate and historical 0.9.9
+        id: prepare
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          Write-Host "Exact checkout: $(git rev-parse HEAD); tree: $(git rev-parse 'HEAD^{tree}')"
+          git diff --exit-code 975700cb65f792a47106016727084beac2589749 HEAD -- src/engine engine.js data manifest.json manifest.chrome.json settings.js languages.js emoji.js icons package.json package-lock.json privacy-display.html privacy-display.js scripts/release_test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node node_modules/playwright/cli.js install chromium firefox
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build.js all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check_release_package.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $old = Join-Path $env:RUNNER_TEMP 't9-legacy-12c2ed5'
+          $archive = Join-Path $env:RUNNER_TEMP 't9-legacy-12c2ed5.tar'
+          New-Item -ItemType Directory -Path $old | Out-Null
+          git archive --format=tar --output=$archive 12c2ed5a84be56669f63e4e165d086c936625f80
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          tar -xf $archive -C $old
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Push-Location $old
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build.js all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          "T9_OLD_ROOT=$old" >> $env:GITHUB_ENV
+      - name: Chromium actual install/update and fault paths
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $failed=0
+          foreach ($mode in @('native','read','partial','options','reset')) {
+            Write-Host "[MIGRATION-START] $mode"
+            node tests/e2e/stage20_profile_migration.js "$env:T9_OLD_ROOT\dist\chrome" dist/chrome $mode
+            $result=$LASTEXITCODE
+            Write-Host "[MIGRATION-RESULT] $mode $result"
+            if ($result -ne 0) { $failed++ }
+          }
+          if ($failed -ne 0) { exit 1 }
+      - name: Firefox actual install/update and restart
+        if: always() && steps.prepare.outcome == 'success'
+        timeout-minutes: 8
+        shell: pwsh
+        run: node tests/e2e/stage20_firefox_migration.js "$env:T9_OLD_ROOT\dist\firefox" dist/firefox

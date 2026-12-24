@@ -8,7 +8,10 @@ async function cacheCases(context, worker) {
   try {
     for (const tab of tabs) await tab.goto(new URL('icons/icon-48.png', worker.url()).href);
     const send = async (tab, message) => {
-      const result = await tab.evaluate(m => chrome.runtime.sendMessage(m), {...message, waitSymSpell: true});
+      const result = await tab.evaluate(async m => {
+        const {token} = await chrome.runtime.sendMessage({type:'T9_DISCLOSURE_STATE'});
+        return chrome.runtime.sendMessage({...m,disclosureToken:token});
+      }, {...message, waitSymSpell: true});
       assert.ok(result.ok);
       const {autocorrect, prevReplacement, replacePrevWord, suggestions, autocorrectReason} = result;
       return {autocorrect, prevReplacement, replacePrevWord, suggestions, autocorrectReason};

@@ -1,4 +1,7 @@
   function sendBackgroundMessage(payload, callback) {
+    if (!settingsReady || !disclosureToken) return;
+    const generation = disclosureGeneration;
+    payload.disclosureToken = disclosureToken;
     if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
       callback(null);
       return;
@@ -6,6 +9,8 @@
 
     try {
       chrome.runtime.sendMessage(payload, (response) => {
+        if (generation !== disclosureGeneration) return;
+        if (response?.reason === 'disclosure_required') { stopEditor(); return; }
         if (chrome.runtime.lastError) {
           callback(null);
           return;
@@ -60,7 +65,7 @@
   function reportRenderLatency(renderStartMs, msgType) {
     if (!Number.isFinite(renderStartMs)) return;
     if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => {
+      editorFrame(() => {
         const dt = performance.now() - renderStartMs;
         if (Number.isFinite(dt) && dt >= 0 && dt < 60000) {
           reportClientLatency(dt, msgType, 'render');
@@ -102,7 +107,7 @@
     const first = suggestions[0];
     const request = activeUsagePopup;
     if (!first || !request || !popupEl || !isOpen) return;
-    requestAnimationFrame(() => {
+    editorFrame(() => {
       if (request !== activeUsagePopup || !isOpen || !isTargetFocused(target) ||
           document.hidden || !popupEl || !popupEl.classList.contains('is-open')) return;
       const rect = popupEl.getBoundingClientRect();

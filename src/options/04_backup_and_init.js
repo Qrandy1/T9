@@ -532,6 +532,8 @@
       const rawSettingsOverlay = { ...data.settings };
       // A backup cannot silently enable or disable this separately verified privacy preference.
       delete rawSettingsOverlay.storeOriginalWords;
+      delete rawSettingsOverlay.privacyDisclosureDecision;
+      delete rawSettingsOverlay.privacyDisclosureCommit;
       if (rawSettingsOverlay.yoMode === undefined && typeof rawSettingsOverlay.autoYo === 'boolean') {
         rawSettingsOverlay.yoMode = migratedImported.yoMode;
       }

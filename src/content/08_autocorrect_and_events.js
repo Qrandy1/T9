@@ -640,7 +640,7 @@
 
   // Observe native history after the browser has restored the text. Do not
   // issue a replacement here: that would discard the browser's redo stack.
-  const punctuationHistory = new WeakMap();
+  let punctuationHistory = new WeakMap();
   function observePunctuationUndo(target) {
     if (!target) return;
     const edit = lastAutocorrect || punctuationHistory.get(target.el);
@@ -859,7 +859,7 @@
 
   function refreshAfterRender(target) {
     const generation = ++latestRequestId;
-    requestAnimationFrame(() => {
+    editorFrame(() => {
       if (generation === latestRequestId && !composing && isTargetFocused(target)) {
         pendingContinuation = null;
         updateForTarget(target, { ignoreDismissed: true });
@@ -887,7 +887,7 @@
     if (event.type === 'beforeinput') {
       const pending = pendingContinuation;
       // A page can cancel beforeinput without ever dispatching input.
-      requestAnimationFrame(() => {
+      editorFrame(() => {
         if (pendingContinuation === pending) pendingContinuation = null;
       });
     }
@@ -1731,7 +1731,7 @@
       if (activeFallback && isExtensionActiveOnSite(activeFallback.el)) {
         lastAutocorrect = null;
         lastAcceptedSuggestion = null;
-        requestAnimationFrame(() => {
+        editorFrame(() => {
           if (isTargetFocused(activeFallback) && isExtensionActiveOnSite(activeFallback.el)) {
             if (!updateSelectionToolbar(activeFallback)) {
               hidePopup();
@@ -1757,7 +1757,7 @@
 
     lastAutocorrect = null;
     lastAcceptedSuggestion = null;
-    requestAnimationFrame(() => {
+    editorFrame(() => {
       if (isTargetFocused(target) && isExtensionActiveOnSite(target.el)) {
         if (updateSelectionToolbar(target)) {
           return;
@@ -1773,7 +1773,7 @@
     finishSuggestionView('closed');
     composing = false;
     if (suggestionContext) hidePopup(true);
-    requestAnimationFrame(() => {
+    editorFrame(() => {
       const activeFocused = activeTarget && isTargetFocused(activeTarget);
       const selFocused = selToolbarTarget && isTargetFocused(selToolbarTarget);
       if (!selFocused) {
@@ -1880,7 +1880,7 @@
   function scheduleReposition() {
     if (scrollRepositionRaf || typeof requestAnimationFrame !== 'function') return;
     let ran = false;
-    const id = requestAnimationFrame(() => {
+    const id = editorFrame(() => {
       ran = true;
       scrollRepositionRaf = 0;
       if (isOpen && activeTarget && isTargetFocused(activeTarget)) {
@@ -1940,7 +1940,13 @@
       document.removeEventListener('focusin', handleFocusInBootstrap, true);
       document.removeEventListener('input', handleInputBootstrap, true);
     }
-    document.addEventListener('focusin', (event) => {
+    function listen(source, event, callback, options) {
+      source?.addEventListener?.(event, e => {
+        if (settingsReady) callback(e);
+        else if (checkingDisclosure && event === 'input') pendingPolicyRefresh = true;
+      }, options);
+    }
+    listen(document, 'focusin', (event) => {
       if (isFromOwnHost(event)) return;
       checkSpaNavigation();
       const rawNode = getEventTarget(event);
@@ -1952,11 +1958,11 @@
         resetRuntimeState();
       }
     }, true);
-    document.addEventListener('beforeinput', captureSpeedBefore, true);
-    document.addEventListener('beforeinput', captureContinuation, true);
-    document.addEventListener('beforeinput', handlePreviewInput, true);
-    document.addEventListener('input', handleInput, true);
-    document.addEventListener('compositionstart', event => {
+    listen(document, 'beforeinput', captureSpeedBefore, true);
+    listen(document, 'beforeinput', captureContinuation, true);
+    listen(document, 'beforeinput', handlePreviewInput, true);
+    listen(document, 'input', handleInput, true);
+    listen(document, 'compositionstart', event => {
       if (event.isTrusted === false) return;
       captureContinuation(event);
       captureSpeedBefore(event);
@@ -1968,7 +1974,7 @@
       pendingAutoTrigger = null;
       hidePopup(true);
     }, true);
-    document.addEventListener('selectionchange', () => {
+    listen(document, 'selectionchange', () => {
       if (isProgrammaticEdit || !suggestionContext || suggestionContext()) return;
       hidePopup(true);
       // ProseMirror may also replace the text node during reconciliation.
@@ -1982,12 +1988,12 @@
         }
       }
     }, true);
-    document.addEventListener('compositionend', handleCompositionEnd, true);
-    document.addEventListener('keydown', handleKeyDown, true);
-    document.addEventListener('keyup', handleKeyUp, true);
-    document.addEventListener('mouseup', handleMouseUp, true);
-    document.addEventListener('focusout', handleFocusOut, true);
-    document.addEventListener('visibilitychange', () => {
+    listen(document, 'compositionend', handleCompositionEnd, true);
+    listen(document, 'keydown', handleKeyDown, true);
+    listen(document, 'keyup', handleKeyUp, true);
+    listen(document, 'mouseup', handleMouseUp, true);
+    listen(document, 'focusout', handleFocusOut, true);
+    listen(document, 'visibilitychange', () => {
       if (document.hidden) {
         resetContextPrivacyState();
         lastAutocorrect = null;
@@ -1996,14 +2002,17 @@
         handleImmediateDismiss();
       }
     });
-    window.addEventListener('popstate', checkSpaNavigation);
-    window.addEventListener('hashchange', checkSpaNavigation);
+    // A frozen back/forward-cache page can miss storage notifications.
+    window.addEventListener('pagehide', e => { if (e.persisted) stopEditor(); });
+    window.addEventListener('pageshow', e => { if (e.persisted) checkDisclosure(); });
+    listen(window, 'popstate', checkSpaNavigation);
+    listen(window, 'hashchange', checkSpaNavigation);
     try {
       if (typeof navigation !== 'undefined' && navigation && typeof navigation.addEventListener === 'function') {
-        navigation.addEventListener('currententrychange', checkSpaNavigation);
+        listen(navigation, 'currententrychange', checkSpaNavigation);
       }
     } catch (_) {}
-    window.addEventListener('blur', () => {
+    listen(window, 'blur', () => {
       resetContextPrivacyState();
       lastAutocorrect = null;
       lastAcceptedSuggestion = null;
@@ -2011,44 +2020,39 @@
       flushTypingStats(true);
       handleImmediateDismiss();
     });
-    window.addEventListener('scroll', handleScrollEvent, { capture: true, passive: true });
-    window.addEventListener('resize', () => {
+    listen(window, 'scroll', handleScrollEvent, { capture: true, passive: true });
+    listen(window, 'resize', () => {
       mirrorStyleCache = null;
       if (ghostField) scheduleReposition();
       else handleImmediateDismiss();
     }, { passive: true });
-    window.visualViewport?.addEventListener?.('resize', scheduleReposition, {passive:true});
-    window.visualViewport?.addEventListener?.('scroll', scheduleReposition, {passive:true});
+    listen(window.visualViewport, 'resize', scheduleReposition, {passive:true});
+    listen(window.visualViewport, 'scroll', scheduleReposition, {passive:true});
     debugLog('Ленивая инициализация: настройки и обработчики ввода активированы при первом фокусе');
   }
 
+  function potentialEditor(el) {
+    return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ||
+      el.isContentEditable || el.getAttribute?.('contenteditable') === 'true');
+  }
+
   function handleFocusInBootstrap(event) {
-    if (runtimeActivated) return;
-    if (isFromOwnHost(event)) return;
-    const rawNode = getEventTarget(event);
-    const target = resolveEventEditableTarget(rawNode);
-    if (!target) return;
+    if (runtimeActivated || !potentialEditor(getEventTarget(event))) return;
     activateRuntime();
-    watchTargetAttributes(target.el);
+    if (settingsReady) {
+      const target = resolveEventEditableTarget(getEventTarget(event));
+      if (target && isExtensionActiveOnSite(target.el)) watchTargetAttributes(target.el);
+    }
   }
 
   function handleInputBootstrap(event) {
     if (runtimeActivated) return;
-    if (isFromOwnHost(event)) return;
-    const rawNode = getEventTarget(event);
-    const target = resolveEventEditableTarget(rawNode);
-    if (!target) return;
     activateRuntime();
-    handleInput(event);
+    if (settingsReady) handleInput(event);
+    else if (checkingDisclosure) pendingPolicyRefresh = true;
   }
 
   document.addEventListener('focusin', handleFocusInBootstrap, true);
   document.addEventListener('input', handleInputBootstrap, true);
-
-  const initialFocusedEl = getDeepActiveElement();
-  const initialTarget = initialFocusedEl ? resolveEditableTarget(initialFocusedEl) : null;
-  if (initialTarget) {
-    activateRuntime();
-    watchTargetAttributes(initialTarget.el);
-  }
+  if (potentialEditor(getDeepActiveElement())) activateRuntime();
 })();

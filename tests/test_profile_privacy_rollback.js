@@ -81,7 +81,7 @@ function createFakeIndexedDB(state) {
 }
 
 function createProfileEnv(sources, initialStorage = {}, opts = {}) {
-  const storageData = clone(initialStorage);
+  const storageData = clone({...(!opts.pending && require('./helpers/disclosure').accepted()), ...initialStorage});
   const storageListeners = [];
   const bgMessageListeners = [];
   const installListeners = [];
@@ -112,6 +112,7 @@ function createProfileEnv(sources, initialStorage = {}, opts = {}) {
       },
       onInstalled: { addListener(fn) { if (isBg) installListeners.push(fn); } },
       sendMessage(msg, cb, senderOverride) {
+        msg = require('./helpers/disclosure').editorMessage(storageData, msg);
         return new Promise((resolve, reject) => {
           let settled = false;
           const finish = (resp) => {
@@ -211,6 +212,7 @@ function createProfileEnv(sources, initialStorage = {}, opts = {}) {
   }
 
   const bgObj = {
+    crypto,
     console, setTimeout, clearTimeout, performance: globalThis.performance, URL,
     Date, Math, Map, Set, RegExp, Array, Object, JSON, Promise, Number, String, Boolean, Error,
     Float64Array, Int32Array, Uint8Array, Blob, Response, DecompressionStream,
@@ -966,6 +968,8 @@ async function runTests() {
     assert.strictEqual(env.storageData.storeOriginalWords,true);
     env.faultState.failSetMessage=null;
     doc.getElementById('btn-refresh-word-storage').click();
+    assert(await waitUntil(()=>!toggle.disabled && !toggle.checked,1500));
+    assert((await env.sendOptions(require('./helpers/disclosure').choose('personal'))).ok);
     assert(await waitUntil(()=>!toggle.disabled && toggle.checked,1500));
     toggle.checked=false;
     toggle.dispatchEvent(new MockEvent('change',{bubbles:true}));
@@ -982,12 +986,12 @@ async function runTests() {
     doc.getElementById('btn-reset-settings').click();
     await tick(80);
     assert.strictEqual(env.storageData.storeOriginalWords,false);
-    // Full reset confirmation explicitly warns before enabling defaults.
+    // Full reset confirmation explicitly warns before removing consent.
     doc.getElementById('btn-reset-all').click();
-    assert.match(doc.getElementById('reset-feedback').textContent,/Хранение исходных слов снова включится/);
+    assert.match(doc.getElementById('reset-feedback').textContent,/T9 будет ждать нового согласия/);
     assert.strictEqual(env.storageData.storeOriginalWords,false);
     doc.getElementById('btn-reset-all').click();
-    assert(await waitUntil(()=>env.storageData.storeOriginalWords===true && toggle.checked && !toggle.disabled,1500));
+    assert(await waitUntil(()=>env.storageData.storeOriginalWords===false && !env.storageData.privacyDisclosureDecision && !toggle.checked && !toggle.disabled,1500));
 
     env.faultState.failSetMessage='Synthetic category deletion failure';
     for (const [id,fb,twice] of [

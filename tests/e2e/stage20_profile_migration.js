@@ -187,6 +187,7 @@ function verify(result, id, version, previousVersion, snapshot) {
   includes(data, { ...seed, ...expected, uiStyleVersion: 2 });
   includes(result.settings, expected);
   assert.equal(result.policy, false);
+  assert(!('privacyDisclosureDecision' in data || 'privacyDisclosureCommit' in data));
   for (const key of ['userDict', 'ignoredWords', 'userBoosts', 'userBoostTimestamps', 'userBigrams', 'userTrigrams']) {
     assert.deepEqual(result.loaded[key], seed[key], key);
   }
@@ -238,7 +239,7 @@ async function concurrentOptions(context, worker, id, fault) {
     const other = pages[1];
     await other.waitForFunction(() => {
       const status = document.querySelector('#word-storage-status').textContent;
-      return status.includes('не подтверждено') || status.includes('разрешено');
+      return status.includes('не подтверждено') || status.includes('отключены');
     });
     const status = await other.textContent('#word-storage-status');
     console.log('second options after reset:', status);
@@ -249,11 +250,11 @@ async function concurrentOptions(context, worker, id, fault) {
       await other.click('#btn-refresh-word-storage');
     }
     for (const tab of pages) {
-      await tab.waitForFunction(() => document.querySelector('#opt-store-original-words').checked &&
-        document.querySelector('#word-storage-status').textContent.includes('разрешено'));
+      await tab.waitForFunction(() => !document.querySelector('#opt-store-original-words').checked &&
+        document.querySelector('#word-storage-status').textContent.includes('отключены'));
     }
     reset = await worker.evaluate(() => chrome.storage.local.get(null));
-    includes(reset, { enabled: true, storeOriginalWords: true, userDict: {}, userBigrams: [], userTrigrams: [],
+    includes(reset, { enabled: true, storeOriginalWords: false, userDict: {}, userBigrams: [], userTrigrams: [],
       autocorrectLog: [], disabledSites: [] });
     assert(!('futureKey' in reset));
   }
@@ -281,7 +282,8 @@ async function wakeWorker(context, worker, id, snapshot) {
   }
   assert.equal(versions.get(version.versionId).runningStatus, 'stopped');
   const reply = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'T9_QUERY', prefix: 'test', limit: 3 }));
-  assert.equal(reply.ok, true);
+  assert.equal(reply.ok, false);
+  assert.equal(reply.reason, 'disclosure_required');
   const active = context.serviceWorkers().find(w => w.url() === worker.url());
   assert(active);
   const state = await active.evaluate(async () => {

@@ -464,7 +464,7 @@ function createRuntimeHarness(rootDir, opts = {}) {
   if (opts && Object.prototype.hasOwnProperty.call(opts, 'storage')) {
     throw new Error('createRuntimeHarness: unsupported option "storage"; pass "initialStorage" instead');
   }
-  const storageData = clone(opts.initialStorage || {});
+  const storageData = clone({...require('./disclosure').accepted(), ...opts.initialStorage});
   const storageListeners = [];
   const bgMessageListeners = [];
   // Необязательный отправитель клиентских сообщений (например, { tab: { incognito: true } }).
@@ -493,6 +493,12 @@ function createRuntimeHarness(rootDir, opts = {}) {
         },
         onInstalled: { addListener() {} },
         sendMessage(msg, cb, senderOverride) {
+          // Synchronous mock of a resolved policy, like this fixture's storage.get.
+          if (!isBg && msg.type === 'T9_DISCLOSURE_STATE' && storageData.privacyDisclosureCommit && cb) {
+            cb({ ok:true, active:true, token:storageData.privacyDisclosureCommit, page:true });
+            return;
+          }
+          msg = require('./disclosure').editorMessage(storageData, msg);
           return new Promise((resolve, reject) => {
             let settled = false;
             const finish = (resp) => {
@@ -560,6 +566,7 @@ function createRuntimeHarness(rootDir, opts = {}) {
   }
 
   const bgObj = {
+    crypto,
     console,
     setTimeout,
     clearTimeout,

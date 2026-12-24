@@ -78,6 +78,7 @@ function createMockIndexedDB() {
 }
 
 function createBgInstance(sharedStorage, sharedIDB, fetchCounter) {
+  if (!sharedStorage.privacyDisclosureDecision) Object.assign(sharedStorage, require('./helpers/disclosure').accepted());
   const storageListeners = [];
   const bgMessageListeners = [];
   const makeChrome = (isBg) => ({
@@ -87,6 +88,7 @@ function createBgInstance(sharedStorage, sharedIDB, fetchCounter) {
       onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
       onInstalled: { addListener() {} },
       sendMessage(msg, cb, senderOverride) {
+        msg = require('./helpers/disclosure').editorMessage(sharedStorage, msg);
         return new Promise((resolve) => {
           let settled = false;
           const finish = (resp) => {

@@ -22,7 +22,7 @@ async function run() {
   console.log(`✓ slang_dict.json validated: ${allSlangSet.size} forms (RU ${ruList.length}, EN ${enList.length}), 0 typo collisions`);
 
   // 2. Boot real background SW in VM sandbox
-  const storageData = { protectSlang: true, yoMode: 'force', aggressiveness: 'normal' };
+  const storageData = { ...require('./helpers/disclosure').accepted(), protectSlang: true, yoMode: 'force', aggressiveness: 'normal' };
   const listeners = [];
   const storageListeners = [];
   const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -89,7 +89,7 @@ async function run() {
       const finish = (resp) => { if (!done) { done = true; resolve(resp); } };
       let handled = false;
       for (const fn of listeners) {
-        if (fn(msg, sender, finish) === true) handled = true;
+        if (fn(require('./helpers/disclosure').editorMessage(storageData, msg), sender, finish) === true) handled = true;
       }
       if (!handled && !done) reject(new Error('Unhandled message ' + msg.type));
     });

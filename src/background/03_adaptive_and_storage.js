@@ -1,15 +1,15 @@
 // Retention contract: false pauses automatic lexical writes, including RAM rollback
 // mutations. Existing data is not erased; explicit extension-owned edits and
-// numeric aggregates remain independent. Missing key preserves legacy behavior.
+// numeric aggregates remain independent. Missing receipt closes the gate.
 // The processing boundary is loadUserData/onChanged: events processed before
 // the observed opt-out are valid prior-profile operations and pending writes may
 // finish; events processed after it must not add lexical mutations to any timer.
-let bgStoreOriginalWords = true;
+let bgStoreOriginalWords = false;
 
 // The same application path is used by observed storage changes and the
 // extension-owned, readback-verified settings control.
 function applyWordStoragePreference(value) {
-  const next = value !== false;
+  const next = value === true;
   if (next === bgStoreOriginalWords) return;
   bgStoreOriginalWords = next;
   if (!next) {
@@ -521,7 +521,7 @@ function loadUserData() {
   const epoch = storageResetEpoch;
   userDataReadyPromise = readMigrationSettings({
     uiStyleVersion: 0,
-    storeOriginalWords: true,
+    ...disclosureKeys,
     userDict: {},
     ignoredWords: {},
     userBoosts: {},
@@ -536,7 +536,7 @@ function loadUserData() {
     usageMetrics: {}
   }).then((items) => {
     bgSettings = SETTINGS_MOD.mergeSettings(items);
-    bgStoreOriginalWords = items.storeOriginalWords !== false;
+    bgStoreOriginalWords = !disclosureBusy && !disclosureFailed && verifiedDisclosure(items)?.mode === 'personal';
     if ((Number(items.uiStyleVersion) || 0) < 2) {
       // Preserve explicit layouts. The marker is safe to retry on next startup.
       const stylePatch = { uiStyleVersion: 2 };
@@ -748,7 +748,7 @@ function buildFullResetPayload() {
     payload: {
       ...freshSettings,
       uiStyleVersion: 2,
-      storeOriginalWords: true,
+      storeOriginalWords: false,
       userDict: {},
       ignoredWords: {},
       suppressedAutocorrects: {},
@@ -806,7 +806,7 @@ function resetProfileMemory(freshSettings) {
   e2eLatencySumMs = 0;
   e2eLatencyCount = 0;
   bgSettings = freshSettings;
-  bgStoreOriginalWords = true;
+  bgStoreOriginalWords = false;
   // Clear the old index's query-derived caches before dropping its reference.
   clearAllQueryContextCaches();
   // Do not write a new snapshot merely because settings reverted to defaults.
@@ -832,6 +832,7 @@ function resetProfileMemory(freshSettings) {
 }
 
 async function performFullReset() {
+  invalidateDisclosure();
   const resetEpoch = ++storageResetEpoch;
   cancelAllPendingPersistTimers();
 
@@ -864,7 +865,7 @@ async function performFullReset() {
     if (idbResult && idbResult.ok === false) {
       throw new Error(idbResult.error || 'Failed to clear IndexedDB cache');
     }
-    return { ok: true, settings: freshSettings, storeOriginalWords: true, idbCleared: Boolean(idbResult && idbResult.cleared) };
+    return { ok: true, settings: freshSettings, storeOriginalWords: false, idbCleared: Boolean(idbResult && idbResult.cleared) };
   } finally {
     pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
     pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);

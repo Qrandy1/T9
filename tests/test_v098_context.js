@@ -77,6 +77,7 @@ function createMockIndexedDB() {
 }
 
 function createBgEnv(sharedStorage, sharedIDB, fetchCounter) {
+  if (!sharedStorage.privacyDisclosureDecision) Object.assign(sharedStorage, require('./helpers/disclosure').accepted());
   const storageListeners = [];
   const bgMessageListeners = [];
   const sentMessages = [];
@@ -88,6 +89,7 @@ function createBgEnv(sharedStorage, sharedIDB, fetchCounter) {
       onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
       onInstalled: { addListener() {} },
       sendMessage(msg, cb, senderOverride) {
+        msg = require('./helpers/disclosure').editorMessage(sharedStorage, msg);
         sentMessages.push(clone(msg));
         return new Promise((resolve) => {
           let settled = false;

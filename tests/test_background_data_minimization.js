@@ -20,7 +20,7 @@ const allLexicalKeys = ['userDict', 'ignoredWords', 'userBoosts', 'userBoostTime
   'userBigrams', 'userTrigrams', 'autocorrectLog', 'suppressedAutocorrects', 'suggestionDismissals'];
 
 function makeHarness(init) {
-  const storage = clone(init);
+  const storage = clone({...require('./helpers/disclosure').accepted(), ...init});
   const storageListeners = [];
   const updates = [];
   const handlers = [];
@@ -76,7 +76,7 @@ function makeHarness(init) {
     let answered = false;
     function done(value) { answered = true; resolve(clone(value)); }
     let accepted = false;
-    for (const handler of handlers) if (handler(message, sender, done) === true) accepted = true;
+    for (const handler of handlers) if (handler(require('./helpers/disclosure').editorMessage(storage, message), sender, done) === true) accepted = true;
     if (!answered && !accepted) reject(new Error('Unhandled type: ' + message.type));
   });
   return { ctx, storage, updates, logs, send, set: patch => ctx.chrome.storage.local.set(patch),
@@ -125,7 +125,7 @@ const snapshotLexical = st => Object.fromEntries([...allLexicalKeys.map(k => [k,
   const beforeUndo = env.storage.usageMetrics.autocorrect.typo.undone;
   const beforeLate = env.storage.usageMetrics.autocorrect.typo.lateEdited;
   const beforeWrites = env.updates.length;
-  await env.set({ storeOriginalWords: false });
+  await env.set(require('./helpers/disclosure').accepted(false));
   assert.equal(env.inspect('bgStoreOriginalWords'), false);
   assert.equal(env.inspect('learningActionLedger.size'), 0);
   assert.equal(env.inspect('recentAutocorrectMetricMap.size'), 0);
@@ -188,7 +188,7 @@ const snapshotLexical = st => Object.fromEntries([...allLexicalKeys.map(k => [k,
   await restart.send(logEvent(marker));
   await tick(1700);
   assert(!JSON.stringify(restart.storage).includes(marker));
-  await env.set({ storeOriginalWords: true });
+  await env.set(require('./helpers/disclosure').accepted());
   const resume = 'zznormalresumedlearning';
   assert((await env.send({ type: 'T9_LEARN_WORD', word: resume, source: 'undo' })).added);
   assert(JSON.stringify(env.storage.userDict).includes(resume));
@@ -210,7 +210,7 @@ const snapshotLexical = st => Object.fromEntries([...allLexicalKeys.map(k => [k,
   await env.send({ type: 'T9_RECORD_DISMISSAL', prefix: 'zzqueued', word: queued });
   await env.send(logEvent(queued, 'ac-1790000000000-5'));
   assert(env.inspect('Boolean(saveBoostsTimer && saveBigramsTimer && saveTrigramsTimer && saveUnknownTimer && saveDismissalsTimer && saveTypingStatsTimer)'), 'pre-toggle timers must really be pending');
-  await env.set({ storeOriginalWords: false });
+  await env.set(require('./helpers/disclosure').accepted(false));
   await env.send({ type: 'T9_COMMIT_WORD', word: after, prevWord: after + 'prev', prev2Word: after + 'earlier', autoLearnThreshold: 5 });
   await env.send({ type: 'T9_RECORD_SELECTION', word: after, prevWord: after + 'prev', prev2Word: after + 'earlier', actionId: after });
   await env.send({ type: 'T9_RECORD_DISMISSAL', prefix: 'zzqueued', word: after });

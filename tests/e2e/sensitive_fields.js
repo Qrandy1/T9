@@ -53,7 +53,7 @@ function configureA2Case() {
 // Observe the real onInstalled migration, rather than racing an early
 // content-side preference write against initial defaults. Test-only script,
 // appended to the disposable copy after the original background modules.
-function observeA2FixtureMigration(origin) {
+function observeA2FixtureMigration(origin, choice) {
   let migration, configured;
   const original = migrateInstalledSettings;
   migrateInstalledSettings = function(...args) {
@@ -66,7 +66,7 @@ function observeA2FixtureMigration(origin) {
     for(let i=0;i<80 && !migration;i++) await new Promise(resolve=>setTimeout(resolve,100));
     if(!migration) throw Error('A2 actual install migration not observed');
     await migration;
-    await persistVerifiedProfilePatch({autoCapitalize:false});
+    await persistVerifiedProfilePatch({...choice, autoCapitalize:false});
     const stored = await readProfileStorage({autoCapitalize:true});
     if(stored.autoCapitalize !== false) throw Error('A2 fixture preference readback mismatch');
     return {ok:true,autoCapitalize:false};
@@ -91,7 +91,9 @@ async function firefoxProfile(baseUrl, privateMode, tmp, run) {
   const manifest = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
   manifest.content_scripts[0].js.unshift('probe.js');
   manifest.background.scripts.push('a2-fixture-background.js');
-  await fs.writeFile(path.join(dir,'a2-fixture-background.js'),'('+observeA2FixtureMigration.toString()+')('+JSON.stringify(baseUrl)+');');
+  // Private-only Firefox cannot grant consent. Use a disposable returning
+  // profile with an explicit synthetic choice including private processing.
+  await fs.writeFile(path.join(dir,'a2-fixture-background.js'),'('+observeA2FixtureMigration.toString()+')('+JSON.stringify(baseUrl)+','+JSON.stringify(require('../helpers/disclosure').accepted())+');');
   await fs.writeFile(path.join(dir,'manifest.json'), JSON.stringify(manifest));
   await fs.writeFile(path.join(dir,'probe.js'),
     'if(location.origin===' + JSON.stringify(baseUrl) + '){(' + observeMessages.toString() + ')();(' + configureA2Case.toString() + ')();}');
@@ -142,6 +144,8 @@ async function firefoxProfile(baseUrl, privateMode, tmp, run) {
       evaluate,
       async goto(url) {
         await send('browsingContext.navigate',{context,url,wait:'complete'});
+        // The extension-owned disclosure tab may have taken focus.
+        await send('browsingContext.activate',{context});
         // document_idle can run after BiDi reports navigation complete.
         let mode, capitalization;
         for (let i=0; i<80 && (mode===undefined || capitalization!=='false'); i++) {
@@ -150,6 +154,7 @@ async function firefoxProfile(baseUrl, privateMode, tmp, run) {
           if (mode===null) mode=undefined;
           if (capitalization==='error') throw Error('A2 lowercase fixture preference write/read failed');
         }
+        await send('browsingContext.activate',{context});
         assert.equal(mode,String(privateMode),'content probe must run in the requested profile');
         assert.equal(capitalization,'false','A2 lowercase fixture preference confirmed by actual storage');
       },
@@ -196,7 +201,7 @@ async function chromiumDOM(privateMode, tmp, run) {
       async goto(url) {
         await page.goto(url);
         await page.evaluate(()=>{
-          window.chrome.runtime = {getURL:()=>'',sendMessage:(_,cb)=>cb({ok:true,suggestions:[]})};
+          window.chrome.runtime = {getURL:()=>'',sendMessage:(msg,cb)=>cb(msg.type === 'T9_DISCLOSURE_STATE' ? {ok:true,active:true,token:'synthetic',page:true} : {ok:true,suggestions:[]})};
           window.chrome.storage = {local:{get:(defaults,cb)=>cb({...defaults,popupDelayMs:0,learningEnabled:true,sessionVocabulary:true})},
             onChanged:{addListener(){}}};
         });

@@ -210,6 +210,8 @@ async function run() {
   }
   assert.strictEqual((await env.sendBgMessage({ type: 'T9_AUTOCORRECT', word: 'сгать' })).autocorrect, 'спать');
   await env.sendBgMessage({ type: 'T9_FULL_RESET' });
+  assert.equal((await env.sendBgMessage({type:'T9_AUTOCORRECT',word:'сгать'})).reason,'disclosure_required');
+  await env.clientChrome.storage.local.set(require('./helpers/disclosure').accepted());
   const stAfterFullReset = await env.sendBgMessage({ type: 'T9_STATS' });
   assert.strictEqual(stAfterFullReset.personalKeyActivePairs, 0);
   assert.strictEqual(stAfterFullReset.personalKeyVersion, 0);

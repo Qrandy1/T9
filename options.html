@@ -7,6 +7,25 @@
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
+  <section class="card" id="disclosure" aria-labelledby="disclosure-title">
+    <select id="disclosure-lang" aria-label="Язык / Language"><option value="ru">Русский</option><option value="en">English</option></select>
+    <h2 id="disclosure-title">T9 · Приватность / Privacy</h2>
+    <p id="disclosure-input"></p>
+    <p id="disclosure-storage"></p>
+    <p id="disclosure-history"></p>
+    <fieldset id="disclosure-actions" disabled aria-labelledby="disclosure-title">
+      <label><input id="disclosure-context" type="checkbox"><span id="disclosure-page"></span></label>
+      <label><input id="disclosure-incognito" type="checkbox"><span id="disclosure-private"></span></label>
+      <div>
+        <button id="disclosure-basic" type="button"></button>
+        <button id="disclosure-personal" type="button"></button>
+        <button id="disclosure-later" type="button"></button>
+      </div>
+    </fieldset>
+    <p role="status" id="disclosure-status"></p>
+    <button id="disclosure-retry" type="button" hidden></button>
+    <a id="disclosure-settings" href="options.html#privacy"></a>
+  </section>
   <div class="page">
     <header class="header">
       <div class="brand">
@@ -1033,7 +1052,7 @@
 
           <div class="card">
             <h2>Сброс конфигурации</h2>
-            <p class="card-desc">«Сбросить только настройки» сохранит ваши словари, сниппеты и домены. Полный сброс удаляет локальный профиль и восстанавливает значения по умолчанию, включая включённое хранение исходных слов. Внешние JSON-файлы, буфер обмена и разрешения браузера не удаляются.</p>
+            <p class="card-desc">«Сбросить только настройки» сохранит ваши словари, сниппеты и домены. Полный сброс удаляет локальный профиль и восстанавливает значения по умолчанию, после чего T9 ждёт нового согласия. Внешние JSON-файлы, буфер обмена и разрешения браузера не удаляются.</p>
             <div class="backup-actions">
               <button type="button" class="btn-secondary" id="btn-reset-settings">Сбросить только настройки</button>
               <button type="button" class="btn-danger" id="btn-reset-all">Полный сброс всех данных</button>

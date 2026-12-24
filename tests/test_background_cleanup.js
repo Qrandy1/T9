@@ -71,7 +71,7 @@ function createFakeIndexedDB(state) {
 }
 
 function createProfileEnv(sources, initialStorage = {}, opts = {}) {
-  const storageData = clone(initialStorage);
+  const storageData = clone({...(!opts.pending && require('./helpers/disclosure').accepted()), ...initialStorage});
   const storageListeners = [];
   const bgMessageListeners = [];
   const tabRemovedListeners = [];
@@ -104,6 +104,7 @@ function createProfileEnv(sources, initialStorage = {}, opts = {}) {
       },
       onInstalled: { addListener() {} },
       sendMessage(msg, cb, senderOverride) {
+        msg = require('./helpers/disclosure').editorMessage(storageData, msg);
         return new Promise((resolve, reject) => {
           let settled = false;
           const finish = (resp) => {
@@ -210,6 +211,7 @@ function createProfileEnv(sources, initialStorage = {}, opts = {}) {
   }
 
   const bgObj = {
+    crypto,
     console, setTimeout, clearTimeout, performance: globalThis.performance, URL,
     Date, Math, Map, Set, RegExp, Array, Object, JSON, Promise, Number, String, Boolean, Error,
     Float64Array, Int32Array, Uint8Array, Blob, Response, DecompressionStream,
@@ -340,13 +342,18 @@ async function main() {
   assert.strictEqual((await env.sendOptions({type:key})).storeOriginalWords,true);
   assert.strictEqual((await env.sendFrom(web,{type:key,storeOriginalWords:false})).ok,false);
   assert.strictEqual((await env.sendOptions({type:key,storeOriginalWords:'false'})).ok,false);
-  const opted = await env.sendOptions({type:key,storeOriginalWords:false});
+  const opted = await env.sendOptions({type:key,storeOriginalWords:false,expected:env.storageData.privacyDisclosureCommit});
   assert(opted.ok && opted.storeOriginalWords===false);
   assert.strictEqual(env.storageData.storeOriginalWords,false);
   assert.strictEqual((await env.sendOptions({type:key})).storeOriginalWords,false);
   assert(env.storageData.userDict[MARK], 'opt-out must not silently erase existing dictionary');
   assert.strictEqual((await env.sendFrom(web,{type:'T9_LEARN_WORD',word:'syntheticpolicyoptoutzz',source:'undo'})).added,false);
-  await expectError(env,{type:key,storeOriginalWords:true},'storeOriginalWords');
+  assert.equal((await env.sendOptions({type:key,storeOriginalWords:true})).ok,false);
+  const {choose} = require('./helpers/disclosure');
+  env.faultState.corruptReadbackKey = 'storeOriginalWords';
+  assert.equal((await env.sendOptions(choose('personal',opted.expected))).ok,false);
+  env.faultState.corruptReadbackKey = null;
+  assert((await env.sendOptions(choose('personal',(await env.sendOptions({type:key})).expected))).ok);
   assert.strictEqual((await env.sendOptions({type:key})).storeOriginalWords,true);
   console.log('✓ C1 retention preference: own sender, boolean validation, readback and retry');
 
@@ -429,6 +436,7 @@ async function main() {
   assert.strictEqual(vm.runInContext('Object.keys(userDict).length', env.bgCtx), 0);
   assert(!JSON.stringify(env.storageData).includes(MARK));
   env.faultState.failIdbClear = false;
+  assert((await env.sendOptions(choose('personal'))).ok);
   await env.sendFrom(web, cachedQuery);
   await env.sendFrom(web, cachedQuery);
   assert(vm.runInContext('queryCache.getStats().hits > 0', env.bgCtx));

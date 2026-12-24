@@ -406,6 +406,7 @@ async function main() {
         await fetch(controlBase+'/control-result',{method:'POST',body:JSON.stringify({id:cmd.id,ok:!error,value,error})});}}
         catch(_){} await new Promise(resolve=>setTimeout(resolve,150));}})();\n`);
     context = browserName === 'firefox' ? await launchFirefox(dir,profile) : await launchChromium(dir,profile);
+    await require('./consent_fixture').consent(context, context.serviceWorkers()[0]);
     await context.addInitScript(installHostProbe,{marker:MARKER,tail:TAIL,hostId:HOST_ID});
     const seeded = await Promise.race([server.seed, new Promise((_,reject)=>setTimeout(()=>reject(Error('Synthetic seed timed out')),45000).unref())]);
     assert(seeded.ok && seeded.suggestions.includes(MARKER), `Engine marker precondition failed: ${JSON.stringify(seeded)}`);

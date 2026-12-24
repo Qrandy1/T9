@@ -851,6 +851,8 @@
         if (wantSettings) {
           const settingsCopy = { ...cleanSettings };
           delete settingsCopy.storeOriginalWords;
+          delete settingsCopy.privacyDisclosureDecision;
+          delete settingsCopy.privacyDisclosureCommit;
           if (!wantSites) {
             delete settingsCopy.disabledSites;
             delete settingsCopy.allowedSites;
@@ -993,7 +995,12 @@
   if (optStoreOriginalWordsEl) optStoreOriginalWordsEl.addEventListener('change', () => {
     const requested = optStoreOriginalWordsEl.checked;
     if (currentStoreOriginalWords === null || wordStorageBusy) { renderWordStoragePolicy(); return; }
-    updateWordStoragePolicy(requested);
+    if (requested) {
+      renderWordStoragePolicy();
+      document.getElementById('disclosure-personal')?.focus();
+      return;
+    }
+    updateWordStoragePolicy(false);
   });
   if (btnRefreshWordStorageEl) btnRefreshWordStorageEl.addEventListener('click', () => updateWordStoragePolicy());
 
@@ -1001,7 +1008,7 @@
     if (!confirmResetAllArmed) {
       confirmResetAllArmed = true;
       btnResetAllEl.textContent = 'Нажмите ещё раз для полного сброса';
-      setFeedback(resetFeedbackEl, 'Удалятся настройки, словари, связки, сниппеты, журналы и списки сайтов. Хранение исходных слов снова включится по умолчанию. Внешние файлы и буфер обмена останутся.', 'error');
+      setFeedback(resetFeedbackEl, 'Удалятся настройки, словари, связки, сниппеты, журналы и списки сайтов. T9 будет ждать нового согласия. Внешние файлы и буфер обмена останутся.', 'error');
       return;
     }
     confirmResetAllArmed = false;
@@ -1046,7 +1053,7 @@
       fetchStats(freshSettings.enabledLanguages);
       updateStorageUsage();
       updateWordStoragePolicy();
-      setFeedback(resetFeedbackEl, 'Выполнен полный сброс всех данных; хранение слов возвращено к значению по умолчанию', 'ok');
+      setFeedback(resetFeedbackEl, 'Выполнен полный сброс всех данных. T9 ждёт нового согласия', 'ok');
     });
   });
 
@@ -1271,13 +1278,13 @@
 
   if (chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName !== 'local') return;
+      if (areaName !== 'local' || initialHash === 'disclosure') return;
       const patch = {};
       let languagesChanged = false;
       let logChanged = false;
       let typingStatsChanged = false;
       for (const key of Object.keys(changes)) {
-        if (key === 'storeOriginalWords') {
+        if (key === 'storeOriginalWords' || key === 'privacyDisclosureCommit') {
           if (!btnResetAllEl.disabled) updateWordStoragePolicy(undefined, true);
         } else if (key === 'userDict') {
           currentUserDict = isPlainObject(changes.userDict.newValue) ? changes.userDict.newValue : {};
@@ -1343,6 +1350,7 @@
     }
   } catch (_) {}
   applyUiMode(initialUiMode);
+  initDisclosure();
 
   if (btnUiModeEl) {
     btnUiModeEl.addEventListener('click', () => {
@@ -1362,5 +1370,7 @@
     switchTab(initialHash);
   }
 
-  loadInitial();
+  if (initialHash === 'disclosure') {
+    window.addEventListener('hashchange', () => window.location.reload(), { once: true });
+  } else loadInitial();
 })();

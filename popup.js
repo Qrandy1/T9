@@ -83,6 +83,17 @@
     return siteKey;
   }
 
+  let disclosureActive = false;
+  function refreshDisclosure() {
+    disclosureActive = false;
+    try {
+      chrome.runtime.sendMessage({ type: 'T9_DISCLOSURE_STATE' }, result => {
+        disclosureActive = !chrome.runtime.lastError && result?.active === true;
+        renderUI();
+      });
+    } catch (_) {}
+  }
+
   function renderUI() {
     if (document.documentElement) {
       document.documentElement.setAttribute('data-theme', currentSettings.theme);
@@ -116,7 +127,10 @@
       btnToggleSiteEl.classList.remove('is-blocked');
     }
 
-    if (!currentSettings.enabled) {
+    if (!disclosureActive) {
+      statusPillEl.textContent = 'Пауза / Paused';
+      statusPillEl.classList.add('is-paused');
+    } else if (!currentSettings.enabled) {
       statusPillEl.textContent = 'Выключено';
       statusPillEl.classList.add('is-paused');
     } else if (isSiteInactive) {
@@ -370,6 +384,7 @@
   if (chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName !== 'local') return;
+      if (changes.privacyDisclosureCommit || changes.storeOriginalWords || changes.privacyDisclosureDecision) refreshDisclosure();
       const patch = {};
       for (const key of Object.keys(changes)) {
         if (key === 'autocorrectLog') {
@@ -386,5 +401,6 @@
     });
   }
 
+  refreshDisclosure();
   loadInitialState();
 })();

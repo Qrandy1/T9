@@ -23,7 +23,7 @@ const legacy = {
 };
 const expected = { yoMode: 'smart', acceptKey: 'enter', digitSelectionMode: 'digits',
   punctuationMode: 'off', enabled: false, popupLayout: 'vertical', theme: 'dark' };
-const make = (seed = legacy, opts) => createProfileEnv(sources, seed, opts);
+const make = (seed = legacy, opts) => createProfileEnv(sources, seed, {pending:true,...opts});
 const evaluate = (env, expr) => vm.runInContext(expr, env.bgCtx);
 function includes(actual, subset) {
   for (const [key, value] of Object.entries(subset)) assert.deepEqual(clone(actual[key]), value, key);
@@ -130,9 +130,12 @@ test('stale snapshots are bypassed, private and opt-out words never survive rest
   assert(await waitUntil(() => sharedIdbStore.has(current[3]), 5000));
   const select = (incognito, word) => env.sendFrom({ tab: { id: 8, incognito }, url: 'https://test.example/' },
     { type: 'T9_RECORD_SELECTION', word, prevWord: 'one', prev2Word: 'zero', acceptedSuggestion: true });
+  assert.equal((await select(false, 'beforechoice')).reason, 'disclosure_required');
+  const basic = await env.sendOptions(require('./helpers/disclosure').choose('basic'));
+  assert(basic.ok);
   assert.equal((await select(false, 'nostoretoken')).ok, true);
   assert.deepEqual(clone(evaluate(env, 'userBoosts')), seed.userBoosts);
-  await env.optionsClient.storage.local.set({ storeOriginalWords: true });
+  assert((await env.sendOptions(require('./helpers/disclosure').choose('personal', basic.expected))).ok);
   assert.equal(evaluate(env, 'bgStoreOriginalWords'), true);
   assert.equal((await select(true, 'privatetoken')).skipped, 'incognito');
   const temporary = await env.sendFrom({ tab: { id: 8, incognito: true }, url: 'https://test.example/' },
@@ -181,7 +184,7 @@ test('migrated profile: export, settings reset, import and confirmed full reset'
   el('btn-reset-all').click();
   assert(await feedback('reset-feedback', 'Выполнен полный сброс'));
   includes(env.storageData, { userDict: {}, ignoredWords: {}, userBigrams: [], userTrigrams: [],
-    autocorrectLog: [], storeOriginalWords: true, disabledSites: [] });
+    autocorrectLog: [], storeOriginalWords: false, disabledSites: [] });
   assert(!('autoYo' in env.storageData));
   assert(!('futureKey' in env.storageData));
   assert.equal(env.faultState.idbStore.size, 0);
@@ -204,7 +207,7 @@ test('late install read cannot restore pre-reset settings', async () => {
   await assert.rejects(pending, /superseded/);
   await evaluate(env, 'waitForProfileStorageWrites()');
   assert.deepEqual(env.storageData, reset);
-  assert.equal(reset.storeOriginalWords, true);
+  assert.equal(reset.storeOriginalWords, false);
   assert.equal(reset.enabled, true);
 });
 

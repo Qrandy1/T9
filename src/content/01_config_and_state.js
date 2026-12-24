@@ -643,10 +643,17 @@
     });
   }
 
+  function editorFrame(callback) {
+    const generation = disclosureGeneration;
+    return requestAnimationFrame(time => {
+      if (settingsReady && generation === disclosureGeneration) callback(time);
+    });
+  }
+
   function refreshFocusedAfterPolicy() {
     if (!settingsReady || !pendingPolicyRefresh) return;
     pendingPolicyRefresh = false;
-    requestAnimationFrame(() => {
+    editorFrame(() => {
       const target = resolveEditableTarget(getDeepActiveElement());
       if (target && isTargetFocused(target) && isExtensionActiveOnSite(target.el)) {
         updateForTarget(target, { ignoreDismissed: true });
@@ -746,36 +753,87 @@
     hideSelectionToolbar(true);
   }
 
+  // Focus can precede both the worker wake-up and the settings snapshot.
+  // Until both complete, never resolve the target, inspect a selection or
+  // retain the triggering event. Only a boolean refresh request can wait.
+  let disclosureGeneration = 0;
+  let disclosureToken = '';
+  let allowPageContext = false;
+  let checkingDisclosure = false;
+
+  function stopEditor() {
+    disclosureGeneration++;
+    checkingDisclosure = settingsReady = pendingPolicyRefresh = allowPageContext = false;
+    disclosureToken = '';
+    topSitePolicy.seq++;
+    topSitePolicy.resolved = topSitePolicy.fetching = false;
+    visibleView = activeUsagePopup = null;
+    clearTimeout(viewTimer);
+    clearTimeout(latencyFlushTimer);
+    latencyFlushTimer = null;
+    pendingLatencySamples = [];
+    pendingLatencySumMs = pendingLatencyCount = 0;
+    composing = false;
+    inputHistory = new WeakMap();
+    punctuationHistory = new WeakMap();
+    punctuationExceptions = new WeakMap();
+    sessionIgnoredWordsSet.clear();
+    ignoredWordsSet.clear();
+    exactSnippetsMap.clear();
+    snippetsMap.clear();
+    activeTarget = null;
+    resetSpeedTracking();
+    resetRuntimeState();
+  }
+
+  function checkDisclosure() {
+    const generation = ++disclosureGeneration;
+    checkingDisclosure = true;
+    try {
+      chrome.runtime.sendMessage({ type: 'T9_DISCLOSURE_STATE' }, result => {
+        if (generation !== disclosureGeneration) return;
+        if (chrome.runtime.lastError || !result?.ok || result.active !== true || !result.token) {
+          checkingDisclosure = pendingPolicyRefresh = false;
+          return;
+        }
+        const keys = { ...DEFAULT_SETTINGS, userSnippets: {}, ignoredWords: {}, punctuationUndoCounts: {} };
+        chrome.storage.local.get(keys, items => {
+          if (generation !== disclosureGeneration) return;
+          checkingDisclosure = false;
+          if (chrome.runtime.lastError || !items || Object.keys(keys).some(k => !Object.hasOwn(items, k))) return;
+          disclosureToken = result.token;
+          allowPageContext = result.page === true;
+          punctuationUndoCounts = items.punctuationUndoCounts || {};
+          settings = normalizeSettings(items);
+          rebuildLanguagePatterns();
+          rebuildSnippetsMap(items.userSnippets);
+          rebuildIgnoredWordsSet(items.ignoredWords);
+          settingsReady = true;
+          applyThemeAttributes();
+          if (isSubframeWindow()) refreshTopSitePolicy(true);
+          refreshFocusedAfterPolicy();
+        });
+      });
+    } catch (_) { checkingDisclosure = false; }
+  }
+
   function initSettingsSync() {
     if (settingsSyncInitialized) return;
     settingsSyncInitialized = true;
-    if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) {
-      return;
-    }
-    try {
-      chrome.storage.local.get({ ...DEFAULT_SETTINGS, userSnippets: {}, ignoredWords: {}, punctuationUndoCounts: {} }, (items) => {
-        if (chrome.runtime && chrome.runtime.lastError) return;
-        punctuationUndoCounts = items.punctuationUndoCounts || {};
-        settings = normalizeSettings(items);
-        settingsReady = true;
-        rebuildLanguagePatterns();
-        rebuildSnippetsMap(items ? items.userSnippets : {});
-        rebuildIgnoredWordsSet(items ? items.ignoredWords : {});
-        applyThemeAttributes();
-        if (isSubframeWindow()) {
-          topSitePolicy.resolved = false;
-          refreshTopSitePolicy(true);
-        }
-        if (!isExtensionActiveOnSite(activeTarget ? activeTarget.el : null)) {
-          resetRuntimeState();
-        }
-        refreshFocusedAfterPolicy();
-      });
-    } catch (_) {}
-
+    if (typeof chrome === 'undefined' || !chrome.storage?.local || !chrome.storage.onChanged?.addListener) return;
+    checkDisclosure();
     if (chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
       chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName !== 'local') return;
+        if (changes.privacyDisclosureDecision || changes.privacyDisclosureCommit || changes.storeOriginalWords) {
+          stopEditor();
+          checkDisclosure();
+          return;
+        }
+        if (!settingsReady) {
+          if (checkingDisclosure && Object.keys(changes).some(k => k in DEFAULT_SETTINGS)) checkDisclosure();
+          return;
+        }
         if (changes.typingSpeedEnabled || changes.enabled ||
             (changes.typingStats && !Object.keys(changes.typingStats.newValue?.daily || {}).length)) {
           resetSpeedTracking();

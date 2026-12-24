@@ -59,7 +59,7 @@ for (const f of ['languages.js', 'settings.js', 'engine.js', 'emoji.js', 'backgr
   sources[f] = fs.readFileSync(path.join(ROOT, f), 'utf8');
 }
 
-let storageData = {};
+let storageData = require('./helpers/disclosure').accepted();
 let storageListeners = [];
 let bgMessageListeners = [];
 let debugInfos = [];
@@ -73,6 +73,7 @@ function makeChrome(isBg) {
       onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
       onInstalled: { addListener() {} },
       sendMessage(msg, cb, senderOverride) {
+        msg = require('./helpers/disclosure').editorMessage(storageData, msg);
         return new Promise((resolve, reject) => {
           let settled = false;
           const finish = (resp) => {
@@ -234,7 +235,7 @@ class MockDocument extends MockNode {
 }
 
 async function run() {
-  storageData = { debug: true };
+  storageData = { ...require('./helpers/disclosure').accepted(), debug: true };
   const bgObj = {
     console: { info: (...a) => debugInfos.push(a.join(' ')), warn: console.warn, error: console.error, log: console.log },
     setTimeout, clearTimeout, performance: globalThis.performance, URL,

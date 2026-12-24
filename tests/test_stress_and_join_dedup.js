@@ -194,7 +194,7 @@ class MockDocument extends MockNode {
 }
 
 async function run() {
-  const storageData = {
+  const storageData = { ...require('./helpers/disclosure').accepted(),
     autoCapitalize: false,
     smartRussianCommas: false,
     showAutocorrectToast: true,
@@ -213,6 +213,7 @@ async function run() {
         onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
         onInstalled: { addListener() {} },
         sendMessage(msg, cb, senderOverride) {
+          msg = require('./helpers/disclosure').editorMessage(storageData, msg);
           return new Promise((resolve, reject) => {
             let settled = false;
             const finish = (resp) => {

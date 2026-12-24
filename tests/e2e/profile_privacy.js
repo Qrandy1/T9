@@ -191,6 +191,7 @@ async function testC1FullResetAndRestart({ baseUrl, chromeExtDir, headed }) {
   let session = null;
   try {
     session = await launchChromiumProfile(profileDir, chromeExtDir, headed);
+    await require('./consent_fixture').consent(session.context, session.serviceWorker);
     await session.serviceWorker.evaluate(() =>
       chrome.storage.local.set({
         popupLayout: 'horizontal',
@@ -351,6 +352,7 @@ async function testC2BackupTwoCleanProfilesAndRestart({ baseUrl, chromeExtDir, h
   try {
     // --- Profile A: allow digits, add myword42, accept sandwich (creates boost + timestamp), export v2 JSON ---
     sessA = await launchChromiumProfile(dirA, chromeExtDir, headed);
+    await require('./consent_fixture').consent(sessA.context, sessA.serviceWorker);
     await sessA.serviceWorker.evaluate(() => chrome.storage.local.set({ popupLayout: 'horizontal' }));
 
     const optA = await sessA.context.newPage();
@@ -548,6 +550,7 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
   try {
     session = await launchChromiumProfile(profileDir, chromeExtDir, headed);
 
+    await require('./consent_fixture').consent(session.context, session.serviceWorker);
     // --- C3a: learningEnabled=false + Escape records aggregate dismissal only (no personal pair) ---
     await session.serviceWorker.evaluate(() =>
       chrome.storage.local.set({
@@ -631,6 +634,7 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
       });
     });
 
+    await require('./consent_fixture').consent(session.context, session.serviceWorker);
     const cro02 = process.env.T9_CRO02_DIAGNOSTIC === '1';
     if (cro02) await require('./cro02_incognito_diagnostic').installBackgroundTrace(session.serviceWorker);
 
@@ -942,6 +946,7 @@ async function testC4CrossHostIframeFieldMutationAndSpa({ context, serviceWorker
       await chrome.storage.local.set({ popupLayout: 'horizontal', learningEnabled: true });
     });
 
+    await require('./consent_fixture').consent(context, serviceWorker);
     // 1) Blacklist ['127.0.0.1'] -> parent blocked, cross-host localhost iframe blocked, srcdoc blocked, 0 boosts
     await serviceWorker.evaluate(() =>
       chrome.storage.local.set({ siteFilterMode: 'blacklist', disabledSites: ['127.0.0.1'], allowedSites: [] })
@@ -1099,6 +1104,7 @@ async function testC5AutocorrectBackspaceRollback({ context, serviceWorker, base
     });
   });
 
+  await require('./consent_fixture').consent(context, serviceWorker);
   const page = await context.newPage();
   try {
     await page.goto(`${baseUrl}/textarea.html`, { waitUntil: 'domcontentloaded' });

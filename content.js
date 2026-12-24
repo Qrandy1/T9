@@ -305,8 +305,9 @@ return settings.siteFilterMode==="whitelist"||Array.isArray(settings.disabledSit
 if(!isSubframeWindow()||topSitePolicy.fetching&&!force)return;const seq=++topSitePolicy.seq;topSitePolicy.fetching=!0,sendBackgroundMessage(
 {type:"T9_GET_SITE_POLICY"},res=>{seq===topSitePolicy.seq&&(topSitePolicy.fetching=!1,res&&res.ok&&(topSitePolicy.resolved=!0,topSitePolicy.
 allowed=!!res.allowed,topSitePolicy.topAllowed=!!res.topAllowed,topSitePolicy.frameAllowed=!!res.frameAllowed,topSitePolicy.allowed?refreshFocusedAfterPolicy():
-(pendingPolicyRefresh=!1,resetRuntimeState())))})}function refreshFocusedAfterPolicy(){!settingsReady||!pendingPolicyRefresh||(pendingPolicyRefresh=
-!1,requestAnimationFrame(()=>{const target=resolveEditableTarget(getDeepActiveElement());target&&isTargetFocused(target)&&isExtensionActiveOnSite(
+(pendingPolicyRefresh=!1,resetRuntimeState())))})}function editorFrame(callback){const generation=disclosureGeneration;return requestAnimationFrame(
+time=>{settingsReady&&generation===disclosureGeneration&&callback(time)})}function refreshFocusedAfterPolicy(){!settingsReady||!pendingPolicyRefresh||
+(pendingPolicyRefresh=!1,editorFrame(()=>{const target=resolveEditableTarget(getDeepActiveElement());target&&isTargetFocused(target)&&isExtensionActiveOnSite(
 target.el)&&updateForTarget(target,{ignoreDismissed:!0})}))}function isExtensionActiveOnSite(targetEl){if(!settingsReady)return targetEl&&(pendingPolicyRefresh=
 !0),!1;if(!settings.enabled||isTabPaused||isTinyOrHiddenSubframe()||targetEl&&isPrivateContextBranch(targetEl)||targetEl&&targetEl.closest&&
 targetEl.closest('[data-t9-ignore="true"]'))return!1;if(typeof window<"u"&&window.location&&(window.location.protocol==="moz-extension:"||window.
@@ -318,81 +319,91 @@ anc.topVerifiedSync?hasActiveSiteRestrictions()?anc.topVerifiedSync?!(!ownKey&&s
 1,pendingAutoTrigger=null,mirrorStyleCache=null,stopWatchingTargetAttributes(),popupDelayTimer&&(clearTimeout(popupDelayTimer),popupDelayTimer=
 null),scrollRepositionRaf&&typeof cancelAnimationFrame=="function"&&cancelAnimationFrame(scrollRepositionRaf),scrollRepositionRaf=0,dismissedSignature=
 null,undoneSignature=null,lastAutocorrect=null,lastAcceptedSuggestion=null,lastAutoInsertedSpace=null,lastCommittedTokenSig=null,lastCompletedByT9Sig=
-null,pendingLateEditChecks=[],resetContextPrivacyState(),hidePopup(!0),hideAutocorrectToast(!0),hideSelectionToolbar(!0)}function initSettingsSync(){
-if(!settingsSyncInitialized&&(settingsSyncInitialized=!0,!(typeof chrome>"u"||!chrome.storage||!chrome.storage.local))){try{chrome.storage.local.
-get({...DEFAULT_SETTINGS,userSnippets:{},ignoredWords:{},punctuationUndoCounts:{}},items=>{chrome.runtime&&chrome.runtime.lastError||(punctuationUndoCounts=
-items.punctuationUndoCounts||{},settings=normalizeSettings(items),settingsReady=!0,rebuildLanguagePatterns(),rebuildSnippetsMap(items?items.
-userSnippets:{}),rebuildIgnoredWordsSet(items?items.ignoredWords:{}),applyThemeAttributes(),isSubframeWindow()&&(topSitePolicy.resolved=!1,refreshTopSitePolicy(
-!0)),isExtensionActiveOnSite(activeTarget?activeTarget.el:null)||resetRuntimeState(),refreshFocusedAfterPolicy())})}catch{}chrome.storage.onChanged&&
-typeof chrome.storage.onChanged.addListener=="function"&&chrome.storage.onChanged.addListener((changes,areaName)=>{if(areaName!=="local")return;
-(changes.typingSpeedEnabled||changes.enabled||changes.typingStats&&!Object.keys(changes.typingStats.newValue?.daily||{}).length)&&resetSpeedTracking();
-const patch={},keys=Object.keys(changes);let sitePolicyChanged=!1;for(let i=0;i<keys.length;i+=1){const k=keys[i];k==="punctuationUndoCounts"?
-(punctuationUndoCounts=changes[k].newValue||{},Object.keys(punctuationUndoCounts).length||(punctuationExceptions=new WeakMap)):k==="userSnip\
-pets"?rebuildSnippetsMap(changes.userSnippets.newValue):k==="ignoredWords"?rebuildIgnoredWordsSet(changes.ignoredWords.newValue):((k==="disa\
-bledSites"||k==="allowedSites"||k==="siteFilterMode"||k==="enabled")&&(sitePolicyChanged=!0),patch[k]=changes[k].newValue)}settings=normalizeSettings(
-{...settings,...patch}),(changes.sessionVocabulary||sitePolicyChanged||changes.disableInCodeEditors||changes.disableInContentEditable)&&resetContextPrivacyState(),
-rebuildLanguagePatterns(),applyThemeAttributes(),sitePolicyChanged&&isSubframeWindow()&&(topSitePolicy.resolved=!1,refreshTopSitePolicy(!0)),
-isExtensionActiveOnSite(activeTarget?activeTarget.el:null)?(settings.selectionToolbarEnabled||hideSelectionToolbar(!0),settings.showSuggestions?
-isOpen&&activeTarget&&positionPopup(activeTarget,null):hidePopup(!0)):resetRuntimeState()})}}function hexToRgbaSafe(hex,alpha){return SETTINGS_MOD&&
-typeof SETTINGS_MOD.hexToRgba=="function"?SETTINGS_MOD.hexToRgba(hex,alpha):`rgba(37, 99, 235, ${alpha})`}function isDarkVisualTheme(){return settings.
-theme==="dark"?!0:settings.theme==="light"?!1:typeof window<"u"&&typeof window.matchMedia=="function"&&window.matchMedia("(prefers-color-sch\
-eme: dark)").matches}function applyThemeAttributes(){const accent=settings.accentColor||"#2563eb",alpha=Math.min(1,Math.max(.5,(Number(settings.
-popupOpacity)||90)/100)),dark=isDarkVisualTheme(),bgColor=dark?`rgba(24, 33, 49, ${alpha})`:`rgba(255, 255, 255, ${alpha})`,toastBg=dark?`rg\
-ba(24, 33, 49, ${Math.max(.86,alpha)})`:`rgba(255, 255, 255, ${Math.max(.88,alpha)})`;popupEl&&(popupEl.setAttribute("data-theme",settings.theme),
-popupEl.setAttribute("data-layout",settings.popupLayout),settings.popupLayout!=="ghost"&&popupEl.removeAttribute("data-ghost-mode"),popupEl.
-setAttribute("data-density",settings.popupDensity),popupEl.style.setProperty("--t9-font-size",`${settings.popupFontSize}px`),popupEl.style.setProperty(
-"--t9-radius",`${settings.popupRadius}px`),popupEl.style.setProperty("--t9-bg",bgColor),popupEl.style.setProperty("--t9-ghost-chip-bg",dark?
-`rgba(18, 25, 38, ${Math.min(.84,Math.max(.45,alpha*.8))})`:`rgba(255, 255, 255, ${Math.min(.86,Math.max(.45,alpha*.82))})`),popupEl.style.setProperty(
-"--t9-backdrop",settings.popupBlur?"blur(14px) saturate(160%)":"none"),popupEl.style.setProperty("--t9-active-text",accent),popupEl.style.setProperty(
-"--t9-active-bg",hexToRgbaSafe(accent,dark?.24:.12)),popupEl.style.setProperty("--t9-badge-bg",hexToRgbaSafe(accent,dark?.2:.1)),popupEl.style.
-setProperty("--t9-badge-border",hexToRgbaSafe(accent,.34)),popupEl.style.setProperty("--t9-badge-text",dark?"#e2e8f0":accent)),toastEl&&(toastEl.
-setAttribute("data-theme",settings.theme),toastEl.style.setProperty("--toast-bg",toastBg),toastEl.style.setProperty("--toast-dot",accent),toastEl.
-style.setProperty("--toast-border",hexToRgbaSafe(accent,.4)),toastEl.style.setProperty("--t9-backdrop",settings.popupBlur?"blur(12px) satura\
-te(150%)":"none")),selToolbarEl&&(selToolbarEl.setAttribute("data-theme",settings.theme),selToolbarEl.style.setProperty("--t9-sel-bg",toastBg),
-selToolbarEl.style.setProperty("--t9-sel-accent",accent),selToolbarEl.style.setProperty("--t9-sel-hover",hexToRgbaSafe(accent,dark?.24:.12)),
-selToolbarEl.style.setProperty("--t9-backdrop",settings.popupBlur?"blur(14px) saturate(160%)":"none")),punctPreviewEl&&(punctPreviewEl.setAttribute(
-"data-theme",settings.theme),punctPreviewEl.style.setProperty("--t9-sel-bg",toastBg),punctPreviewEl.style.setProperty("--t9-sel-accent",accent),
-punctPreviewEl.style.setProperty("--t9-sel-hover",hexToRgbaSafe(accent,dark?.24:.12)),punctPreviewEl.style.setProperty("--t9-sel-border",dark?
-"rgba(148, 163, 184, 0.24)":"rgba(15, 23, 42, 0.14)"),punctPreviewEl.style.setProperty("--t9-sel-text",dark?"#f1f5f9":"#0f172a"),punctPreviewEl.
-style.setProperty("--t9-sel-divider",dark?"rgba(148, 163, 184, 0.18)":"rgba(15, 23, 42, 0.1)"),punctPreviewEl.style.setProperty("--t9-backdr\
-op",settings.popupBlur?"blur(14px) saturate(160%)":"none"))}function getDeepActiveElement(){let current=document.activeElement;for(;current&&
-current.shadowRoot&&current.shadowRoot.activeElement;)current=current.shadowRoot.activeElement;return current}function isFromOwnHost(event){
-return hostEl?event.target===hostEl?!0:typeof event.composedPath=="function"?event.composedPath().includes(hostEl):!1:!1}function getEventTarget(event){
-if(typeof event.composedPath=="function"){const path=event.composedPath();if(path.length>0&&path[0]&&path[0].nodeType===1)return path[0]}return event.
-target}function getSelectionForNode(node){if(node&&typeof node.getRootNode=="function")try{const rootNode=node.getRootNode();if(rootNode&&typeof rootNode.
-getSelection=="function")return rootNode.getSelection()}catch{}return typeof window.getSelection=="function"?window.getSelection():null}function isInsideCodeEditor(el){
-if(!el||typeof el.closest!="function")return!1;if(el.closest(CODE_EDITOR_SELECTOR))return!0;const cls=typeof el.className=="string"?el.className:
-"";return/\b(inputarea|ace_text-input|cm-content)\b/.test(cls)}function isRichTextEditableEl(el){return!el||el.nodeType!==1||typeof el.getAttribute!=
-"function"||!isContentEditableEl(el)?!1:!!((el.getAttribute("role")||"").trim().toLowerCase()==="textbox"||(el.getAttribute("aria-multiline")||
-"").trim().toLowerCase()==="true"||typeof el.closest=="function"&&el.closest(RICH_TEXT_EDITOR_SELECTOR))}const FIELD_HINT_ATTRIBUTES=["place\
-holder","aria-label","aria-placeholder","title","data-testid"];function hasSensitiveHint(value){if(!value)return!1;const hint=String(value).
-replace(/([a-zа-яё0-9])([A-ZА-ЯЁ])/g,"$1 $2").replace(/([A-Z])([A-Z][a-z])/g,"$1 $2").replace(/[\s_.:-]+/g," ");return SENSITIVE_HINT_RE.
-test(hint)}function fieldLabels(el){const ids=el.getAttribute("aria-labelledby");if(!ids)return[];const root=el.getRootNode?.();return ids.trim().
-split(/\s+/,8).map(id=>root?.getElementById?.(id)).filter(label=>label&&!label.contains(el)&&!isContentEditableEl(label))}function hasSensitiveLabel(label){
-let text="",remaining=16;function read(node){if(node.nodeType===3)text+=node.data.slice(0,256-text.length);else if(node.nodeType===1&&!isContentEditableEl(
-node)&&!SESSION_VOCAB_SKIP_TAGS.has(node.tagName))for(const child of node.childNodes){if(--remaining<0||text.length>=256)break;read(child)}}
-return read(label),hasSensitiveHint(text)}function isSensitiveField(el){if(!el||el.nodeType!==1||typeof el.getAttribute!="function")return!1;
-const attrType=(el.getAttribute("type")||"").trim().toLowerCase(),propType=String(el.type||"").toLowerCase();if(attrType==="password"||propType===
-"password")return!0;const inputMode=(el.getAttribute("inputmode")||"").trim().toLowerCase();if(inputMode==="numeric"||inputMode==="tel"||inputMode===
-"decimal"||inputMode==="email")return!0;const tag=(el.tagName||"").toUpperCase(),richTextEditable=isRichTextEditableEl(el),editableField=tag===
-"INPUT"||tag==="TEXTAREA"||isContentEditableEl(el)||el.getAttribute("role")==="textbox";if((el.getAttribute("autocorrect")||"").trim().toLowerCase()===
-"off"&&editableField&&!richTextEditable||(el.getAttribute("spellcheck")||"").trim().toLowerCase()==="false"&&editableField&&!richTextEditable||
-(el.getAttribute("data-gramm")||"").trim().toLowerCase()==="false"&&editableField&&!richTextEditable&&tag!=="TEXTAREA")return!0;const autocomplete=(el.
-getAttribute("autocomplete")||"").trim().toLowerCase();if(autocomplete){const tokens=autocomplete.split(/\s+/);for(let i=0;i<tokens.length;i+=
-1)if(SENSITIVE_AUTOCOMPLETE_RE.test(tokens[i]))return!0}const nameAttr=(el.getAttribute("name")||el.name||"").replace(/([a-z0-9])([A-Z])/g,"\
-$1_$2"),idAttr=(el.getAttribute("id")||el.id||"").replace(/([a-z0-9])([A-Z])/g,"$1_$2");if(SENSITIVE_NAME_ID_RE.test(nameAttr)||SENSITIVE_NAME_ID_RE.
-test(idAttr)||hasSensitiveHint(nameAttr)||hasSensitiveHint(idAttr))return!0;for(const attr of["data-private","data-sensitive"])if(el.getAttribute(
-attr)?.trim().toLowerCase()==="true")return!0;for(const attr of FIELD_HINT_ATTRIBUTES)if(hasSensitiveHint(el.getAttribute(attr)))return!0;return!!el.
-getAttribute("aria-labelledby")&&fieldLabels(el).some(hasSensitiveLabel)}function contextParent(el){if(el.parentElement)return el.parentElement;
-const root=typeof el.getRootNode=="function"?el.getRootNode():null;return root&&root.host&&root.host!==el?root.host:null}function isHiddenContextElement(el){
-if(!el||el.nodeType!==1)return!1;const attr=name=>String(el.getAttribute?.(name)||"").trim().toLowerCase();if(el.hidden||el.getAttribute?.("\
-hidden")!=null||el.getAttribute?.("inert")!=null||attr("aria-hidden")==="true"||attr("data-t9-ignore")==="true")return!0;const tag=(el.tagName||
-"").toUpperCase();if((tag==="DETAILS"||tag==="DIALOG")&&el.open!==!0&&el.getAttribute?.("open")==null)return!0;if(el.getAttribute?.("popover")!=
-null)try{if(!el.matches?.(":popover-open"))return!0}catch{return!0}const hiddenStyle=style=>style?style.display==="none"||style.visibility===
-"hidden"||style.visibility==="collapse"||style.contentVisibility==="hidden"||style.opacity!==""&&style.opacity!=null&&Number(style.opacity)===
-0||/opacity\(\s*0(?:\.0+)?%?\s*\)/i.test(style.filter||"")||/^rect\(\s*0(?:px)?(?:\s*,?\s*0(?:px)?){3}\s*\)$/i.test(style.clip||"")||/^inset\(50%(?:\s+50%){0,3}\)$/i.
-test(style.clipPath||""):!1;if(hiddenStyle(el.style))return!0;try{const view=el.ownerDocument?.defaultView||(typeof window<"u"?window:null);
-if(typeof view?.getComputedStyle=="function"&&hiddenStyle(view.getComputedStyle(el)))return!0}catch{return!0}return!1}function isPrivateContextBranch(node){
+null,pendingLateEditChecks=[],resetContextPrivacyState(),hidePopup(!0),hideAutocorrectToast(!0),hideSelectionToolbar(!0)}let disclosureGeneration=0,
+disclosureToken="",allowPageContext=!1,checkingDisclosure=!1;function stopEditor(){disclosureGeneration++,checkingDisclosure=settingsReady=pendingPolicyRefresh=
+allowPageContext=!1,disclosureToken="",topSitePolicy.seq++,topSitePolicy.resolved=topSitePolicy.fetching=!1,visibleView=activeUsagePopup=null,
+clearTimeout(viewTimer),clearTimeout(latencyFlushTimer),latencyFlushTimer=null,pendingLatencySamples=[],pendingLatencySumMs=pendingLatencyCount=
+0,composing=!1,inputHistory=new WeakMap,punctuationHistory=new WeakMap,punctuationExceptions=new WeakMap,sessionIgnoredWordsSet.clear(),ignoredWordsSet.
+clear(),exactSnippetsMap.clear(),snippetsMap.clear(),activeTarget=null,resetSpeedTracking(),resetRuntimeState()}function checkDisclosure(){const generation=++disclosureGeneration;
+checkingDisclosure=!0;try{chrome.runtime.sendMessage({type:"T9_DISCLOSURE_STATE"},result=>{if(generation!==disclosureGeneration)return;if(chrome.
+runtime.lastError||!result?.ok||result.active!==!0||!result.token){checkingDisclosure=pendingPolicyRefresh=!1;return}const keys={...DEFAULT_SETTINGS,
+userSnippets:{},ignoredWords:{},punctuationUndoCounts:{}};chrome.storage.local.get(keys,items=>{generation===disclosureGeneration&&(checkingDisclosure=
+!1,!(chrome.runtime.lastError||!items||Object.keys(keys).some(k=>!Object.hasOwn(items,k)))&&(disclosureToken=result.token,allowPageContext=result.
+page===!0,punctuationUndoCounts=items.punctuationUndoCounts||{},settings=normalizeSettings(items),rebuildLanguagePatterns(),rebuildSnippetsMap(
+items.userSnippets),rebuildIgnoredWordsSet(items.ignoredWords),settingsReady=!0,applyThemeAttributes(),isSubframeWindow()&&refreshTopSitePolicy(
+!0),refreshFocusedAfterPolicy()))})})}catch{checkingDisclosure=!1}}function initSettingsSync(){settingsSyncInitialized||(settingsSyncInitialized=
+!0,!(typeof chrome>"u"||!chrome.storage?.local||!chrome.storage.onChanged?.addListener)&&(checkDisclosure(),chrome.storage.onChanged&&typeof chrome.
+storage.onChanged.addListener=="function"&&chrome.storage.onChanged.addListener((changes,areaName)=>{if(areaName!=="local")return;if(changes.
+privacyDisclosureDecision||changes.privacyDisclosureCommit||changes.storeOriginalWords){stopEditor(),checkDisclosure();return}if(!settingsReady){
+checkingDisclosure&&Object.keys(changes).some(k=>k in DEFAULT_SETTINGS)&&checkDisclosure();return}(changes.typingSpeedEnabled||changes.enabled||
+changes.typingStats&&!Object.keys(changes.typingStats.newValue?.daily||{}).length)&&resetSpeedTracking();const patch={},keys=Object.keys(changes);
+let sitePolicyChanged=!1;for(let i=0;i<keys.length;i+=1){const k=keys[i];k==="punctuationUndoCounts"?(punctuationUndoCounts=changes[k].newValue||
+{},Object.keys(punctuationUndoCounts).length||(punctuationExceptions=new WeakMap)):k==="userSnippets"?rebuildSnippetsMap(changes.userSnippets.
+newValue):k==="ignoredWords"?rebuildIgnoredWordsSet(changes.ignoredWords.newValue):((k==="disabledSites"||k==="allowedSites"||k==="siteFilte\
+rMode"||k==="enabled")&&(sitePolicyChanged=!0),patch[k]=changes[k].newValue)}settings=normalizeSettings({...settings,...patch}),(changes.sessionVocabulary||
+sitePolicyChanged||changes.disableInCodeEditors||changes.disableInContentEditable)&&resetContextPrivacyState(),rebuildLanguagePatterns(),applyThemeAttributes(),
+sitePolicyChanged&&isSubframeWindow()&&(topSitePolicy.resolved=!1,refreshTopSitePolicy(!0)),isExtensionActiveOnSite(activeTarget?activeTarget.
+el:null)?(settings.selectionToolbarEnabled||hideSelectionToolbar(!0),settings.showSuggestions?isOpen&&activeTarget&&positionPopup(activeTarget,
+null):hidePopup(!0)):resetRuntimeState()})))}function hexToRgbaSafe(hex,alpha){return SETTINGS_MOD&&typeof SETTINGS_MOD.hexToRgba=="function"?
+SETTINGS_MOD.hexToRgba(hex,alpha):`rgba(37, 99, 235, ${alpha})`}function isDarkVisualTheme(){return settings.theme==="dark"?!0:settings.theme===
+"light"?!1:typeof window<"u"&&typeof window.matchMedia=="function"&&window.matchMedia("(prefers-color-scheme: dark)").matches}function applyThemeAttributes(){
+const accent=settings.accentColor||"#2563eb",alpha=Math.min(1,Math.max(.5,(Number(settings.popupOpacity)||90)/100)),dark=isDarkVisualTheme(),
+bgColor=dark?`rgba(24, 33, 49, ${alpha})`:`rgba(255, 255, 255, ${alpha})`,toastBg=dark?`rgba(24, 33, 49, ${Math.max(.86,alpha)})`:`rgba(255,\
+ 255, 255, ${Math.max(.88,alpha)})`;popupEl&&(popupEl.setAttribute("data-theme",settings.theme),popupEl.setAttribute("data-layout",settings.
+popupLayout),settings.popupLayout!=="ghost"&&popupEl.removeAttribute("data-ghost-mode"),popupEl.setAttribute("data-density",settings.popupDensity),
+popupEl.style.setProperty("--t9-font-size",`${settings.popupFontSize}px`),popupEl.style.setProperty("--t9-radius",`${settings.popupRadius}px`),
+popupEl.style.setProperty("--t9-bg",bgColor),popupEl.style.setProperty("--t9-ghost-chip-bg",dark?`rgba(18, 25, 38, ${Math.min(.84,Math.max(.45,
+alpha*.8))})`:`rgba(255, 255, 255, ${Math.min(.86,Math.max(.45,alpha*.82))})`),popupEl.style.setProperty("--t9-backdrop",settings.popupBlur?
+"blur(14px) saturate(160%)":"none"),popupEl.style.setProperty("--t9-active-text",accent),popupEl.style.setProperty("--t9-active-bg",hexToRgbaSafe(
+accent,dark?.24:.12)),popupEl.style.setProperty("--t9-badge-bg",hexToRgbaSafe(accent,dark?.2:.1)),popupEl.style.setProperty("--t9-badge-bord\
+er",hexToRgbaSafe(accent,.34)),popupEl.style.setProperty("--t9-badge-text",dark?"#e2e8f0":accent)),toastEl&&(toastEl.setAttribute("data-them\
+e",settings.theme),toastEl.style.setProperty("--toast-bg",toastBg),toastEl.style.setProperty("--toast-dot",accent),toastEl.style.setProperty(
+"--toast-border",hexToRgbaSafe(accent,.4)),toastEl.style.setProperty("--t9-backdrop",settings.popupBlur?"blur(12px) saturate(150%)":"none")),
+selToolbarEl&&(selToolbarEl.setAttribute("data-theme",settings.theme),selToolbarEl.style.setProperty("--t9-sel-bg",toastBg),selToolbarEl.style.
+setProperty("--t9-sel-accent",accent),selToolbarEl.style.setProperty("--t9-sel-hover",hexToRgbaSafe(accent,dark?.24:.12)),selToolbarEl.style.
+setProperty("--t9-backdrop",settings.popupBlur?"blur(14px) saturate(160%)":"none")),punctPreviewEl&&(punctPreviewEl.setAttribute("data-theme",
+settings.theme),punctPreviewEl.style.setProperty("--t9-sel-bg",toastBg),punctPreviewEl.style.setProperty("--t9-sel-accent",accent),punctPreviewEl.
+style.setProperty("--t9-sel-hover",hexToRgbaSafe(accent,dark?.24:.12)),punctPreviewEl.style.setProperty("--t9-sel-border",dark?"rgba(148, 16\
+3, 184, 0.24)":"rgba(15, 23, 42, 0.14)"),punctPreviewEl.style.setProperty("--t9-sel-text",dark?"#f1f5f9":"#0f172a"),punctPreviewEl.style.setProperty(
+"--t9-sel-divider",dark?"rgba(148, 163, 184, 0.18)":"rgba(15, 23, 42, 0.1)"),punctPreviewEl.style.setProperty("--t9-backdrop",settings.popupBlur?
+"blur(14px) saturate(160%)":"none"))}function getDeepActiveElement(){let current=document.activeElement;for(;current&&current.shadowRoot&&current.
+shadowRoot.activeElement;)current=current.shadowRoot.activeElement;return current}function isFromOwnHost(event){return hostEl?event.target===
+hostEl?!0:typeof event.composedPath=="function"?event.composedPath().includes(hostEl):!1:!1}function getEventTarget(event){if(typeof event.composedPath==
+"function"){const path=event.composedPath();if(path.length>0&&path[0]&&path[0].nodeType===1)return path[0]}return event.target}function getSelectionForNode(node){
+if(node&&typeof node.getRootNode=="function")try{const rootNode=node.getRootNode();if(rootNode&&typeof rootNode.getSelection=="function")return rootNode.
+getSelection()}catch{}return typeof window.getSelection=="function"?window.getSelection():null}function isInsideCodeEditor(el){if(!el||typeof el.
+closest!="function")return!1;if(el.closest(CODE_EDITOR_SELECTOR))return!0;const cls=typeof el.className=="string"?el.className:"";return/\b(inputarea|ace_text-input|cm-content)\b/.
+test(cls)}function isRichTextEditableEl(el){return!el||el.nodeType!==1||typeof el.getAttribute!="function"||!isContentEditableEl(el)?!1:!!((el.
+getAttribute("role")||"").trim().toLowerCase()==="textbox"||(el.getAttribute("aria-multiline")||"").trim().toLowerCase()==="true"||typeof el.
+closest=="function"&&el.closest(RICH_TEXT_EDITOR_SELECTOR))}const FIELD_HINT_ATTRIBUTES=["placeholder","aria-label","aria-placeholder","titl\
+e","data-testid"];function hasSensitiveHint(value){if(!value)return!1;const hint=String(value).replace(/([a-zа-яё0-9])([A-ZА-ЯЁ])/g,"$\
+1 $2").replace(/([A-Z])([A-Z][a-z])/g,"$1 $2").replace(/[\s_.:-]+/g," ");return SENSITIVE_HINT_RE.test(hint)}function fieldLabels(el){const ids=el.
+getAttribute("aria-labelledby");if(!ids)return[];const root=el.getRootNode?.();return ids.trim().split(/\s+/,8).map(id=>root?.getElementById?.(
+id)).filter(label=>label&&!label.contains(el)&&!isContentEditableEl(label))}function hasSensitiveLabel(label){let text="",remaining=16;function read(node){
+if(node.nodeType===3)text+=node.data.slice(0,256-text.length);else if(node.nodeType===1&&!isContentEditableEl(node)&&!SESSION_VOCAB_SKIP_TAGS.
+has(node.tagName))for(const child of node.childNodes){if(--remaining<0||text.length>=256)break;read(child)}}return read(label),hasSensitiveHint(
+text)}function isSensitiveField(el){if(!el||el.nodeType!==1||typeof el.getAttribute!="function")return!1;const attrType=(el.getAttribute("ty\
+pe")||"").trim().toLowerCase(),propType=String(el.type||"").toLowerCase();if(attrType==="password"||propType==="password")return!0;const inputMode=(el.
+getAttribute("inputmode")||"").trim().toLowerCase();if(inputMode==="numeric"||inputMode==="tel"||inputMode==="decimal"||inputMode==="email")
+return!0;const tag=(el.tagName||"").toUpperCase(),richTextEditable=isRichTextEditableEl(el),editableField=tag==="INPUT"||tag==="TEXTAREA"||isContentEditableEl(
+el)||el.getAttribute("role")==="textbox";if((el.getAttribute("autocorrect")||"").trim().toLowerCase()==="off"&&editableField&&!richTextEditable||
+(el.getAttribute("spellcheck")||"").trim().toLowerCase()==="false"&&editableField&&!richTextEditable||(el.getAttribute("data-gramm")||"").trim().
+toLowerCase()==="false"&&editableField&&!richTextEditable&&tag!=="TEXTAREA")return!0;const autocomplete=(el.getAttribute("autocomplete")||"").
+trim().toLowerCase();if(autocomplete){const tokens=autocomplete.split(/\s+/);for(let i=0;i<tokens.length;i+=1)if(SENSITIVE_AUTOCOMPLETE_RE.test(
+tokens[i]))return!0}const nameAttr=(el.getAttribute("name")||el.name||"").replace(/([a-z0-9])([A-Z])/g,"$1_$2"),idAttr=(el.getAttribute("id")||
+el.id||"").replace(/([a-z0-9])([A-Z])/g,"$1_$2");if(SENSITIVE_NAME_ID_RE.test(nameAttr)||SENSITIVE_NAME_ID_RE.test(idAttr)||hasSensitiveHint(
+nameAttr)||hasSensitiveHint(idAttr))return!0;for(const attr of["data-private","data-sensitive"])if(el.getAttribute(attr)?.trim().toLowerCase()===
+"true")return!0;for(const attr of FIELD_HINT_ATTRIBUTES)if(hasSensitiveHint(el.getAttribute(attr)))return!0;return!!el.getAttribute("aria-la\
+belledby")&&fieldLabels(el).some(hasSensitiveLabel)}function contextParent(el){if(el.parentElement)return el.parentElement;const root=typeof el.
+getRootNode=="function"?el.getRootNode():null;return root&&root.host&&root.host!==el?root.host:null}function isHiddenContextElement(el){if(!el||
+el.nodeType!==1)return!1;const attr=name=>String(el.getAttribute?.(name)||"").trim().toLowerCase();if(el.hidden||el.getAttribute?.("hidden")!=
+null||el.getAttribute?.("inert")!=null||attr("aria-hidden")==="true"||attr("data-t9-ignore")==="true")return!0;const tag=(el.tagName||"").toUpperCase();
+if((tag==="DETAILS"||tag==="DIALOG")&&el.open!==!0&&el.getAttribute?.("open")==null)return!0;if(el.getAttribute?.("popover")!=null)try{if(!el.
+matches?.(":popover-open"))return!0}catch{return!0}const hiddenStyle=style=>style?style.display==="none"||style.visibility==="hidden"||style.
+visibility==="collapse"||style.contentVisibility==="hidden"||style.opacity!==""&&style.opacity!=null&&Number(style.opacity)===0||/opacity\(\s*0(?:\.0+)?%?\s*\)/i.
+test(style.filter||"")||/^rect\(\s*0(?:px)?(?:\s*,?\s*0(?:px)?){3}\s*\)$/i.test(style.clip||"")||/^inset\(50%(?:\s+50%){0,3}\)$/i.test(style.
+clipPath||""):!1;if(hiddenStyle(el.style))return!0;try{const view=el.ownerDocument?.defaultView||(typeof window<"u"?window:null);if(typeof view?.
+getComputedStyle=="function"&&hiddenStyle(view.getComputedStyle(el)))return!0}catch{return!0}return!1}function isPrivateContextBranch(node){
 let el=node&&node.nodeType===3?node.parentElement:node,visited=0;for(;el&&el.nodeType===1&&visited<128;){if(isHiddenContextElement(el)||isSensitiveField(
 el))return!0;el=contextParent(el),visited+=1}return!!(el&&el.nodeType===1)}function isContextSelectionAllowed(root){const selection=getSelectionForNode(
 root);if(!selection||!selection.rangeCount||typeof selection.getRangeAt!="function")return!0;const range=selection.getRangeAt(0);for(const node of[
@@ -505,8 +516,8 @@ test(clean),isTitleCase=/^[A-ZА-ЯЁ][a-zа-яё]{2,}$/.test(clean),prevChar=m.
 index===0||/[.!?…\r\n]\s*$/.test(prevChar),isMidSentenceProper=hasInnerUpper||isTitleCase&&!isAfterSentenceEnd,prev=tempCounts.get(norm);prev?
 (prev.count+=1,prev.lastSeenAt=nowMs,(hasInnerUpper||isMidSentenceProper&&!prev.isProper)&&(prev.word=clean,prev.isProper=!0)):tempCounts.set(
 norm,{word:isMidSentenceProper?clean:lower,norm,count:1,isProper:isMidSentenceProper,isCamel:hasInnerUpper,lastSeenAt:nowMs})}}function scanPageSessionVocabulary(target){
-if(settings.sessionVocabulary===!1){sessionVocabMap&&sessionVocabMap.size>0&&sessionVocabMap.clear();return}if(!ensureContextScope(target))return;
-const now=performance.now(),fieldText=target.kind==="input"?target.el.value||"":boundedVisibleEditableText(target.el,2e3),fieldLen=fieldText.
+if(!allowPageContext||settings.sessionVocabulary===!1){sessionVocabMap&&sessionVocabMap.size>0&&sessionVocabMap.clear();return}if(!ensureContextScope(
+target))return;const now=performance.now(),fieldText=target.kind==="input"?target.el.value||"":boundedVisibleEditableText(target.el,2e3),fieldLen=fieldText.
 length,tempCounts=new Map,nowMs=Date.now();if(typeof document<"u"&&document.body&&walkVisibleContextText(document.body,12e3,400,1500,!1,el=>isSessionVocabSkippedElement(
 el),slice=>addRawTextToSessionVocab(slice,tempCounts,nowMs,null)),fieldText){const caret=target.kind==="input"&&typeof target.el.selectionStart==
 "number"?target.el.selectionStart:fieldText.length,winStart=Math.max(0,caret-2e3),winEnd=Math.min(fieldText.length,caret+1e3),slice=fieldText.
@@ -514,88 +525,89 @@ slice(winStart,winEnd);addRawTextToSessionVocab(slice,tempCounts,nowMs,{caret:ca
 if(!rec.isProper&&!rec.isCamel&&rec.count<2||rec.norm.length<4&&!rec.isProper&&!rec.isCamel)continue;const weight=rec.count*2+(rec.isCamel?8:
 0)+(rec.isProper?5:0);ranked.push({rec,weight})}ranked.sort((a,b)=>b.weight-a.weight);const nextMap=new Map;for(let i=0;i<ranked.length&&nextMap.
 size<160;i+=1){const r=ranked[i].rec;nextMap.set(r.norm,r)}sessionVocabMap=nextMap,sessionVocabScanState={at:now,el:target.el,fieldLen}}function getRelevantSessionWords(target,queryToken,mode){
-if(settings.sessionVocabulary===!1)return[];if(!ensureContextScope(target))return[];if(scanPageSessionVocabulary(target),!sessionVocabMap||sessionVocabMap.
-size===0)return[];const out=[],qLower=queryToken?String(queryToken).trim().toLowerCase():"",qNorm=qLower.indexOf("ё")!==-1?qLower.replace(/ё/g,
-"е"):qLower;if(mode==="prefix"&&qNorm){const ch0=qNorm[0];for(const rec of sessionVocabMap.values())if(rec.norm[0]===ch0&&rec.norm.startsWith(
-qNorm)&&(out.push({word:rec.word,count:rec.count,isProper:rec.isProper}),out.length>=16))break;return out}if(mode==="autocorrect"&&qNorm){const qLen=qNorm.
-length;for(const rec of sessionVocabMap.values())if(Math.abs(rec.norm.length-qLen)<=1&&(rec.norm===qNorm||rec.norm[0]===qNorm[0])&&(out.push(
-{word:rec.word,count:rec.count,isProper:rec.isProper}),out.length>=16))break;return out}if(mode==="next"){for(const rec of sessionVocabMap.values())
-if(out.push({word:rec.word,count:rec.count,isProper:rec.isProper}),out.length>=8)break;return out}return out}function formatCalcNumber(num,maxDecimals=6){
-if(!Number.isFinite(num))return"";const rounded=Object.is(num,-0)?0:Number(num.toFixed(maxDecimals));return Number.isFinite(rounded)?Math.abs(
-rounded)>=1e15||rounded!==0&&Math.abs(rounded)<1e-9?String(rounded):rounded.toFixed(maxDecimals).replace(/\.?0+$/,""):""}function evalArithmeticCore(rawExpr,opts={}){
-const allowSingleNumber=!!opts.allowSingleNumber;let expr=String(rawExpr||"").trim();if(!expr||expr.length>96)return null;expr=expr.replace(
-/[×·]/g,"*").replace(/[÷]/g,"/").replace(/[–—−]/g,"-").replace(/(\d),(\d)/g,"$1.$2");const pctOfMatch=expr.match(/^(.+?)%\s*(?:от|of)\s+(.+)$/i);
-if(pctOfMatch){const leftVal=evalArithmeticCore(pctOfMatch[1],{allowSingleNumber:!0}),rightVal=evalArithmeticCore(pctOfMatch[2],{allowSingleNumber:!0});
-if(!leftVal||!rightVal)return null;const val=leftVal.value/100*rightVal.value;return Number.isFinite(val)?{value:val,text:formatCalcNumber(val,
-6),hasOp:!0,cleanExpr:expr}:null}const tokens=[];let i=0;for(;i<expr.length;){const ch=expr[i];if(/\s/.test(ch)){i+=1;continue}if(ch>="0"&&ch<=
-"9"||ch==="."){let numStr="",dots=0;for(;i<expr.length&&(expr[i]>="0"&&expr[i]<="9"||expr[i]===".");){if(expr[i]==="."&&(dots+=1,dots>1))return null;
-numStr+=expr[i],i+=1}if(numStr===".")return null;const num=Number(numStr);if(!Number.isFinite(num))return null;tokens.push({type:"num",value:num});
-continue}if("+-*/^()%".indexOf(ch)!==-1){tokens.push({type:"op",value:ch}),i+=1;continue}return null}if(tokens.length===0)return null;let pos=0,
-hasOp=!1,depth=0;function peek(){return pos<tokens.length?tokens[pos]:null}function consume(){const t=tokens[pos];return pos+=1,t}function parseExpr(){
-if(depth>32)return null;depth+=1;const res=parseAddSub();return depth-=1,res}function parseAddSub(){let left=parseMulDiv();if(!left)return null;
-for(;peek()&&peek().type==="op"&&(peek().value==="+"||peek().value==="-");){const op=consume().value;hasOp=!0;const right=parseMulDiv();if(!right)
-return null;let rVal=right.value;right.isPercent&&(rVal=left.value*(rVal/100));const nextVal=op==="+"?left.value+rVal:left.value-rVal;if(!Number.
-isFinite(nextVal))return null;left={value:nextVal,isPercent:!1}}return left}function resolvePct(node){return node.isPercent?node.value/100:node.
-value}function parseMulDiv(){let left=parsePow();if(!left)return null;for(;peek()&&peek().type==="op"&&(peek().value==="*"||peek().value==="\
-/");){const op=consume().value;hasOp=!0;const right=parsePow();if(!right)return null;const lv=resolvePct(left),rv=resolvePct(right);if(op===
-"/"&&rv===0)return null;const nextVal=op==="*"?lv*rv:lv/rv;if(!Number.isFinite(nextVal))return null;left={value:nextVal,isPercent:!1}}return left}
-function parsePow(){const left=parseUnary();if(!left)return null;if(peek()&&peek().type==="op"&&peek().value==="^"){consume(),hasOp=!0;const right=parsePow();
-if(!right)return null;const nextVal=Math.pow(resolvePct(left),resolvePct(right));return Number.isFinite(nextVal)?{value:nextVal,isPercent:!1}:
-null}return left}function parseUnary(){if(peek()&&peek().type==="op"&&(peek().value==="+"||peek().value==="-")){const op=consume().value;hasOp=
-!0;const inner=parseUnary();return inner?{value:op==="-"?-inner.value:inner.value,isPercent:inner.isPercent}:null}return parsePostfix()}function parsePostfix(){
-const node=parsePrimary();return node?peek()&&peek().type==="op"&&peek().value==="%"?(consume(),hasOp=!0,{value:node.value,isPercent:!0}):node:
-null}function parsePrimary(){const tok=peek();if(!tok)return null;if(tok.type==="num")return consume(),{value:tok.value,isPercent:!1};if(tok.
-type==="op"&&tok.value==="("){consume();const inner=parseExpr();return!inner||!peek()||peek().type!=="op"||peek().value!==")"?null:(consume(),
-{value:resolvePct(inner),isPercent:!1})}return null}const parsed=parseExpr();if(!parsed||pos!==tokens.length||!allowSingleNumber&&!hasOp)return null;
-const finalVal=parsed.isPercent?parsed.value/100:parsed.value;return Number.isFinite(finalVal)?{value:finalVal,text:formatCalcNumber(finalVal,
-6),hasOp,cleanExpr:expr}:null}const UNIT_CATALOG=(function(){const byKey=Object.create(null);function reg(cat,factor,ruForms,enForms,aliases){
-const def={cat,factor,ruForms,enForms};for(let i=0;i<aliases.length;i+=1){const k=aliases[i].toLowerCase();byKey[k]||(byKey[k]=[]),byKey[k].
-push(def)}}return reg("length",.001,["мм","мм","мм","мм"],["mm","mm"],["мм","миллиметр","миллиметра","миллиметр\
-ов","миллиметры","mm"]),reg("length",.01,["см","см","см","см"],["cm","cm"],["см","сантиметр","сантиметра",
-"сантиметров","сантиметры","cm"]),reg("length",.1,["дм","дм","дм","дм"],["dm","dm"],["дм","dm"]),reg("length",
-1,["м","м","м","м"],["m","m"],["м","метр","метра","метров","метры","m","meter","meters","metre","metres"]),reg("len\
-gth",1e3,["км","км","км","км"],["km","km"],["км","километр","километра","километров","километры",
-"km","kilometer","kilometers"]),reg("length",1609.344,["миля","мили","миль","миль"],["mi","mi"],["миля","мили","миль",
-"mi","mile","miles"]),reg("length",.9144,["ярд","ярда","ярдов","ярда"],["yd","yd"],["ярд","ярда","ярдов","ярды",
-"yd","yard","yards"]),reg("length",.3048,["фут","фута","футов","фута"],["ft","ft"],["фут","фута","футов","футы",
-"ft","foot","feet"]),reg("length",.0254,["дюйм","дюйма","дюймов","дюйма"],["in","in"],["дюйм","дюйма","дюймов",
-"дюймы","in","inch","inches"]),reg("mass",.001,["мг","мг","мг","мг"],["mg","mg"],["мг","миллиграмм","миллиграмма",
-"миллиграммов","миллиграммы","mg"]),reg("mass",1,["г","г","г","г"],["g","g"],["г","гр","грамм","грамма",
-"граммов","граммы","g","gram","grams"]),reg("mass",1e3,["кг","кг","кг","кг"],["kg","kg"],["кг","килограмм","\
-килограмма","килограммов","килограммы","kg","kilogram","kilograms"]),reg("mass",1e6,["т","т","т","т"],["t",
-"t"],["т","тонна","тонны","тонн","t","ton","tons"]),reg("mass",453.59237,["фунт","фунта","фунтов","фунта"],
-["lb","lbs"],["фунт","фунта","фунтов","фунты","lb","lbs","pound","pounds"]),reg("mass",28.349523125,["унция","унции",
-"унций","унции"],["oz","oz"],["унция","унции","унций","oz","ounce","ounces"]),reg("temp","c",["°C","°C","°C","°C"],
-["°C","°C"],["c","°c","с","°с","цельсий","цельсия","celsius"]),reg("temp","f",["°F","°F","°F","°F"],["°F","°F"],["\
-f","°f","ф","°ф","фаренгейт","фаренгейта","fahrenheit"]),reg("temp","k",["K","K","K","K"],["K","K"],["k","°k","к","\
-кельвин","кельвина","kelvin"]),reg("data",1,["бит","бита","бит","бит"],["bit","bits"],["бит","бита","бито\
-в","биты","bit","bits"]),reg("data",8,["Б","Б","Б","Б"],["B","B"],["б","байт","байта","байтов","байты","b","by\
-te","bytes"]),reg("data",8192,["КБ","КБ","КБ","КБ"],["KB","KB"],["кб","кбайт","kb"]),reg("data",8388608,["МБ","МБ","МБ",
-"МБ"],["MB","MB"],["мб","мбайт","mb"]),reg("data",8589934592,["ГБ","ГБ","ГБ","ГБ"],["GB","GB"],["гб","гбайт","gb"]),
-reg("data",8796093022208,["ТБ","ТБ","ТБ","ТБ"],["TB","TB"],["тб","тбайт","tb"]),reg("time",.001,["мс","мс","мс","мс"],
-["ms","ms"],["мс","ms"]),reg("time",1,["сек","сек","сек","сек"],["s","s"],["с","сек","секунда","секунды","се\
-кунд","s","sec","secs","second","seconds"]),reg("time",60,["мин","мин","мин","мин"],["min","min"],["мин","минута","\
-минуты","минут","m","min","mins","minute","minutes"]),reg("time",3600,["ч","ч","ч","ч"],["h","h"],["ч","час","часа","\
-часов","часы","h","hr","hrs","hour","hours"]),reg("time",86400,["дн","дн","дн","дн"],["d","d"],["д","дн","день","дня",
-"дней","дни","сут","суток","d","day","days"]),reg("time",604800,["нед","нед","нед","нед"],["w","w"],["нед","не\
-деля","недели","недель","w","wk","week","weeks"]),reg("speed",1,["м/с","м/с","м/с","м/с"],["m/s","m/s"],["м/с","m/\
-s","mps"]),reg("speed",1/3.6,["км/ч","км/ч","км/ч","км/ч"],["km/h","km/h"],["км/ч","km/h","kmh","kph"]),reg("speed",1609.344/
-3600,["миль/ч","миль/ч","миль/ч","миль/ч"],["mph","mph"],["миль/ч","mph"]),reg("speed",1852/3600,["узел","узла",
-"узлов","узла"],["kt","kt"],["узел","узла","узлов","узлы","узл","kt","kts","knot","knots"]),reg("volume",1,["мл",
-"мл","мл","мл"],["ml","ml"],["мл","ml"]),reg("volume",1e3,["л","л","л","л"],["l","l"],["л","литр","литра","литров",
-"литры","l","liter","liters","litre","litres"]),reg("volume",3785.411784,["галлон","галлона","галлонов","галлона"],
-["gal","gal"],["галлон","галлона","галлонов","галлоны","gal","gallon","gallons"]),reg("area",1e-4,["см²","см²",
-"см²","см²"],["cm²","cm²"],["см2","см²","cm2","cm²"]),reg("area",1,["м²","м²","м²","м²"],["m²","m²"],["м2","м²","\
-m2","m²"]),reg("area",100,["сотка","сотки","соток","сотки"],["are","are"],["сотка","сотки","соток"]),reg(
-"area",1e4,["га","га","га","га"],["ha","ha"],["га","гектар","гектара","гектаров","гектары","ha","hecta\
-re","hectares"]),reg("area",1e6,["км²","км²","км²","км²"],["km²","km²"],["км2","км²","km2","km²"]),byKey})();function formatUnitSuffix(def,num,useRu){
-if(!useRu)return Math.abs(num)===1?def.enForms[0]:def.enForms[1];const forms=def.ruForms;if(!Number.isInteger(num))return forms[3]||forms[1];
-const abs=Math.abs(Math.round(num)),mod100=abs%100,mod10=abs%10;return mod100>=11&&mod100<=14?forms[2]:mod10===1?forms[0]:mod10>=2&&mod10<=4?
-forms[1]:forms[2]}function convertTempValue(val,fromCode,toCode){let celsius=val;return fromCode==="f"?celsius=(val-32)*(5/9):fromCode==="k"&&
-(celsius=val-273.15),toCode==="c"?celsius:toCode==="f"?celsius*(9/5)+32:toCode==="k"?celsius+273.15:NaN}function evalUnitConversion(rawExpr){
-const cleaned=String(rawExpr||"").trim().replace(/°\s+/g,"°");if(!cleaned||cleaned.length>96)return null;const splitMatch=cleaned.match(/^(.+?)\s+(в|to|in|->)\s+([a-zа-яё°²0-9/]+)$/i);
-if(!splitMatch)return null;const lhs=splitMatch[1].trim(),connector=splitMatch[2].toLowerCase(),dstRaw=splitMatch[3].trim(),dstDefs=UNIT_CATALOG[dstRaw.
-toLowerCase()];if(!dstDefs||dstDefs.length===0)return null;const useRu=connector==="в"||/[а-яё]/i.test(dstRaw)||/[а-яё]/i.test(lhs),partRe=/([+-]?\d+(?:[.,]\d+)?)\s*([a-zа-яё°²0-9/]+)/gi,
+if(!allowPageContext||settings.sessionVocabulary===!1)return[];if(!ensureContextScope(target))return[];if(scanPageSessionVocabulary(target),
+!sessionVocabMap||sessionVocabMap.size===0)return[];const out=[],qLower=queryToken?String(queryToken).trim().toLowerCase():"",qNorm=qLower.indexOf(
+"ё")!==-1?qLower.replace(/ё/g,"е"):qLower;if(mode==="prefix"&&qNorm){const ch0=qNorm[0];for(const rec of sessionVocabMap.values())if(rec.
+norm[0]===ch0&&rec.norm.startsWith(qNorm)&&(out.push({word:rec.word,count:rec.count,isProper:rec.isProper}),out.length>=16))break;return out}
+if(mode==="autocorrect"&&qNorm){const qLen=qNorm.length;for(const rec of sessionVocabMap.values())if(Math.abs(rec.norm.length-qLen)<=1&&(rec.
+norm===qNorm||rec.norm[0]===qNorm[0])&&(out.push({word:rec.word,count:rec.count,isProper:rec.isProper}),out.length>=16))break;return out}if(mode===
+"next"){for(const rec of sessionVocabMap.values())if(out.push({word:rec.word,count:rec.count,isProper:rec.isProper}),out.length>=8)break;return out}
+return out}function formatCalcNumber(num,maxDecimals=6){if(!Number.isFinite(num))return"";const rounded=Object.is(num,-0)?0:Number(num.toFixed(
+maxDecimals));return Number.isFinite(rounded)?Math.abs(rounded)>=1e15||rounded!==0&&Math.abs(rounded)<1e-9?String(rounded):rounded.toFixed(maxDecimals).
+replace(/\.?0+$/,""):""}function evalArithmeticCore(rawExpr,opts={}){const allowSingleNumber=!!opts.allowSingleNumber;let expr=String(rawExpr||
+"").trim();if(!expr||expr.length>96)return null;expr=expr.replace(/[×·]/g,"*").replace(/[÷]/g,"/").replace(/[–—−]/g,"-").replace(/(\d),(\d)/g,
+"$1.$2");const pctOfMatch=expr.match(/^(.+?)%\s*(?:от|of)\s+(.+)$/i);if(pctOfMatch){const leftVal=evalArithmeticCore(pctOfMatch[1],{allowSingleNumber:!0}),
+rightVal=evalArithmeticCore(pctOfMatch[2],{allowSingleNumber:!0});if(!leftVal||!rightVal)return null;const val=leftVal.value/100*rightVal.value;
+return Number.isFinite(val)?{value:val,text:formatCalcNumber(val,6),hasOp:!0,cleanExpr:expr}:null}const tokens=[];let i=0;for(;i<expr.length;){
+const ch=expr[i];if(/\s/.test(ch)){i+=1;continue}if(ch>="0"&&ch<="9"||ch==="."){let numStr="",dots=0;for(;i<expr.length&&(expr[i]>="0"&&expr[i]<=
+"9"||expr[i]===".");){if(expr[i]==="."&&(dots+=1,dots>1))return null;numStr+=expr[i],i+=1}if(numStr===".")return null;const num=Number(numStr);
+if(!Number.isFinite(num))return null;tokens.push({type:"num",value:num});continue}if("+-*/^()%".indexOf(ch)!==-1){tokens.push({type:"op",value:ch}),
+i+=1;continue}return null}if(tokens.length===0)return null;let pos=0,hasOp=!1,depth=0;function peek(){return pos<tokens.length?tokens[pos]:null}
+function consume(){const t=tokens[pos];return pos+=1,t}function parseExpr(){if(depth>32)return null;depth+=1;const res=parseAddSub();return depth-=
+1,res}function parseAddSub(){let left=parseMulDiv();if(!left)return null;for(;peek()&&peek().type==="op"&&(peek().value==="+"||peek().value===
+"-");){const op=consume().value;hasOp=!0;const right=parseMulDiv();if(!right)return null;let rVal=right.value;right.isPercent&&(rVal=left.value*
+(rVal/100));const nextVal=op==="+"?left.value+rVal:left.value-rVal;if(!Number.isFinite(nextVal))return null;left={value:nextVal,isPercent:!1}}
+return left}function resolvePct(node){return node.isPercent?node.value/100:node.value}function parseMulDiv(){let left=parsePow();if(!left)return null;
+for(;peek()&&peek().type==="op"&&(peek().value==="*"||peek().value==="/");){const op=consume().value;hasOp=!0;const right=parsePow();if(!right)
+return null;const lv=resolvePct(left),rv=resolvePct(right);if(op==="/"&&rv===0)return null;const nextVal=op==="*"?lv*rv:lv/rv;if(!Number.isFinite(
+nextVal))return null;left={value:nextVal,isPercent:!1}}return left}function parsePow(){const left=parseUnary();if(!left)return null;if(peek()&&
+peek().type==="op"&&peek().value==="^"){consume(),hasOp=!0;const right=parsePow();if(!right)return null;const nextVal=Math.pow(resolvePct(left),
+resolvePct(right));return Number.isFinite(nextVal)?{value:nextVal,isPercent:!1}:null}return left}function parseUnary(){if(peek()&&peek().type===
+"op"&&(peek().value==="+"||peek().value==="-")){const op=consume().value;hasOp=!0;const inner=parseUnary();return inner?{value:op==="-"?-inner.
+value:inner.value,isPercent:inner.isPercent}:null}return parsePostfix()}function parsePostfix(){const node=parsePrimary();return node?peek()&&
+peek().type==="op"&&peek().value==="%"?(consume(),hasOp=!0,{value:node.value,isPercent:!0}):node:null}function parsePrimary(){const tok=peek();
+if(!tok)return null;if(tok.type==="num")return consume(),{value:tok.value,isPercent:!1};if(tok.type==="op"&&tok.value==="("){consume();const inner=parseExpr();
+return!inner||!peek()||peek().type!=="op"||peek().value!==")"?null:(consume(),{value:resolvePct(inner),isPercent:!1})}return null}const parsed=parseExpr();
+if(!parsed||pos!==tokens.length||!allowSingleNumber&&!hasOp)return null;const finalVal=parsed.isPercent?parsed.value/100:parsed.value;return Number.
+isFinite(finalVal)?{value:finalVal,text:formatCalcNumber(finalVal,6),hasOp,cleanExpr:expr}:null}const UNIT_CATALOG=(function(){const byKey=Object.
+create(null);function reg(cat,factor,ruForms,enForms,aliases){const def={cat,factor,ruForms,enForms};for(let i=0;i<aliases.length;i+=1){const k=aliases[i].
+toLowerCase();byKey[k]||(byKey[k]=[]),byKey[k].push(def)}}return reg("length",.001,["мм","мм","мм","мм"],["mm","mm"],["мм","миллим\
+етр","миллиметра","миллиметров","миллиметры","mm"]),reg("length",.01,["см","см","см","см"],["cm","\
+cm"],["см","сантиметр","сантиметра","сантиметров","сантиметры","cm"]),reg("length",.1,["дм","дм",
+"дм","дм"],["dm","dm"],["дм","dm"]),reg("length",1,["м","м","м","м"],["m","m"],["м","метр","метра","метров","метры",
+"m","meter","meters","metre","metres"]),reg("length",1e3,["км","км","км","км"],["km","km"],["км","километр","километра",
+"километров","километры","km","kilometer","kilometers"]),reg("length",1609.344,["миля","мили","миль","миль"],
+["mi","mi"],["миля","мили","миль","mi","mile","miles"]),reg("length",.9144,["ярд","ярда","ярдов","ярда"],["yd","\
+yd"],["ярд","ярда","ярдов","ярды","yd","yard","yards"]),reg("length",.3048,["фут","фута","футов","фута"],["f\
+t","ft"],["фут","фута","футов","футы","ft","foot","feet"]),reg("length",.0254,["дюйм","дюйма","дюймов","дюйма"],
+["in","in"],["дюйм","дюйма","дюймов","дюймы","in","inch","inches"]),reg("mass",.001,["мг","мг","мг","мг"],["mg",
+"mg"],["мг","миллиграмм","миллиграмма","миллиграммов","миллиграммы","mg"]),reg("mass",1,["г",
+"г","г","г"],["g","g"],["г","гр","грамм","грамма","граммов","граммы","g","gram","grams"]),reg("mass",1e3,["кг",
+"кг","кг","кг"],["kg","kg"],["кг","килограмм","килограмма","килограммов","килограммы","kg","\
+kilogram","kilograms"]),reg("mass",1e6,["т","т","т","т"],["t","t"],["т","тонна","тонны","тонн","t","ton","tons"]),reg("ma\
+ss",453.59237,["фунт","фунта","фунтов","фунта"],["lb","lbs"],["фунт","фунта","фунтов","фунты","lb","\
+lbs","pound","pounds"]),reg("mass",28.349523125,["унция","унции","унций","унции"],["oz","oz"],["унция","унции",
+"унций","oz","ounce","ounces"]),reg("temp","c",["°C","°C","°C","°C"],["°C","°C"],["c","°c","с","°с","цельсий","цельсия",
+"celsius"]),reg("temp","f",["°F","°F","°F","°F"],["°F","°F"],["f","°f","ф","°ф","фаренгейт","фаренгейта","fahre\
+nheit"]),reg("temp","k",["K","K","K","K"],["K","K"],["k","°k","к","кельвин","кельвина","kelvin"]),reg("data",1,["бит","б\
+ита","бит","бит"],["bit","bits"],["бит","бита","битов","биты","bit","bits"]),reg("data",8,["Б","Б","Б","Б"],["B",
+"B"],["б","байт","байта","байтов","байты","b","byte","bytes"]),reg("data",8192,["КБ","КБ","КБ","КБ"],["KB","KB"],
+["кб","кбайт","kb"]),reg("data",8388608,["МБ","МБ","МБ","МБ"],["MB","MB"],["мб","мбайт","mb"]),reg("data",8589934592,[
+"ГБ","ГБ","ГБ","ГБ"],["GB","GB"],["гб","гбайт","gb"]),reg("data",8796093022208,["ТБ","ТБ","ТБ","ТБ"],["TB","TB"],["тб",
+"тбайт","tb"]),reg("time",.001,["мс","мс","мс","мс"],["ms","ms"],["мс","ms"]),reg("time",1,["сек","сек","сек","сек"],
+["s","s"],["с","сек","секунда","секунды","секунд","s","sec","secs","second","seconds"]),reg("time",60,["мин","мин",
+"мин","мин"],["min","min"],["мин","минута","минуты","минут","m","min","mins","minute","minutes"]),reg("time",3600,
+["ч","ч","ч","ч"],["h","h"],["ч","час","часа","часов","часы","h","hr","hrs","hour","hours"]),reg("time",86400,["дн","\
+дн","дн","дн"],["d","d"],["д","дн","день","дня","дней","дни","сут","суток","d","day","days"]),reg("time",604800,
+["нед","нед","нед","нед"],["w","w"],["нед","неделя","недели","недель","w","wk","week","weeks"]),reg("speed",
+1,["м/с","м/с","м/с","м/с"],["m/s","m/s"],["м/с","m/s","mps"]),reg("speed",1/3.6,["км/ч","км/ч","км/ч","км/ч"],["km/h",
+"km/h"],["км/ч","km/h","kmh","kph"]),reg("speed",1609.344/3600,["миль/ч","миль/ч","миль/ч","миль/ч"],["mph","mph"],["\
+миль/ч","mph"]),reg("speed",1852/3600,["узел","узла","узлов","узла"],["kt","kt"],["узел","узла","узлов","\
+узлы","узл","kt","kts","knot","knots"]),reg("volume",1,["мл","мл","мл","мл"],["ml","ml"],["мл","ml"]),reg("volume",1e3,["л",
+"л","л","л"],["l","l"],["л","литр","литра","литров","литры","l","liter","liters","litre","litres"]),reg("volume",3785.411784,
+["галлон","галлона","галлонов","галлона"],["gal","gal"],["галлон","галлона","галлонов","гал\
+лоны","gal","gallon","gallons"]),reg("area",1e-4,["см²","см²","см²","см²"],["cm²","cm²"],["см2","см²","cm2","cm²"]),
+reg("area",1,["м²","м²","м²","м²"],["m²","m²"],["м2","м²","m2","m²"]),reg("area",100,["сотка","сотки","соток","\
+сотки"],["are","are"],["сотка","сотки","соток"]),reg("area",1e4,["га","га","га","га"],["ha","ha"],["га","гекта\
+р","гектара","гектаров","гектары","ha","hectare","hectares"]),reg("area",1e6,["км²","км²","км²","км²"],["\
+km²","km²"],["км2","км²","km2","km²"]),byKey})();function formatUnitSuffix(def,num,useRu){if(!useRu)return Math.abs(num)===1?def.enForms[0]:
+def.enForms[1];const forms=def.ruForms;if(!Number.isInteger(num))return forms[3]||forms[1];const abs=Math.abs(Math.round(num)),mod100=abs%100,
+mod10=abs%10;return mod100>=11&&mod100<=14?forms[2]:mod10===1?forms[0]:mod10>=2&&mod10<=4?forms[1]:forms[2]}function convertTempValue(val,fromCode,toCode){
+let celsius=val;return fromCode==="f"?celsius=(val-32)*(5/9):fromCode==="k"&&(celsius=val-273.15),toCode==="c"?celsius:toCode==="f"?celsius*
+(9/5)+32:toCode==="k"?celsius+273.15:NaN}function evalUnitConversion(rawExpr){const cleaned=String(rawExpr||"").trim().replace(/°\s+/g,"°");
+if(!cleaned||cleaned.length>96)return null;const splitMatch=cleaned.match(/^(.+?)\s+(в|to|in|->)\s+([a-zа-яё°²0-9/]+)$/i);if(!splitMatch)
+return null;const lhs=splitMatch[1].trim(),connector=splitMatch[2].toLowerCase(),dstRaw=splitMatch[3].trim(),dstDefs=UNIT_CATALOG[dstRaw.toLowerCase()];
+if(!dstDefs||dstDefs.length===0)return null;const useRu=connector==="в"||/[а-яё]/i.test(dstRaw)||/[а-яё]/i.test(lhs),partRe=/([+-]?\d+(?:[.,]\d+)?)\s*([a-zа-яё°²0-9/]+)/gi,
 parts=[];let consumed="",pm;for(;(pm=partRe.exec(lhs))!==null;)parts.push({num:Number(pm[1].replace(",",".")),unit:pm[2].toLowerCase()}),consumed+=
 pm[0];const lhsNoSpaces=lhs.replace(/\s+/g,""),consumedNoSpaces=consumed.replace(/\s+/g,"");if(parts.length>=2&&lhsNoSpaces===consumedNoSpaces){
 for(let d=0;d<dstDefs.length;d+=1){const dstDef=dstDefs[d];if(dstDef.cat==="temp")continue;let baseSum=0,allOk=!0;for(let p=0;p<parts.length;p+=
@@ -720,7 +732,7 @@ word[0].toUpperCase()+word.slice(1):word}function getFieldSignature(target,wordI
 collapsed||range.startContainer===range.endContainer&&range.startContainer.nodeType===3)}function canReplaceInput(el,replacement,start,end){
 return!(el.maxLength>=0&&el.value.length-(end-start)+replacement.length>el.maxLength)}function dispatchInputEvent(el,data,inputType){try{el.
 dispatchEvent(new InputEvent("input",{bubbles:!0,composed:!0,cancelable:!1,inputType:inputType||"insertReplacementText",data:data||""}))}catch{
-el.dispatchEvent(new Event("input",{bubbles:!0,composed:!0}))}}const inputHistory=new WeakMap;function restoreInputSelection(el,type){const edit=inputHistory.
+el.dispatchEvent(new Event("input",{bubbles:!0,composed:!0}))}}let inputHistory=new WeakMap;function restoreInputSelection(el,type){const edit=inputHistory.
 get(el);edit&&(type==="historyUndo"&&el.value===edit.before?el.setSelectionRange(edit.start,edit.end,edit.direction):type==="historyRedo"&&el.
 value===edit.after?el.setSelectionRange(edit.caret,edit.caret):inputHistory.delete(el))}function replaceInputFieldText(el,replacement,start,end,nextCaretOverride){
 if(!canReplaceInput(el,replacement,start,end))return!1;isProgrammaticEdit=!0;try{const proto=(el.tagName||"").toUpperCase()==="TEXTAREA"&&typeof HTMLTextAreaElement<
@@ -2117,37 +2129,39 @@ null;if(type==="insertText"&&manualChars(event.data))if(matching&&before.pair){c
 null&&!selected&&type.endsWith("Backward")?start-removed:start;recordManualEdit(target,pos,removed,"")}else if(matching&&before.length!=null){
 const delta=speedLength(target)-before.length,change=speedRangeChange(speedRanges(target),start,selected,delta+selected);excludeSpeedEdit(target,
 delta,change)}else type!=="insertFromComposition"&&(speedLast=null,speedEdits.delete(target.el))}function sendBackgroundMessage(payload,callback){
-if(typeof chrome>"u"||!chrome.runtime||!chrome.runtime.sendMessage){callback(null);return}try{chrome.runtime.sendMessage(payload,response=>{
-if(chrome.runtime.lastError){callback(null);return}callback(response||null)})}catch{callback(null)}}function flushClientLatency(){if(latencyFlushTimer&&
-(clearTimeout(latencyFlushTimer),latencyFlushTimer=null),pendingLatencySamples.length===0){pendingLatencySumMs=0,pendingLatencyCount=0;return}
-const entries=pendingLatencySamples.slice();pendingLatencySamples=[],pendingLatencySumMs=0,pendingLatencyCount=0,sendBackgroundMessage({type:"\
-T9_REPORT_LATENCY",entries},()=>{})}function reportClientLatency(ms,msgType,stage="client"){if(!(!Number.isFinite(ms)||ms<0||ms>6e4)){if(stage===
-"client"&&(pendingLatencySumMs+=ms,pendingLatencyCount+=1),pendingLatencySamples.push({stage:stage==="render"?"render":"client",ms,msgType:msgType||
-""}),pendingLatencySamples.length>=8){flushClientLatency();return}latencyFlushTimer||(latencyFlushTimer=setTimeout(()=>{latencyFlushTimer=null,
-flushClientLatency()},1500))}}function reportRenderLatency(renderStartMs,msgType){if(Number.isFinite(renderStartMs))if(typeof requestAnimationFrame==
-"function")requestAnimationFrame(()=>{const dt=performance.now()-renderStartMs;Number.isFinite(dt)&&dt>=0&&dt<6e4&&reportClientLatency(dt,msgType,
-"render")});else{const dt=performance.now()-renderStartMs;Number.isFinite(dt)&&dt>=0&&dt<6e4&&reportClientLatency(dt,msgType,"render")}}let visibleView=null,
-viewTimer=null;function reportView(surface,event){sendBackgroundMessage({type:"T9_RECORD_USAGE_EVENT",kind:"suggestion_view",surface,event},
-()=>{})}function finishSuggestionView(event){if(!visibleView)return;clearTimeout(viewTimer);const cur=visibleView;visibleView=null,reportView(
-cur.surface,cur.typing?"continued":event)}function continueSuggestionView(){visibleView&&(visibleView.typing=!0,clearTimeout(viewTimer),viewTimer=
-setTimeout(()=>finishSuggestionView("continued"),450))}function observeSuggestionView(target,info){const first=suggestions[0],request=activeUsagePopup;
-!first||!request||!popupEl||!isOpen||requestAnimationFrame(()=>{if(request!==activeUsagePopup||!isOpen||!isTargetFocused(target)||document.hidden||
-!popupEl||!popupEl.classList.contains("is-open"))return;const rect=popupEl.getBoundingClientRect();if(!rect.width||!rect.height||rect.right<=
-0||rect.bottom<=0||rect.left>=window.innerWidth||rect.top>=window.innerHeight)return;const surface=popupEl.getAttribute("data-ghost-mode")||
-"popup";if(visibleView&&visibleView.el===target.el&&visibleView.start===info.start&&visibleView.first===first&&visibleView.surface===surface){
-clearTimeout(viewTimer),visibleView.typing=!1;return}finishSuggestionView("closed"),visibleView={el:target.el,start:info.start,first,surface,
-typing:!1},reportView(surface,"shown")})}function markUsagePopupShown(target,wordInfo,mode){if(!target||!target.el||!wordInfo||isSensitiveField(
-target.el))return;const sig=mode==="next"?`${target.kind}:${wordInfo.start}:n:${wordInfo.prevWord||wordInfo.prevPunct||""}`:`${target.kind}:${wordInfo.
-start}:p`;activeUsagePopup&&activeUsagePopup.el===target.el&&activeUsagePopup.sig===sig||(activeUsagePopup&&!activeUsagePopup.accepted&&!activeUsagePopup.
-dismissed&&(activeUsagePopup.dismissed=!0,sendBackgroundMessage({type:"T9_RECORD_USAGE_EVENT",kind:"suggestion_dismissed"},()=>{})),activeUsagePopup=
-{sig,el:target.el,accepted:!1,dismissed:!1},sendBackgroundMessage({type:"T9_RECORD_USAGE_EVENT",kind:"suggestion_shown"},()=>{}))}function markUsagePopupClosed(){
-if(visibleView&&!visibleView.typing&&finishSuggestionView("closed"),!activeUsagePopup)return;const cur=activeUsagePopup;activeUsagePopup=null,
-!cur.accepted&&!cur.dismissed&&(cur.dismissed=!0,sendBackgroundMessage({type:"T9_RECORD_USAGE_EVENT",kind:"suggestion_dismissed"},()=>{}))}function getCursorContextSnapshot(target){
-if(!target||!target.el)return null;if(target.kind==="input"){const el=target.el;if(el.selectionStart!==el.selectionEnd)return null;const pos=typeof el.
-selectionStart=="number"?el.selectionStart:0,val=el.value||"";return`in:${pos}:${val.slice(Math.max(0,pos-64),pos)}`}const sel=getSelectionForNode(
-target.el);if(!sel||sel.rangeCount===0||!sel.isCollapsed)return null;const caretRange=editorRange(target.el,sel);return target.el.contains(caretRange.
-startContainer)?`ce:${collectBackwardSegments(target.el,caretRange,64).map(s=>s.text).join("")}`:null}function captureEditContext(target){const el=target.
-el;if(target.kind==="input"){const{value,selectionStart,selectionEnd}=el;return()=>isTargetFocused(target)&&el.value===value&&el.selectionStart===
+if(!settingsReady||!disclosureToken)return;const generation=disclosureGeneration;if(payload.disclosureToken=disclosureToken,typeof chrome>"u"||
+!chrome.runtime||!chrome.runtime.sendMessage){callback(null);return}try{chrome.runtime.sendMessage(payload,response=>{if(generation===disclosureGeneration){
+if(response?.reason==="disclosure_required"){stopEditor();return}if(chrome.runtime.lastError){callback(null);return}callback(response||null)}})}catch{
+callback(null)}}function flushClientLatency(){if(latencyFlushTimer&&(clearTimeout(latencyFlushTimer),latencyFlushTimer=null),pendingLatencySamples.
+length===0){pendingLatencySumMs=0,pendingLatencyCount=0;return}const entries=pendingLatencySamples.slice();pendingLatencySamples=[],pendingLatencySumMs=
+0,pendingLatencyCount=0,sendBackgroundMessage({type:"T9_REPORT_LATENCY",entries},()=>{})}function reportClientLatency(ms,msgType,stage="clie\
+nt"){if(!(!Number.isFinite(ms)||ms<0||ms>6e4)){if(stage==="client"&&(pendingLatencySumMs+=ms,pendingLatencyCount+=1),pendingLatencySamples.push(
+{stage:stage==="render"?"render":"client",ms,msgType:msgType||""}),pendingLatencySamples.length>=8){flushClientLatency();return}latencyFlushTimer||
+(latencyFlushTimer=setTimeout(()=>{latencyFlushTimer=null,flushClientLatency()},1500))}}function reportRenderLatency(renderStartMs,msgType){
+if(Number.isFinite(renderStartMs))if(typeof requestAnimationFrame=="function")editorFrame(()=>{const dt=performance.now()-renderStartMs;Number.
+isFinite(dt)&&dt>=0&&dt<6e4&&reportClientLatency(dt,msgType,"render")});else{const dt=performance.now()-renderStartMs;Number.isFinite(dt)&&dt>=
+0&&dt<6e4&&reportClientLatency(dt,msgType,"render")}}let visibleView=null,viewTimer=null;function reportView(surface,event){sendBackgroundMessage(
+{type:"T9_RECORD_USAGE_EVENT",kind:"suggestion_view",surface,event},()=>{})}function finishSuggestionView(event){if(!visibleView)return;clearTimeout(
+viewTimer);const cur=visibleView;visibleView=null,reportView(cur.surface,cur.typing?"continued":event)}function continueSuggestionView(){visibleView&&
+(visibleView.typing=!0,clearTimeout(viewTimer),viewTimer=setTimeout(()=>finishSuggestionView("continued"),450))}function observeSuggestionView(target,info){
+const first=suggestions[0],request=activeUsagePopup;!first||!request||!popupEl||!isOpen||editorFrame(()=>{if(request!==activeUsagePopup||!isOpen||
+!isTargetFocused(target)||document.hidden||!popupEl||!popupEl.classList.contains("is-open"))return;const rect=popupEl.getBoundingClientRect();
+if(!rect.width||!rect.height||rect.right<=0||rect.bottom<=0||rect.left>=window.innerWidth||rect.top>=window.innerHeight)return;const surface=popupEl.
+getAttribute("data-ghost-mode")||"popup";if(visibleView&&visibleView.el===target.el&&visibleView.start===info.start&&visibleView.first===first&&
+visibleView.surface===surface){clearTimeout(viewTimer),visibleView.typing=!1;return}finishSuggestionView("closed"),visibleView={el:target.el,
+start:info.start,first,surface,typing:!1},reportView(surface,"shown")})}function markUsagePopupShown(target,wordInfo,mode){if(!target||!target.
+el||!wordInfo||isSensitiveField(target.el))return;const sig=mode==="next"?`${target.kind}:${wordInfo.start}:n:${wordInfo.prevWord||wordInfo.
+prevPunct||""}`:`${target.kind}:${wordInfo.start}:p`;activeUsagePopup&&activeUsagePopup.el===target.el&&activeUsagePopup.sig===sig||(activeUsagePopup&&
+!activeUsagePopup.accepted&&!activeUsagePopup.dismissed&&(activeUsagePopup.dismissed=!0,sendBackgroundMessage({type:"T9_RECORD_USAGE_EVENT",
+kind:"suggestion_dismissed"},()=>{})),activeUsagePopup={sig,el:target.el,accepted:!1,dismissed:!1},sendBackgroundMessage({type:"T9_RECORD_US\
+AGE_EVENT",kind:"suggestion_shown"},()=>{}))}function markUsagePopupClosed(){if(visibleView&&!visibleView.typing&&finishSuggestionView("clos\
+ed"),!activeUsagePopup)return;const cur=activeUsagePopup;activeUsagePopup=null,!cur.accepted&&!cur.dismissed&&(cur.dismissed=!0,sendBackgroundMessage(
+{type:"T9_RECORD_USAGE_EVENT",kind:"suggestion_dismissed"},()=>{}))}function getCursorContextSnapshot(target){if(!target||!target.el)return null;
+if(target.kind==="input"){const el=target.el;if(el.selectionStart!==el.selectionEnd)return null;const pos=typeof el.selectionStart=="number"?
+el.selectionStart:0,val=el.value||"";return`in:${pos}:${val.slice(Math.max(0,pos-64),pos)}`}const sel=getSelectionForNode(target.el);if(!sel||
+sel.rangeCount===0||!sel.isCollapsed)return null;const caretRange=editorRange(target.el,sel);return target.el.contains(caretRange.startContainer)?
+`ce:${collectBackwardSegments(target.el,caretRange,64).map(s=>s.text).join("")}`:null}function captureEditContext(target){const el=target.el;
+if(target.kind==="input"){const{value,selectionStart,selectionEnd}=el;return()=>isTargetFocused(target)&&el.value===value&&el.selectionStart===
 selectionStart&&el.selectionEnd===selectionEnd}const sel=getSelectionForNode(el);if(!sel||!sel.rangeCount)return()=>!1;const{startContainer,
 startOffset,endContainer,endOffset}=editorRange(el,sel),text=el.textContent;return()=>{const current=getSelectionForNode(el);if(!isTargetFocused(
 target)||!current||!current.rangeCount||el.textContent!==text)return!1;const range=editorRange(el,current);return range.startContainer===startContainer&&
@@ -2508,7 +2522,7 @@ null,lastCompletedByT9Sig=null,sendBackgroundMessage({type:"T9_ROLLBACK_SELECTIO
 prevWord||null,prev2Word:rec.prev2Word||null},()=>{}),debugLog("Откат обучения принятой подсказки (Backspace)"),
 !0}function rememberPunctuationUndo(edit){const previous=punctuationExceptions.get(edit.el)||[];punctuationExceptions.set(edit.el,previous.concat(
 edit.punctuationSignatures).slice(-32)),cancelPendingLateEdit(edit.punctuationMetricId),sendBackgroundMessage({type:"T9_RECORD_USAGE_EVENT",
-kind:"punctuation_undone",id:edit.punctuationMetricId,rule:edit.punctuationRule},()=>{})}const punctuationHistory=new WeakMap;function observePunctuationUndo(target){
+kind:"punctuation_undone",id:edit.punctuationMetricId,rule:edit.punctuationRule},()=>{})}let punctuationHistory=new WeakMap;function observePunctuationUndo(target){
 if(!target)return;const edit=lastAutocorrect||punctuationHistory.get(target.el);if(!(!edit||!edit.isComma||target.el!==edit.el)){if(target.kind===
 "input"){const unit=inputHistory.get(target.el);if(!unit||target.el.value!==unit.before||unit.start!==edit.start+edit.originalWord.length)return}else{
 const sel=getSelectionForNode(edit.el);if(!sel||!sel.rangeCount)return;const range=sel.getRangeAt(0);if(!edit.el.contains(range.endContainer))
@@ -2553,7 +2567,7 @@ target.el);return undoneSignature=isComma&&commaUndoSig?commaUndoSig:ceToken?get
 TOCORRECT_UNDO",id:undoLogId,actionId:undoActionId,original:originalWord,replaced:replacedWord,reason:undoReason},res=>{!options.skipAdaptiveToast&&
 settings.adaptiveAutocorrect!==!1&&settings.showAutocorrectToast&&res&&res.adaptive&&res.adaptive.suppressedNow&&showStatusToast("Замена отк\
 лючена",1600)}),!wasSnippet&&!isComma&&settings.learnOnUndo&&sendBackgroundMessage({type:"T9_LEARN_WORD",word:originalWord,source:"und\
-o"},()=>{}),!0}return!1}function refreshAfterRender(target){const generation=++latestRequestId;requestAnimationFrame(()=>{generation===latestRequestId&&
+o"},()=>{}),!0}return!1}function refreshAfterRender(target){const generation=++latestRequestId;editorFrame(()=>{generation===latestRequestId&&
 !composing&&isTargetFocused(target)&&(pendingContinuation=null,updateForTarget(target,{ignoreDismissed:!0}))})}let pendingContinuation=null;
 function captureContinuation(event){if(event.isTrusted===!1||isProgrammaticEdit||composing||event.isComposing||isFromOwnHost(event)||event.inputType===
 "insertCompositionText"||event.inputType==="insertFromComposition"||(pendingContinuation=null,!isOpen||currentMode!=="prefix"||selectedIndex!==
@@ -2561,8 +2575,8 @@ function captureContinuation(event){if(event.isTrusted===!1||isProgrammaticEdit|
 "compositionstart"&&event.inputType!=="insertText"))return;const{el,kind}=activeTarget;if(previewOnly(el)||!suggestionContext())return;const text=kind===
 "input"?el.value:el.textContent;if(!(!text.endsWith(lastRenderedPrefix)||kind==="input"&&el.selectionStart!==text.length)&&(pendingContinuation=
 {el,text,prefix:lastRenderedPrefix,word:suggestions[0],source:suggestionSources[0]},event.type==="beforeinput")){const pending=pendingContinuation;
-requestAnimationFrame(()=>{pendingContinuation===pending&&(pendingContinuation=null)})}}function handlePreviewInput(event){if(isProgrammaticEdit||
-composing||event.isComposing)return;const node=getEventTarget(event);if(!previewOnly(node)||!isExtensionActiveOnSite(node))return;const target=resolveEditableTarget(
+editorFrame(()=>{pendingContinuation===pending&&(pendingContinuation=null)})}}function handlePreviewInput(event){if(isProgrammaticEdit||composing||
+event.isComposing)return;const node=getEventTarget(event);if(!previewOnly(node)||!isExtensionActiveOnSite(node))return;const target=resolveEditableTarget(
 node);target&&(hidePopup(!0),refreshAfterRender(target))}function handleInput(event){if(isProgrammaticEdit||isFromOwnHost(event)||(["insertT\
 ext","insertCompositionText","insertFromComposition"].includes(event.inputType)||(layoutEpoch+=1),checkSpaNavigation(),suggestionContext&&event.
 inputType==="insertText"&&!event.isComposing&&continueSuggestionView(),suggestionContext&&hidePopup(!0),event.isComposing||composing))return;
@@ -2691,17 +2705,17 @@ ft"||key==="Control"||key==="Meta")){updateSelectionToolbar(target);return}event
 target)&&(key==="ArrowLeft"||key==="ArrowRight"||key==="Home"||key==="End")&&updateForTarget(target))}function handleMouseUp(event){if(isFromOwnHost(
 event))return;checkSpaNavigation();const rawNode=getEventTarget(event);if(rawNode&&isPrivateContextBranch(rawNode)){resetRuntimeState();return}
 const directTarget=resolveEditableTarget(rawNode);if(!directTarget){const activeFallback=resolveEditableTarget(getDeepActiveElement());if(activeFallback&&
-isExtensionActiveOnSite(activeFallback.el)){lastAutocorrect=null,lastAcceptedSuggestion=null,requestAnimationFrame(()=>{isTargetFocused(activeFallback)&&
+isExtensionActiveOnSite(activeFallback.el)){lastAutocorrect=null,lastAcceptedSuggestion=null,editorFrame(()=>{isTargetFocused(activeFallback)&&
 isExtensionActiveOnSite(activeFallback.el)?updateSelectionToolbar(activeFallback)||hidePopup():(hidePopup(),hideSelectionToolbar())});return}
 hidePopup(),hideSelectionToolbar();return}const target=directTarget;if(!isExtensionActiveOnSite(target.el)){hidePopup(),hideSelectionToolbar();
-return}lastAutocorrect=null,lastAcceptedSuggestion=null,requestAnimationFrame(()=>{if(isTargetFocused(target)&&isExtensionActiveOnSite(target.
-el)){if(updateSelectionToolbar(target))return;updateForTarget(target,{ignoreDismissed:!0})}})}function handleFocusOut(event){isFromOwnHost(event)||
-(pendingContinuation=null,finishSuggestionView("closed"),composing=!1,suggestionContext&&hidePopup(!0),requestAnimationFrame(()=>{const activeFocused=activeTarget&&
-isTargetFocused(activeTarget),selFocused=selToolbarTarget&&isTargetFocused(selToolbarTarget);selFocused||hideSelectionToolbar(),activeFocused||
-(selFocused||resetContextPrivacyState(),selFocused||stopWatchingTargetAttributes(),latestRequestId+=1,layoutEpoch+=1,latestAutocorrectRequestId+=
-1,pendingAutoTrigger=null,mirrorStyleCache=null,dismissedSignature=null,lastAutocorrect=null,lastAcceptedSuggestion=null,flushClientLatency(),
-flushTypingStats(!0),hideAutocorrectToast(!0),hidePopup())}))}function handleImmediateDismiss(){performance.now()<ignoreScrollUntil||(latestRequestId+=
-1,layoutEpoch+=1,latestAutocorrectRequestId+=1,pendingAutoTrigger=null,hidePopup(!0),hideAutocorrectToast(!0),hideSelectionToolbar(!0))}function isInternalTargetScroll(scrollTarget){
+return}lastAutocorrect=null,lastAcceptedSuggestion=null,editorFrame(()=>{if(isTargetFocused(target)&&isExtensionActiveOnSite(target.el)){if(updateSelectionToolbar(
+target))return;updateForTarget(target,{ignoreDismissed:!0})}})}function handleFocusOut(event){isFromOwnHost(event)||(pendingContinuation=null,
+finishSuggestionView("closed"),composing=!1,suggestionContext&&hidePopup(!0),editorFrame(()=>{const activeFocused=activeTarget&&isTargetFocused(
+activeTarget),selFocused=selToolbarTarget&&isTargetFocused(selToolbarTarget);selFocused||hideSelectionToolbar(),activeFocused||(selFocused||
+resetContextPrivacyState(),selFocused||stopWatchingTargetAttributes(),latestRequestId+=1,layoutEpoch+=1,latestAutocorrectRequestId+=1,pendingAutoTrigger=
+null,mirrorStyleCache=null,dismissedSignature=null,lastAutocorrect=null,lastAcceptedSuggestion=null,flushClientLatency(),flushTypingStats(!0),
+hideAutocorrectToast(!0),hidePopup())}))}function handleImmediateDismiss(){performance.now()<ignoreScrollUntil||(latestRequestId+=1,layoutEpoch+=
+1,latestAutocorrectRequestId+=1,pendingAutoTrigger=null,hidePopup(!0),hideAutocorrectToast(!0),hideSelectionToolbar(!0))}function isInternalTargetScroll(scrollTarget){
 if(!scrollTarget||scrollTarget===document||scrollTarget===window||scrollTarget===document.documentElement||scrollTarget===document.body||scrollTarget.
 nodeType!==1)return!1;const matchesEl=el=>!!(el&&(el===scrollTarget||typeof el.contains=="function"&&el.contains(scrollTarget)));if(matchesEl(
 activeTarget&&activeTarget.el)||matchesEl(selToolbarTarget&&selToolbarTarget.el)||matchesEl(pendingAutoTrigger&&pendingAutoTrigger.el))return!0;
@@ -2714,7 +2728,7 @@ ghostField=el,typeof ResizeObserver=="function"){const reposition=()=>{ghostFiel
 ghostObserver=new ResizeObserver(reposition),ghostObserver.observe(el),ghostStyleObserver=new MutationObserver(reposition);for(let node=ghostParent(
 el);node;node=ghostParent(node))ghostObserver.observe(node),ghostStyleObserver.observe(node,{attributes:!0,attributeFilter:["style","class"]})}
 for(let root=el.getRootNode?.();root?.host;root=root.host.getRootNode())root.addEventListener("scroll",handleScrollEvent,{capture:!0,passive:!0}),
-ghostRoots.push(root)}}function scheduleReposition(){if(scrollRepositionRaf||typeof requestAnimationFrame!="function")return;let ran=!1;const id=requestAnimationFrame(
+ghostRoots.push(root)}}function scheduleReposition(){if(scrollRepositionRaf||typeof requestAnimationFrame!="function")return;let ran=!1;const id=editorFrame(
 ()=>{ran=!0,scrollRepositionRaf=0,isOpen&&activeTarget&&isTargetFocused(activeTarget)&&positionPopup(activeTarget,null),selToolbarOpen&&selToolbarTarget&&
 isTargetFocused(selToolbarTarget)&&updateSelectionToolbar(selToolbarTarget)});ran||(scrollRepositionRaf=id||0)}function handleScrollEvent(event){
 if(!ghostField&&performance.now()<ignoreScrollUntil)return;const scrollTarget=event?getEventTarget(event)||event.target:null;if(isInternalTargetScroll(
@@ -2723,29 +2737,30 @@ scrollTarget)||ghostField&&scrollTarget?.nodeType===1){scheduleReposition();retu
 !0),hideAutocorrectToast(!0),hideSelectionToolbar(!0)}function handleCompositionEnd(event){composing=!1;const session=speedComposition;if(speedComposition=
 null,event.isTrusted===!1||isProgrammaticEdit||isFromOwnHost(event))return;const rawNode=getEventTarget(event),target=resolveEventEditableTarget(
 rawNode);!target||!isExtensionActiveOnSite(target.el)||(session&&session.el===target.el&&event.data&&recordManualEdit(target,session.start,session.
-selected,event.data),refreshAfterRender(target))}function activateRuntime(){if(!runtimeActivated){runtimeActivated=!0,initSettingsSync(),typeof document.
-removeEventListener=="function"&&(document.removeEventListener("focusin",handleFocusInBootstrap,!0),document.removeEventListener("input",handleInputBootstrap,
-!0)),document.addEventListener("focusin",event=>{if(isFromOwnHost(event))return;checkSpaNavigation();const rawNode=getEventTarget(event),target=resolveEventEditableTarget(
-rawNode);target&&isExtensionActiveOnSite(target.el)?(contextScopeEl!==target.el&&resetContextPrivacyState(target.el),watchTargetAttributes(target.
-el)):resetRuntimeState()},!0),document.addEventListener("beforeinput",captureSpeedBefore,!0),document.addEventListener("beforeinput",captureContinuation,
-!0),document.addEventListener("beforeinput",handlePreviewInput,!0),document.addEventListener("input",handleInput,!0),document.addEventListener(
-"compositionstart",event=>{event.isTrusted!==!1&&(captureContinuation(event),captureSpeedBefore(event),speedComposition=speedBefore,speedBefore=
-null,composing=!0,latestRequestId+=1,latestAutocorrectRequestId+=1,pendingAutoTrigger=null,hidePopup(!0))},!0),document.addEventListener("se\
-lectionchange",()=>{if(isProgrammaticEdit||!suggestionContext||suggestionContext())return;hidePopup(!0);const el=getDeepActiveElement();if(!composing&&
-el?.classList?.contains("ProseMirror")){const sel=getSelectionForNode(el);sel?.rangeCount&&sel.isCollapsed&&el.contains(sel.focusNode)&&sel.
-focusNode.nodeType===1&&editorRange(el,sel).startContainer.nodeType===3&&refreshAfterRender({kind:"contenteditable",el})}},!0),document.addEventListener(
-"compositionend",handleCompositionEnd,!0),document.addEventListener("keydown",handleKeyDown,!0),document.addEventListener("keyup",handleKeyUp,
-!0),document.addEventListener("mouseup",handleMouseUp,!0),document.addEventListener("focusout",handleFocusOut,!0),document.addEventListener(
-"visibilitychange",()=>{document.hidden&&(resetContextPrivacyState(),lastAutocorrect=null,flushClientLatency(),flushTypingStats(!0),handleImmediateDismiss())}),
-window.addEventListener("popstate",checkSpaNavigation),window.addEventListener("hashchange",checkSpaNavigation);try{typeof navigation<"u"&&navigation&&
-typeof navigation.addEventListener=="function"&&navigation.addEventListener("currententrychange",checkSpaNavigation)}catch{}window.addEventListener(
-"blur",()=>{resetContextPrivacyState(),lastAutocorrect=null,lastAcceptedSuggestion=null,flushClientLatency(),flushTypingStats(!0),handleImmediateDismiss()}),
-window.addEventListener("scroll",handleScrollEvent,{capture:!0,passive:!0}),window.addEventListener("resize",()=>{mirrorStyleCache=null,ghostField?
-scheduleReposition():handleImmediateDismiss()},{passive:!0}),window.visualViewport?.addEventListener?.("resize",scheduleReposition,{passive:!0}),
-window.visualViewport?.addEventListener?.("scroll",scheduleReposition,{passive:!0}),debugLog("Ленивая инициализация: настройки и обработчики\
- ввода активированы при первом фокусе")}}function handleFocusInBootstrap(event){if(runtimeActivated||isFromOwnHost(
-event))return;const rawNode=getEventTarget(event),target=resolveEventEditableTarget(rawNode);target&&(activateRuntime(),watchTargetAttributes(
-target.el))}function handleInputBootstrap(event){if(runtimeActivated||isFromOwnHost(event))return;const rawNode=getEventTarget(event);resolveEventEditableTarget(
-rawNode)&&(activateRuntime(),handleInput(event))}document.addEventListener("focusin",handleFocusInBootstrap,!0),document.addEventListener("i\
-nput",handleInputBootstrap,!0);const initialFocusedEl=getDeepActiveElement(),initialTarget=initialFocusedEl?resolveEditableTarget(initialFocusedEl):
-null;initialTarget&&(activateRuntime(),watchTargetAttributes(initialTarget.el))})();
+selected,event.data),refreshAfterRender(target))}function activateRuntime(){if(runtimeActivated)return;runtimeActivated=!0,initSettingsSync(),
+typeof document.removeEventListener=="function"&&(document.removeEventListener("focusin",handleFocusInBootstrap,!0),document.removeEventListener(
+"input",handleInputBootstrap,!0));function listen(source,event,callback,options){source?.addEventListener?.(event,e=>{settingsReady?callback(
+e):checkingDisclosure&&event==="input"&&(pendingPolicyRefresh=!0)},options)}listen(document,"focusin",event=>{if(isFromOwnHost(event))return;
+checkSpaNavigation();const rawNode=getEventTarget(event),target=resolveEventEditableTarget(rawNode);target&&isExtensionActiveOnSite(target.el)?
+(contextScopeEl!==target.el&&resetContextPrivacyState(target.el),watchTargetAttributes(target.el)):resetRuntimeState()},!0),listen(document,
+"beforeinput",captureSpeedBefore,!0),listen(document,"beforeinput",captureContinuation,!0),listen(document,"beforeinput",handlePreviewInput,
+!0),listen(document,"input",handleInput,!0),listen(document,"compositionstart",event=>{event.isTrusted!==!1&&(captureContinuation(event),captureSpeedBefore(
+event),speedComposition=speedBefore,speedBefore=null,composing=!0,latestRequestId+=1,latestAutocorrectRequestId+=1,pendingAutoTrigger=null,hidePopup(
+!0))},!0),listen(document,"selectionchange",()=>{if(isProgrammaticEdit||!suggestionContext||suggestionContext())return;hidePopup(!0);const el=getDeepActiveElement();
+if(!composing&&el?.classList?.contains("ProseMirror")){const sel=getSelectionForNode(el);sel?.rangeCount&&sel.isCollapsed&&el.contains(sel.focusNode)&&
+sel.focusNode.nodeType===1&&editorRange(el,sel).startContainer.nodeType===3&&refreshAfterRender({kind:"contenteditable",el})}},!0),listen(document,
+"compositionend",handleCompositionEnd,!0),listen(document,"keydown",handleKeyDown,!0),listen(document,"keyup",handleKeyUp,!0),listen(document,
+"mouseup",handleMouseUp,!0),listen(document,"focusout",handleFocusOut,!0),listen(document,"visibilitychange",()=>{document.hidden&&(resetContextPrivacyState(),
+lastAutocorrect=null,flushClientLatency(),flushTypingStats(!0),handleImmediateDismiss())}),window.addEventListener("pagehide",e=>{e.persisted&&
+stopEditor()}),window.addEventListener("pageshow",e=>{e.persisted&&checkDisclosure()}),listen(window,"popstate",checkSpaNavigation),listen(window,
+"hashchange",checkSpaNavigation);try{typeof navigation<"u"&&navigation&&typeof navigation.addEventListener=="function"&&listen(navigation,"c\
+urrententrychange",checkSpaNavigation)}catch{}listen(window,"blur",()=>{resetContextPrivacyState(),lastAutocorrect=null,lastAcceptedSuggestion=
+null,flushClientLatency(),flushTypingStats(!0),handleImmediateDismiss()}),listen(window,"scroll",handleScrollEvent,{capture:!0,passive:!0}),
+listen(window,"resize",()=>{mirrorStyleCache=null,ghostField?scheduleReposition():handleImmediateDismiss()},{passive:!0}),listen(window.visualViewport,
+"resize",scheduleReposition,{passive:!0}),listen(window.visualViewport,"scroll",scheduleReposition,{passive:!0}),debugLog("Ленивая инициализ\
+ация: настройки и обработчики ввода активированы при первом фокусе")}function potentialEditor(el){
+return el&&(el.tagName==="INPUT"||el.tagName==="TEXTAREA"||el.isContentEditable||el.getAttribute?.("contenteditable")==="true")}function handleFocusInBootstrap(event){
+if(!(runtimeActivated||!potentialEditor(getEventTarget(event)))&&(activateRuntime(),settingsReady)){const target=resolveEventEditableTarget(
+getEventTarget(event));target&&isExtensionActiveOnSite(target.el)&&watchTargetAttributes(target.el)}}function handleInputBootstrap(event){runtimeActivated||
+(activateRuntime(),settingsReady?handleInput(event):checkingDisclosure&&(pendingPolicyRefresh=!0))}document.addEventListener("focusin",handleFocusInBootstrap,
+!0),document.addEventListener("input",handleInputBootstrap,!0),potentialEditor(getDeepActiveElement())&&activateRuntime()})();

@@ -19,7 +19,7 @@ const MARKER = 'syntheticprivatecanaryzz';
 
 // Runs in the actual background context. All host messages below traverse the
 // browser's runtime channel from the respective tab, not a fabricated sender.
-async function probe(host, marker) {
+async function probe(host, marker, accepted) {
   const result = {};
   const check = (condition, label) => { if (!condition) throw Error(label); };
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -35,7 +35,7 @@ async function probe(host, marker) {
     throw Error('Content probe not ready');
   };
   try {
-    await browser.storage.local.set({ learningEnabled: true, adaptiveAutocorrect: true, uiStyleVersion: 2 });
+    await browser.storage.local.set({ ...accepted(), learningEnabled: true, adaptiveAutocorrect: true, uiStyleVersion: 2 });
     result.allowed = await browser.extension.isAllowedIncognitoAccess();
     check(result.allowed, 'Firefox private access not granted in disposable profile');
     const normalWin = await browser.windows.create({ url: host, incognito: false });
@@ -90,7 +90,8 @@ async function probe(host, marker) {
     const optOutMarker = 'syntheticaggregateoptoutzz';
     const resumeMarker = 'syntheticnormalresumezz';
     const setWordStorage = async enabled => {
-      await browser.storage.local.set({ storeOriginalWords: enabled });
+      await browser.storage.local.set(accepted(enabled));
+      await ready(normal);
       for (let i=0; i<30 && bgStoreOriginalWords !== enabled; i++) await sleep(100);
       check(bgStoreOriginalWords === enabled, 'Background opt-out setting not observed');
     };
@@ -220,7 +221,8 @@ async function main() {
     const host = `http://127.0.0.1:${server.address().port}`;
     await fs.appendFile(path.join(extensionDir, 'content.js'), `\nchrome.runtime.onMessage.addListener((message, sender, reply) => {
       if (!message || message.type !== '__T9_TEST_QUERY') return false;
-      chrome.runtime.sendMessage(message.message, reply);
+      chrome.runtime.sendMessage({type:'T9_DISCLOSURE_STATE'}, state =>
+        chrome.runtime.sendMessage({...message.message,disclosureToken:state.token}, reply));
       return true;
     });\n`);
     await fs.writeFile(path.join(extensionDir, 'test-admin.html'), '<!doctype html><script src="test-admin.js"></script>');
@@ -233,7 +235,7 @@ async function main() {
       const reset = await browser.runtime.sendMessage({type:'T9_FULL_RESET'});
       await browser.runtime.sendMessage({type:'__T9_TEST_ADMIN_RESULT', stats:stats?.ok, added:added?.ok, cleared:cleared?.ok, reset:reset?.ok});
     })();`);
-    await fs.appendFile(path.join(extensionDir, 'background.js'), `\n(${probe.toString()})(${JSON.stringify(host)}, ${JSON.stringify(MARKER)});\n`);
+    await fs.appendFile(path.join(extensionDir, 'background.js'), `\n(${probe.toString()})(${JSON.stringify(host)}, ${JSON.stringify(MARKER)}, ${require('../helpers/disclosure').accepted.toString()});\n`);
     const listener = net.createServer().listen(0, '127.0.0.1');
     await once(listener, 'listening');
     const port = listener.address().port;

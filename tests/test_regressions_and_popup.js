@@ -11,7 +11,7 @@ for (const f of ['languages.js', 'settings.js', 'engine.js', 'emoji.js', 'backgr
   sources[f] = fs.readFileSync(path.join(ROOT, f), 'utf8');
 }
 
-const storageData = {};
+const storageData = require('./helpers/disclosure').accepted();
 const storageListeners = [];
 const bgMessageListeners = [];
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -25,6 +25,7 @@ function makeChrome(isBg) {
       onInstalled: { addListener() {} },
       openOptionsPage() {},
       sendMessage(msg, cb, senderOverride) {
+        msg = require('./helpers/disclosure').editorMessage(storageData, msg);
         return new Promise((resolve) => {
           let settled = false;
           const finish = (resp) => {
@@ -496,7 +497,7 @@ async function run() {
     const fDoc = new MockDocument();
     let storageGets = 0;
     const fChrome = {
-      runtime: { lastError: null, sendMessage() {} },
+      runtime: { lastError: null, sendMessage(msg, cb) { if (msg.type === 'T9_DISCLOSURE_STATE') cb({ok:true,active:true,token:'synthetic'}); } },
       storage: {
         local: {
           get(d, cb) { storageGets += 1; if (cb) cb(d); return Promise.resolve(d); },

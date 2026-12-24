@@ -876,7 +876,7 @@
   }
 
   function scanPageSessionVocabulary(target) {
-    if (settings.sessionVocabulary === false) {
+    if (!allowPageContext || settings.sessionVocabulary === false) {
       if (sessionVocabMap && sessionVocabMap.size > 0) sessionVocabMap.clear();
       return;
     }
@@ -930,7 +930,7 @@
   }
 
   function getRelevantSessionWords(target, queryToken, mode) {
-    if (settings.sessionVocabulary === false) return [];
+    if (!allowPageContext || settings.sessionVocabulary === false) return [];
     if (!ensureContextScope(target)) return [];
     scanPageSessionVocabulary(target);
     if (!sessionVocabMap || sessionVocabMap.size === 0) return [];
