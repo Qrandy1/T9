@@ -2,58 +2,67 @@
 
 **Ветка:** `feature/savant-clean-v2-training-bridge`
 **База:** `origin/feature/clean-corpus-large-source-adapter` @ `8c1467cc4db3b36622128cb5ec7fe2d55fb3a4b9`
-**Предыдущий коммит G4:** `6913a24`
-**Зона изменений:** только `research/training/` (и уже внесённая отметка в `PLAN.md`). Production, `build.js`, `src/`, root bundles, `data/`, словари и веса не изменялись. Реальные корпуса не скачивались, реальные тренировки не запускались.
+**Предыдущий коммит:** `0b8ce9b1835bb7694f75b95fe6653a5d62e9e852`
+**Зона изменений:** `research/training/` и `PLAN.md`. Production (`build.js`, `src/`, root bundles, `data/`), словари и веса не изменялись. Реальные корпуса не скачивались, реальные тренировки не запускались.
 
 ## 1. Что реализовано
 
-1. **`g2_to_v2_adapter.py`** — воспроизводимый G2 → native training inputs для Neural V2.
-   - Старый режим `real-unpc-large-pilot` / `synthetic-unpc-large-pilot` сохранён без переименования в новый.
+1. **`g2_to_v2_adapter.py`** — воспроизводимый адаптер G2 → native training inputs для Neural V2.
+   - Старый режим `real-unpc-large-pilot` / `synthetic-unpc-large-pilot` сохранён и не переименован.
    - Новый отдельный режим смешанного корпуса: `mixed-approved-clean-corpus-v1`, policy `t9-mixed-g2-v1`.
-   - `revision` источника принимает точную 40-hex Git revision (для OASST2 — `179dd21fc55192153d94adb0e0ce8f69e222bf75` без подмены/дополнения) или 64-hex SHA-256; `artifact_sha256` остаётся отдельным 64-hex SHA-256 списком.
-   - Проверяет точный receipt, SHA-256/размеры `train.jsonl`/`validation.jsonl`, canonical JSON, строки и `token_runs`, per-source counts и per-source family counts при глобальном dedup (семья может пересекать источники), источники каждого документа, разделение train/validation, DEV/holdout 5-граммы и точные короткие примеры.
-   - Vocab и частоты строятся **только по train** (и только по выбранным train-семействам), validation в них не участвует.
-   - Поддерживает детерминированную whole-family выборку при языковых лимитах (без квот по источникам и без переноса исключённых семейств в validation).
-2. **`train_clean_v2.py`** — отдельный тренер без legacy-датасетов, скачиваний и старого кэша.
-   - Для реальных/смешанных G2 (`real-unpc-large-pilot`, `mixed-approved-clean-corpus-v1`) все три режима `train`, `--resume`, `--export-only` требуют отдельную owner authorization с внешне закреплённым SHA-256.
-   - Synthetic `synthetic-unpc-large-pilot` остаётся автономным: approval не нужен и лишний approval отвергается.
-   - Чекпоинты нового прогона: `checkpoints/last_clean_v2.pt`, `checkpoints/best_clean_v2.pt`, с exact corpus/config identity; старые `last_ckpt.pt`/`best_model.pt` и чужой корпус/config при resume отвергаются.
+   - `revision` источника принимает точную 40-hex Git revision (включая OASST2 `179dd21fc55192153d94adb0e0ce8f69e222bf75`) или 64-hex SHA-256; `artifact_sha256` остаётся отдельным 64-hex SHA-256 списком.
+   - Vocab и частоты строятся строго по train (и по выбранным train-семействам); validation не влияет на vocab/частоты.
+   - Per-source family counts считаются по глобальным `family_id` на источник; семья, объединённая между источниками, учитывается в каждом, и сумма per-source groups может превышать глобальное число семейств.
+2. **`train_clean_v2.py`** — отдельный тренер без legacy-датасетов, сетевых загрузок и старого кэша.
+   - Реальные/смешанные `train`, `--resume`, `--export-only` требуют отдельную owner authorization с внешне закреплённым SHA-256.
+   - Synthetic `synthetic-unpc-large-pilot` остаётся автономным; лишний approval в synthetic отвергается.
+   - Чекпоинты нового прогона: `checkpoints/last_clean_v2.pt`, `checkpoints/best_clean_v2.pt`, с exact corpus/config identity; старые `last_ckpt.pt`/`best_model.pt` и чужие identity отвергаются.
+   - Поддержан optional `training.amp`: отсутствие = прежнее CUDA AMP-поведение; `"amp": false` = FP32 без autocast/GradScaler.
+   - Исправлен CUDA AMP backward: `scaler.scale(loss / grad_accum).backward()` (ранее `(loss / grad_accum).backward()` падал на `scaler.unscale_` при включённом AMP).
 3. **Конфигурации:**
-   - `configs/pilot_5m.json` — исходный UNPC/prior-combined профиль, 5M RU + 5M EN, политика `refuse_if_exceeds`;
-   - `configs/scale.json` — исходный масштабируемый профиль;
-   - **`configs/mixed_pilot_balanced.json`** — первый сбалансированный пилот на смешанном G2: 5 000 000 RU + 5 000 000 EN train-токенов, cap 5M/язык, `deterministic_whole_family`, vocab caps 38 000 RU / 21 995 EN;
-   - **`configs/mixed_scale.json`** — более крупный запуск: 20 000 000 RU + 20 000 000 EN train-токенов, cap 20M/язык, тот же T9NL v1-compatible словарь и архитектура;
-   - `configs/smoke.json` — короткий синтетический CPU smoke.
-4. **`G2_TO_G4_CONTRACT.md`** — машинный контракт для локального Дота (G2): точные поля mixed-receipt, source admissions, допустимые семейства, формат строк, что должно прийти в G4. Код Дота не изменялся.
-5. **`colab_train_clean_v2.ipynb`** — единая последовательность: проверка точного входа → G4 adapter → проверка receipt/owner authorization → проверка GPU/диска → короткий CUDA smoke с VRAM/throughput → полный train с checkpoint/resume → экспорт → JS parity.
-6. **`check_t9nl_parity.js`** — парсинг экспортированных байтов штатным `engine.js`/`parseNeuralLmBuffer` и сверка с Python-эталоном.
-7. **`test_g4_training_bridge.py`** — **16** минимальных тестов на выдуманных синтетических данных (старый и смешанный режимы, отказы, authorization, resume identity, timing).
+   - `configs/pilot_5m.json`, `configs/scale.json` — прежние профили UNPC/prior-combined;
+   - `configs/mixed_pilot_balanced.json` — смешанный пилот 5M RU + 5M EN;
+   - **`configs/mixed_pilot_balanced_gtx1650_fp32.json`** — смешанный пилот для GTX 1650: 5M RU + 5M EN, `batch_size=256`, `grad_accum_steps=1`, `amp=false` (FP32), `qat_start_fraction=0.85` (последние 15%), `ema_decay=0.999`, `k_global=2048`, T9NL v1 без изменений;
+   - `configs/mixed_scale.json` — более крупный смешанный запуск 20M RU + 20M EN;
+   - `configs/smoke.json` — синтетический CPU smoke.
+4. **`G2_TO_G4_CONTRACT.md`** — машинный контракт для G2: exact receipt/source/row fields, source families, 40/64-hex revision, artifact SHA, per-source family counts.
+5. **`colab_train_clean_v2.ipynb`** — проверка G2, adapter, owner authorization, GPU/диска, ETA через `g4_eta.py`, короткий CUDA smoke, полный train/resume, экспорт и JS parity. По умолчанию использует `configs/mixed_pilot_balanced_gtx1650_fp32.json`.
+6. **`check_t9nl_parity.js`** — разбор экспортированных байтов штатным `engine.js`/`parseNeuralLmBuffer` и сверка с Python-эталоном.
+7. **`g4_eta.py`** + **`measurements/g4_gtx1650_timings.json`** — schedule-aware ETA, перенесённый из DeepSeek GPU smoke `8e25ce2` (не мой GPU-прогон).
+8. **`run_cpu_smoke.py`** и **`run_mixed_fp32_cpu_smoke.py`** — автономные синтетические CPU smoke.
+9. **`test_g4_training_bridge.py`** — 20 минимальных тестов на выдуманных данных.
 
-## 2. Контракт смешанного G2 (кратко)
+## 2. Смешанный G2-контракт (кратко)
 
-Полные детали и точные JSON-поля — в [`G2_TO_G4_CONTRACT.md`](G2_TO_G4_CONTRACT.md).
+Полные поля и handoff — в [`G2_TO_G4_CONTRACT.md`](G2_TO_G4_CONTRACT.md).
 
-Новый режим **не подделывает** `real-unpc-large-pilot`:
+- `mode = "mixed-approved-clean-corpus-v1"`, `policy.version = "t9-mixed-g2-v1"`.
+- Каталог G2 содержит ровно: `train.jsonl`, `validation.jsonl`, `process_receipt.json`.
+- Receipt: `schema_version=1`, `stage="G2"`, `manifest_sha256`, `scope_sha256`, `admission_receipt_sha256`, `train_sha256/bytes`, `validation_sha256/bytes`, `counts` (train/validation, RU/EN/total), `sources`, `config`, `policy`, `dedup_work`.
+- Каждый источник: `source_id`, `revision` (40 или 64 lowercase hex), `source_family` из `tatoeba_cc0`, `tatoeba_attributed_originals`, `common_voice_ru`, `oasst2`, `unpc`, `admission_receipt_sha256`, `license_evidence_sha256`, `artifact_sha256` (64-hex SHA-256), train/validation counts incl. groups.
+- Каждый документ: `source_id`, `revision`, `doc_id`, `declared_family_id`, `family_id`, `lang`, `source_sha256` (входит в `artifact_sha256` источника), `tokens`, `token_runs`, `split`.
+- Минимум 2 источника и 2 разных `source_family`. Название семейства не является разрешением; требуются admission/license evidence и owner authorization.
+- Train/validation разделены по `family_id`, `declared_family_id`, `(source_id, doc_id)` и точной последовательности токенов; DEV/holdout 5-граммы и точные короткие примеры проверяются в обоих сплитах. Закрытый `RELEASE_TEST` не читается.
+- Фактическое соотношение источников/языков приходит из G2; G4 не придумывает квоты по источникам.
 
-- `mode = "mixed-approved-clean-corpus-v1"`, `policy.version = "t9-mixed-g2-v1"`;
-- ровно три файла: `train.jsonl`, `validation.jsonl`, `process_receipt.json`;
-- receipt связывает `manifest_sha256`, `scope_sha256`, `admission_receipt_sha256`, точные `train_sha256`/`train_bytes` и `validation_sha256`/`validation_bytes`, `counts` по языкам, `sources` и `config`;
-- каждый источник имеет точную `revision` (40-hex Git revision или 64-hex SHA-256; OASST2 — ровно `179dd21fc55192153d94adb0e0ce8f69e222bf75`), `source_family` из таксономии `tatoeba_cc0`, `tatoeba_attributed_originals`, `common_voice_ru`, `oasst2`, `unpc`, собственные `admission_receipt_sha256`, `license_evidence_sha256`, `artifact_sha256` (только 64-hex SHA-256 артефактов), а также train/validation counts и groups;
-- `groups` в каждом `sources[].train`/`validation` — число различных глобальных `family_id` в keep-строках источника. При глобальном dedup одна семья может объединять документы нескольких источников и учитываться в каждом из них; поэтому сумма per-source groups может быть больше `counts.<split>.groups`, и оба значения проверяются отдельно;
-- каждый документ содержит `source_id`, `revision`, `source_sha256` (обязан входить в `artifact_sha256` этого источника), `doc_id`, `declared_family_id`, `family_id`, `lang`, `tokens`, `token_runs`, `split`;
-- минимум два источника и минимум две разные `source_family`; фактическое соотношение источников и языков приходит из G2, G4 не придумывает квоты по источникам;
-- таксономия названий источников **не является разрешением**: нужны отдельные admission/license evidence и owner authorization для обучения.
+### Per-source groups при глобальном dedup
 
-## 3. Owner authorization (реальный и смешанный режимы)
+`groups` в `sources[].train`/`sources[].validation` — число различных глобальных `family_id` в keep-строках этого источника. Если семья объединяет документы нескольких источников, она считается один раз в каждом таком источнике. Поэтому:
 
-Для `real-unpc-large-pilot` и `mixed-approved-clean-corpus-v1` команды `train`, `--resume` и `--export-only` требуют оба аргумента:
+- `counts.<split>.groups` = число различных глобальных `family_id`;
+- `sum(sources[].<split>.groups)` может быть **больше** `counts.<split>.groups`;
+- G4 отдельно сверяет оба числа и пишет `family_reconciliation` в `bridge_receipt.json`.
+
+## 3. Owner authorization и привязка precision/batch
+
+Для `real-unpc-large-pilot` и `mixed-approved-clean-corpus-v1` команды train, resume и export-only требуют:
 
 ```bash
 --owner-authorization <private>/owner_model_training_authorization.json \
 --owner-authorization-sha256 <externally-pinned-sha256>
 ```
 
-Authorization — canonical JSON вне Git checkout, с точными полями:
+Canonical JSON authorization вне Git с точными полями:
 `schema_version=1`, `authorization_kind="owner-model-training-authorization"`, `decision="owner-approved-clean-neural-v2-training"`,
 `scope=["model_training"]`, `model_training_allowed=true`,
 `production_replacement_allowed=false`, `distribution_allowed=false`, `dataset_distribution_allowed=false`, `weights_distribution_allowed=false`,
@@ -63,104 +72,123 @@ Authorization — canonical JSON вне Git checkout, с точными поля
 `corpus_identity_sha256`, `vocab_order_sha256`, `config_sha256`, `architecture_sha256`,
 `training_config_sha256`, `sources_sha256`, `source_identities`, `g2_train_sha256`, `g2_validation_sha256`.
 
-Отказ гарантирован при отсутствии файла/аргумента, неверном SHA, не-canonical JSON, неверном scope/булевых флагах, изменении корпуса/bridge receipt/manifest/config/архитектуры/sources, а также при попытке передать approval в synthetic smoke.
+- `training_config_sha256` хэширует весь `training`-блок, включая `batch_size`, `grad_accum_steps`, `amp`, `qat_start_fraction`, `ema_decay`, `k_global`, поэтому precision/batch нельзя подменить без изменения authorization и `identity_sha256` чекпоинта.
+- Отсутствие `amp` в старых конфигах сохраняет прежнее CUDA AMP-поведение; `amp=false` включает FP32.
+- `resolve_amp_enabled(training_cfg, device_type)` возвращает `False` на CPU всегда; на CUDA — по `training.amp` (по умолчанию `True` для старых профилей).
+- Authorization разрешает только `model_training` и запрещает production replacement/distribution.
 
-## 4. Команды
+## 4. Готовые команды
 
-Требования: Python 3.10+ с `numpy` и `torch` (для обучения), Node для JS parity. Запуск из корня checkout. Все приватные пути должны быть вне Git checkout; родительские каталоги выходов должны существовать.
+Требования: Python 3.10+ с `numpy` и `torch`, Node для parity. Все приватные пути — вне Git checkout; родительские каталоги должны существовать.
 
-### 4.1. G2 → G4 adapter (смешанный корпус)
+### 4.1. Адаптер G2 → G4
 
 ```bash
 python -B research/training/g2_to_v2_adapter.py \
   --g2-dir <private>/mixed_g2_output \
-  --output <private>/g4_mixed_pilot \
-  --config research/training/configs/mixed_pilot_balanced.json
+  --output <private>/g4_mixed_pilot_gtx1650 \
+  --config research/training/configs/mixed_pilot_balanced_gtx1650_fp32.json
 ```
 
-Для большего запуска — `configs/mixed_scale.json`. Для старого режима — `configs/pilot_5m.json` или `configs/smoke.json`.
+Для профиля 5M/5M без GTX-настроек — `configs/mixed_pilot_balanced.json`; для 20M/20M — `configs/mixed_scale.json`; для старого synthetic smoke — `configs/smoke.json`.
 
-### 4.2. Полный train (реальный/смешанный G2)
+### 4.2. Local train (CUDA, GTX 1650 FP32 профиль)
 
 ```bash
 python -B research/training/train_clean_v2.py \
-  --bridge-dir <private>/g4_mixed_pilot \
-  --output-dir <private>/train_mixed_pilot \
-  --config research/training/configs/mixed_pilot_balanced.json \
+  --bridge-dir <private>/g4_mixed_pilot_gtx1650 \
+  --output-dir <private>/train_mixed_pilot_gtx1650 \
+  --config research/training/configs/mixed_pilot_balanced_gtx1650_fp32.json \
   --device cuda \
   --owner-authorization <private>/owner_model_training_authorization.json \
   --owner-authorization-sha256 <externally-pinned-sha256>
 ```
 
-Resume после обрыва:
+### 4.3. Resume после обрыва
 
 ```bash
 python -B research/training/train_clean_v2.py \
-  --bridge-dir <private>/g4_mixed_pilot \
-  --output-dir <private>/train_mixed_pilot \
-  --config research/training/configs/mixed_pilot_balanced.json \
+  --bridge-dir <private>/g4_mixed_pilot_gtx1650 \
+  --output-dir <private>/train_mixed_pilot_gtx1650 \
+  --config research/training/configs/mixed_pilot_balanced_gtx1650_fp32.json \
   --device cuda --resume \
   --owner-authorization <private>/owner_model_training_authorization.json \
   --owner-authorization-sha256 <externally-pinned-sha256>
 ```
 
-Export-only:
+Resume возможен только при совпадении корпуса, config, authorization и family/identity чекпоинта; старый `last_ckpt.pt`/`best_model.pt` не принимается.
+
+### 4.4. Export-only и JS parity
 
 ```bash
 python -B research/training/train_clean_v2.py \
-  --bridge-dir <private>/g4_mixed_pilot \
-  --output-dir <private>/train_mixed_pilot \
-  --config research/training/configs/mixed_pilot_balanced.json \
+  --bridge-dir <private>/g4_mixed_pilot_gtx1650 \
+  --output-dir <private>/train_mixed_pilot_gtx1650 \
+  --config research/training/configs/mixed_pilot_balanced_gtx1650_fp32.json \
   --device cuda --export-only \
   --owner-authorization <private>/owner_model_training_authorization.json \
   --owner-authorization-sha256 <externally-pinned-sha256>
+
+node research/training/check_t9nl_parity.js \
+  <private>/train_mixed_pilot_gtx1650/neural_lm.bin.gz \
+  <private>/train_mixed_pilot_gtx1650/parity_probe.json <path-to-repo>
 ```
 
-### 4.3. JS parity
+### 4.5. ETA по `g4_eta.py` (DeepSeek timings)
 
 ```bash
-node research/training/check_t9nl_parity.js \
-  <private>/train_mixed_pilot/neural_lm.bin.gz \
-  <private>/train_mixed_pilot/parity_probe.json \
-  <path-to-repo>
+python -B research/training/g4_eta.py \
+  --bridge-dir <private>/g4_mixed_pilot_gtx1650 \
+  --config research/training/configs/mixed_pilot_balanced_gtx1650_fp32.json \
+  --timings research/training/measurements/g4_gtx1650_timings.json \
+  --json-out <private>/g4_eta_gtx1650.json
 ```
 
-### 4.4. CPU smoke и тесты
+### 4.6. Синтетические CPU smoke и тесты
 
 ```bash
 python -B research/training/run_cpu_smoke.py --work-dir <fresh-dir-outside-git>
+python -B research/training/run_mixed_fp32_cpu_smoke.py --work-dir <fresh-dir-outside-git>
 python -B -m unittest research/training/test_g4_training_bridge.py -v
 ```
 
 ## 5. Фактические результаты
 
-### 5.1. Синтетический CPU smoke (Windows, Python 3.14.3, torch 2.16.0+cpu, Node 26.13.1)
+### 5.1. Unit-тесты
+
+Команда: `python -B -m unittest research/training/test_g4_training_bridge.py -v`
+
+Факт: **20 тестов, все PASS**, `Ran 20 tests in 15.980s` (Windows, Python 3.14.3, torch 2.16.0+cpu).
+
+Покрыто, в том числе:
+- все 18 прежних регрессий сохранены (старый и смешанный G2, OASST2 40-hex, per-source family counts, authorization, resume identity, tamper/mode confusion);
+- новый тест optional `amp`: `resolve_amp_enabled`, отказ `"amp": "false"`, отказ лишнего поля, отказ удалённого обязательного поля, привязка `batch_size=256` и `amp=false` к `config_sha256`/`training_config_sha256`/`identity_sha256`/owner authorization;
+- новый тест регрессии AMP: в коде присутствует `scaler.scale(loss / grad_accum).backward()` и отсутствует старый неверный вызов.
+
+### 5.2. Старый синтетический CPU smoke (synthetic-unpc-large-pilot)
 
 Команда:
 
 ```powershell
-python -B research/training/run_cpu_smoke.py --work-dir %TEMP%\t9-g4-cpu-smoke-run4
+python -B research/training/run_cpu_smoke.py --work-dir %TEMP%\t9-g4-cpu-smoke-run5
 ```
 
-Выход вне Git: `C:\Users\Aynar\AppData\Local\Temp\t9-g4-cpu-smoke-run4`.
+Выход вне Git: `C:\Users\Aynar\AppData\Local\Temp\t9-g4-cpu-smoke-run5`.
 
-- synthetic G2 mode: `synthetic-unpc-large-pilot`; owner authorization не требуется/не проверялась (`owner_model_training_authorization_required=false`);
-- adapter profile `smoke`: vocab `1 029` (5 special + 512 RU + 512 EN), train 106 records / 3 392 lexical tokens (RU 1 632, EN 1 760), validation 201 records / 6 432 lexical tokens (RU 3 328, EN 3 104);
-- `validation_used_for_vocab_or_freq: false`, `network_used: false`, `old_cache_used: false`, DEV 5-gram hits `0/0`, short exact hits `0/0`;
-- 3 optimizer steps, loss `5.241122 → 4.852091`;
-- nominal (`batch_size * grad_accum * seq_len`) = `4 * 1 * 32 = 128` токенов/шаг; **фактические loss-bearing targets**: шаг 1 = `110`, всего `324/384`;
-- первый шаг: `step_kind=ordinary`, `0.6592371000442654 с`, `194.16 nominal ток/с`, `166.86 loss-bearing целей/с` (нагрузка CPU в этом прогоне была выше предыдущих; абсолютное время не является обещанием GPU-скорости);
-- ordinary steps: `1` шаг, `0.659237 с`; QAT steps: `2` шага, `0.196587 с` (среднее `0.098293 с`);
-- validation: `1` прогон, `0.046737 с`; checkpoint: `4` сохранения, `0.236882 с`; training wall `1.150128 с`;
-- ETA логируется в `g4-step` по измеренным `loss_bearing_targets_per_second` (`eta_basis=measured_loss_bearing_targets_per_second`); первый шаг показывает `eta_expected_remaining_loss_bearing_targets=220.0`, `eta_seconds=1.318474`;
-- peak RSS: `367 734 784` байт (~350.7 МиБ) — это CPU/PyTorch smoke с vocab=1029/batch=4, **не GPU-замер и не обещание скорости**;
-- экспорт T9NL v1: `vocab_size=1029`, `ru_count=512`, `en_count=512`, `dim=128`, `ffn_dim=512`, `num_layers=4`, `num_heads=4`, `topic_hidden_dim=128`;
-- production JS parser `parseNeuralLmBuffer` принял экспортированные байты; parity: `2` пробы (RU/EN), `8` кандидатов, `max_abs_diff=0.014721` при допуске `0.25`;
-- gates: `quality_claim=false`, `production_replacement_allowed=false`, `distribution_allowed=false`, `closed_release_test_read=false`, `owner_model_training_authorization_required=false`, `owner_model_training_authorization_verified=false`.
+- synthetic G2 mode: `synthetic-unpc-large-pilot`; owner authorization не требуется (`owner_model_training_authorization_required=false`);
+- adapter profile `smoke`: vocab `1 029` (5 + 512 RU + 512 EN), train 106 records / 3 392 lexical tokens (RU 1 632, EN 1 760), validation 201 records / 6 432 lexical tokens (RU 3 328, EN 3 104);
+- 3 optimizer step, loss `5.241122 → 4.852091`;
+- nominal `128` токенов/шаг; loss-bearing targets: шаг 1 = `110`, всего `324/384`;
+- первый шаг: ordinary, `0.2110734999878332 с`, `606.42 nominal ток/с`, `521.15 loss-bearing целей/с`;
+- ordinary 1 шаг `0.211073 с`; QAT 2 шага `0.212519 с`; validation `0.045063 с`; checkpoint 4 сохранения `0.199031 с`; training wall `0.673341 с`;
+- peak RSS `368 877 568` байт;
+- precision `fp32`, `amp_enabled=false` (на CPU всегда FP32);
+- JS parser PASS; parity 2 пробы / 8 кандидатов, `max_abs_diff=0.014721` (допуск `0.25`);
+- `quality_claim=false`, `production_replacement_allowed=false`, `distribution_allowed=false`.
 
 **SHA-256 smoke-артефактов (вне Git):**
 - `bridge_receipt.json`: `f41bbe2acdc5cfa9a92d81ee47af8e368d57d66edfb0a0e795c64ca5d5b496b2`
-- `training_receipt.json`: `49f9830be0f22c401bd3524ca13196d20507144ee3918ee7889e1dcc070d9bad`
+- `training_receipt.json`: `b91918e8a035c2ec7eef7e592f033b22c2818dc58a65d54e8c1e49955af59365`
 - `neural_lm.bin.gz`: `cf8577d85e5bcbd4f9a597ee25cc54976979af08e62472ee7692be307ba0862a`
 - `neural_lm.bin.gz.manifest.json`: `4666823b19a5e5c5a1bed9a6cccf3fb0ff9e79df8e71f2803e393aecbcb438f5`
 - `parity_probe.json`: `ff763b0b80aa4cdccbfb402553909fce88a092f141c22d7710fc52af9d3d921c`
@@ -169,55 +197,87 @@ python -B research/training/run_cpu_smoke.py --work-dir %TEMP%\t9-g4-cpu-smoke-r
 - `adapter/validation.npz`: `cd2cf20088ea677f0af42fe51166a2e7840131bded3f25819ccc33ce75dae588`
 - `identity_sha256`: `34b62a03ed8b1e67ef537365b2d7d3b963cd1a1105bab16363470aac3ba3268b`
 
-### 5.2. Тесты
+### 5.3. Новый mixed FP32 CPU smoke (точный профиль GTX 1650)
+
+Команда:
 
 ```powershell
-python -B -m unittest research/training/test_g4_training_bridge.py -v
+python -B research/training/run_mixed_fp32_cpu_smoke.py --work-dir %TEMP%\t9-g4-mixed-fp32-cpu-smoke-run2
 ```
 
-Фактически: **18 тестов, все PASS** (`Ran 18 tests in 25.941s`, Windows, последний контрольный прогон). Проверяются:
-- старый режим: детерминированность, train-only vocab (validation-only слова отсутствуют в vocab), подмена train/validation/receipt/лишний файл/legacy-путь/hard cap/DEV 5-gram, старый чекпоинт и чужой identity;
-- новый смешанный режим: exact mixed receipt, source families/admission/license/artifact bindings, отсутствие source quotas, детерминированная whole-family выборка, подмена файла/receipt/source artifact, mode confusion (mixed ↔ real ↔ unknown), старый G2 с mixed-конфигом и mixed G2 со старым конфигом;
-- **OASST2 revision regression:** исходная 40-hex revision `179dd21fc55192153d94adb0e0ce8f69e222bf75` сохраняется дословно, `artifact_sha256` остаётся отдельным 64-hex SHA-256 списком без подмены;
-- **global-dedup family regression:** семья, объединяющая документы двух источников, считается в обоих per-source group counts, при этом `sum(source groups) > global groups`; оба значения сверяются с receipt;
-- owner authorization: отказ real и mixed train/resume/export-only без approval; отказ при неверном SHA/scope/флагах/contract/admission/config/sources/corpus; synthetic smoke остаётся автономным; лишний approval в synthetic отвергается;
-- неизвестный/подменённый режим в bridge receipt отвергается;
-- экспорт T9NL v1 совместим с production JS-контрактом, resume с тем же identity работает.
+Выход вне Git: `C:\Users\Aynar\AppData\Local\Temp\t9-g4-mixed-fp32-cpu-smoke-run2`.
+Это **выдуманный синтетический G2** и **временная test-only authorization**, созданная самим smoke-скриптом только для проверки гейта; это не настоящие данные и не настоящее одобрение.
 
-### 5.3. SHA-256 файлов моста (текущий коммит)
+- Конфиг: `mixed_pilot_balanced_gtx1650_fp32`, SHA-256 конфига `2add3659867b743517f8c3312d02515b44e9ad18b5e6712694e49ad884ea82e6`;
+- mixed G2: 2+ источника/семейства; train 318 записей / 10 176 lexical tokens (RU 4 896, EN 5 280), validation 201 запись / 6 432 токена (RU 3 328, EN 3 104); vocab `1 554` (5 + 764 RU + 785 EN);
+- adapter bridge receipt: `b5029111dd593cb36306917807752280b6783ead2a509d025126f118bce34166`;
+  corpus identity: `f71d1cccefbeb9f06fbfeffc3acaa4cf5459c72201bc29d0820bc79ad1124660`;
+- **fresh CPU (1 optimizer step, exact config batch=256):** `precision=fp32`, `amp_enabled=false`, `first_step_seconds=2.7130110000725836`, `first_step_kind=qat` (из-за `--max-steps 1` QAT-порог на этом синтетическом коротком расписании оказался равен 0), `first_step_loss_bearing_targets=8192`, `first_step_loss_bearing_targets_per_second=3019.523326584681`; model SHA-256 `ccc7c5afeb6592b951feb8e1efb1c2a607cdce7cf6aa9d1a3f781c8a393d54dd`;
+- **resume (до шага 2):** `resumed_from_checkpoint="last_clean_v2.pt"`, `identity_sha256=586b809ec33869cd0bd78d7d075079ccdee3e831d173a8e954da263831192f74`, model SHA-256 `3530743f4f4d8f6174f40b2779080911d785668b67e0eeca3d3281e2335209a4`;
+- **export-only:** `mode=export-only`, identity совпал, model SHA-256 `3530743f4f4d8f6174f40b2779080911d785668b67e0eeca3d3281e2335209a4`;
+- **JS parity:** `t9nl-js-parity-ok`, 2 пробы RU/EN, 8 кандидатов, `max_abs_diff=0.007788` при допуске `0.25`;
+- **подмена precision:** при конфиге с `training.amp=true` и старой авторизацией запуск отвергнут (`returncode=1`, `G4 training refused: G4 bridge receipt was made with a different config/profile`);
+- **`g4_eta.py` на этом synthetic bridge:** `total_steps=4`, `ordinary_steps=2`, `qat_steps=2`, `evaluation_events=4`, `last_checkpoint_saves=4`, `best_checkpoint_saves_worst_case=4`, `eta_seconds=24.388` (оценка по DeepSeek GTX1650 timings; не результат обучения).
+
+**SHA-256 (вне Git):**
+- `neural_lm.bin.gz`: `3530743f4f4d8f6174f40b2779080911d785668b67e0eeca3d3281e2335209a4`
+- `training_receipt.json`: `c8ecf95528f128b9f71ac318c63548f92ba4aba292a022c46336899a42beb98a`
+- `parity_probe.json`: `c40d17b24a76333b626ea09e2738284536c50c24b6e2462227b51cbff8cebd96`
+
+### 5.4. GPU smoke DeepSeek — отдельные чужие измерения
+
+Ниже приведены результаты из коммита DeepSeek `8e25ce2f0478de786bc4afeddeb99b8afb13ee49`, ветка `research/deepseek-g4-native-gpu-smoke` (от `c7f5d05`). **Я этот GPU-прогон не запускал и не заявляю, что смешанный корпус проверен на GPU.** Это данные DeepSeek для GTX 1650 4095.7 MiB, CUDA 13.0, torch 2.14.1+cu130, синтетический full-60k G2, 30 optimizer steps:
+
+| Метрика | B256 FP32 (`pilot_5m_gtx1650_fp32`) | B128 AMP (`pilot_5m`) |
+|---|---:|---:|
+| Nominal tokens/step | 8 192 | 4 096 |
+| Реальные loss-bearing targets (всего / среднее) | 180 783 / 6 026 | 90 332 / 3 011 |
+| Ordinary steady step | 0.1995 s | 0.1699 s |
+| QAT steady step | 0.1162 s | 0.1827 s |
+| Steady loss-bearing targets/s | 33 070.9 | 17 453.2 |
+| Peak VRAM allocated / reserved | 925.45 MiB / 1436.0 MiB | 484.14 MiB / 706.0 MiB |
+| Peak host RSS | 1 746.2 MiB | 1 740.1 MiB |
+| Validation event (16 batches, k=1024) | 3.756 s | 2.111 s |
+
+Также в отчёте DeepSeek: fresh/resume/export-only parity PASS (`max_abs_diff=0.005352` / `0.006345` / `0.008334`), `g4_eta.py` на synthetic full-60k bridge — `97.68 s`, иллюстративно для 10M lexical — `~1511.6 s ≈ 25.2 мин` (не измерение реального G2). Полный текст — в коммите DeepSeek; наши `g4_eta.py` и `measurements/g4_gtx1650_timings.json` — копия его инструмента/таймингов для локального планирования.
+
+## 6. RAM/VRAM, время и масштабирование batch
+
+- Модель при cap 60 000: **8 629 472** параметра (~34.52 МБ fp32); веса + EMA + AdamW + градиенты ≈ **173 МБ**.
+- **VRAM (измерено DeepSeek на GTX 1650, B256 FP32, полный vocab 60k):** peak allocated `925.45 MiB` (970 409 472 B), peak reserved `1436.0 MiB` (1 505 755 136 B); для B128 AMP — `484.14 MiB` allocated / `706.0 MiB` reserved. У нашей синтетической ветки иной vocab/размер, поэтому для оценки реального пилота используйте эти DeepSeek-значения как ориентир и обязательно смотрите `training_metrics.cuda_max_memory_allocated_bytes` после короткого CUDA smoke.
+- **Время:** первый измеренный CPU-шаг smoke — `0.2110734999878332 с` (batch=4, vocab=1029, k=32); первый шаг mixed FP32 CPU smoke — `2.7130110000725836 с` (batch=256, vocab=1554). Это CPU, не обещание GPU-скорости. На GPU используйте `training_metrics.first_step_seconds` и `g4_eta.py`.
+- **ETA:** встроенный `g4-step.eta_seconds` считает по среднему измеренному `loss_bearing_targets_per_second` (простое, не учитывает будущие validation/checkpoint/QAT-события); для планирования используйте `g4_eta.py`, который моделирует точное расписание G4 и раздельно оценивает `setup_s`, `training_steps_s`, `validation_s`, `checkpoint_s`, `export_s`.
+- **Масштабирование batch:**
+  - `training.batch_size` — растёт память активаций микро-батча;
+  - `training.grad_accum_steps` — эффективный батч `batch_size * grad_accum_steps`, память активаций не растёт пропорционально (backward на каждом микро-батче), шаг дольше;
+  - nominal токены/шаг = `batch_size * grad_accum_steps * 32`; фактические `loss_bearing_targets` = цели вне `<pad>/<unk>/<bos>` и логируются отдельно;
+  - optimizer-шагов на эпоху = `floor(num_chunks / batch_size / grad_accum_steps)`;
+  - изменение `amp`/`batch_size` меняет `config_sha256`, `training_config_sha256`, `identity_sha256` и требует новой authorization и нового adapter bridge output.
+
+## 7. Ограничения и trade-off
+
+- G4 — исследовательский мост; CPU smoke проверяет исполняемость, T9NL v1, JS parsing и parity, а не качество модели (`quality_claim=false`).
+- Реальный/смешанный режим не запускается без owner authorization; authorization не заменяет права на корпус.
+- N-граммы, словари, морфология и остальные ресурсы требуют отдельного подтверждения прав.
+- `RELEASE_TEST` не читается и не используется для выбора модели/гиперпараметров; DEV/holdout участвуют только как фильтр деконтаминации.
+- Lean loss не включён: используется production `compute_dual_loss` без изменений.
+- `evaluate_model` из `scripts/train_neural_lm.py` оставлен production-функцией; на CUDA она по-прежнему использует свой AMP-eval (это отмечено в отчёте DeepSeek). На CPU FP32 оценки совпадают по режиму.
+
+## 8. SHA-256 файлов `research/training`
 
 - `g2_to_v2_adapter.py`: `1714dca3a545ce19df945edf826f63001203d635df0e453a3d8f61edce63cc42`
-- `train_clean_v2.py`: `f0a37563484c7787e199b37686f62daf50f3daa9f9c559953c709a39aa75ea9a`
-- `g4_config.py`: `0a79f1bf9138905eab8447ed485f418f02e358c817a0430b1eb94c45f57d667c`
+- `train_clean_v2.py`: `af66d8883fb366c7c0c24d34b42c72f169e789f2d9340f7629ae3664ba23fef5`
+- `g4_config.py`: `a72ea8d7b6fc46366bf77f341505e527a77f64f9846a4b6505057038e076a990`
+- `g4_eta.py`: `45addefd37956f8050eee5c096a09ad939d41d2ef0794e9a80ccee9dbc420f7a`
 - `check_t9nl_parity.js`: `579b171b66fcd371ff0f5bd1d4d6f188b47019e1322bfa40115754532c7dd31b`
 - `run_cpu_smoke.py`: `122ca906804e52fc187e62c32736dc5187e3ecbf1628f34380166b054e8eb8b6`
+- `run_mixed_fp32_cpu_smoke.py`: `caf98a4ff654f69b3425902e5c6de92800dd030f11dab82d2f6338d38ade9f1a`
+- `test_g4_training_bridge.py`: `6d54c4a6965845df870affecb0ec9e3e64b763b5fba418ae648ea69e0fe0d1da`
 - `configs/mixed_pilot_balanced.json`: `e48dc583d86b74b5082fb9e789bcda3489798b33dcb08e01af7b5f980a4e10fd`
+- `configs/mixed_pilot_balanced_gtx1650_fp32.json`: `2add3659867b743517f8c3312d02515b44e9ad18b5e6712694e49ad884ea82e6`
 - `configs/mixed_scale.json`: `73774c594acd0fcf1e318894348e08c6f8f3991b3472c62b1c6991c117dee990`
 - `configs/pilot_5m.json`: `50605d11f8328d60b5607862fdd86b3778ccb920e23cd209f4e6592ad558da55`
 - `configs/scale.json`: `4430abcc87557d3787bba78ff00420da97e1a70eddc5960c66c581dd04bdf529`
 - `configs/smoke.json`: `4a114c6b6f130eb08767ae0bb3a3412068a7a595a52c1ed3d831a82f1dd2ab8e`
-- `colab_train_clean_v2.ipynb`: `2dfff0e4fa12f00944ae24772c406b14f6c62706540948d322a0ba2602ce41e5`
-
-## 6. Ожидаемые RAM/VRAM и масштабирование
-
-- Модель при cap словаря 60 000: **8 629 472** параметра (~34.52 МБ fp32).
-- Ожидаемая память обучения в fp32: веса `~34.5 МБ` + EMA `~34.5 МБ` + AdamW states `~69.0 МБ` + градиенты `~34.5 МБ` ≈ **173 МБ** только на параметры/оптимизатор; остальное — активации и CUDA-контекст.
-- **VRAM (оценка, не измерено на GPU):** для конфигурации пилота `batch_size=128`, `seq_len=32`, `k_global=2048` ожидается порядка **1–2 ГБ** с CUDA-контекстом; для `batch_size=256` — порядка **2–4 ГБ**. Это ориентир для T4 16 ГБ, не гарантия. Фактический пик пишется в `training_receipt.json` → `training_metrics.cuda_max_memory_allocated_bytes`; короткий CUDA smoke в ноутбуке выводит его до полного запуска.
-- **RAM на CPU/хосте для 5M+5M токенов:** массивы train/validation (`int32`) ≈ 40–60 МБ, vocab и prefix-таблицы — несколько десятков МБ; основной вклад даёт PyTorch. Рекомендуется запас не менее 2–4 ГБ RAM. CPU smoke — только проверка исполняемости и parity, не обещание GPU-скорости.
-- **Время и ETA:** в `g4-step` и `training_receipt.json` раздельно хранятся:
-  - nominal (`batch_size * grad_accum_steps * seq_len`) и фактические `loss_bearing_targets` (цели вне `<pad>/<unk>/<bos>`), соответствующие throughput-метрики;
-  - `step_kind` (`ordinary`/`qat`) и время по каждому виду шагов;
-  - время validation и checkpoint отдельно (`timing_breakdown_seconds`);
-  - ETA считается по измеренным `loss_bearing_targets_per_second` (`eta_basis=measured_loss_bearing_targets_per_second`), а не только по nominal batch×32.
-- **Масштабирование batch:**
-  - увеличить `training.batch_size` — растёт память активаций микро-батча;
-  - увеличить `training.grad_accum_steps` — эффективный батч `batch_size * grad_accum_steps`, память активаций не растёт пропорционально (backward выполняется на каждом микро-батче), шаг дольше;
-  - число optimizer-шагов на эпоху = `floor(num_chunks / batch_size / grad_accum_steps)`;
-  - после изменения конфига нужен новый adapter output и новый training output (`config_sha256` и `identity_sha256` входят в строгую проверку).
-
-## 7. Ограничения и trade-off
-
-- Это исследовательский мост, а не релизная модель: CPU smoke проверяет исполняемость, T9NL v1-совместимость, JS parsing и parity; качество новой модели не заявлено (`quality_claim=false`).
-- G2-корпус и его права не сертифицируются G4: каждый источник должен иметь собственные admission/license evidence; N-граммы, словари, морфология и остальные ресурсы требуют отдельного подтверждения прав.
-- Owner authorization разрешает только `model_training`; она не разрешает production replacement или distribution.
-- Закрытый `RELEASE_TEST` не читается и не используется для выбора модели/гиперпараметров; DEV/holdout участвуют только как фильтр деконтаминации.
+- `colab_train_clean_v2.ipynb`: `3dd20ec0a14adb888736d812d6705bb8bc0e4ba420e971afe6b15970f213aaab`
+- `measurements/g4_gtx1650_timings.json`: `798093a8e48debbeedc1f86bebc4df058ef2e8dfde0085da4008e5f89bffdd72`

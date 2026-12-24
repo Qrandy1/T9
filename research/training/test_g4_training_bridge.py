@@ -38,6 +38,7 @@ PILOT_CONFIG = HERE / "configs" / "pilot_5m.json"
 SCALE_CONFIG = HERE / "configs" / "scale.json"
 MIXED_PILOT_CONFIG = HERE / "configs" / "mixed_pilot_balanced.json"
 MIXED_SCALE_CONFIG = HERE / "configs" / "mixed_scale.json"
+MIXED_GTX1650_CONFIG = HERE / "configs" / "mixed_pilot_balanced_gtx1650_fp32.json"
 
 
 def _count_scripts(rows):
@@ -262,6 +263,79 @@ class G4BridgeTests(unittest.TestCase):
                              else {"ru": TARGET_RU_VOCAB, "en": TARGET_EN_VOCAB})
         self.assertEqual(pilot["adapter"]["vocab_caps"],
                          {"ru": TARGET_RU_VOCAB, "en": TARGET_EN_VOCAB})
+
+    def test_mixed_gtx1650_fp32_profile_and_optional_amp_binding(self):
+        fp32, _ = adapter.load_config(MIXED_GTX1650_CONFIG)
+        pilot, _ = adapter.load_config(MIXED_PILOT_CONFIG)
+        self.assertEqual(fp32["profile"], "mixed_pilot_balanced_gtx1650_fp32")
+        self.assertEqual(fp32["training"]["batch_size"], 256)
+        self.assertEqual(fp32["training"]["grad_accum_steps"], 1)
+        self.assertIs(fp32["training"]["amp"], False)
+        self.assertEqual(fp32["training"]["qat_start_fraction"], 0.85)
+        self.assertEqual(fp32["training"]["ema_decay"], 0.999)
+        self.assertEqual(fp32["training"]["k_global"], 2048)
+        self.assertEqual(fp32["adapter"], pilot["adapter"])
+        self.assertEqual(fp32["architecture"], pilot["architecture"])
+        self.assertNotIn("amp", pilot["training"])
+        self.assertTrue(trainer.resolve_amp_enabled(pilot["training"], "cuda"))
+        self.assertFalse(trainer.resolve_amp_enabled(fp32["training"], "cuda"))
+        self.assertFalse(trainer.resolve_amp_enabled(fp32["training"], "cpu"))
+        self.assertTrue(trainer.resolve_amp_enabled(
+            {**fp32["training"], "amp": True}, "cuda"))
+
+        bad = json.loads(MIXED_GTX1650_CONFIG.read_text(encoding="utf-8"))
+        bad["training"]["amp"] = "false"
+        bad_path = self.root / "bad_mixed_amp_config.json"
+        bad_path.write_bytes(canonical_bytes(bad))
+        with self.assertRaises(G4Error):
+            adapter.load_config(bad_path)
+        bad["training"]["amp"] = False
+        bad["training"]["unexpected_extra"] = 1
+        bad_path.write_bytes(canonical_bytes(bad))
+        with self.assertRaises(G4Error):
+            adapter.load_config(bad_path)
+        bad = json.loads(MIXED_GTX1650_CONFIG.read_text(encoding="utf-8"))
+        del bad["training"]["batch_size"]
+        bad_path.write_bytes(canonical_bytes(bad))
+        with self.assertRaises(G4Error):
+            adapter.load_config(bad_path)
+
+        bridge = self._fresh_dir("mixed_bridge_gtx1650_fp32")
+        adapter.adapt(self.mixed_g2, bridge, MIXED_GTX1650_CONFIG, verbose=False)
+        br = trainer.load_bridge(bridge, MIXED_GTX1650_CONFIG)
+        self.assertIs(br["cfg"]["training"]["amp"], False)
+        self.assertEqual(br["cfg"]["training"]["batch_size"], 256)
+        bindings = trainer.owner_authorization_bindings(br)
+        self.assertEqual(bindings["profile"], "mixed_pilot_balanced_gtx1650_fp32")
+        self.assertEqual(bindings["g2_mode"] if "g2_mode" in bindings else br["receipt"]["input"]["g2_mode"],
+                         "mixed-approved-clean-corpus-v1")
+        auth_path, auth_pin, _ = self._write_owner_authorization(
+            "mixed_auth_gtx1650_fp32.json", br)
+        self.assertEqual(
+            trainer.load_owner_authorization(auth_path, auth_pin, br)["sha256"], auth_pin)
+        changed = copy.deepcopy(br)
+        changed["cfg"]["training"]["amp"] = True
+        changed_bindings = trainer.owner_authorization_bindings(changed)
+        self.assertNotEqual(bindings["training_config_sha256"],
+                            changed_bindings["training_config_sha256"])
+        self.assertNotEqual(trainer.expected_identity(br), trainer.expected_identity(changed))
+        with self.assertRaisesRegex(G4Error, "binding mismatch: training_config_sha256"):
+            trainer.load_owner_authorization(auth_path, auth_pin, changed)
+        changed_batch = copy.deepcopy(br)
+        changed_batch["cfg"]["training"]["batch_size"] = 128
+        changed_batch_bindings = trainer.owner_authorization_bindings(changed_batch)
+        self.assertNotEqual(bindings["training_config_sha256"],
+                            changed_batch_bindings["training_config_sha256"])
+        self.assertNotEqual(trainer.expected_identity(br),
+                            trainer.expected_identity(changed_batch))
+        with self.assertRaisesRegex(G4Error, "binding mismatch: training_config_sha256"):
+            trainer.load_owner_authorization(auth_path, auth_pin, changed_batch)
+
+    def test_trainer_scales_loss_before_backward_for_cuda_amp(self):
+        text = (HERE / "train_clean_v2.py").read_text(encoding="utf-8")
+        self.assertIn("scaler.scale(loss / grad_accum).backward()", text)
+        self.assertNotIn("\n                (loss / grad_accum).backward()", text)
+        self.assertIn('with torch.amp.autocast("cuda", dtype=torch.float16, enabled=use_amp):', text)
 
     def test_adapter_is_reproducible_and_validation_never_builds_vocab(self):
         out2 = self._fresh_dir("bridge_repro")
@@ -620,6 +694,9 @@ class G4BridgeTests(unittest.TestCase):
         receipt = trainer.train(self.bridge, out, SMOKE_CONFIG, device_name="cpu",
                                  verbose=False)
         self.assertEqual(receipt["status"], "training-export-complete")
+        self.assertEqual(receipt["precision"], "fp32")
+        self.assertIs(receipt["amp_enabled"], False)
+        self.assertEqual(receipt["environment"]["precision"], "fp32")
         self.assertFalse(receipt["gates"]["quality_claim"])
         self.assertFalse(receipt["gates"]["validation_used_for_vocab_or_freq"])
         self.assertFalse(receipt["gates"]["old_cache_used"])
