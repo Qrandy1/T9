@@ -1,0 +1,31 @@
+{
+  "checkout": {
+    "commit": "77d368a469d3fc2e7e60539d8fc871371ffa56f7",
+    "tree": "acdeac2f1a06fd58251f24e058bbc06ac94b0c4f"
+  },
+  "failure": "strict release rights gate failed; no release artifacts created",
+  "integrityChecked": 12,
+  "integrityIssues": [],
+  "mode": "release",
+  "observedExitCode": 1,
+  "outputDestinationCreated": false,
+  "rightsOutstanding": [
+    "data/bigrams.json",
+    "data/en_dict.txt.gz",
+    "data/modern_dict.json",
+    "data/neural_lm.bin.gz",
+    "data/ngrams.bin.gz",
+    "data/ru_dict.txt.gz",
+    "data/ru_morph.bin.gz",
+    "data/slang_dict.json",
+    "data/starter_trigrams.json",
+    "emoji.js",
+    "icons/icon-128.png",
+    "icons/icon-48.png",
+    "originalCodeAndAssets",
+    "thirdPartyRightsAndLicenseScopes",
+    "actualCorpusAndModelLineage",
+    "noticesInBothPackages",
+    "releaseOwnerApproval"
+  ]
+}
