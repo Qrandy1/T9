@@ -2559,6 +2559,7 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
       }
     }
     if (hasSettingChange) {
+      migrationSettingsRevision += 1;
       bgSettings = SETTINGS_MOD.mergeSettings({ ...bgSettings, ...settingsPatch });
       invalidateQueryCache();
     }

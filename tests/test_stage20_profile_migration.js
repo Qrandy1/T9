@@ -218,3 +218,62 @@ test('unavailable IndexedDB falls back to packaged corpus without changing perso
   assert.deepEqual(clone(evaluate(env, 'serializeTrigrams()')), legacy.userTrigrams);
   includes(env.storageData, { ...legacy, ...expected });
 });
+
+test('delayed migration read cannot overwrite newer choices from two options contexts', async () => {
+  const env = make();
+  const local = env.bgCtx.chrome.storage.local;
+  const get = local.get;
+  let resume;
+  local.get = (keys, callback) => {
+    get(keys, snapshot => { resume = () => callback(snapshot); });
+  };
+  const pending = evaluate(env, 'migrateInstalledSettings()');
+  local.get = get;
+  const other = env.makeChrome(false, { url: 'chrome-extension://test-ext-id/options.html' });
+  await env.optionsClient.storage.local.set({ acceptKey: 'both' });
+  await other.storage.local.set({ yoMode: 'off' });
+  includes(env.storageData, { acceptKey: 'both', yoMode: 'off' });
+  resume();
+  await pending;
+  includes(env.storageData, { ...legacy, ...expected, acceptKey: 'both', yoMode: 'off' });
+});
+
+test('a second concurrent edit cancels migration without a stale write and the next update recovers', async () => {
+  const env = make();
+  const local = env.bgCtx.chrome.storage.local;
+  const get = local.get;
+  let reads = 0;
+  local.get = (keys, callback) => get(keys, snapshot => {
+    const choice = ++reads === 1 ? { acceptKey: 'both' } : { yoMode: 'off' };
+    env.optionsClient.storage.local.set(choice).then(() => callback(snapshot));
+  });
+  await assert.rejects(evaluate(env, 'migrateInstalledSettings()'), /superseded/);
+  assert.equal(reads, 2);
+  const choices = { acceptKey: 'both', yoMode: 'off' };
+  assert.deepEqual(env.storageData, { ...legacy, ...choices });
+  local.get = get;
+  await env.install();
+  includes(env.storageData, { ...legacy, ...expected, ...choices });
+});
+
+test('failed verification read reports an error and retry does not rewrite a complete profile', async () => {
+  const env = make();
+  const { runtime, storage } = env.bgCtx.chrome;
+  const local = storage.local;
+  const get = local.get;
+  let reads = 0;
+  local.get = (keys, callback) => {
+    if (++reads === 1) return get(keys, callback);
+    runtime.lastError = { message: 'synthetic readback error' };
+    callback(undefined);
+    runtime.lastError = null;
+  };
+  await assert.rejects(evaluate(env, 'migrateInstalledSettings()'), /read failed/);
+  assert.equal(reads, 2);
+  includes(env.storageData, { ...legacy, ...expected });
+  const snapshot = clone(env.storageData);
+  local.get = get;
+  local.set = () => { throw Error('unexpected retry write'); };
+  await evaluate(env, 'migrateInstalledSettings()');
+  assert.deepEqual(env.storageData, snapshot);
+});

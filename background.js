@@ -3245,9 +3245,21 @@ async function readMigrationSettings(extra = {}) {
   return items;
 }
 
+// An options page can save a modern key while the legacy snapshot is in flight.
+// Retry once on an observed change. Never commit a second stale snapshot.
+let migrationSettingsRevision = 0;
+
 async function migrateInstalledSettings() {
   const epoch = storageResetEpoch;
-  const items = await readMigrationSettings();
+  let revision = migrationSettingsRevision;
+  let items = await readMigrationSettings();
+  if (revision !== migrationSettingsRevision && epoch === storageResetEpoch) {
+    revision = migrationSettingsRevision;
+    items = await readMigrationSettings();
+  }
+  if (epoch !== storageResetEpoch || revision !== migrationSettingsRevision) {
+    throw new Error('Profile migration superseded');
+  }
   const merged = SETTINGS_MOD.mergeSettings(items);
   const patch = {};
   for (const key of SETTINGS_MOD.SETTING_KEYS) {
@@ -7085,6 +7097,7 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
       }
     }
     if (hasSettingChange) {
+      migrationSettingsRevision += 1;
       bgSettings = SETTINGS_MOD.mergeSettings({ ...bgSettings, ...settingsPatch });
       invalidateQueryCache();
     }
