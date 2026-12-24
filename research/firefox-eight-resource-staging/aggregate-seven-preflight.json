@@ -1,0 +1,191 @@
+{
+  "acceptedT9NLAvailable": false,
+  "actualEightResourceStageBlocked": true,
+  "actualEngineParser": {
+    "biTriDecodedOrderedRowsEqual": true,
+    "engineSha256": "ef03b6c6a23b9b17ce5dccc8cca9f1a72832041b3701b27420e90504c7a7fa3c",
+    "extraRuWords": 79,
+    "initialHarnessFailure": "overly narrow alphabet-only regex rejected valid hyphenated/apostrophe forms; corrected script-aware language check, both parser outputs passed; no production changes",
+    "languageRegistrySha256": "6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94",
+    "qualityClaim": false,
+    "status": "PASS_ENGINE_T9NG_PARSER_ONLY",
+    "weightLutEqual": true,
+    "with_vo": {
+      "biOrderedRowsSha256": "afc79d6e551bdd985aa446762c99330324e5deed31a1069fb3b7206a6f722c29",
+      "biSetSha256": "f0d966a57df28a87f9b3cb2bc0ed2c5208c161377efdd108e42354ff28a0b550",
+      "counts": {
+        "bi_entries": 15303,
+        "bi_keys": 5785,
+        "en_words": 2715,
+        "ru_words": 4978,
+        "tri_entries": 16075,
+        "tri_keys": 10625,
+        "vo_entries": 428,
+        "vo_keys": 319,
+        "vocab_size": 7693
+      },
+      "decodedSha256": "ef94c3b8546fbc64bb253fa7c08c1aee2a5bf88654aa45c01a1bee62f3c5184d",
+      "gzipSha256": "3f3a800467aea876d72d35f002c5d8d8c217c896b013e44595c75d172f09f160",
+      "ruOnlyVo": true,
+      "triOrderedRowsSha256": "f055f16139bfb4279eb4cae1871b0ae706d5564cb2d995e55be0bba94a281cdb",
+      "triSetSha256": "d48c3b24b727cd1a8c7f55682e97f765744d0fcb67fa8d5e56e542e4e406c89f",
+      "voRowsSha256": "2acfd49e70ddc5c597995f10bb80b7ca8edef3d9b0d6225012b3871b38405973",
+      "vocabOrderSha256": "564fbab43f4548c045b03dca99f382d4d5f223741d3ddda7031b3f840af43247",
+      "weightLutSha256": "a2afce911ebab9a5ff345549d7f326fb7957ac40288c4e92e688aa7a549a6504"
+    },
+    "withoutVoVocabularySubset": true,
+    "without_vo": {
+      "biOrderedRowsSha256": "afc79d6e551bdd985aa446762c99330324e5deed31a1069fb3b7206a6f722c29",
+      "biSetSha256": "f0d966a57df28a87f9b3cb2bc0ed2c5208c161377efdd108e42354ff28a0b550",
+      "counts": {
+        "bi_entries": 15303,
+        "bi_keys": 5785,
+        "en_words": 2715,
+        "ru_words": 4899,
+        "tri_entries": 16075,
+        "tri_keys": 10625,
+        "vo_entries": 0,
+        "vo_keys": 0,
+        "vocab_size": 7614
+      },
+      "decodedSha256": "6b427e3f20d17cabcd6bba0eee25217016408e4fbc55fd220a1702ef47a5ea7d",
+      "gzipSha256": "29686cec5a95f670f700465add4129264371abb7ea744a51229fd8217e916b12",
+      "ruOnlyVo": true,
+      "triOrderedRowsSha256": "f055f16139bfb4279eb4cae1871b0ae706d5564cb2d995e55be0bba94a281cdb",
+      "triSetSha256": "d48c3b24b727cd1a8c7f55682e97f765744d0fcb67fa8d5e56e542e4e406c89f",
+      "voRowsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "vocabOrderSha256": "dd1854a4944f1993e936c73613f85a7a962e709d9dae9889ebb894c033033ebc",
+      "weightLutSha256": "a2afce911ebab9a5ff345549d7f326fb7957ac40288c4e92e688aa7a549a6504"
+    }
+  },
+  "base": {
+    "commit": "eba64ce69e2d29c2f7bacec0fd50a307324ba5f1",
+    "tree": "8687a10c57e34150c2f6ac05076b3caecc08173f"
+  },
+  "benchmarkOrAblationOrBrowserRun": false,
+  "g2ReceiptSha256": "e50fa3bbb535d1b606f58a34571f9d07a60b8f3f2d439afd7f8c096cfd6ab05a",
+  "legalReleaseAuthority": "NONE",
+  "missingExactPriorSlang": {
+    "bytes": 865,
+    "compilerReceiptSha256": "8907afd0b92f2ed97216e057db2cdf96786febeec3f452a52f01bd6fa3c6dc51",
+    "lexicalReceiptSha256": "f5a9fc71ea1bd471baaf4d90b1928f5b6fa3f4182bcd995b391c644ad8cf4819",
+    "privateAttributionSha256": "9da0e03dc63961a416c74e40a0613261a87b7ba050e1c024ae156afc737c84d7",
+    "sha256": "e3def5cff46b2f8ff4ffc7cfa71db130c80c56ef45c7c97149fbb4ba7f05bd39",
+    "snapshotSha256": "196454227e30c19d0074fe875f37768d575a809f978593bc485f8a146bad2029",
+    "status": "UNAVAILABLE_AFTER_CLOUD_STORAGE_RESET",
+    "substitutionOrLiveRefetch": false
+  },
+  "noFullManifestCreated": true,
+  "ownerHandoff": {
+    "bytes": 2910147,
+    "inventorySha256": "40d1f5aa357a0df64f52c41975cb9dc9c7780d1e58fa25f7cf28ce32261ae113",
+    "members": 53,
+    "noFullManifestOrReleasePackage": true,
+    "noRawTrainValidationOrTsv": true,
+    "noRetainedOldResourceBytes": true,
+    "sha256": "54818958ca8ff5cd5ef9f47d08a98cba68075cd370efee2391ec743d484660e7",
+    "status": "OWNER_ONLY_INCOMPLETE_NO_GO_HANDOFF_DELIVERED"
+  },
+  "ownerReportedT9NLParity": "FAIL_AWAIT_SAVANT",
+  "parserEvidenceSha256": "1c2a7b0dae602bf1c779aeb73fb7aff5da445ee3e5d033295a9529eaefa7a133",
+  "parserReproductionSourceSha256": "8eeea659ef4abf6f6b126153ebbdc93012c1fb2404a2cc2812849ea0c2f73981",
+  "planChanged": false,
+  "preflightSha256": "40f0ec3e6e58738175e49cea9e7ade25da99ed1fb3603abfc9fd376a5c62b46e",
+  "previousSixArchiveMembers": 41,
+  "previousSixArchiveSha256": "bc38fb33681cee87ebe9cf7cd07fed6a237f5a7608de13421ce58433dda5a541",
+  "previousSixInventorySha256": "2b273dc409604a8ae0025a6ca6151e3d2f965858fabb3a10255ebab4c72fdd99",
+  "privateRawArtifactsOrApprovalsPublished": false,
+  "productionChanged": false,
+  "profiles": {
+    "with_vo": {
+      "counts": {
+        "bi_entries": 15303,
+        "bi_keys": 5785,
+        "en_words": 2715,
+        "ru_words": 4978,
+        "tri_entries": 16075,
+        "tri_keys": 10625,
+        "vo_entries": 428,
+        "vo_keys": 319,
+        "vocab_size": 7693
+      },
+      "gzipBytes": 136958,
+      "gzipSha256": "3f3a800467aea876d72d35f002c5d8d8c217c896b013e44595c75d172f09f160",
+      "rawBytes": 263740,
+      "rawSha256": "ef94c3b8546fbc64bb253fa7c08c1aee2a5bf88654aa45c01a1bee62f3c5184d",
+      "receiptSha256": "886b37780e84a29039ff47e5ab41da4acd224d6ec1e4834cb62bd04c2df9a6f5"
+    },
+    "without_vo": {
+      "counts": {
+        "bi_entries": 15303,
+        "bi_keys": 5785,
+        "en_words": 2715,
+        "ru_words": 4899,
+        "tri_entries": 16075,
+        "tri_keys": 10625,
+        "vo_entries": 0,
+        "vo_keys": 0,
+        "vocab_size": 7614
+      },
+      "gzipBytes": 134203,
+      "gzipSha256": "29686cec5a95f670f700465add4129264371abb7ea744a51229fd8217e916b12",
+      "rawBytes": 260180,
+      "rawSha256": "6b427e3f20d17cabcd6bba0eee25217016408e4fbc55fd220a1702ef47a5ea7d",
+      "receiptSha256": "0dd80c21e1cd0e5fbae421dcba323591d733866d7c21b0b06589dfd9bf2768de"
+    }
+  },
+  "rawNgramTsvExtracted": false,
+  "rawTrainValidationRead": false,
+  "resources": {
+    "data/bigrams.json": {
+      "bytes": 152059,
+      "disposition": "replace-local-test-only",
+      "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+      "sha256": "e9838c48d911fd1073f1b5e7e8fed3b76dc9e03c4b420393ba4820eb47b0a709"
+    },
+    "data/en_dict.txt.gz": {
+      "bytes": 354633,
+      "disposition": "replace-local-test-only",
+      "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+      "sha256": "c35cfd92b2c3eb0c826227847074648a5dddb2cc92e9bc35a1ac598ab2eb185e"
+    },
+    "data/modern_dict.json": {
+      "bytes": 11883,
+      "disposition": "replace-local-test-only",
+      "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+      "sha256": "03091691410fd28517c4bd20af3938ab04269dbdd4fbdbca3fe6bc8d721d2699"
+    },
+    "data/ngrams.bin.gz": {
+      "bytes": 136958,
+      "disposition": "replace-local-test-only",
+      "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+      "sha256": "3f3a800467aea876d72d35f002c5d8d8c217c896b013e44595c75d172f09f160"
+    },
+    "data/ru_dict.txt.gz": {
+      "bytes": 1927069,
+      "disposition": "replace-local-test-only",
+      "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+      "sha256": "0bd9c2ff63b16b2b74dc46e467feb442fa31206760c84a0b08d974cee2c4ac2d"
+    },
+    "data/ru_morph.bin.gz": {
+      "bytes": 238321,
+      "disposition": "replace-local-test-only",
+      "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+      "sha256": "bc412188a960ae9e246f375bc2d757d6eab1d40f9f443da6e05bc150890c948b"
+    },
+    "data/starter_trigrams.json": {
+      "bytes": 35019,
+      "disposition": "replace-local-test-only",
+      "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+      "sha256": "231e763769df748fa1d31887ba1b4b9c27a3755b75595929780944b2ae512444"
+    }
+  },
+  "selectedProfile": "with_vo",
+  "stagePerformed": false,
+  "status": "INCOMPLETE_SEVEN_RESOURCE_NO_GO",
+  "voArchiveMembers": 19,
+  "voArchiveSha256": "506fff62e7f4677e281c4521668baa9ac7744eab9be01c480baacf37093f61e4",
+  "voRootReceiptSha256": "b5a37f4dc78903e86724b2846fbfffeab57b4182be715a8f7932ae693bd277c1",
+  "voScopeSha256": "766b268c9a28bf0ae08b5b34b00341b2a3a416f8c9696937830382a8afc92052",
+  "withoutVoOnlySeparateAlternative": true
+}
