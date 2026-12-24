@@ -419,4 +419,5 @@ async function main(){
     finally{server?.close();editorServer?.server.close();await fs.rm(profile,{recursive:true,force:true});}
   }
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={launch,allowPrivate,attachRealPrivate,waitFor};
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});
