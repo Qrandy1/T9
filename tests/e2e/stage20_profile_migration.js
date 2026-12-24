@@ -322,6 +322,7 @@ async function chromiumRun(oldBuild, candidate, mode) {
   const extension = path.join(temp, 'extension');
   let id, snapshot;
   async function session(profile, stages) {
+    let reviewedToken; // This belongs only to the clean install, never to the legacy profile.
     const context = await chromium.launchPersistentContext(path.join(temp, profile), {
       channel: 'chromium', headless: true,
       ignoreDefaultArgs: ['--disable-extensions'],
@@ -344,10 +345,10 @@ async function chromiumRun(oldBuild, candidate, mode) {
         assert.equal(result.stage, stage === 'restart' ? 'repeat' : stage);
         if (stage === 'restart') console.log('browser restart, reattaching unchanged 0.9.11');
         if (fault) assert.equal(result.injected, true);
-        verify(result, id, version, previousVersion, snapshot);
+        verify(result, id, version, previousVersion, stage === 'reviewed' ? reviewedToken : snapshot);
         if (stage === 'clean') {
           await require('./consent_fixture').consent(context,worker);
-          snapshot = await worker.evaluate(async ()=>(await readDisclosure()).token);
+          reviewedToken = await worker.evaluate(async ()=>(await readDisclosure()).token);
         }
         if (stage === 'update') snapshot = result.data;
         if (stage === 'repeat') await wakeWorker(context, worker, id, snapshot);
