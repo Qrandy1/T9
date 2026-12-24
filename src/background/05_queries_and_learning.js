@@ -2538,12 +2538,10 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
 
 if (chrome.runtime.onInstalled && typeof chrome.runtime.onInstalled.addListener === 'function') {
   chrome.runtime.onInstalled.addListener(() => {
-    if (chrome.storage && chrome.storage.local) {
-      chrome.storage.local.get(null, (items) => {
-        const merged = SETTINGS_MOD.mergeSettings(items || {});
-        chrome.storage.local.set(merged);
-      });
-    }
+    // Never fall back to writing defaults after a failed read.
+    migrateInstalledSettings().catch(() => {
+      console.warn('T9: settings migration incomplete');
+    });
   });
 }
 
@@ -2561,6 +2559,7 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
       }
     }
     if (hasSettingChange) {
+      migrationSettingsRevision += 1;
       bgSettings = SETTINGS_MOD.mergeSettings({ ...bgSettings, ...settingsPatch });
       invalidateQueryCache();
     }
