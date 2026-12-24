@@ -1,0 +1,131 @@
+{
+  "child_exit": 0,
+  "configured_interval_ms": 25.0,
+  "control_expected_role": "owned",
+  "control_matches": [
+    {
+      "all_matching_roles": [
+        "other_owned"
+      ],
+      "id": "fixture-tcp-http-held",
+      "match": "OBSERVED_EXACT_OWNED_TUPLE",
+      "matching_owner_socket_instances": 1,
+      "matching_samples": 32,
+      "protocol": "TCP",
+      "receiver_window_ms": 800.13
+    },
+    {
+      "all_matching_roles": [],
+      "id": "negative-wrong-tuple",
+      "match": "MISSED",
+      "matching_owner_socket_instances": 0,
+      "matching_samples": 0,
+      "protocol": "TCP",
+      "receiver_window_ms": 800.13
+    },
+    {
+      "all_matching_roles": [],
+      "id": "fixture-tcp-short",
+      "match": "MISSED",
+      "matching_owner_socket_instances": 0,
+      "matching_samples": 0,
+      "protocol": "TCP",
+      "receiver_window_ms": 0.01
+    },
+    {
+      "all_matching_roles": [
+        "other_owned"
+      ],
+      "id": "fixture-udp-held",
+      "match": "OBSERVED_EXACT_OWNED_TUPLE",
+      "matching_owner_socket_instances": 1,
+      "matching_samples": 28,
+      "protocol": "UDP",
+      "receiver_window_ms": 805.87
+    }
+  ],
+  "distinct_own_processes_fd_readable": 1,
+  "distinct_own_processes_fd_unreadable": 1,
+  "distinct_owned_birth_identities": 1,
+  "distinct_owned_socket_tuples_by_role_protocol_scope_state": {
+    "other_owned/TCP/loopback/connected_or_bound_snapshot": 2,
+    "other_owned/TCP/remote_unknown/listening": 1,
+    "other_owned/UDP/loopback/connected_or_bound_snapshot": 1,
+    "other_owned/UDP/remote_unknown/unconnected_or_bound_udp": 1
+  },
+  "distinct_process_births_by_last_observed_exe_role": {
+    "unknown_owned_role": 1
+  },
+  "distinct_process_births_by_observed_exe_role": {
+    "other_owned": 1,
+    "unknown_owned_role": 1
+  },
+  "elapsed_ms": 1872.035,
+  "expected_role_socket_observed": true,
+  "first_sample_after_spawn_request_ms": 0.638,
+  "limitations": [
+    "Sampling sees only sockets still present at poll plus fd recheck. Connect attempts and short-lived or never-bound sockets can be missed.",
+    "First sample starts after spawn; transient/reparented-before-discovery processes, unreadable FDs/ns/tables and PID races remain gaps.",
+    "Only same-birth own descendant FDs are inspected; IP/port rows in /proc/<owned pid>/net are decoded only for owned socket inodes; no other process socket addresses are interpreted or retained.",
+    "TCP snapshot state is not HTTP(S) classification, no direction/byte/payload capture. UDP destination unknown for unconnected sockets; DNS is not inferred from port.",
+    "Browser-owned socket is not an extension-origin event. Only exact loopback tuple and receiver-window overlap on an observed own socket supports a direct control association.",
+    "No raw IPs/ports/tuples, process IDs, payload, or key persisted. Opaque keys are per-process in-memory. No ptrace, firewall/elevation or system packet trace."
+  ],
+  "malformed_or_missing_control_sidecar_count": 0,
+  "malformed_or_missing_phase_sidecar_count": 0,
+  "max_sample_duration_ms": 30.534,
+  "max_sample_start_gap_ms": 52.775,
+  "max_simultaneous_owned_processes": 1,
+  "official_references": [
+    "https://man7.org/linux/man-pages/man5/proc_pid_fd.5.html",
+    "https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html",
+    "https://man7.org/linux/man-pages/man5/proc_pid_net.5.html",
+    "https://docs.kernel.org/networking/proc_net_tcp.html"
+  ],
+  "owned_process_snapshot_counts_by_role": {
+    "other_owned": 69,
+    "unknown_owned_role": 1
+  },
+  "phase_windows": [
+    {
+      "distinct_owned_socket_tuples_by_role_protocol_scope_state": {
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 2,
+        "other_owned/TCP/remote_unknown/listening": 1,
+        "other_owned/UDP/loopback/connected_or_bound_snapshot": 1,
+        "other_owned/UDP/remote_unknown/unconnected_or_bound_udp": 1
+      },
+      "distinct_process_births_by_observed_role": {
+        "other_owned": 1
+      },
+      "duration_ms": 1609.19,
+      "owned_process_snapshot_counts": {
+        "other_owned": 61
+      },
+      "phase": "synthetic-controls",
+      "socket_owner_snapshot_counts": {
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 64,
+        "other_owned/TCP/remote_unknown/listening": 32,
+        "other_owned/UDP/loopback/connected_or_bound_snapshot": 28,
+        "other_owned/UDP/remote_unknown/unconnected_or_bound_udp": 28
+      }
+    }
+  ],
+  "reason": "bounded, sampled own process/socket metadata; not event or packet observation",
+  "root_birth_verified": true,
+  "sample_counts": {
+    "owned_fd_directory_readable": 69,
+    "owned_fd_directory_unreadable": 1,
+    "owned_matching_malformed_rows": 0,
+    "owned_network_table_read": 244,
+    "owned_process_samples": 70,
+    "owned_socket_inode_observations": 154,
+    "owned_unmatched_socket_inode_observations": 2,
+    "process_tree_stat_unavailable": 0,
+    "samples": 71,
+    "socket_owner_observations": 152,
+    "stored_tuple_samples": 152
+  },
+  "schema": "c2-linux-process-socket-snapshot-v1",
+  "status": "PARTIAL",
+  "still_live_owned_at_stop": 0
+}

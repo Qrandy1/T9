@@ -1,0 +1,224 @@
+{
+  "schema": "t9-c2-egress-bounded-gate-v1",
+  "status": "PARTIAL",
+  "adverseEvidence": false,
+  "scope": "Bounded calibrated observatory only, not an unrestricted egress/privacy or legal claim. Unknowns retained by layer.",
+  "binding": {
+    "verified": true,
+    "commit": "2a301bc1793f03f1005d171c20c99ea7b04add24",
+    "tree": "449df2db2c50dc86da18f56298f689e625b38d67",
+    "fileCount": 52
+  },
+  "matrix": {
+    "Firefox": {
+      "started": true,
+      "controls": {
+        "proved": 12,
+        "expected": 12,
+        "invalid": 0
+      },
+      "runtimeRows": {
+        "pass": 24,
+        "notApplicable": 0,
+        "unverified": 0,
+        "invalidOrFailed": 0
+      },
+      "baselineRows": {
+        "pass": 15,
+        "notApplicable": 9,
+        "unverified": 0,
+        "invalidOrFailed": 0
+      },
+      "network": {
+        "t9External": 0,
+        "unattributed": 46,
+        "unparsed": 0,
+        "markerHits": 0,
+        "lost": 0,
+        "preAttachCovered": false,
+        "postWorkerCovered": false
+      },
+      "os": {
+        "status": "PARTIAL",
+        "ownedTreeVerified": false,
+        "launchThroughShutdown": false,
+        "tcp": true,
+        "udp": false,
+        "dns": false,
+        "directBypass": true,
+        "bgBypass": true,
+        "lost": null,
+        "unknown": null,
+        "unparsed": 0
+      }
+    }
+  },
+  "reasons": [
+    {
+      "scope": "Firefox",
+      "code": "network-unattributed-nonzero"
+    },
+    {
+      "scope": "Firefox",
+      "code": "network-preAttachCovered-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "network-postWorkerCovered-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-event-coverage-not-pass"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-ownedTreeVerified-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-launchThroughShutdown-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-udp-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-dns-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-lost-missing-or-invalid"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-unknown-missing-or-invalid"
+    },
+    {
+      "scope": "Chromium",
+      "code": "browser-lane-missing"
+    }
+  ],
+  "observations": {
+    "Firefox": {
+      "browserStatus": "PARTIAL-UNATTRIBUTED",
+      "packageUnchanged": true,
+      "rawProxyUnknown": 46,
+      "proxyUnknownClasses": {
+        "unknown": 0,
+        "unregisteredLoopback": 0,
+        "unrecognizedLoopbackRoutes": 3,
+        "directOrUnlinkedReceipts": 0
+      },
+      "nativeCoverage": true,
+      "nativeActivityCoverage": true,
+      "controlPrerequisites": true,
+      "nativeLoss": 0,
+      "baselineActionsComplete": true,
+      "nativeChannels": {
+        "extension": 0,
+        "browserSystemPrincipal": 29,
+        "unknown": 0
+      },
+      "exactCorrelationCounts": {
+        "unknown": 89,
+        "browser-system-principal": 37
+      },
+      "directControls": [
+        {
+          "id": "control-initial-direct-background",
+          "expectedAttribution": "t9-extension",
+          "receiverComplete": true,
+          "heldMs": 1101,
+          "matchingNativeChannels": 1,
+          "proxyDestinationEvents": 0,
+          "exactDirectNative": true,
+          "status": "PASS"
+        },
+        {
+          "id": "control-initial-direct-page",
+          "expectedAttribution": "loopback-page",
+          "receiverComplete": true,
+          "heldMs": 1101,
+          "matchingNativeChannels": 1,
+          "proxyDestinationEvents": 0,
+          "exactDirectNative": true,
+          "status": "PASS"
+        },
+        {
+          "id": "control-restart-direct-background",
+          "expectedAttribution": "t9-extension",
+          "receiverComplete": true,
+          "heldMs": 1106,
+          "matchingNativeChannels": 1,
+          "proxyDestinationEvents": 0,
+          "exactDirectNative": true,
+          "status": "PASS"
+        },
+        {
+          "id": "control-restart-direct-page",
+          "expectedAttribution": "loopback-page",
+          "receiverComplete": true,
+          "heldMs": 1101,
+          "matchingNativeChannels": 1,
+          "proxyDestinationEvents": 0,
+          "exactDirectNative": true,
+          "status": "PASS"
+        }
+      ],
+      "osControlMatches": [
+        {
+          "all_matching_roles": [
+            "firefox"
+          ],
+          "id": "control-initial-direct-background",
+          "match": "OBSERVED_EXACT_OWNED_TUPLE",
+          "matching_owner_socket_instances": 1,
+          "matching_samples": 18,
+          "protocol": "TCP",
+          "receiver_window_ms": 1101
+        },
+        {
+          "all_matching_roles": [
+            "firefox"
+          ],
+          "id": "control-initial-direct-page",
+          "match": "OBSERVED_EXACT_OWNED_TUPLE",
+          "matching_owner_socket_instances": 1,
+          "matching_samples": 20,
+          "protocol": "TCP",
+          "receiver_window_ms": 1101
+        },
+        {
+          "all_matching_roles": [
+            "firefox"
+          ],
+          "id": "control-restart-direct-background",
+          "match": "OBSERVED_EXACT_OWNED_TUPLE",
+          "matching_owner_socket_instances": 1,
+          "matching_samples": 25,
+          "protocol": "TCP",
+          "receiver_window_ms": 1106
+        },
+        {
+          "all_matching_roles": [
+            "firefox"
+          ],
+          "id": "control-restart-direct-page",
+          "match": "OBSERVED_EXACT_OWNED_TUPLE",
+          "matching_owner_socket_instances": 1,
+          "matching_samples": 26,
+          "protocol": "TCP",
+          "receiver_window_ms": 1101
+        }
+      ],
+      "osSnapshotClasses": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 88,
+        "firefox/TCP/remote_unknown/listening": 12,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 83,
+        "other_owned/TCP/remote_unknown/listening": 4
+      },
+      "osSamplingGapMs": 718.204
+    }
+  }
+}

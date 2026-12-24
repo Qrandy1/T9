@@ -1,0 +1,183 @@
+{
+  "schema": "t9-c2-egress-evidence-overview-v1",
+  "status": "PARTIAL",
+  "testedLaneBindings": {
+    "Chromium": {
+      "verified": true,
+      "commit": "95fe2fb60bf45c21ce4bbad6a95a17122f8882f8",
+      "tree": "f29ebb757f99623e3b375cdfebc603bcf2f9449e",
+      "fileCount": 52
+    },
+    "Firefox": {
+      "verified": true,
+      "commit": "2a301bc1793f03f1005d171c20c99ea7b04add24",
+      "tree": "449df2db2c50dc86da18f56298f689e625b38d67",
+      "fileCount": 52
+    }
+  },
+  "runtimeIdentityVerified": true,
+  "windowsRuns": [
+    {
+      "run": 51632269048,
+      "commit": "2a301bc1793f03f1005d171c20c99ea7b04add24",
+      "artifactId": 17787735272,
+      "zipSha256": "681fd723e534061ba96d291b9da26c06ffc4895758bc3436165b04b460ea04c8",
+      "rawOsCoverage": {
+        "processLimitLoss": 0,
+        "flowLimitLoss": 0,
+        "connectionKeyLimitLoss": 0,
+        "ownedParseErrors": 0,
+        "ownedUnparsedEvents": 134,
+        "ownedPidOutsideKnownLifetime": 0,
+        "ownedParentOutsideKnownLifetime": 0,
+        "unattributableFailureSchemaEvents": 0,
+        "reusedPidMissingStop": 0,
+        "missingStops": 0,
+        "dnsClientEvents": "not-collected",
+        "protocolPayload": "not-collected",
+        "foreignEndpointFields": "discard-before-access",
+        "packetCapture": false
+      }
+    },
+    {
+      "run": 51633891487,
+      "commit": "95fe2fb60bf45c21ce4bbad6a95a17122f8882f8",
+      "artifactId": 17786954356,
+      "zipSha256": "8ebfb4938b0ce704412ce62484df8c03f8369a0eebe16b0718f031a967ecbf0d",
+      "rawOsCoverage": {
+        "processLimitLoss": 0,
+        "flowLimitLoss": 0,
+        "connectionKeyLimitLoss": 0,
+        "ownedParseErrors": 0,
+        "ownedUnparsedEvents": 132,
+        "ownedPidOutsideKnownLifetime": 0,
+        "ownedParentOutsideKnownLifetime": 1,
+        "unattributableFailureSchemaEvents": 0,
+        "reusedPidMissingStop": 0,
+        "missingStops": 0,
+        "dnsClientEvents": "not-collected",
+        "protocolPayload": "not-collected",
+        "foreignEndpointFields": "discard-before-access",
+        "packetCapture": false
+      },
+      "schemaCounts": {
+        "parsed": {
+          "tcp/connect/v2/length44/connid-absent": 353,
+          "tcp/accept/v2/length44/connid-absent": 353,
+          "tcp/receive/v2/length28/connid-absent": 852,
+          "tcp/send/v2/length36/connid-absent": 852,
+          "tcp/disconnect/v2/length28/connid-absent": 706,
+          "udp/send/v2/length28/connid-absent": 2,
+          "udp/receive/v2/length28/connid-absent": 2
+        },
+        "unhandled": {
+          "process-metadata": 132
+        }
+      },
+      "sessionLost": 0,
+      "consumerLost": 0,
+      "processCount": 132,
+      "flowCount": 708
+    }
+  ],
+  "firefoxRuntimeExactNativeCorrelation": {
+    "unknown": 30,
+    "browser-system-principal": 16
+  },
+  "firefoxRuntimeExactNativeByPhase": {
+    "startup-before-explicit-temporary-install": {
+      "unknown": 30
+    },
+    "other": {
+      "browser-system-principal": 16
+    }
+  },
+  "firefoxOsSampleCounts": {
+    "owned_fd_directory_readable": 33507,
+    "owned_fd_directory_unreadable": 134,
+    "owned_fd_link_unreadable_or_closed": 161,
+    "owned_matching_malformed_rows": 0,
+    "owned_matching_socket_lost_before_recheck": 14,
+    "owned_netns_unavailable": 3,
+    "owned_network_table_read": 105929,
+    "owned_network_table_unavailable": 231,
+    "owned_process_disappeared_before_fd_scan": 39,
+    "owned_process_samples": 33680,
+    "owned_socket_inode_observations": 336462,
+    "owned_unmatched_socket_inode_observations": 300299,
+    "process_tree_stat_unavailable": 8,
+    "samples": 3520,
+    "socket_owner_observations": 36150,
+    "stored_tuple_samples": 36150
+  },
+  "firefoxOsActualMaxGapMs": 718.204,
+  "firefoxOsProxyCorrelationClasses": {
+    "baseline-initial-main-aggregate-typing/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "baseline-initial-main-ghost/parsed-http/MISSED": 3,
+    "baseline-initial-main-private-mode/parsed-http/MISSED": 3,
+    "baseline-initial-main-private-mode/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "baseline-initial-main-resume-learning/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "baseline-initial-main-startup/parsed-http/MISSED": 2,
+    "baseline-initial-main-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "baseline-initial-main-startup/unparsed-closed-zero-inbound-bytes/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "baseline-initial-main-typed-text/parsed-http/MISSED": 3,
+    "baseline-initial-startup/parsed-http/MISSED": 6,
+    "baseline-initial-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 8,
+    "baseline-restart-restart-restart-ghost/parsed-http/MISSED": 3,
+    "baseline-restart-restart-startup/parsed-http/MISSED": 1,
+    "baseline-restart-restart-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 2,
+    "baseline-restart-startup/parsed-http/MISSED": 9,
+    "baseline-restart-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 7,
+    "control-initial-installed/parsed-http/MISSED": 3,
+    "control-initial-installed/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 3,
+    "control-initial-startup/parsed-http/MISSED": 3,
+    "control-initial-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 10,
+    "control-restart-installed/parsed-http/MISSED": 1,
+    "control-restart-installed/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 3,
+    "control-restart-startup/parsed-http/MISSED": 8,
+    "control-restart-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 8,
+    "runtime-initial-main-aggregate-typing/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-main-autocorrect/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-main-cross-origin-frame/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-main-normal-learning/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-main-private-mode/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 3,
+    "runtime-initial-main-resume-learning/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-main-sensitive-field/parsed-http/MISSED": 3,
+    "runtime-initial-main-session-vocabulary/parsed-http/MISSED": 2,
+    "runtime-initial-main-typed-text/parsed-http/MISSED": 3,
+    "runtime-initial-main-typed-text/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 4,
+    "runtime-initial-startup/parsed-http/MISSED": 9,
+    "runtime-initial-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 5,
+    "runtime-restart-restart-restart-ghost/parsed-http/MISSED": 2,
+    "runtime-restart-restart-restart-ghost/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 3,
+    "runtime-restart-startup/parsed-http/MISSED": 11,
+    "runtime-restart-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 5
+  },
+  "chromiumRuntimeRawProxyUnknown": 90,
+  "chromiumRuntimeExactNetlogAnnotationLinks": 90,
+  "chromiumRuntimeStrictOsConnidLinks": 0,
+  "chromiumRuntimeLowerOsAnnotationLinks": 90,
+  "chromiumAcceptedProxyDirectOsLinks": {
+    "observed": 243,
+    "exact": 0,
+    "tcpEventNoConnid": 243,
+    "unknown": 0,
+    "byGenerationClass": {
+      "browser-only-main/proxy/parsed-http/exact-owned-tcp-event-no-connid": 86,
+      "browser-only-main/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 1,
+      "browser-only-restart/proxy/parsed-http/exact-owned-tcp-event-no-connid": 20,
+      "browser-only-restart/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 1,
+      "controls-before/proxy/parsed-http/exact-owned-tcp-event-no-connid": 13,
+      "controls-before/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 1,
+      "controls-after/proxy/parsed-http/exact-owned-tcp-event-no-connid": 13,
+      "controls-after/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 1,
+      "runtime-main/proxy/parsed-http/exact-owned-tcp-event-no-connid": 84,
+      "runtime-main/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 2,
+      "runtime-restart/proxy/parsed-http/exact-owned-tcp-event-no-connid": 15,
+      "runtime-restart/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 1,
+      "controls-before/direct-fixture/parsed-http/exact-owned-tcp-event-no-connid": 3,
+      "controls-after/direct-fixture/parsed-http/exact-owned-tcp-event-no-connid": 2
+    }
+  },
+  "gateNote": "Raw unknowns, unparsed and coverage fields retained separately; normalized gate is conservative and does not subtract annotation-link counts or treat transport evidence as source/payload proof."
+}

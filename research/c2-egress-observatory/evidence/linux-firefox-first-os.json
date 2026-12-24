@@ -1,0 +1,113 @@
+{
+  "child_exit": 1,
+  "configured_interval_ms": 40.0,
+  "control_expected_role": "firefox",
+  "control_matches": [
+    {
+      "all_matching_roles": [
+        "firefox"
+      ],
+      "id": "control-initial-direct-background",
+      "match": "OBSERVED_EXACT_OWNED_TUPLE",
+      "matching_owner_socket_instances": 1,
+      "matching_samples": 21,
+      "protocol": "TCP",
+      "receiver_window_ms": 1159.0
+    },
+    {
+      "all_matching_roles": [
+        "firefox"
+      ],
+      "id": "control-initial-direct-page",
+      "match": "OBSERVED_EXACT_OWNED_TUPLE",
+      "matching_owner_socket_instances": 1,
+      "matching_samples": 21,
+      "protocol": "TCP",
+      "receiver_window_ms": 1101.0
+    },
+    {
+      "all_matching_roles": [
+        "firefox"
+      ],
+      "id": "control-restart-direct-background",
+      "match": "OBSERVED_EXACT_OWNED_TUPLE",
+      "matching_owner_socket_instances": 1,
+      "matching_samples": 20,
+      "protocol": "TCP",
+      "receiver_window_ms": 1101.0
+    },
+    {
+      "all_matching_roles": [
+        "firefox"
+      ],
+      "id": "control-restart-direct-page",
+      "match": "OBSERVED_EXACT_OWNED_TUPLE",
+      "matching_owner_socket_instances": 1,
+      "matching_samples": 22,
+      "protocol": "TCP",
+      "receiver_window_ms": 1101.0
+    }
+  ],
+  "distinct_own_processes_fd_readable": 266,
+  "distinct_own_processes_fd_unreadable": 86,
+  "distinct_owned_birth_identities": 272,
+  "distinct_owned_socket_tuples_by_role_protocol_scope_state": {
+    "firefox/TCP/loopback/connected_or_bound_snapshot": 68,
+    "firefox/TCP/remote_unknown/listening": 12,
+    "other_owned/TCP/loopback/connected_or_bound_snapshot": 67,
+    "other_owned/TCP/remote_unknown/listening": 4
+  },
+  "distinct_process_births_by_last_observed_exe_role": {
+    "firefox": 180,
+    "other_owned": 1,
+    "unknown_owned_role": 86
+  },
+  "elapsed_ms": 195477.295,
+  "first_sample_after_spawn_request_ms": 0.723,
+  "limitations": [
+    "Sampling sees only sockets still present at poll plus fd recheck. Connect attempts and short-lived or never-bound sockets can be missed.",
+    "First sample starts after spawn; transient/reparented-before-discovery processes, unreadable FDs/ns/tables and PID races remain gaps.",
+    "Only same-birth own descendant FDs are inspected; IP/port rows in /proc/<owned pid>/net are decoded only for owned socket inodes; no other process socket addresses are interpreted or retained.",
+    "TCP snapshot state is not HTTP(S) classification, no direction/byte/payload capture. UDP destination unknown for unconnected sockets; DNS is not inferred from port.",
+    "Browser-owned socket is not an extension-origin event. Only exact loopback tuple and receiver-window overlap on an observed own socket supports a direct control association.",
+    "No raw IPs/ports/tuples, process IDs, payload, or key persisted. Opaque keys are per-process in-memory. No ptrace, firewall/elevation or system packet trace."
+  ],
+  "malformed_or_missing_control_sidecar_count": 0,
+  "max_sample_duration_ms": 419.462,
+  "max_sample_start_gap_ms": 438.778,
+  "max_simultaneous_owned_processes": 16,
+  "official_references": [
+    "https://man7.org/linux/man-pages/man5/proc_pid_fd.5.html",
+    "https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html",
+    "https://man7.org/linux/man-pages/man5/proc_pid_net.5.html",
+    "https://docs.kernel.org/networking/proc_net_tcp.html"
+  ],
+  "owned_process_snapshot_counts_by_role": {
+    "firefox": 28822,
+    "other_owned": 3571,
+    "unknown_owned_role": 155
+  },
+  "reason": "bounded, sampled own process/socket metadata; not event or packet observation",
+  "root_birth_verified": true,
+  "sample_counts": {
+    "owned_fd_directory_readable": 32393,
+    "owned_fd_directory_unreadable": 155,
+    "owned_fd_link_unreadable_or_closed": 121,
+    "owned_matching_malformed_rows": 0,
+    "owned_matching_socket_lost_before_recheck": 15,
+    "owned_netns_unavailable": 1,
+    "owned_network_table_read": 101539,
+    "owned_network_table_unavailable": 253,
+    "owned_process_disappeared_before_fd_scan": 38,
+    "owned_process_samples": 32586,
+    "owned_socket_inode_observations": 322144,
+    "owned_unmatched_socket_inode_observations": 287365,
+    "process_tree_stat_unavailable": 11,
+    "samples": 3542,
+    "socket_owner_observations": 34764,
+    "stored_tuple_samples": 34764
+  },
+  "schema": "c2-linux-process-socket-snapshot-v1",
+  "status": "PARTIAL",
+  "still_live_owned_at_stop": 0
+}
