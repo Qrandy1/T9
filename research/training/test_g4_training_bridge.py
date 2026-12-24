@@ -32,6 +32,7 @@ RU_RE = __import__("re").compile(adapter.RU_WORD)
 EN_RE = __import__("re").compile(adapter.EN_WORD)
 SMOKE_CONFIG = HERE / "configs" / "smoke.json"
 PILOT_CONFIG = HERE / "configs" / "pilot_5m.json"
+GTX1650_CONFIG = HERE / "configs" / "pilot_5m_gtx1650_fp32.json"
 SCALE_CONFIG = HERE / "configs" / "scale.json"
 
 
@@ -136,6 +137,54 @@ class G4BridgeTests(unittest.TestCase):
                              else {"ru": TARGET_RU_VOCAB, "en": TARGET_EN_VOCAB})
         self.assertEqual(pilot["adapter"]["vocab_caps"],
                          {"ru": TARGET_RU_VOCAB, "en": TARGET_EN_VOCAB})
+
+    def test_gtx1650_fp32_profile_and_optional_amp_binding(self):
+        cfg, _ = adapter.load_config(GTX1650_CONFIG)
+        pilot, _ = adapter.load_config(PILOT_CONFIG)
+        self.assertEqual(cfg["profile"], "pilot_5m_gtx1650_fp32")
+        self.assertEqual(cfg["training"]["batch_size"], 256)
+        self.assertIs(cfg["training"]["amp"], False)
+        self.assertEqual(cfg["adapter"], pilot["adapter"])
+        self.assertEqual(cfg["architecture"], pilot["architecture"])
+        self.assertNotIn("amp", pilot["training"])
+        self.assertTrue(trainer.resolve_amp_enabled(pilot["training"], "cuda"))
+        self.assertFalse(trainer.resolve_amp_enabled(cfg["training"], "cuda"))
+        self.assertFalse(trainer.resolve_amp_enabled(cfg["training"], "cpu"))
+        self.assertTrue(trainer.resolve_amp_enabled({**pilot["training"], "amp": True}, "cuda"))
+
+        bad = json.loads(GTX1650_CONFIG.read_text(encoding="utf-8"))
+        bad["training"]["amp"] = "false"
+        bad_path = self.root / "bad_amp_config.json"
+        bad_path.write_bytes(canonical_bytes(bad))
+        with self.assertRaises(G4Error):
+            adapter.load_config(bad_path)
+        bad["training"]["amp"] = False
+        bad["training"]["unexpected_extra"] = 1
+        bad_path.write_bytes(canonical_bytes(bad))
+        with self.assertRaises(G4Error):
+            adapter.load_config(bad_path)
+
+        # The explicit profile is a first-class adapter/bridge config and its
+        # amp/batch settings are covered by config_sha256,
+        # training_config_sha256, identity_sha256 and owner authorization.
+        bridge = self._fresh_dir("bridge_gtx1650_profile")
+        adapter.adapt(self.g2, bridge, GTX1650_CONFIG, verbose=False)
+        br = trainer.load_bridge(bridge, GTX1650_CONFIG)
+        self.assertIs(br["cfg"]["training"]["amp"], False)
+        bindings = trainer.owner_authorization_bindings(br)
+        self.assertEqual(bindings["profile"], "pilot_5m_gtx1650_fp32")
+        auth_path, auth_pin, _ = self._write_owner_authorization("auth_gtx1650.json", br)
+        self.assertEqual(
+            trainer.load_owner_authorization(auth_path, auth_pin, br)["sha256"], auth_pin
+        )
+        changed = copy.deepcopy(br)
+        changed["cfg"]["training"]["amp"] = True
+        changed_bindings = trainer.owner_authorization_bindings(changed)
+        self.assertNotEqual(bindings["training_config_sha256"],
+                            changed_bindings["training_config_sha256"])
+        self.assertNotEqual(trainer.expected_identity(br), trainer.expected_identity(changed))
+        with self.assertRaisesRegex(G4Error, "binding mismatch: training_config_sha256"):
+            trainer.load_owner_authorization(auth_path, auth_pin, changed)
 
     def test_adapter_is_reproducible_and_validation_never_builds_vocab(self):
         out2 = self._fresh_dir("bridge_repro")

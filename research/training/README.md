@@ -9,12 +9,13 @@ Production (`build.js`, `src/`, root bundles, `data/`) не изменялся. 
 
 1. **`g2_to_v2_adapter.py`** — отдельный воспроизводимый адаптер `G2 → native training inputs для Neural V2`.
 2. **`train_clean_v2.py`** — отдельный тренер без legacy-датасетов/сетевых загрузок/старого кэша, с идентичностью чекпоинта, resume-only-по-совпадению и обязательной отдельной owner authorization для реального G2 (`real-unpc-large-pilot`).
-3. **`configs/pilot_5m.json`** — первый пилот: 5 000 000 RU + 5 000 000 EN train-токенов (hard cap каждого 5 000 000), vocab caps 38 000 RU / 21 995 EN.
-4. **`configs/scale.json`** — масштабируемый профиль: весь train-сплит G2, без лимита токенов, те же безопасные пределы словаря и архитектура.
-5. **`configs/smoke.json`** + **`run_cpu_smoke.py`** — короткий синтетический CPU smoke: настоящие несколько optimizer-step, экспорт T9NL v1, парсинг production JS-парсером, parity.
-6. **`colab_train_clean_v2.ipynb`** — Colab-ноутбук, который не скачивает корпуса и работает только с явно указанным проверенным G2-каталогом.
-7. **`check_t9nl_parity.js`** — независимая проверка экспортированных байтов существующим `engine.js`/`parseNeuralLmBuffer` и сверка логитов с Python-эталоном.
-8. **`test_g4_training_bridge.py`** — 11 минимальных тестов: только выдуманные синтетические G2-данные, включая отказ реального train/resume/export без approval и при изменении корпуса/конфига.
+3. **`configs/pilot_5m.json`** — первый пилот: 5 000 000 RU + 5 000 000 EN train-токенов (hard cap каждого 5 000 000), vocab caps 38 000 RU / 21 995 EN; legacy AMP fp16 на CUDA.
+4. **`configs/pilot_5m_gtx1650_fp32.json`** — отдельный профиль для GTX 1650 4 ГБ: те же 5M+5M caps и T9NL v1, `batch_size=256`, явный `"amp": false` (FP32), EMA 0.999, QAT на последних 15%, тот же adapter config.
+5. **`configs/scale.json`** — масштабируемый профиль: весь train-сплит G2, без лимита токенов, те же безопасные пределы словаря и архитектура.
+6. **`configs/smoke.json`** + **`run_cpu_smoke.py`** — короткий синтетический CPU smoke: настоящие несколько optimizer-step, экспорт T9NL v1, парсинг production JS-парсером, parity.
+7. **`colab_train_clean_v2.ipynb`** — Colab-ноутбук, который не скачивает корпуса и работает только с явно указанным проверенным G2-каталогом.
+8. **`check_t9nl_parity.js`** — независимая проверка экспортированных байтов существующим `engine.js`/`parseNeuralLmBuffer` и сверка логитов с Python-эталоном.
+9. **`test_g4_training_bridge.py`** — 12 минимальных тестов: только выдуманные синтетические G2-данные, включая отказ реального train/resume/export без approval и при изменении корпуса/конфига, а также проверку optional `training.amp` и его привязки к authorization/identity.
 
 ## Контракт входа G2
 
@@ -47,6 +48,7 @@ process_receipt.json
 - Owner authorization — canonical JSON вне Git checkout, с точными полями:
   `schema_version=1`, `authorization_kind="owner-model-training-authorization"`, `decision="owner-approved-clean-neural-v2-training"`, `scope=["model_training"]`, `model_training_allowed=true`, `production_replacement_allowed=false`, `distribution_allowed=false`, `dataset_distribution_allowed=false`, `weights_distribution_allowed=false`, `approved_at_utc` в формате `YYYY-MM-DDTHH:MM:SSZ`, `profile`, `bridge_receipt_sha256`, `g2_receipt_sha256`, `g2_manifest_sha256`, `g2_scope_sha256`, `g2_pilot_admission_sha256`, `corpus_identity_sha256`, `vocab_order_sha256`, `config_sha256`, `architecture_sha256`, `training_config_sha256`, `sources_sha256`, `source_identities` (`[{"source_id": ..., "revision": ...}]` в отсортированном порядке), `g2_train_sha256`, `g2_validation_sha256`.
 - Эти значения вычисляются из точного `bridge_receipt.json`, `config/config_sha256`, `sources` и версии `G4_BRIDGE_VERSION`; при изменении корпуса, bridge receipt, конфига, архитектуры, training-параметров или списка источников старая авторизация перестаёт подходить.
+- `training_config_sha256` включает опциональное поле `training.amp` и `training.batch_size`; поэтому authorization, `identity_sha256` чекпоинта и `config_sha256` bridge автоматически связывают выбранный профиль `pilot_5m_gtx1650_fp32` (B256, `amp=false`) с точными байтами конфига. Старые профили без поля `amp` сохраняют прежний CUDA AMP-режим и прежние hashes.
 - `bridge_receipt_sha256`, `config_sha256` и остальные поля проверяются по значению; разрешение `production_replacement` и `distribution` явно запрещены и не принимаются.
 - В Colab-ноутбуке есть отдельная ячейка ввода `OWNER_AUTHORIZATION_PATH` / `OWNER_AUTHORIZATION_SHA256` и проверки до запуска обучения; для synthetic она печатает, что approval не требуется.
 
@@ -72,6 +74,8 @@ python -B research/training/g2_to_v2_adapter.py \
 ```
 
 Для масштабируемого варианта замените конфиг на `research/training/configs/scale.json`.
+
+Для GTX 1650 4 ГБ используйте отдельный профиль `research/training/configs/pilot_5m_gtx1650_fp32.json` на **всех** трёх шагах (adapter → train → resume/export-only): профиль задаёт `batch_size=256`, `"amp": false` (FP32 без autocast/GradScaler), EMA 0.999 и QAT на последних 15% шагов. Смешивать bridge одного профиля с конфигом другого нельзя: `profile`, `config_sha256`, `training_config_sha256` и `identity_sha256` проверяются. Минимальные изменения: в `g4_config.py` разрешено только опциональное boolean `training.amp` (отсутствие = legacy AMP на CUDA; `false` = FP32); в `train_clean_v2.py` `resolve_amp_enabled()` управляет `GradScaler`/`autocast`, а backward исправлен на `scaler.scale(loss / grad_accum).backward()` (в исходном c7f5d05 AMP-путь падал на `scaler.unscale_`). `evaluate_model` остаётся production-функцией и на CUDA по-прежнему использует свой AMP-eval.
 
 ### 2. Обучение (GPU/Colab)
 

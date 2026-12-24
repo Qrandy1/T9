@@ -181,15 +181,28 @@ def validate_config(obj):
           and 1024 <= adapter["max_g2_receipt_bytes"] <= 32 * 1024 * 1024,
           "config.adapter.max_g2_receipt_bytes invalid")
 
-    training = exact_fields(
-        obj["training"],
-        ("epochs", "batch_size", "grad_accum_steps", "lr", "weight_decay",
-         "ema_decay", "k_global", "warmup_fraction", "warmup_steps_min",
-         "qat_start_fraction", "grad_clip_norm", "eval_every_steps",
-         "save_every_steps", "eval_validation_max_steps", "topic_keep_prob",
-         "topic_mode", "seed", "max_steps"),
-        "config.training",
+    required_training_fields = (
+        "epochs", "batch_size", "grad_accum_steps", "lr", "weight_decay",
+        "ema_decay", "k_global", "warmup_fraction", "warmup_steps_min",
+        "qat_start_fraction", "grad_clip_norm", "eval_every_steps",
+        "save_every_steps", "eval_validation_max_steps", "topic_keep_prob",
+        "topic_mode", "seed", "max_steps",
     )
+    training = obj["training"]
+    check(
+        type(training) is dict
+        and set(required_training_fields) <= set(training)
+        and set(training) <= set(required_training_fields) | {"amp"},
+        "config.training: unexpected or missing fields",
+    )
+    # Optional explicit precision switch. Absence keeps the legacy CUDA AMP
+    # behavior (T4/pilot profiles); the GTX 1650 profile sets amp=false (fp32).
+    # The value is part of training_config_sha256 / config_sha256 and therefore
+    # is cryptographically bound to adapter receipts, owner authorization and
+    # checkpoint identity without extending the authorization schema.
+    if "amp" in training:
+        check(type(training["amp"]) is bool,
+              "config.training.amp must be a boolean (true=AMP fp16, false=fp32)")
     check(type(training["epochs"]) is int and 1 <= training["epochs"] <= 100,
           "config.training.epochs invalid")
     check(type(training["batch_size"]) is int and 1 <= training["batch_size"] <= 4096,

@@ -98,6 +98,14 @@ OWNER_AUTH_FIELDS = {
 UTC_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
 
 
+def resolve_amp_enabled(training_cfg, device_type):
+    """Optional training.amp: absent = legacy AMP-on behavior; false = fp32.
+
+    FP16 autocast/GradScaler are only active on CUDA; CPU always runs fp32.
+    """
+    return bool(training_cfg.get("amp", True)) and device_type == "cuda"
+
+
 def _timing_stats(values):
     if not values:
         return {
@@ -569,6 +577,8 @@ def _finish_export(out, model, br, identity, metrics, *, is_real=False, owner_au
             "cuda_available": bool(torch.cuda.is_available()),
             "cuda_version": torch.version.cuda,
             "device": str(metrics.get("device", "")),
+            "amp_enabled": bool(metrics.get("amp_enabled", False)),
+            "precision": metrics.get("precision", "fp32"),
         },
         "gates": {
             "real_corpora_downloaded_by_tool": False,
@@ -627,6 +637,9 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
     else:
         raise G4Error("device must be auto, cpu or cuda")
 
+    use_amp = resolve_amp_enabled(tr, device.type)
+    precision_name = "amp_fp16" if use_amp else "fp32"
+
     if resume or export_only:
         check(out.is_dir() and not out.is_symlink(), "output directory must exist for --resume/--export-only")
     else:
@@ -675,7 +688,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
         ],
         lr=tr["lr"], betas=(0.9, 0.98), eps=1e-8,
     )
-    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda"))
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
     ckpt_dir = out / "checkpoints"
     last_path = ckpt_dir / LAST_CKPT
     best_path = ckpt_dir / BEST_CKPT
@@ -731,6 +744,8 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
             "epoch": epoch,
             "step_in_epoch": step_in_epoch,
             "device": str(device),
+            "amp_enabled": bool(use_amp),
+            "precision": precision_name,
         }
         receipt = _finish_export(
             out, model, br, identity, metrics, is_real=is_real, owner_auth=owner_auth
@@ -839,6 +854,8 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
             "en_count": br["en_count"],
             "params": params_count,
             "device": str(device),
+            "amp_enabled": bool(use_amp),
+            "precision": precision_name,
             "total_steps": total_steps,
             "steps_per_epoch": steps_per_epoch,
             "batch_size": batch_size,
@@ -963,8 +980,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
                 t = torch.from_numpy(t_np).to(device, non_blocking=True)
                 tm = torch.from_numpy(tm_np).to(device, non_blocking=True)
                 attn_mask = mask_full if (next_step % 4 != 0) else short_masks[(next_step // 4) % len(short_masks)]
-                with torch.amp.autocast("cuda", dtype=torch.float16,
-                                         enabled=(device.type == "cuda")):
+                with torch.amp.autocast("cuda", dtype=torch.float16, enabled=use_amp):
                     q = model.forward_queries(x, t, tm, cos, sin, attn_mask)
                     q_flat = q.reshape(-1, model.dim)
                     y_flat = y.reshape(-1)
@@ -974,7 +990,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
                         p1_gpu, p2_gpu, p3_gpu, p4_gpu,
                         k_global=int(tr["k_global"]),
                     )
-                (loss / grad_accum).backward()
+                scaler.scale(loss / grad_accum).backward()
                 loss_sum += float(loss.item())
                 lg_sum += float(lg.item())
                 lp_sum += float(lp.item())
@@ -1104,6 +1120,8 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
         ),
         "validation_last": last_val,
         "device": str(device),
+        "amp_enabled": bool(use_amp),
+        "precision": precision_name,
         "model_parameters": params_count,
     }
     receipt = _finish_export(
