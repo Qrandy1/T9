@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -854,6 +855,10 @@ class G4BridgeTests(unittest.TestCase):
         self.assertTrue((out / "parity_probe.json").is_file())
         self.assertIsNotNone(receipt["training_metrics"]["first_step_seconds"])
         self.assertEqual(receipt["model_output"]["parity_probes"], 2)
+        self.assertTrue(receipt["parity_reference"]["fp32_reference_preserved"])
+        self.assertEqual(receipt["parity_reference"]["quantized_model_sha256"],
+                         receipt["model_output"]["sha256"])
+        self.assertTrue(receipt["parity_reference"]["fp32_to_quantized_pass"])
         metrics = receipt["training_metrics"]
         self.assertEqual(metrics["throughput"]["nominal_tokens_per_step"], 4 * 1 * 32)
         self.assertEqual(metrics["throughput"]["first_step_kind"], "ordinary")
@@ -989,6 +994,95 @@ class G4BridgeTests(unittest.TestCase):
                            verbose=False, owner_authorization=auth_path,
                            owner_authorization_sha256=auth_pin)
         self.assertFalse(out3.exists())
+
+    def test_parity_probe_filters_js_stopwords_and_separates_references(self):
+        # Tiny vocab whose high-frequency Russian/English words are JS topic
+        # stopwords: the old write_parity_probe sent them to Python while JS
+        # dropped them.
+        vocab = [
+            "<pad>", "<unk>", "<bos>", "<comma>", "<num>",
+            "это", "что", "меня", "тебя", "тебе", "привет",
+            "the", "and", "that", "with", "mary", "hello",
+        ]
+        ru_count, en_count = 6, 6
+        model = self.reference.T9NeuralReranker(
+            vocab_size=len(vocab), dim=128, ffn_dim=512, num_layers=4,
+            num_heads=4, topic_hidden_dim=128,
+        )
+        model_out = self.root / "tiny_stopwords.bin.gz"
+        self.reference.export_neural_lm(
+            model, vocab, ru_count, en_count, str(model_out), parity_out=None
+        )
+        probe_path = self.root / "tiny_stopwords_probe.json"
+        info = trainer.write_parity_probe(
+            model, vocab, ru_count, probe_path, exported_model_path=model_out
+        )
+        self.assertEqual(info["probe_count"], 2)
+        self.assertTrue(info["fp32_to_quantized_pass"])
+        probe = json.loads(probe_path.read_text(encoding="utf-8"))
+        self.assertEqual(probe["schema_version"], 2)
+        for p in probe["probes"]:
+            self.assertIn("topic_ids", p)
+            self.assertEqual(len(p["topic_words"]), len(p["topic_ids"]))
+            self.assertTrue(all(w not in self.reference.TOPIC_STOPWORDS
+                                  for w in p["topic_words"]))
+            for cand in p["cands"]:
+                self.assertIn("fp32_logit", cand)
+                self.assertIn("quantized_logit", cand)
+        ru_topics = probe["probes"][0]["topic_words"]
+        en_topics = probe["probes"][1]["topic_words"]
+        self.assertNotIn("меня", ru_topics)
+        self.assertNotIn("тебя", ru_topics)
+        self.assertNotIn("that", en_topics)
+        self.assertNotIn("with", en_topics)
+        self.assertTrue(ru_topics)
+        self.assertTrue(en_topics)
+
+        # Diagnostic detects no topic mismatch on the fixed probe and confirms
+        # quantization fidelity separately from JS parity.
+        diag_proc = subprocess.run(
+            [sys.executable, "-B", str(HERE / "parity_diagnostic.py"),
+             str(model_out), str(probe_path)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(diag_proc.returncode, 0, diag_proc.stderr)
+        diag = json.loads(diag_proc.stdout)
+        self.assertFalse(diag["topic_filter_mismatch_detected"])
+        self.assertTrue(diag["fp32_to_quantized_same_topics"]["pass"])
+
+        # Quantized Python <-> JS passes; the old FP32 fidelity gate is
+        # independently enforced and must reject a 0.46 drift.
+        js_proc = subprocess.run(
+            ["node", str(HERE / "check_t9nl_parity.js"), str(model_out),
+             str(probe_path), str(REPO)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(js_proc.returncode, 0, js_proc.stderr)
+        js_report = json.loads(js_proc.stdout)
+        self.assertEqual(js_report["status"], "t9nl-js-parity-ok")
+        self.assertTrue(js_report["quantized_python_vs_js"]["pass"])
+        self.assertTrue(js_report["fp32_to_quantized_fidelity"]["pass"])
+
+        bad_probe = json.loads(probe_path.read_text(encoding="utf-8"))
+        bad_probe["probes"][0]["cands"][0]["fp32_logit"] += 0.46
+        bad_probe_path = self.root / "tiny_stopwords_probe_bad_fp32.json"
+        bad_probe_path.write_bytes(canonical_bytes(bad_probe))
+        bad_proc = subprocess.run(
+            ["node", str(HERE / "check_t9nl_parity.js"), str(model_out),
+             str(bad_probe_path), str(REPO)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        self.assertEqual(bad_proc.returncode, 1)
+        bad_report = json.loads(bad_proc.stdout)
+        self.assertEqual(bad_report["status"], "t9nl-js-parity-fail")
+        self.assertTrue(bad_report["quantized_python_vs_js"]["pass"])
+        self.assertFalse(bad_report["fp32_to_quantized_fidelity"]["pass"])
+        self.assertGreaterEqual(
+            bad_report["fp32_to_quantized_fidelity"]["max_abs_diff"], 0.45
+        )
+        self.assertLessEqual(
+            bad_report["fp32_to_quantized_fidelity"]["max_abs_diff"], 0.50
+        )
 
     def test_bridge_sources_have_no_network_or_legacy_corpus_builder(self):
         for name in ("g2_to_v2_adapter.py", "train_clean_v2.py"):

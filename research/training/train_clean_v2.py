@@ -40,6 +40,7 @@ from g4_config import (  # noqa: E402
     G4Error,
     HEAD_DIM,
     MAX_ATTN_WINDOW,
+    PARITY_FP32_TO_QUANTIZED_TOLERANCE,
     LEGACY_G2_CONTRACT_VERSION,
     MIXED_G2_CONTRACT_VERSION,
     MIXED_G2_MODE,
@@ -63,6 +64,7 @@ from g4_config import (  # noqa: E402
     strict_json,
 )
 from g2_to_v2_adapter import private_path_outside_repo, _load_train_module  # noqa: E402
+import t9nl_reference as t9ref  # noqa: E402
 
 NATIVE_DIR = HERE.parents[1] / "research" / "clean-corpus-native"
 if str(NATIVE_DIR) not in sys.path:
@@ -494,8 +496,13 @@ def _save_checkpoint(path, model, ema, optimizer, scaler, br, identity, *,
 
 
 @torch.no_grad()
-def write_parity_probe(model, words, ru_count, out_path):
-    """Write deterministic raw-ID/fp32 probe for independent JS T9NL parity."""
+def write_parity_probe(model, words, ru_count, out_path, exported_model_path=None):
+    """Write deterministic FP32 + exact dequantized-quantized Python references.
+
+    Both references use the same JS-compatible topic-word filter (len>=3,
+    excluding T9's NEURAL_TOPIC_STOPWORDS). The quantized reference is parsed
+    from the actual exported bytes, not approximated from the FP32 model.
+    """
     t9 = _load_train_module()
     model.eval()
     ru_words = words[SPECIAL_COUNT:SPECIAL_COUNT + ru_count]
@@ -504,6 +511,7 @@ def write_parity_probe(model, words, ru_count, out_path):
     device = next(model.parameters()).device
     ru_map = {w: SPECIAL_COUNT + i for i, w in enumerate(ru_words)}
     en_map = {w: SPECIAL_COUNT + ru_count + i for i, w in enumerate(en_words)}
+    stopwords = getattr(t9, "TOPIC_STOPWORDS", set())
     for lang, block in (("ru", ru_words), ("en", en_words)):
         usable = [w for w in block if len(w) >= 3]
         if len(usable) < 3:
@@ -511,7 +519,18 @@ def write_parity_probe(model, words, ru_count, out_path):
         ctx_words = usable[:min(5, len(usable))]
         wmap = ru_map if lang == "ru" else en_map
         ctx_ids = [TOKEN_BOS] + [wmap[w] for w in ctx_words]
-        topic_words = [w for w in usable[2:] if len(w) >= 4][:min(3, max(1, len(usable) - 2))]
+        topic_candidates = [
+            w for w in usable[2:]
+            if len(w) >= 4 and w not in stopwords
+            and (lang != "ru" or w.replace("ё", "е") not in stopwords)
+        ]
+        if not topic_candidates:
+            topic_candidates = [
+                w for w in usable
+                if len(w) >= 4 and w not in stopwords
+                and (lang != "ru" or w.replace("ё", "е") not in stopwords)
+            ]
+        topic_words = topic_candidates[:3]
         cand_words = usable[:min(4, len(usable))]
         cand_ids = [wmap[w] for w in cand_words]
         topic_ids = [wmap[w] for w in topic_words]
@@ -535,21 +554,51 @@ def write_parity_probe(model, words, ru_count, out_path):
             "ctx_words": ctx_words,
             "ctx_ids": ctx_ids,
             "topic_words": topic_words,
+            "topic_ids": topic_ids,
             "cands": [{"word": w, "id": i, "fp32_logit": scores[w]}
                        for w, i in zip(cand_words, cand_ids)],
         })
+
+    quantized_summary = None
+    if exported_model_path is not None:
+        meta, state = t9ref.load_t9nl_gz(exported_model_path)
+        check(meta["vocab_size"] == len(words)
+              and meta["ru_count"] == ru_count
+              and meta["en_count"] == len(words) - SPECIAL_COUNT - ru_count,
+              "exported T9NL metadata differs from probe vocabulary")
+        t9_q, qmodel = t9ref.build_model(meta, state)
+        max_delta = 0.0
+        for probe in probes:
+            ref = t9ref.score_probe(meta, state, probe, t9=t9_q, model=qmodel)
+            for cand in probe["cands"]:
+                qlogit = ref["scores"][cand["word"]]
+                cand["quantized_logit"] = qlogit
+                max_delta = max(max_delta, abs(cand["fp32_logit"] - qlogit))
+        quantized_summary = {
+            "quantized_model_sha256": native_intake.file_digest(exported_model_path)[1],
+            "fp32_to_quantized_max_abs_diff": max_delta,
+            "fp32_to_quantized_tolerance": PARITY_FP32_TO_QUANTIZED_TOLERANCE,
+            "fp32_to_quantized_pass": max_delta <= PARITY_FP32_TO_QUANTIZED_TOLERANCE,
+        }
+
     out_path = Path(out_path)
     tmp = out_path.with_name(out_path.name + ".tmp")
     tmp.write_bytes(canonical_bytes({
-        "schema_version": 1,
-        "note": "fp32 Python reference for quantized T9NL v1 export parity; synthetic or trained model",
+        "schema_version": 2,
+        "note": "FP32 and exact dequantized-quantized Python references for T9NL v1; "
+                "both use the same JS-compatible filtered topic_ids",
+        "topic_filter": "len>=3 and not T9 TOPIC_STOPWORDS (NEURAL_TOPIC_STOPWORDS)",
         "vocab_size": len(words),
         "ru_count": ru_count,
         "en_count": len(words) - SPECIAL_COUNT - ru_count,
+        "fp32_to_quantized": quantized_summary,
         "probes": probes,
     }))
     os.replace(tmp, out_path)
-    return len(probes)
+    return {
+        "probe_count": len(probes),
+        **(quantized_summary or {}),
+    }
 
 
 def _finish_export(out, model, br, identity, metrics, *, is_real=False, owner_auth=None):
@@ -562,7 +611,11 @@ def _finish_export(out, model, br, identity, metrics, *, is_real=False, owner_au
         model, br["words"], br["ru_count"], br["en_count"], str(model_path), parity_out=None
     )
     parity_path = out / PARITY_FILE
-    probe_count = write_parity_probe(model, br["words"], br["ru_count"], parity_path)
+    probe_info = write_parity_probe(
+        model, br["words"], br["ru_count"], parity_path,
+        exported_model_path=model_path,
+    )
+    probe_count = probe_info["probe_count"]
     model_size, model_sha = native_intake.file_digest(model_path)
     manifest_path = Path(str(model_path) + ".manifest.json")
     manifest_size, manifest_sha = native_intake.file_digest(manifest_path)
@@ -602,6 +655,13 @@ def _finish_export(out, model, br, identity, metrics, *, is_real=False, owner_au
             "parity_bytes": parity_size,
             "parity_sha256": parity_sha,
             "parity_probes": probe_count,
+        },
+        "parity_reference": {
+            "reference_schema_version": 2,
+            "fp32_reference_preserved": True,
+            "quantized_reference_source": "exact_dequantization_of_exported_t9nl_bytes",
+            "quantized_python_vs_js": "not_run_by_trainer; verify with check_t9nl_parity.js",
+            **probe_info,
         },
         "training_metrics": metrics,
         "environment": {

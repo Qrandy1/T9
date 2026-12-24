@@ -51,6 +51,10 @@ SPECIAL_COUNT = len(SPECIAL_TOKENS)
 TARGET_RU_VOCAB = 38000
 TARGET_EN_VOCAB = 21995
 TOTAL_VOCAB = SPECIAL_COUNT + TARGET_RU_VOCAB + TARGET_EN_VOCAB  # 60000
+# Preserve the original FP32->int8 quality gate; quantized Python<->JS numerical
+# parity is a separate, much tighter check of the exported bytes.
+PARITY_FP32_TO_QUANTIZED_TOLERANCE = 0.25
+PARITY_QUANTIZED_TO_JS_TOLERANCE = 1e-4
 
 RU_WORD = r"[а-я]+(?:-[а-я]+)*"
 EN_WORD = r"[a-z]+(?:[-'][a-z]+)*"

@@ -7,10 +7,12 @@
  * Usage:
  *   node research/training/check_t9nl_parity.js <model.bin.gz> <parity_probe.json> [repoRoot]
  *
- * The Python probe contains raw token IDs and fp32 reference logits written by
- * train_clean_v2.py. This script parses the actual exported bytes with the
- * production engine.js parser, verifies the RU/EN language ID blocks and
- * compares all finite logits against the Python reference.
+ * Two separate checks are reported:
+ *   1. quantized Python reference (exact dequantization of actual T9NL bytes)
+ *      <-> production JS parser/scorer: tight numerical tolerance (1e-4);
+ *   2. FP32 Python reference -> quantized Python reference: the preserved
+ *      original 0.25 quality/fidelity gate. The FP32 reference is never
+ *      replaced by the quantized one.
  */
 
 const fs = require('fs');
@@ -26,7 +28,8 @@ if (!modelPath || !probePath) {
   process.exit(2);
 }
 
-const MAX_ABS_DIFF = 0.25;
+const FP32_TO_QUANTIZED_TOLERANCE = 0.25;
+const QUANTIZED_TO_JS_TOLERANCE = 1e-4;
 const RU_RE = /^[а-я]+(?:-[а-я]+)*$/;
 const EN_RE = /^[a-z]+(?:[-'][a-z]+)*$/;
 
@@ -68,7 +71,7 @@ for (let i = model.specialCount + model.ruCount; i < model.vocabSize; i += 1) {
 if (new Set(model.words).size !== model.vocabSize) throw new Error('duplicate vocab words');
 
 const probes = JSON.parse(fs.readFileSync(probePath, 'utf8'));
-if (!probes || probes.schema_version !== 1 || !Array.isArray(probes.probes) || probes.probes.length === 0) {
+if (!probes || !Array.isArray(probes.probes) || probes.probes.length === 0) {
   throw new Error('invalid parity probe file');
 }
 if (probes.vocab_size !== model.vocabSize || probes.ru_count !== model.ruCount ||
@@ -76,7 +79,8 @@ if (probes.vocab_size !== model.vocabSize || probes.ru_count !== model.ruCount |
   throw new Error('parity probe vocab metadata differs from exported model');
 }
 
-let maxAbsDiff = 0;
+let maxQuantizedDiff = 0;
+let maxFidelityDiff = 0;
 let candidatesChecked = 0;
 const perProbe = [];
 for (const probe of probes.probes) {
@@ -87,27 +91,52 @@ for (const probe of probes.probes) {
   if (!Array.isArray(probe.cands) || probe.cands.length === 0) {
     throw new Error('probe has no candidates');
   }
+  if (Array.isArray(probe.topic_ids)) {
+    const wmap = probe.lang === 'ru' ? model.ruIndexMap : model.enIndexMap;
+    const words = probe.topic_words || [];
+    if (words.length !== probe.topic_ids.length) {
+      throw new Error('probe topic_words/topic_ids length mismatch');
+    }
+    for (let i = 0; i < words.length; i += 1) {
+      const w = String(words[i] || '').toLowerCase();
+      const folded = probe.lang === 'ru' ? w.replace(/ё/g, 'е') : w;
+      if (wmap.get(folded) !== probe.topic_ids[i]) {
+        throw new Error(`probe topic_words/topic_ids mismatch at ${i}: ${words[i]}`);
+      }
+    }
+  }
   const q = ENG.computeNeuralContextQuery(
     model, probe.ctx_ids, probe.topic_words || [], probe.lang, null, {bypassCache: true}
   );
   if (!q) throw new Error('computeNeuralContextQuery returned null');
   const words = probe.cands.map((c) => c.word);
   const jsLogits = ENG.scoreNeuralCandidates(model, q, words, probe.lang, null);
-  let probeMax = 0;
+  let probeQuantMax = 0;
+  let probeFidelityMax = 0;
   for (let i = 0; i < probe.cands.length; i += 1) {
     const cand = probe.cands[i];
     const map = probe.lang === 'ru' ? model.ruIndexMap : model.enIndexMap;
     if (map.get(cand.word) !== cand.id) {
       throw new Error(`candidate ${cand.word} id ${map.get(cand.word)} != ${cand.id}`);
     }
+    if (cand.quantized_logit === undefined || cand.quantized_logit === null) {
+      throw new Error('probe lacks quantized_logit; run parity_diagnostic.py first');
+    }
+    if (cand.fp32_logit === undefined || cand.fp32_logit === null) {
+      throw new Error('probe lacks fp32_logit; refusing to substitute a reference');
+    }
     const jsVal = Number(jsLogits[i]);
-    const pyVal = Number(cand.fp32_logit);
-    if (!Number.isFinite(jsVal) || !Number.isFinite(pyVal)) {
+    const qVal = Number(cand.quantized_logit);
+    const fVal = Number(cand.fp32_logit);
+    if (!Number.isFinite(jsVal) || !Number.isFinite(qVal) || !Number.isFinite(fVal)) {
       throw new Error('nonfinite parity logit');
     }
-    const diff = Math.abs(jsVal - pyVal);
-    if (diff > probeMax) probeMax = diff;
-    if (diff > maxAbsDiff) maxAbsDiff = diff;
+    const quantDiff = Math.abs(jsVal - qVal);
+    const fidelityDiff = Math.abs(fVal - qVal);
+    if (quantDiff > probeQuantMax) probeQuantMax = quantDiff;
+    if (fidelityDiff > probeFidelityMax) probeFidelityMax = fidelityDiff;
+    if (quantDiff > maxQuantizedDiff) maxQuantizedDiff = quantDiff;
+    if (fidelityDiff > maxFidelityDiff) maxFidelityDiff = fidelityDiff;
     candidatesChecked += 1;
   }
   perProbe.push({
@@ -115,16 +144,16 @@ for (const probe of probes.probes) {
     ctx_len: probe.ctx_ids.length,
     topic_count: (probe.topic_words || []).length,
     candidates: probe.cands.length,
-    max_abs_diff: +probeMax.toFixed(6)
+    max_quantized_python_vs_js_diff: +probeQuantMax.toFixed(9),
+    max_fp32_to_quantized_diff: +probeFidelityMax.toFixed(9)
   });
 }
 if (candidatesChecked === 0) throw new Error('no parity candidates checked');
-if (maxAbsDiff > MAX_ABS_DIFF) {
-  throw new Error(`maxAbsDiff=${maxAbsDiff} exceeds tolerance ${MAX_ABS_DIFF}`);
-}
 
-console.log(JSON.stringify({
-  status: 't9nl-js-parity-ok',
+const quantizedPass = maxQuantizedDiff <= QUANTIZED_TO_JS_TOLERANCE;
+const fidelityPass = maxFidelityDiff <= FP32_TO_QUANTIZED_TOLERANCE;
+const report = {
+  status: (quantizedPass && fidelityPass) ? 't9nl-js-parity-ok' : 't9nl-js-parity-fail',
   model: path.basename(modelPath),
   model_sha256: require('crypto').createHash('sha256').update(fs.readFileSync(modelPath)).digest('hex'),
   vocab_size: model.vocabSize,
@@ -138,7 +167,19 @@ console.log(JSON.stringify({
   topic_hidden_dim: model.topicHiddenDim,
   probes: perProbe.length,
   candidates_checked: candidatesChecked,
-  max_abs_diff: +maxAbsDiff.toFixed(6),
-  tolerance: MAX_ABS_DIFF,
+  quantized_python_vs_js: {
+    pass: quantizedPass,
+    tolerance: QUANTIZED_TO_JS_TOLERANCE,
+    max_abs_diff: +maxQuantizedDiff.toFixed(9)
+  },
+  fp32_to_quantized_fidelity: {
+    pass: fidelityPass,
+    tolerance: FP32_TO_QUANTIZED_TOLERANCE,
+    max_abs_diff: +maxFidelityDiff.toFixed(9),
+    fp32_reference_preserved: true
+  },
+  tolerance: FP32_TO_QUANTIZED_TOLERANCE,
   per_probe: perProbe
-}, null, 2));
+};
+console.log(JSON.stringify(report, null, 2));
+if (!(quantizedPass && fidelityPass)) process.exitCode = 1;
