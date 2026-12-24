@@ -1,0 +1,46 @@
+# Firefox reserve candidate: actual resource credits and attribution handoff (25 Dec 2026)
+
+**PRIVATE DIAGNOSTIC / NO-GO for distribution.** This supersedes the older FrequencyWords-based candidate credits only for the exact artifact hashes listed below. No release-rights claim. Keep source records and applicable original notices; do not copy private source lists or training data into Git or the XPI.
+
+## Exact corpus and source terms
+
+G2 receipt `e50fa3bbb535d1b606f58a34571f9d07a60b8f3f2d439afd7f8c096cfd6ab05a`, train `506e555ef671ef33436aa68cb8a9bf33ffb13f7d523b45dd036835c1ff19a042`. [Actual reserve work](CLEAN_CORPUS_CONVERSATION_RESERVE.md); 1M RU +1M EN.
+
+| Source | Train RU/EN lexical tokens | Source declaration / credit |
+|---|---:|---|
+| Tatoeba contributors, attributed originals, 19 Dec 2026 snapshot | 674213 / 617116 | [Tatoeba](https://tatoeba.org), [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/), source revision `cabf192be43f7c4407a6b88280a85a9e95cfb86e6001e2201596e8c3aa1eee8d`. Original sentences only, selected and normalized. Preserve contributor attribution and sentence links. |
+| Tatoeba CC0 contributors, same snapshot | 93228 / 262856 | [Tatoeba source](https://downloads.tatoeba.org/exports/per_language/), [CC0](https://creativecommons.org/publicdomain/zero/1.0/), revision `7268442f653c70de4a84f7d6f8871f823dcc01e640ec981af529cef3aca17d10` separate from attributed sources. |
+| Mozilla Common Voice contributors (Russian Sentence Collector text only) | 210977 / 0 | [Pinned text](https://github.com/common-voice/common-voice/blob/913cb7a6eedc177d07eeef9b3ea3191072d5baaf/server/data/ru/sentence-collector.txt), declarative CC0; no audio. Individual source-line rights caveat retained. |
+| OpenAssistant contributors / LAION, OASST2 reviewed human text | 21582 / 120028 | [Revision 179dd21](https://huggingface.co/datasets/OpenAssistant/oasst2/blob/179dd21fc55192153d94adb0e0ce8f69e222bf75/README.md), Apache-2.0, [license](https://www.apache.org/licenses/LICENSE-2.0). Cite source and retain applicable notices. No user_id read. |
+
+Source declarations are not individual copyright guarantees; conservative text screening is not proof of no personal information. No UNPC in this reserve, so do not attribute UNPC to these artifacts. New larger mixed G2 will require its own exact attribution selection.
+
+## Actual selected attribution — independently generated
+
+`research/clean-corpus-native/prepare_reserve_attribution.py` scanned the verified G2 train and validation hashes and the exact six-file snapshot (ZIP `98ffae87a19c1a62961060a8717fd0799bd5509a2a81d91b2b9469922c9ce4b7`). Every selected attributed sentence ID was matched to its pinned language detail file; exact original base=0, no old CC0 membership, author suitability, no duplicate IDs, no missing matches. No corpus text in output. Both splits are included because evaluation can influence selection, not because validation was used in train statistics.
+
+| Split | selected rows | distinct contributors within split |
+|---|---:|---:|
+| RU train | 109756 | 391 |
+| EN train | 84316 | 829 |
+| RU validation | 48960 | 279 |
+| EN validation | 40558 | 568 |
+| Total | 283590 | 1335 across both languages and splits |
+
+Private attribution JSONL: 56,204,308 B, SHA256 `e8382307dc986e8dc05786a553cc21bb4a8e43f944282ca2a02e7f61b4062b33`. Receipt SHA `c78a048082c4d1126d51c139be9c8f892fa410ac8f6c2a7c3b41efa505978bd4`. Private ZIP SHA `8e2a7ebbaa0cdcd6278419b03f268925d0c0f6939807c3413cb521c2de827b56`, 3,264,875 B. Source attribution kept separately, never used as training input, never committed. Tatoeba [terms](https://tatoeba.org/en/terms_of_use) emphasize author credit; [FAQ](https://en.wiki.tatoeba.org/articles/show/faq) suggests a project-level credit for text. Preserve the more detailed source mapping for subsequent review rather than declare the FAQ an unconditional waiver. Checked 25 Dec 2026 MSK. Do not publish usernames or source map without review.
+
+## Exact new lexical resources
+
+| Output | SHA256 | Actual upstream / changes |
+|---|---|---|
+| en_dict.txt.gz | `c35cfd92b2c3eb0c826227847074648a5dddb2cc92e9bc35a1ac598ab2eb185e` | SCOWL v2 [Copyright](https://github.com/en-wl/wordlist/blob/rel-2026.02.25/Copyright), US/GB lists, filtered member forms and train-only counts; no FrequencyWords or legacy entries. Preserve full applicable SCOWL Copyright as already pinned by Astra. |
+| ru_dict.txt.gz | `0bd9c2ff63b16b2b74dc46e467feb442fa31206760c84a0b08d974cee2c4ac2d` | [OpenCorpora via pymorphy3-dicts-ru 2.4.417150.4580142](https://pypi.org/project/pymorphy3-dicts-ru/2.4.417150.4580142/), selection of dictionary forms, train-only normalized counts. Publisher declares CC BY-SA for data, MIT wrapper. Existing reports identify CC BY-SA 3.0; preserve exact upstream terms and confirm output data license/SA scope before distribution. |
+| ru_morph.bin.gz | `bc412188a960ae9e246f375bc2d757d6eab1d40f9f443da6e05bc150890c948b` | Same exact RU dictionary + pinned OpenCorpora morph toolchain; selected and serialized paradigms/stems. Actual ZIP/receipt/raw hashes independently checked, local JS parser reported PASS. No FrequencyWords/modern/legacy neural. |
+
+Primary OpenCorpora downloads page returned only nginx default on 25 Dec; do not claim new primary verification. The pinned package publisher distinguishes dictionary terms from wrapper terms. Do not imply that these data terms determine original T9 code or neural model terms.
+
+## Freeze checklist (only one final pass)
+
+When DeepSeek 1 exports model and DeepSeek 2 outputs T9NG/VO, link exact receipt, bytes, G2, profile/config, validation exclusion and source mapping; Dot 2 links modern/starters/slang separately. For any resource from the exact reserve, use the four-source notices above only to the extent its actual receipt binds those sources. For T9NG/VO include the exact RU OpenCorpora POS tool data attribution. For neural model include actual train-from-scratch, training schedule and export changes once receipt exists. No fabricated weights or model acceptance from G4 bridge readiness. G4 v4 bridge `8e5e6d7a1515e73316385b76c38f097bfc27ce900db05eb0442c5cc38020c03e` accepted locally; separate local training authorized but no result yet. G2 source IDs and exact validation exclusion are recorded.
+
+Finalize code/license/asset holder terms, source-specific original notices and exact derivative distribution treatment; retain Astra original notice text, choose real candidate assets, remove discontinued legacy credits only after verified no retained legacy dependency. Strict rights gate and artifact-quality gate remain unchanged. No publish/merge.
