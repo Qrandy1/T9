@@ -1,6 +1,6 @@
 # Протокол обучения и оценки Neural Reranker (Этап 16.7 · M1–M3)
 
-> **Статус для релиза v1.0:** Для выпуска v1.0 с текущими замороженными весами `data/neural_lm.bin.gz` (SHA-256 контрольного снимка `9938bb1b6dd7310014f7c2961844bf2c909b82708f912b9545db089a565cf886`) **новое обучение не требуется**. Данный протокол и встроенные проверки в `scripts/train_neural_lm.py`, `scripts/build_ngrams.py`, `scripts/pack_colab_bundle.py` и `scripts/colab_train_neural_lm.ipynb` обязательны перед любым следующим циклом обучения.
+> **Статус для релиза v1.0:** Для выпуска v1.0 с текущими замороженными весами `data/neural_lm.bin.gz` (SHA-256 байтов gzip-весов `9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068`; `9938bb1b6dd7310014f7c2961844bf2c909b82708f912b9545db089a565cf886` — контрольный снимок ранжирования, не хэш веса) **новое обучение не требуется**. Данный протокол и встроенные проверки в `scripts/train_neural_lm.py`, `scripts/build_ngrams.py`, `scripts/pack_colab_bundle.py` и `scripts/colab_train_neural_lm.ipynb` обязательны перед любым следующим циклом обучения.
 
 ## 1. Разделение наборов данных
 
@@ -23,13 +23,15 @@
 
 ## 3. Манифесты входов, порядок ID словаря и защита кэша / resume (M2)
 
-1. `compute_training_inputs_manifest()` фиксирует `protocol_version = 2`, `normalization_version`, `corpus_scale`, список и бюджеты `CORPUS_SOURCES`, SHA-256 всех словарей и `decontam_filter_hash` (SHA-256 всех DEV + VALIDATION файлов).
+1. `compute_training_inputs_manifest()` фиксирует `protocol_version = 2`, `normalization_version`, `corpus_scale`, список и бюджеты `CORPUS_SOURCES`, SHA-256 всех словарей, выбранный N-граммный вход (имя и SHA-256 `ngrams.bin.gz`, иначе `ngrams.txt.gz`, иначе отсутствие обоих) и `decontam_filter_hash` (SHA-256 всех DEV + VALIDATION файлов).
 2. `compute_vocab_order_hash(words)` вычисляет SHA-256 по строгому порядку слов в словаре (контролирует соответствие каждого ID, а не только размер словаря).
 3. `validate_cache_metadata()` и ячейки 3–4 `scripts/colab_train_neural_lm.ipynb` **отклоняют** кэш при любом несовпадении `protocol_version`, `inputs_manifest_hash`, `corpus_scale` или `vocab_order_sha256` (смена любого бенчмарка автоматически инвалидирует кэш корпуса).
 4. `validate_checkpoint_manifest()` **отклоняет** `--resume` и `--export-only` при несовпадении архитектуры, `protocol_version`, `inputs_manifest_hash` или `vocab_order_sha256`.
 5. `derive_batch_seed(base_seed, epoch, global_batch_idx)` вычисляет seed каждого батча от абсолютного индекса батча (`skip_steps + local_idx`), обеспечивая побитовую тождественность батчей и тем между непрерывным запуском и возобновлением (`--resume`).
 6. Ячейка 6 `colab_train_neural_lm.ipynb` проверяет `neural_lm.bin.gz.manifest.json` и время изменения `best_model.pt`, исключая пропуск экспорта при существующем устаревшем артефакте.
 7. `scripts/pack_colab_bundle.py` программно запрещает включение файлов `release_test` и записывает `bundle_manifest.json` с SHA-256 каждого упакованного файла.
+
+**Миграция отпечатка N-грамм:** существующие кэши и чекпоинты v2, созданные без поля `ngram_priority_input`, должны быть отклонены; не редактировать их метаданные вручную. Для следующего разрешённого обучения использовать новые каталог кэша и каталог чекпоинтов; не перезаписывать исторический кэш и веса. Бинарный вход имеет приоритет; изменение только неиспользуемого текстового fallback не инвалидирует кэш. Полный SHA-256 выбранного файла консервативно реагирует даже на изменения, не влияющие на состав словаря. Требуются неизменяемые входные файлы в течение подготовки. Это улучшение совместимости кэша, а не свидетельство прав на данные. Конфигурация источников всё ещё не фиксирует реально использованные ревизии Parquet; см. [отчёт о происхождении исторического пакета](../docs/RELEASE_TRAINING_PROVENANCE_AUDIT.md).
 
 ## 4. Детерминированный выбор чекпоинта raw vs EMA и группы p2 (M3)
 

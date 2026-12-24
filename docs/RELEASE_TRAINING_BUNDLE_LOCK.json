@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "kind": "historical_training_input_bundle",
+  "status": "INPUT_ARCHIVE_IDENTIFIED_NOT_TRAINING_PROVENANCE",
+  "archive": {
+    "name": "t9_colab_bundle.zip",
+    "bytes": 3884096,
+    "sha256": "4d69292e4ee547ac2e229241908d094140facb5bb8af1611adcec5c2ea14c62d"
+  },
+  "members": {
+    "scripts/train_neural_lm.py": {
+      "bytes": 100853,
+      "sha256": "6982aeb16464143f9a3275020c360a20402763ef43d56a646e6d9c544ebc7321",
+      "git_blob": "915bfead52b5e7de904d2e00b330ff986453e8ae",
+      "matching_commits": [
+        "b8d174a10ebbdafe2bd7e907079e342fb5547776"
+      ]
+    },
+    "data/ru_dict.txt.gz": {
+      "bytes": 2330470,
+      "sha256": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db",
+      "git_blob": "e0f1d5647da82156ac354420e461b658b5d46fb7",
+      "matching_commits": [
+        "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731",
+        "b8d174a10ebbdafe2bd7e907079e342fb5547776"
+      ]
+    },
+    "data/en_dict.txt.gz": {
+      "bytes": 586336,
+      "sha256": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+      "git_blob": "15a3abfcd92c170c049bb5bc77300eb8714daa1e",
+      "matching_commits": [
+        "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731",
+        "b8d174a10ebbdafe2bd7e907079e342fb5547776"
+      ]
+    },
+    "data/ngrams.bin.gz": {
+      "bytes": 832874,
+      "sha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+      "git_blob": "211a0f5e5eda1946b156bbc7d4bf335f99d4011f",
+      "matching_commits": [
+        "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731",
+        "b8d174a10ebbdafe2bd7e907079e342fb5547776"
+      ]
+    },
+    "data/bigrams.json": {
+      "bytes": 111676,
+      "sha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73",
+      "git_blob": "f34e8acc42a65201201f7ba96a4f5ce2bd9d6bb9",
+      "matching_commits": [
+        "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731",
+        "b8d174a10ebbdafe2bd7e907079e342fb5547776"
+      ]
+    },
+    "data/starter_trigrams.json": {
+      "bytes": 20354,
+      "sha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9",
+      "git_blob": "2ce0d50c6f99d70258c8ceb8cf707a6ef4ee5505",
+      "matching_commits": [
+        "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731",
+        "b8d174a10ebbdafe2bd7e907079e342fb5547776"
+      ]
+    },
+    "data/modern_dict.json": {
+      "bytes": 19343,
+      "sha256": "4f309aaf0cea928c67091aa830565aa317e815fa2c08dbe78d433030b9e53362",
+      "git_blob": "f4cedbb48c1f2ee977c13b17bb5330e00c4b3255",
+      "matching_commits": [
+        "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731",
+        "b8d174a10ebbdafe2bd7e907079e342fb5547776"
+      ]
+    },
+    "data/slang_dict.json": {
+      "bytes": 159037,
+      "sha256": "6dcdff17cea4e530b0e32fde7deebdfb1507fde42b7b078641267756db98515f",
+      "git_blob": "8cbcc562d905f64f7fbb18125aed95811e42648d",
+      "matching_commits": [
+        "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731",
+        "b8d174a10ebbdafe2bd7e907079e342fb5547776"
+      ]
+    },
+    "scripts/benchmark_ksr.js": {
+      "bytes": 29412,
+      "sha256": "c49b74fe96888da703d4273b9c068cc97e5a1bc3af424e5895eb4cf653418634",
+      "git_blob": "af54cdef31bebde2dc986b458496c993f3d94a2b",
+      "matching_commits": [
+        "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731",
+        "b8d174a10ebbdafe2bd7e907079e342fb5547776"
+      ]
+    },
+    "scripts/benchmark_predict.js": {
+      "bytes": 54237,
+      "sha256": "8f1df2b1917bf730fdc77adbaefe07dbcce9d1d69a259486ad556695ddeb8d18",
+      "git_blob": "96fb1f6ee17f26d4850f61b2b3ec4dddb8611e89",
+      "matching_commits": [
+        "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731"
+      ]
+    },
+    "scripts/holdout/ksr.json": {
+      "bytes": 43535,
+      "sha256": "451a6cb050742141283bbf0d000d5dfdbd363f4363396dde231e85f26257203a",
+      "git_blob": "bcefbf37625f3cc0f298c2887a0eed6669e68c26",
+      "matching_commits": [
+        "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731",
+        "b8d174a10ebbdafe2bd7e907079e342fb5547776"
+      ]
+    },
+    "scripts/holdout/predict.json": {
+      "bytes": 163079,
+      "sha256": "06cff6b729e99a1eebb478ecdd9432fcf8d8d226bcd4dca17fb89081468cef53",
+      "git_blob": "62d3c9a138e45b998a5f9fc1dcffa654669d21cb",
+      "matching_commits": [
+        "7b099c4c37e6fb48c12c307b8a059c0f6e1dd731",
+        "b8d174a10ebbdafe2bd7e907079e342fb5547776"
+      ]
+    }
+  }
+}

@@ -367,6 +367,14 @@ def fold_ru(w):
     return w.replace('ё', 'е')
 
 
+def select_ngram_priority_input(data_dir=DATA_DIR):
+    """Select the exact N-gram input used for vocabulary priority (binary wins)."""
+    for fname in ('ngrams.bin.gz', 'ngrams.txt.gz'):
+        if os.path.exists(os.path.join(data_dir, fname)):
+            return fname
+    return None
+
+
 def load_reference_dictionaries(data_dir=DATA_DIR):
     """Загружает чистые словари расширения (ru_dict, en_dict, modern_dict, slang, ngrams/bigrams)."""
     ru_dict = {}
@@ -459,8 +467,9 @@ def load_reference_dictionaries(data_dir=DATA_DIR):
                     if w in en_dict:
                         priority_en.add(w)
 
-    ngrams_bin_path = os.path.join(data_dir, 'ngrams.bin.gz')
-    if os.path.exists(ngrams_bin_path):
+    ngram_input = select_ngram_priority_input(data_dir)
+    if ngram_input == 'ngrams.bin.gz':
+        ngrams_bin_path = os.path.join(data_dir, ngram_input)
         with gzip.open(ngrams_bin_path, 'rb') as f:
             raw = f.read()
         if len(raw) >= 56 and raw[:4] == b'T9NG':
@@ -476,29 +485,28 @@ def load_reference_dictionaries(data_dir=DATA_DIR):
                 w = raw_w.strip().lower()
                 if EN_WORD_RE.match(w) and w in en_dict:
                     priority_en.add(w)
-    else:
-        ngrams_path = os.path.join(data_dir, 'ngrams.txt.gz')
-        if os.path.exists(ngrams_path):
-            with gzip.open(ngrams_path, 'rt', encoding='utf-8') as f:
-                for line in f:
-                    parts = line.strip().split('\t')
-                    if len(parts) < 4:
-                        continue
-                    lang = parts[1]
-                    cand_words = [parts[2]] + ([parts[3]] if parts[0] == 'T' and len(parts) >= 5 else [])
-                    for item in parts[-1].split(','):
-                        w = item.split(':', 1)[0].strip()
-                        if w:
-                            cand_words.append(w)
-                    for raw_w in cand_words:
-                        w = raw_w.strip().lower()
-                        if lang == 'ru' and RU_WORD_RE.match(w):
-                            fw = fold_ru(w)
-                            if fw in ru_dict:
-                                priority_ru.add(fw)
-                        elif lang == 'en' and EN_WORD_RE.match(w):
-                            if w in en_dict:
-                                priority_en.add(w)
+    elif ngram_input == 'ngrams.txt.gz':
+        ngrams_path = os.path.join(data_dir, ngram_input)
+        with gzip.open(ngrams_path, 'rt', encoding='utf-8') as f:
+            for line in f:
+                parts = line.strip().split('\t')
+                if len(parts) < 4:
+                    continue
+                lang = parts[1]
+                cand_words = [parts[2]] + ([parts[3]] if parts[0] == 'T' and len(parts) >= 5 else [])
+                for item in parts[-1].split(','):
+                    w = item.split(':', 1)[0].strip()
+                    if w:
+                        cand_words.append(w)
+                for raw_w in cand_words:
+                    w = raw_w.strip().lower()
+                    if lang == 'ru' and RU_WORD_RE.match(w):
+                        fw = fold_ru(w)
+                        if fw in ru_dict:
+                            priority_ru.add(fw)
+                    elif lang == 'en' and EN_WORD_RE.match(w):
+                        if w in en_dict:
+                            priority_en.add(w)
 
     print(
         f'[dict] RU valid={len(ru_dict):,} (prio={len(priority_ru):,}), '
@@ -783,6 +791,14 @@ def compute_training_inputs_manifest(root_dir=ROOT, data_dir=DATA_DIR, corpus_sc
         p = os.path.join(data_dir, fname)
         dict_hashes[fname] = _sha256_file(p) if os.path.exists(p) else '<missing>'
 
+    # Presence and exact input bytes are part of the cache/checkpoint identity.
+    # An unselected legacy fallback is not used by load_reference_dictionaries.
+    ngram_input = select_ngram_priority_input(data_dir)
+    ngram_priority_input = {
+        'file': ngram_input,
+        'sha256': _sha256_file(os.path.join(data_dir, ngram_input)) if ngram_input else None,
+    }
+
     manifest = {
         'protocol_version': PROTOCOL_VERSION,
         'normalization_version': NORMALIZATION_VERSION,
@@ -801,6 +817,7 @@ def compute_training_inputs_manifest(root_dir=ROOT, data_dir=DATA_DIR, corpus_sc
             for s in CORPUS_SOURCES
         ],
         'dict_hashes': dict_hashes,
+        'ngram_priority_input': ngram_priority_input,
         'decontam_filter_hash': compute_decontam_filter_hash(root_dir),
     }
     canon = json.dumps(manifest, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
