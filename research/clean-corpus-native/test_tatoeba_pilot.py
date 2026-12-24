@@ -186,6 +186,13 @@ class OfficialPilot(unittest.TestCase):
     def test_fixture_cannot_accept_authorization(self):
         with self.assertRaises(ValueError):
             p.Admission(self.manifest,mode=p.SYN,authorization=self.root/"absent",authorization_sha256="1"*64)
+    def test_empty_git_guard_vs_checkout_marker(self):
+        guard=self.root/"guard";guard.mkdir();(guard/".git").mkdir()
+        self.assertEqual(p.private_path(guard/"out"),guard/"out")
+        (guard/".git"/"HEAD").write_text("ref: refs/heads/main\n")
+        with self.assertRaises(ValueError):p.private_path(guard/"out")
+        checkout=self.root/"worktree";checkout.mkdir();(checkout/".git").write_text("gitdir: /fake\n")
+        with self.assertRaises(ValueError):p.private_path(checkout/"out")
     def test_links_rejected(self):
         target=self.manifest.parent/p.MEMBERS["ru_cc0"][0];outside=self.root/"outside.bz2";target.rename(outside)
         try:target.symlink_to(outside)

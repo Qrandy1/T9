@@ -105,8 +105,15 @@ def private_path(path):
     p = i.absolute(path)
     require(not p.is_relative_to(REPO), "private pilot input/output must be outside checkout")
     # Prevent accidental outputs in another worktree, even an unrelated branch.
-    require(not any(os.path.lexists(ancestor/".git") for ancestor in (p,*p.parents)),
-            "private pilot path must be outside every Git checkout")
+    # Some managed sandboxes install empty read-only .git guard directories
+    # at scratch roots. They are not worktrees. Refuse actual gitfile, links,
+    # or directory with any Git metadata; allow only genuinely empty guards.
+    for ancestor in (p,*p.parents):
+        marker=ancestor/".git"
+        if os.path.lexists(marker):
+            require(marker.is_dir() and not marker.is_symlink() and
+                    not getattr(marker.lstat(),"st_file_attributes",0)&0x400 and
+                    not any(marker.iterdir()), "private pilot path must be outside every Git checkout")
     return p
 
 
