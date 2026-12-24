@@ -5,6 +5,7 @@ import copy,sys,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import stage_mixed_lineage as V
+import stage_firefox_resources as S
 from test_stage_mixed_resource_lineage import fixture_g2,g4_fixture,C,D,H,META,rebind_g4
 
 
@@ -46,6 +47,18 @@ class TestG4V4(unittest.TestCase):
         f=fixture_v4(applied);r=f[1];mutator(r,r['adapter_receipt']['validation_exclusions'])
         if reseal:reseal_v4(r)
         with self.assertRaises(ValueError):self.check(f)
+    def test_v4_actual_stage_receipt_route(self):
+        model,r,ev=fixture_v4();base={'commit':'a'*40,'tree':'b'*40}
+        rows={rel:{'disposition':'retain-disputed-ab-only','rights':'DISPUTED','lineage':{'kind':'base-resource-ab-comparator',**base}} for rel in S.RESOURCES}
+        raw=C(r);blobs={'data/neural_lm.bin.gz':model,'receipts/model.json':raw};evidence={}
+        for k,obj in ev.items():
+            path='receipts/'+k+'.json';blobs[path]=C(obj);evidence[k]={'path':path,**META(blobs[path])}
+        rows['data/neural_lm.bin.gz']={'disposition':'replace-local-test-only','rights':'OPERATOR_REVIEWED_REPLACEMENT_PREFLIGHT','lineage':{'kind':'receipt-bound','receiptType':'g4-training-export-v1','receiptPath':'receipts/model.json','receipt':META(raw),'evidence':evidence}}
+        # Same actual local preflight path; no JS parser, real model or stage is
+        # claimed for this deliberately metadata/header-only fixture.
+        S.verify_lineage(rows,blobs,base)
+        blobs['receipts/g2.json']+=b' '
+        with self.assertRaises(ValueError):S.verify_lineage(rows,blobs,base)
     def test_v4_valid_nonempty_exclusions(self):self.check(fixture_v4())
     def test_v4_valid_empty_exclusions(self):self.check(fixture_v4(False))
     def test_v4_before_counts(self):self.reject(lambda r,x:x['before'].__setitem__('records',5))
