@@ -1,0 +1,22 @@
+{
+  "test_build_clean_lexical_json.py": {
+    "exit": 0,
+    "status": "PASS",
+    "tests": 12
+  },
+  "test_build_verified_starter_json.py": {
+    "exit": 0,
+    "status": "PASS",
+    "tests": 14
+  },
+  "test_stage_firefox_resources.py": {
+    "exit": 0,
+    "status": "PASS",
+    "tests": 11
+  },
+  "test_stage_resource_lineage.py": {
+    "exit": 0,
+    "status": "PASS",
+    "tests": 14
+  }
+}

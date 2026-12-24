@@ -1,0 +1,210 @@
+{
+  "base": {
+    "commit": "bddfbcfc09dceead4c5a37ea2b56cebd4420db35",
+    "tree": "90abe1993841d4ecf83822231da43f14b16b678c"
+  },
+  "changedRuntime": [
+    "background.js",
+    "data/en_dict.txt.gz",
+    "data/modern_dict.json",
+    "data/ru_dict.txt.gz",
+    "data/ru_morph.bin.gz",
+    "data/slang_dict.json"
+  ],
+  "changedSource": [
+    "data/en_dict.txt.gz",
+    "data/modern_dict.json",
+    "data/ru_dict.txt.gz",
+    "data/ru_morph.bin.gz",
+    "data/slang_dict.json"
+  ],
+  "fingerprintAfter": "6c9290607043720f6d80fe547cb62afaec69b4cfd99feb0dba36981859c7a18e",
+  "fingerprintBefore": "1a8bd4c23fde879f27ff53e409345aa5cc49ad2a7dfe2d49059a7dda15f837da",
+  "initialDirtyPlanRefusedBeforeStage": true,
+  "manifestKind": "pinned-candidate-manifest-v2",
+  "manifestLegalReleaseAuthority": "NONE",
+  "manifestSha256": "d04c2e23cc892b6e0074759ba2f988476d4fa3316d6fcaa19fa10c32e1bdc1ff",
+  "newBenchmarkRun": false,
+  "notReleaseApproval": true,
+  "planSha256": "6f6215e367c16e47d3020e39da18a24f372dc3e1eb7a004fc3792b6a3a8898ec",
+  "publishedEquivalentCommit": "3f1d5fb857f0dfaf582dda0c5a1a1c33b5b17e86",
+  "rawPrivateManifestOrReceiptsPublished": false,
+  "resources": {
+    "data/bigrams.json": {
+      "bytes": 111676,
+      "disposition": "retain-disputed-ab-only",
+      "lineage": {
+        "commit": "bddfbcfc09dceead4c5a37ea2b56cebd4420db35",
+        "kind": "base-resource-ab-comparator",
+        "tree": "90abe1993841d4ecf83822231da43f14b16b678c"
+      },
+      "parser": {
+        "decodedBytes": 111676,
+        "format": "T9_JSON",
+        "topLevelKeys": 1019
+      },
+      "rights": "DISPUTED",
+      "sha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73"
+    },
+    "data/en_dict.txt.gz": {
+      "bytes": 445738,
+      "disposition": "replace-local-test-only",
+      "lineage": {
+        "kind": "receipt-bound",
+        "receipt": {
+          "bytes": 660,
+          "sha256": "0ef72fc95f281983f22e847e41b0fd5d8a6dec6e1a947c0d34e9957e3be85621"
+        },
+        "receiptPath": "receipts/en_dictionary.json",
+        "receiptType": "curator-dictionary-v1"
+      },
+      "parser": {
+        "decodedBytes": 1090105,
+        "format": "T9_DICTIONARY_TEXT",
+        "wordRows": 85077
+      },
+      "rights": "OPERATOR_REVIEWED_REPLACEMENT_PREFLIGHT",
+      "sha256": "90a77343aa886d4685f1f6cdfc7ee015cf61d8635ab32544ef577b4dba72c4cd"
+    },
+    "data/modern_dict.json": {
+      "bytes": 3,
+      "disposition": "replace-local-test-only",
+      "lineage": {
+        "kind": "empty-compatible-v1",
+        "recipe": "UTF8_EMPTY_OBJECT_LF_NO_INPUTS"
+      },
+      "parser": {
+        "decodedBytes": 3,
+        "format": "T9_JSON",
+        "topLevelKeys": 0
+      },
+      "rights": "OPERATOR_REVIEWED_REPLACEMENT_PREFLIGHT",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    },
+    "data/neural_lm.bin.gz": {
+      "bytes": 8602853,
+      "disposition": "retain-disputed-ab-only",
+      "lineage": {
+        "commit": "bddfbcfc09dceead4c5a37ea2b56cebd4420db35",
+        "kind": "base-resource-ab-comparator",
+        "tree": "90abe1993841d4ecf83822231da43f14b16b678c"
+      },
+      "parser": {
+        "decodedBytes": 9798884,
+        "dim": 128,
+        "enCount": 21995,
+        "format": "T9NL",
+        "numLayers": 4,
+        "ruCount": 38000,
+        "version": 1,
+        "vocabSize": 60000
+      },
+      "rights": "DISPUTED",
+      "sha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068"
+    },
+    "data/ngrams.bin.gz": {
+      "bytes": 832874,
+      "disposition": "retain-disputed-ab-only",
+      "lineage": {
+        "commit": "bddfbcfc09dceead4c5a37ea2b56cebd4420db35",
+        "kind": "base-resource-ab-comparator",
+        "tree": "90abe1993841d4ecf83822231da43f14b16b678c"
+      },
+      "parser": {
+        "biEntryCount": 130752,
+        "biKeyCount": 20079,
+        "decodedBytes": 1463344,
+        "format": "T9NG",
+        "triEntryCount": 115159,
+        "triKeyCount": 34422,
+        "version": 2,
+        "voEntryCount": 16202,
+        "voKeyCount": 2582,
+        "vocabSize": 31328
+      },
+      "rights": "DISPUTED",
+      "sha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0"
+    },
+    "data/ru_dict.txt.gz": {
+      "bytes": 2357352,
+      "disposition": "replace-local-test-only",
+      "lineage": {
+        "kind": "receipt-bound",
+        "receipt": {
+          "bytes": 881,
+          "sha256": "c279248069154b10585e121d2782731cda9f31ead6efc3226dff61e99b51356e"
+        },
+        "receiptPath": "receipts/ru_dictionary.json",
+        "receiptType": "curator-dictionary-v1"
+      },
+      "parser": {
+        "decodedBytes": 10268492,
+        "format": "T9_DICTIONARY_TEXT",
+        "wordRows": 450000
+      },
+      "rights": "OPERATOR_REVIEWED_REPLACEMENT_PREFLIGHT",
+      "sha256": "3ccf07bc19adcb407d2bf8f4c1c085a12b97a6ae923a6b4603f9e832077ce6c1"
+    },
+    "data/ru_morph.bin.gz": {
+      "bytes": 234790,
+      "disposition": "replace-local-test-only",
+      "lineage": {
+        "kind": "receipt-bound",
+        "receipt": {
+          "bytes": 904,
+          "sha256": "66e232d492a5372f5619971cc701d4ed1020d4e8a7bd650868c5eaaf72e89c23"
+        },
+        "receiptPath": "receipts/ru_morphology.json",
+        "receiptType": "curator-morphology-v1"
+      },
+      "parser": {
+        "adjLemmaCount": 10000,
+        "decodedBytes": 985965,
+        "exactVerbCount": 4312,
+        "format": "T9RM",
+        "nounLemmaCount": 27399,
+        "nounParadigmCount": 365,
+        "verbStemCount": 4193,
+        "version": 1
+      },
+      "rights": "OPERATOR_REVIEWED_REPLACEMENT_PREFLIGHT",
+      "sha256": "c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14"
+    },
+    "data/slang_dict.json": {
+      "bytes": 3,
+      "disposition": "replace-local-test-only",
+      "lineage": {
+        "kind": "empty-compatible-v1",
+        "recipe": "UTF8_EMPTY_OBJECT_LF_NO_INPUTS"
+      },
+      "parser": {
+        "decodedBytes": 3,
+        "format": "T9_JSON",
+        "topLevelKeys": 0
+      },
+      "rights": "OPERATOR_REVIEWED_REPLACEMENT_PREFLIGHT",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    },
+    "data/starter_trigrams.json": {
+      "bytes": 20354,
+      "disposition": "retain-disputed-ab-only",
+      "lineage": {
+        "commit": "bddfbcfc09dceead4c5a37ea2b56cebd4420db35",
+        "kind": "base-resource-ab-comparator",
+        "tree": "90abe1993841d4ecf83822231da43f14b16b678c"
+      },
+      "parser": {
+        "decodedBytes": 20354,
+        "format": "T9_JSON",
+        "topLevelKeys": 223
+      },
+      "rights": "DISPUTED",
+      "sha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9"
+    }
+  },
+  "runtimeFiles": 26,
+  "samePackageAsCombinedAblation": true,
+  "status": "NO_GO_LOCAL_RESOURCE_STAGING_ONLY",
+  "strictPublisherGate": "UNCHANGED_NOT_RUN_ON_PRIVATE_STAGE",
+  "verifiedAgainstMeasuredPackageFiles": 26
+}
