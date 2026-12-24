@@ -1,0 +1,9 @@
+diff --git a/manifest.json b/manifest.json
+--- a/manifest.json
++++ b/manifest.json
+@@ -7,2 +7,5 @@
+     "gecko": {
++      "data_collection_permissions": {
++        "required": ["none"]
++      },
+       "id": "ru-t9@dev.local",

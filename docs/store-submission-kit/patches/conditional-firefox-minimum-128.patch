@@ -1,0 +1,8 @@
+diff --git a/manifest.json b/manifest.json
+--- a/manifest.json
++++ b/manifest.json
+@@ -8,3 +8,3 @@
+       "id": "ru-t9@dev.local",
+-      "strict_min_version": "113.0"
++      "strict_min_version": "128.0"
+     }

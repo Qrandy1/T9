@@ -1,0 +1,18 @@
+diff --git a/manifest.json b/manifest.json
+--- a/manifest.json
++++ b/manifest.json
+@@ -12,4 +12,3 @@
+   "permissions": [
+-    "storage",
+-    "activeTab"
++    "storage"
+   ],
+diff --git a/manifest.chrome.json b/manifest.chrome.json
+--- a/manifest.chrome.json
++++ b/manifest.chrome.json
+@@ -6,4 +6,3 @@
+   "permissions": [
+-    "storage",
+-    "activeTab"
++    "storage"
+   ],
