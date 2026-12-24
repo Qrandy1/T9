@@ -32,6 +32,26 @@ function observeMessages() {
   };
 }
 
+// The scenario compares exact lowercase DOM/model/submission. Default T9
+// auto-capitalizes a sentence start in native Firefox (not all mock/event
+// drivers exercise that path). Freeze this unrelated preference in the
+// disposable test profile and verify the actual stored value before input.
+function configureA2Case() {
+  const state = document.documentElement.dataset;
+  state.a2AutoCapitalize = 'pending';
+  const verify = () => chrome.storage.local.get({autoCapitalize:true}, items => {
+    state.a2AutoCapitalize = chrome.runtime.lastError ? 'error' : String(items.autoCapitalize);
+  });
+  chrome.storage.local.get({autoCapitalize:true}, items => {
+    if (chrome.runtime.lastError) { state.a2AutoCapitalize='error'; return; }
+    if (items.autoCapitalize === false) { verify(); return; }
+    chrome.storage.local.set({autoCapitalize:false}, () => {
+      if (chrome.runtime.lastError) { state.a2AutoCapitalize='error'; return; }
+      verify();
+    });
+  });
+}
+
 async function firefoxProfile(baseUrl, privateMode, tmp, run) {
   const dir = path.join(tmp, 'addon'), profile = path.join(tmp, 'profile');
   await fs.mkdir(profile);
@@ -40,7 +60,7 @@ async function firefoxProfile(baseUrl, privateMode, tmp, run) {
   manifest.content_scripts[0].js.unshift('probe.js');
   await fs.writeFile(path.join(dir,'manifest.json'), JSON.stringify(manifest));
   await fs.writeFile(path.join(dir,'probe.js'),
-    'if(location.origin===' + JSON.stringify(baseUrl) + ')(' + observeMessages.toString() + ')();');
+    'if(location.origin===' + JSON.stringify(baseUrl) + '){(' + observeMessages.toString() + ')();(' + configureA2Case.toString() + ')();}');
   await fs.writeFile(path.join(profile,'extension-preferences.json'), JSON.stringify({
     [manifest.browser_specific_settings.gecko.id]:{permissions:['internal:privateBrowsingAllowed'], origins:[], data_collection:[]}
   }));
@@ -89,12 +109,15 @@ async function firefoxProfile(baseUrl, privateMode, tmp, run) {
       async goto(url) {
         await send('browsingContext.navigate',{context,url,wait:'complete'});
         // document_idle can run after BiDi reports navigation complete.
-        let mode;
-        for (let i=0; i<80 && mode===undefined; i++) {
+        let mode, capitalization;
+        for (let i=0; i<80 && (mode===undefined || capitalization!=='false'); i++) {
           await wait(100);
-          mode = await evaluate('document.documentElement.dataset.privateMode');
+          [mode, capitalization] = await evaluate('[document.documentElement.dataset.privateMode ?? null,document.documentElement.dataset.a2AutoCapitalize ?? null]');
+          if (mode===null) mode=undefined;
+          if (capitalization==='error') throw Error('A2 lowercase fixture preference write/read failed');
         }
         assert.equal(mode,String(privateMode),'content probe must run in the requested profile');
+        assert.equal(capitalization,'false','A2 lowercase fixture preference confirmed by actual storage');
       },
       async clickEditor() {
         const [x,y] = await evaluate(`(()=>{
