@@ -15,6 +15,7 @@
   let privateDisplayPainted = -1;
   let protectedPaintSerial = 0;
   let paintedProtectedSerial = -1;
+  let lastProtectedPaint = null;
   let privateDisplayHasLabels = false;
   let pendingProtectedSlots = new Set();
   let paintedProtectedSlots = new Set();
@@ -30,6 +31,7 @@
   }
 
   function hideProtectedDisplayImmediately() {
+    lastProtectedPaint = null;
     if (privateDisplayFrame) privateDisplayFrame.style.visibility = 'hidden';
     privateDisplayPainted = -1;
     paintedProtectedSerial = -1;
@@ -279,13 +281,21 @@
         wordSpacing: typography.wordSpacing * sx, color: typography.color, direction: typography.direction,
         textAlign: typography.textAlign, opacity, multiline: record.multiline, arrow: protectedArrow(el) });
     }
+    const announcement = isOpen && suggestions[selectedIndex] ? suggestions[selectedIndex] : '';
+    // A resize/scroll observer may request an identical repaint just before
+    // a trusted Tab. Advancing the serial for that no-op makes a genuinely
+    // displayed suggestion temporarily unaccepting. Coalesce only exact
+    // payloads within the same revision/port lifetime, including geometry.
+    // Invalidation, navigation and new content still require a fresh ACK.
+    const payload = JSON.stringify([protectedRevision, labels, announcement]);
+    if (payload === lastProtectedPaint) return;
     privateDisplayHasLabels = labels.length > 0;
     pendingProtectedSlots = new Set(labels.map(label => label.slot));
     if (!privateDisplayHasLabels) privateDisplayFrame.style.visibility = 'hidden';
     try {
       const serial = ++protectedPaintSerial;
-      privateDisplayPort.postMessage({ kind: 'paint', revision: protectedRevision, serial, labels,
-        announcement: isOpen && suggestions[selectedIndex] ? suggestions[selectedIndex] : '' });
+      privateDisplayPort.postMessage({ kind: 'paint', revision: protectedRevision, serial, labels, announcement });
+      lastProtectedPaint = payload;
     } catch (_) {
       privateDisplayReady = false;
       hideProtectedDisplayImmediately();

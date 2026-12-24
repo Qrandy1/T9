@@ -760,57 +760,57 @@ insertNode(textNode),wordRange.setStartAfter(textNode),wordRange.collapse(!0),se
 root,replacement,"insertText")}else sel.rangeCount>0&&!sel.isCollapsed&&typeof sel.collapseToEnd=="function"&&sel.collapseToEnd()}finally{isProgrammaticEdit=
 !1}return!0}const protectedLabels=new Map;let protectedSlotSequence=0,protectedRevision=0,protectedSelectionIndex=-1,protectedAltExpanded=!1,
 protectedAltTimer=null,privateDisplayFrame=null,privateDisplayPort=null,privateDisplayUrl="",privateDisplayReady=!1,privateDisplayPainted=-1,
-protectedPaintSerial=0,paintedProtectedSerial=-1,privateDisplayHasLabels=!1,pendingProtectedSlots=new Set,paintedProtectedSlots=new Set;const privateRowIndex=new WeakMap,
-privateAction=new WeakMap;let protectedMeasureContext=null;function markProtectedRevision(){protectedRevision+=1,hideProtectedDisplayImmediately(),
-popupEl&&popupEl.setAttribute("data-t9-privacy-revision",String(protectedRevision))}function hideProtectedDisplayImmediately(){privateDisplayFrame&&
-(privateDisplayFrame.style.visibility="hidden"),privateDisplayPainted=-1,paintedProtectedSerial=-1,paintedProtectedSlots.clear(),popupEl&&popupEl.
-setAttribute("data-t9-privacy-ready","false")}function resetProtectedDisplay(){hideProtectedDisplayImmediately(),privateDisplayPort&&privateDisplayPort.
-close(),privateDisplayFrame&&privateDisplayFrame.parentNode&&privateDisplayFrame.parentNode.removeChild(privateDisplayFrame),privateDisplayPort=
-null,privateDisplayFrame=null,privateDisplayReady=!1,privateDisplayHasLabels=!1,protectedLabels.clear(),markProtectedRevision()}function mountProtectedDisplay(){
-if(!chrome.runtime||typeof chrome.runtime.getURL!="function"||typeof MessageChannel!="function")return;const url=chrome.runtime.getURL("priv\
-acy-display.html"),origin=/^(?:chrome-extension|moz-extension):\/\/[^/]+(?=\/)/i.exec(url)?.[0];if(!origin)return;const frame=document.createElement(
-"iframe");frame.className="t9-private-display",frame.setAttribute("aria-label","Защищённое отображение Т9"),frame.setAttribute(
-"tabindex","-1"),frame.setAttribute("sandbox","allow-scripts allow-same-origin"),frame.style.cssText="position:fixed;top:0;left:0;width:100v\
-w;height:100vh;max-width:none;max-height:none;display:block;visibility:hidden;background:transparent;border:0;margin:0;padding:0;pointer-eve\
-nts:none;z-index:2147483647;",privateDisplayFrame=frame,privateDisplayUrl=url,frame.addEventListener("load",event=>{if(!(event.isTrusted===!1||
-frame!==privateDisplayFrame)&&(privateDisplayPort&&privateDisplayPort.close(),privateDisplayPort=null,privateDisplayReady=!1,hideProtectedDisplayImmediately(),
-!(!protectedFrameIntact()||!frame.contentWindow)))try{const channel=new MessageChannel;privateDisplayPort=channel.port1,channel.port1.onmessage=
-({data})=>{if(!(privateDisplayPort!==channel.port1||frame!==privateDisplayFrame||!data)){if(data.kind==="ready")privateDisplayReady=!0,paintProtectedDisplay();else if(data.
-kind==="painted"&&data.revision===protectedRevision&&privateDisplayReady){if(data.serial!==protectedPaintSerial||!protectedFrameIntact())return;
-privateDisplayPainted=data.revision,paintedProtectedSerial=data.serial,paintedProtectedSlots=new Set(pendingProtectedSlots),popupEl&&popupEl.
-setAttribute("data-t9-privacy-ready",privateDisplayHasLabels?"true":"false"),frame.style.visibility=privateDisplayHasLabels?"visible":"hidde\
-n"}}},channel.port1.start(),frame.contentWindow.postMessage({kind:"t9-protected-view-bind"},origin,[channel.port2])}catch{privateDisplayReady=
-!1,hideProtectedDisplayImmediately()}}),frame.setAttribute("src",url),shadowRoot.appendChild(frame)}function protectedFrameIntact(){const frame=privateDisplayFrame;
-return!!(frame&&frame.isConnected&&frame.parentNode===shadowRoot&&frame.getAttribute("src")===privateDisplayUrl&&frame.getAttribute("srcdoc")===
-null&&frame.getAttribute("sandbox")==="allow-scripts allow-same-origin")}function protectedSuggestionViewReady(index=selectedIndex){const row=listEl&&
-Array.from(listEl.children||[]).find(el=>privateRowIndex.get(el)===index),container=suggestions.length?row:emojiOnlyLabelEl;return!!(container&&
-protectedViewReady(container))}function protectedViewReady(container=null){if(!privateDisplayReady||privateDisplayPainted!==protectedRevision||
-paintedProtectedSerial!==protectedPaintSerial||!privateDisplayHasLabels||!protectedFrameIntact()||privateDisplayFrame.style.visibility!=="vi\
-sible")return!1;const box=privateDisplayFrame.getBoundingClientRect();if(!box||box.width<=0||box.height<=0||container&&!Array.from(protectedLabels).
-some(([el,record])=>(el===container||container.contains(el))&&paintedProtectedSlots.has(record.slot)))return!1;const style=window.getComputedStyle(
-privateDisplayFrame);return style.display!=="none"&&style.visibility!=="hidden"&&style.opacity!=="0"}function clearProtectedLabelsWithin(container){
-if(!container)return;let changed=!1;for(const[el]of protectedLabels)el!==container&&!(container.contains&&container.contains(el))||(protectedLabels.
-delete(el),el.textContent="",el.removeAttribute("data-t9-private-slot"),el.removeAttribute("data-t9-private-multiline"),el.classList.remove(
-"t9-private-slot"),el.style&&(el.style.width=""),changed=!0);changed&&markProtectedRevision()}function setProtectedText(el,value,multiline=!1){
-if(!el)return;const text=String(value||"").slice(0,1e4),previous=protectedLabels.get(el);if(previous&&previous.text===text&&previous.multiline===
-multiline)return;const slot=previous?previous.slot:++protectedSlotSequence;protectedLabels.set(el,{slot,text,multiline}),el.setAttribute("da\
-ta-t9-private-slot",String(slot)),multiline&&el.setAttribute("data-t9-private-multiline","true"),el.classList.add("t9-private-slot"),el.textContent=
-" ",markProtectedRevision()}function clearMirrorText(){mirrorEl&&(mirrorTextNode&&mirrorTextNode.parentNode===mirrorEl?(mirrorTextNode.nodeValue=
-"",mirrorMarkerEl&&(mirrorMarkerEl.textContent="")):(mirrorEl.textContent="",mirrorMarkerEl&&(mirrorMarkerEl.textContent="",mirrorEl.appendChild(
-mirrorMarkerEl))))}function labelTypography(el){const css=window.getComputedStyle(el),size=Math.max(4,Math.min(100,parseFloat(css.fontSize)||
-Number(settings.popupFontSize)||13)),mono=String(css.fontFamily||"").toLowerCase().split(",").some(f=>f.trim()==="monospace"),weight=/^(?:[1-9]00|normal|bold)$/.
-test(css.fontWeight)?css.fontWeight:"400";return{fontFamily:mono?"monospace":"sans-serif",fontSize:size,fontWeight:weight,fontStyle:["italic",
-"oblique"].includes(css.fontStyle)?css.fontStyle:"normal",lineHeight:parseFloat(css.lineHeight)||size*1.35,letterSpacing:parseFloat(css.letterSpacing)||
-0,wordSpacing:parseFloat(css.wordSpacing)||0,direction:css.direction||"ltr",textAlign:css.textAlign||"left",color:css.color||"#1e293b",css}}
-function textWidth(text,typography){if(!protectedMeasureContext){const canvas=document.createElement("canvas");typeof canvas.getContext=="fu\
-nction"&&(protectedMeasureContext=canvas.getContext("2d"))}let measured=Array.from(text).length*typography.fontSize*.58;return protectedMeasureContext&&
-(protectedMeasureContext.font=`${typography.fontStyle} ${typography.fontWeight} ${typography.fontSize}px ${typography.fontFamily}`,measured=
-protectedMeasureContext.measureText(text).width),Math.max(0,measured+Array.from(text).length*typography.letterSpacing+(text.match(/ /g)||[]).
-length*typography.wordSpacing)}function protectedArrow(el){return popupEl&&popupEl.getAttribute("data-layout")==="ghost"&&popupEl.getAttribute(
-"data-ghost-mode")==="chip"&&(el.classList.contains("t9-autocorrect-word")||el.classList.contains("t9-replace-word"))}function measureProtectedLabels(){
-for(const[el,record]of protectedLabels){if(!el.isConnected)continue;const typography=labelTypography(el);if(record.multiline){const available=Math.
-max(60,el.clientWidth-(parseFloat(typography.css.paddingLeft)||0)-(parseFloat(typography.css.paddingRight)||0)||300),rows=record.text.split(
-`
+protectedPaintSerial=0,paintedProtectedSerial=-1,lastProtectedPaint=null,privateDisplayHasLabels=!1,pendingProtectedSlots=new Set,paintedProtectedSlots=new Set;
+const privateRowIndex=new WeakMap,privateAction=new WeakMap;let protectedMeasureContext=null;function markProtectedRevision(){protectedRevision+=
+1,hideProtectedDisplayImmediately(),popupEl&&popupEl.setAttribute("data-t9-privacy-revision",String(protectedRevision))}function hideProtectedDisplayImmediately(){
+lastProtectedPaint=null,privateDisplayFrame&&(privateDisplayFrame.style.visibility="hidden"),privateDisplayPainted=-1,paintedProtectedSerial=
+-1,paintedProtectedSlots.clear(),popupEl&&popupEl.setAttribute("data-t9-privacy-ready","false")}function resetProtectedDisplay(){hideProtectedDisplayImmediately(),
+privateDisplayPort&&privateDisplayPort.close(),privateDisplayFrame&&privateDisplayFrame.parentNode&&privateDisplayFrame.parentNode.removeChild(
+privateDisplayFrame),privateDisplayPort=null,privateDisplayFrame=null,privateDisplayReady=!1,privateDisplayHasLabels=!1,protectedLabels.clear(),
+markProtectedRevision()}function mountProtectedDisplay(){if(!chrome.runtime||typeof chrome.runtime.getURL!="function"||typeof MessageChannel!=
+"function")return;const url=chrome.runtime.getURL("privacy-display.html"),origin=/^(?:chrome-extension|moz-extension):\/\/[^/]+(?=\/)/i.exec(
+url)?.[0];if(!origin)return;const frame=document.createElement("iframe");frame.className="t9-private-display",frame.setAttribute("aria-label",
+"Защищённое отображение Т9"),frame.setAttribute("tabindex","-1"),frame.setAttribute("sandbox","allow-scripts allow-sam\
+e-origin"),frame.style.cssText="position:fixed;top:0;left:0;width:100vw;height:100vh;max-width:none;max-height:none;display:block;visibility\
+:hidden;background:transparent;border:0;margin:0;padding:0;pointer-events:none;z-index:2147483647;",privateDisplayFrame=frame,privateDisplayUrl=
+url,frame.addEventListener("load",event=>{if(!(event.isTrusted===!1||frame!==privateDisplayFrame)&&(privateDisplayPort&&privateDisplayPort.close(),
+privateDisplayPort=null,privateDisplayReady=!1,hideProtectedDisplayImmediately(),!(!protectedFrameIntact()||!frame.contentWindow)))try{const channel=new MessageChannel;
+privateDisplayPort=channel.port1,channel.port1.onmessage=({data})=>{if(!(privateDisplayPort!==channel.port1||frame!==privateDisplayFrame||!data)){
+if(data.kind==="ready")privateDisplayReady=!0,paintProtectedDisplay();else if(data.kind==="painted"&&data.revision===protectedRevision&&privateDisplayReady){
+if(data.serial!==protectedPaintSerial||!protectedFrameIntact())return;privateDisplayPainted=data.revision,paintedProtectedSerial=data.serial,
+paintedProtectedSlots=new Set(pendingProtectedSlots),popupEl&&popupEl.setAttribute("data-t9-privacy-ready",privateDisplayHasLabels?"true":"f\
+alse"),frame.style.visibility=privateDisplayHasLabels?"visible":"hidden"}}},channel.port1.start(),frame.contentWindow.postMessage({kind:"t9-\
+protected-view-bind"},origin,[channel.port2])}catch{privateDisplayReady=!1,hideProtectedDisplayImmediately()}}),frame.setAttribute("src",url),
+shadowRoot.appendChild(frame)}function protectedFrameIntact(){const frame=privateDisplayFrame;return!!(frame&&frame.isConnected&&frame.parentNode===
+shadowRoot&&frame.getAttribute("src")===privateDisplayUrl&&frame.getAttribute("srcdoc")===null&&frame.getAttribute("sandbox")==="allow-scrip\
+ts allow-same-origin")}function protectedSuggestionViewReady(index=selectedIndex){const row=listEl&&Array.from(listEl.children||[]).find(el=>privateRowIndex.
+get(el)===index),container=suggestions.length?row:emojiOnlyLabelEl;return!!(container&&protectedViewReady(container))}function protectedViewReady(container=null){
+if(!privateDisplayReady||privateDisplayPainted!==protectedRevision||paintedProtectedSerial!==protectedPaintSerial||!privateDisplayHasLabels||
+!protectedFrameIntact()||privateDisplayFrame.style.visibility!=="visible")return!1;const box=privateDisplayFrame.getBoundingClientRect();if(!box||
+box.width<=0||box.height<=0||container&&!Array.from(protectedLabels).some(([el,record])=>(el===container||container.contains(el))&&paintedProtectedSlots.
+has(record.slot)))return!1;const style=window.getComputedStyle(privateDisplayFrame);return style.display!=="none"&&style.visibility!=="hidde\
+n"&&style.opacity!=="0"}function clearProtectedLabelsWithin(container){if(!container)return;let changed=!1;for(const[el]of protectedLabels)el!==
+container&&!(container.contains&&container.contains(el))||(protectedLabels.delete(el),el.textContent="",el.removeAttribute("data-t9-private-\
+slot"),el.removeAttribute("data-t9-private-multiline"),el.classList.remove("t9-private-slot"),el.style&&(el.style.width=""),changed=!0);changed&&
+markProtectedRevision()}function setProtectedText(el,value,multiline=!1){if(!el)return;const text=String(value||"").slice(0,1e4),previous=protectedLabels.
+get(el);if(previous&&previous.text===text&&previous.multiline===multiline)return;const slot=previous?previous.slot:++protectedSlotSequence;protectedLabels.
+set(el,{slot,text,multiline}),el.setAttribute("data-t9-private-slot",String(slot)),multiline&&el.setAttribute("data-t9-private-multiline","t\
+rue"),el.classList.add("t9-private-slot"),el.textContent=" ",markProtectedRevision()}function clearMirrorText(){mirrorEl&&(mirrorTextNode&&
+mirrorTextNode.parentNode===mirrorEl?(mirrorTextNode.nodeValue="",mirrorMarkerEl&&(mirrorMarkerEl.textContent="")):(mirrorEl.textContent="",
+mirrorMarkerEl&&(mirrorMarkerEl.textContent="",mirrorEl.appendChild(mirrorMarkerEl))))}function labelTypography(el){const css=window.getComputedStyle(
+el),size=Math.max(4,Math.min(100,parseFloat(css.fontSize)||Number(settings.popupFontSize)||13)),mono=String(css.fontFamily||"").toLowerCase().
+split(",").some(f=>f.trim()==="monospace"),weight=/^(?:[1-9]00|normal|bold)$/.test(css.fontWeight)?css.fontWeight:"400";return{fontFamily:mono?
+"monospace":"sans-serif",fontSize:size,fontWeight:weight,fontStyle:["italic","oblique"].includes(css.fontStyle)?css.fontStyle:"normal",lineHeight:parseFloat(
+css.lineHeight)||size*1.35,letterSpacing:parseFloat(css.letterSpacing)||0,wordSpacing:parseFloat(css.wordSpacing)||0,direction:css.direction||
+"ltr",textAlign:css.textAlign||"left",color:css.color||"#1e293b",css}}function textWidth(text,typography){if(!protectedMeasureContext){const canvas=document.
+createElement("canvas");typeof canvas.getContext=="function"&&(protectedMeasureContext=canvas.getContext("2d"))}let measured=Array.from(text).
+length*typography.fontSize*.58;return protectedMeasureContext&&(protectedMeasureContext.font=`${typography.fontStyle} ${typography.fontWeight}\
+ ${typography.fontSize}px ${typography.fontFamily}`,measured=protectedMeasureContext.measureText(text).width),Math.max(0,measured+Array.from(
+text).length*typography.letterSpacing+(text.match(/ /g)||[]).length*typography.wordSpacing)}function protectedArrow(el){return popupEl&&popupEl.
+getAttribute("data-layout")==="ghost"&&popupEl.getAttribute("data-ghost-mode")==="chip"&&(el.classList.contains("t9-autocorrect-word")||el.classList.
+contains("t9-replace-word"))}function measureProtectedLabels(){for(const[el,record]of protectedLabels){if(!el.isConnected)continue;const typography=labelTypography(
+el);if(record.multiline){const available=Math.max(60,el.clientWidth-(parseFloat(typography.css.paddingLeft)||0)-(parseFloat(typography.css.paddingRight)||
+0)||300),rows=record.text.split(`
 `).reduce((n,line)=>n+Math.max(1,Math.ceil(textWidth(line,typography)/available)),0);el.textContent=` 
 `.repeat(Math.min(rows,500)-1)+" "}else{const width=2*Math.ceil((textWidth(record.text,typography)+(protectedArrow(el)?textWidth("→ ",typography):
 0))/2);el.style.width=`${Math.max(1,width)}px`}}}function labelIsOpen(el){return popupEl&&(el===popupEl||popupEl.contains(el))?popupEl.classList.
@@ -832,14 +832,15 @@ typography.css.paddingRight)||0,pT=parseFloat(typography.css.paddingTop)||0;left
 clipTop,clipWidth:clipRight-clipLeft,clipHeight:clipBottom-clipTop,fontFamily:typography.fontFamily,fontSize:typography.fontSize*sy,fontWeight:typography.
 fontWeight,fontStyle:typography.fontStyle,lineHeight:typography.lineHeight*sy,letterSpacing:typography.letterSpacing*sx,wordSpacing:typography.
 wordSpacing*sx,color:typography.color,direction:typography.direction,textAlign:typography.textAlign,opacity,multiline:record.multiline,arrow:protectedArrow(
-el)})}privateDisplayHasLabels=labels.length>0,pendingProtectedSlots=new Set(labels.map(label=>label.slot)),privateDisplayHasLabels||(privateDisplayFrame.
-style.visibility="hidden");try{const serial=++protectedPaintSerial;privateDisplayPort.postMessage({kind:"paint",revision:protectedRevision,serial,
-labels,announcement:isOpen&&suggestions[selectedIndex]?suggestions[selectedIndex]:""})}catch{privateDisplayReady=!1,hideProtectedDisplayImmediately()}}
-function ensurePopup(){if(popupEl&&hostEl&&hostEl.isConnected)return!0;const mountRoot=document.documentElement||document.body;if(!mountRoot)
-return!1;resetProtectedDisplay(),hostEl=document.createElement("div"),hostEl.id=HOST_ID,hostEl.style.cssText="position: fixed !important;top\
-: 0 !important;left: 0 !important;width: 0 !important;height: 0 !important;overflow: visible !important;z-index: 2147483647 !important;point\
-er-events: none !important;margin: 0 !important;padding: 0 !important;border: 0 !important;",mountRoot.appendChild(hostEl),shadowRoot=hostEl.
-attachShadow({mode:"open"}),shadowRoot.textContent="";const style=document.createElement("style");style.textContent=`
+el)})}const announcement=isOpen&&suggestions[selectedIndex]?suggestions[selectedIndex]:"",payload=JSON.stringify([protectedRevision,labels,announcement]);
+if(payload!==lastProtectedPaint){privateDisplayHasLabels=labels.length>0,pendingProtectedSlots=new Set(labels.map(label=>label.slot)),privateDisplayHasLabels||
+(privateDisplayFrame.style.visibility="hidden");try{const serial=++protectedPaintSerial;privateDisplayPort.postMessage({kind:"paint",revision:protectedRevision,
+serial,labels,announcement}),lastProtectedPaint=payload}catch{privateDisplayReady=!1,hideProtectedDisplayImmediately()}}}function ensurePopup(){
+if(popupEl&&hostEl&&hostEl.isConnected)return!0;const mountRoot=document.documentElement||document.body;if(!mountRoot)return!1;resetProtectedDisplay(),
+hostEl=document.createElement("div"),hostEl.id=HOST_ID,hostEl.style.cssText="position: fixed !important;top: 0 !important;left: 0 !important\
+;width: 0 !important;height: 0 !important;overflow: visible !important;z-index: 2147483647 !important;pointer-events: none !important;margin\
+: 0 !important;padding: 0 !important;border: 0 !important;",mountRoot.appendChild(hostEl),shadowRoot=hostEl.attachShadow({mode:"open"}),shadowRoot.
+textContent="";const style=document.createElement("style");style.textContent=`
       :host {
         all: initial;
       }
