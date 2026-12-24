@@ -18,10 +18,11 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode=True
-from build_verified_starter_json import read_pinned, validate_chain, observe_train, valid_hash, need, lang, MAX_LINE
+from build_verified_starter_json import read_pinned, prepare_train_contract, recheck_contract, observe_train, valid_hash, need, lang, MAX_LINE, MIXED_SPLIT_EVIDENCE
+import mixed_g2_lexical_contract as mixed
 from build_clean_lexical_json import base_words
 from stage_firefox_resources import require_external, safe_read, strict_json, row_for
-from build_train_only_dictionaries import PINS as DICTIONARY_PINS, REFERENCE_TOKENS, MIN_DENOMINATOR
+from build_train_only_dictionaries import PINS as DICTIONARY_PINS, REFERENCE_TOKENS, MIN_DENOMINATOR, verify_scope as verify_dictionary_scope
 
 ROOT=Path(__file__).resolve().parents[1]
 STATUS='RESEARCH_ONLY_NO_GO_MODERN_COUNTS'
@@ -96,23 +97,40 @@ def count_absent(copy,base,db_path):
     finally:conn.close()
 
 
-def compile_counts(train,g2_path,g2_pin,g3_path,g3_pin,dict_path,dict_pin,base_ru,base_en,scope_path,scope_pin,output,pilot_pin=None):
+def compile_counts(train,g2_path,g2_pin,g3_path,g3_pin,dict_path,dict_pin,base_ru,base_en,scope_path,scope_pin,output,pilot_pin=None,*,mixed_evidence_dir=None,mixed_admission_sha256=None,mixed_scope_sha256=None,dictionary_scope=None,dictionary_scope_sha256=None):
     parent=require_external(output.parent);need(output.is_absolute() and not output.exists() and not output.is_symlink(),'new external output only')
-    g2_raw,g2=read_pinned(g2_path,g2_pin);g3_raw,g3=read_pinned(g3_path,g3_pin);dict_raw,dr=read_pinned(dict_path,dict_pin);scope_raw,scope=read_pinned(scope_path,scope_pin)
-    declared=validate_chain(g2,g3,g2_raw,pilot_pin)
+    contract=prepare_train_contract(g2_path,g2_pin,g3_path,g3_pin,pilot_pin,mixed_evidence_dir=mixed_evidence_dir,mixed_admission_sha256=mixed_admission_sha256,mixed_scope_sha256=mixed_scope_sha256)
+    g2,g3,declared=contract['g2'],contract['g3'],contract['declared'];direct=contract['mixed_chain'] is not None
+    dict_raw,dr=read_pinned(dict_path,dict_pin);scope_raw,scope=read_pinned(scope_path,scope_pin)
     need(g2.get('policy',{}).get('normalization')=='NFC_lowercase_fold_yo','unsupported G2 normalization policy')
-    scope_kind,source=check_scope(scope,g2,g2_pin,g3_pin,dict_pin,pilot_pin)
-    base_metadata=check_dictionary_receipt(dr,g2,g2_pin,declared);base=read_bases(base_ru,base_en,base_metadata)
+    base_metadata=check_dictionary_receipt(dr,g2,g2_pin,declared)
+    if direct:
+        need(dictionary_scope is not None and dictionary_scope_sha256 is not None and dictionary_scope_sha256==dr.get('dictionary_scope_sha256'),'actual curator dictionary-specific scope receipt and exact pin required for mixed augmentation')
+        dsraw,ds=read_pinned(dictionary_scope,dictionary_scope_sha256)
+        need(ds.get('dictionary_training_diagnostic_allowed') is True and all(ds.get(k) is False for k in ('model_training_allowed','production_replacement_allowed','distribution_allowed')),'dictionary-specific scope escalation')
+        verify_dictionary_scope(g2,g2_pin,ds,dr['policy'])
+        source=scope.get('source');need(type(source) is dict and set(source)=={'name','revision','license','reviewEvidence'} and all(type(v) is str and v.strip() for v in source.values()) and source['revision']==g2['manifest_sha256'],'source review metadata missing or unbound to G2 manifest')
+        kind=mixed.verify_derivative_review(scope,g2,g2_pin,contract['mixed_chain'],purpose='private-train-only-modern-augmentation',policy=POLICY,extra={'dictionaryReceiptSha256':dict_pin,'dictionaryScopeSha256':dictionary_scope_sha256,'source':source})
+        scope_kind=scope['scope']
+    else:
+        need(dictionary_scope is None and dictionary_scope_sha256 is None,'legacy native G3 path does not consume mixed dictionary scope arguments')
+        scope_kind,source=check_scope(scope,g2,g2_pin,g3_pin,dict_pin,pilot_pin)
+    base=read_bases(base_ru,base_en,base_metadata)
     with tempfile.TemporaryDirectory(prefix='.t9-modern-',dir=parent) as tmp:
-        root=Path(tmp);copy=root/'verified-train.jsonl';actual=observe_train(train,copy,root/'identity.sqlite',g2,g3,declared)
+        root=Path(tmp);copy=root/'verified-train.jsonl';reconciliation={} if direct else None
+        actual=observe_train(train,copy,root/'identity.sqlite',g2,g3,declared,mixed_sources=contract['mixed_sources'],reconciliation=reconciliation)
         rows,counts=count_absent(copy,base,root/'counts.sqlite')
-        need(read_pinned(g2_path,g2_pin)[0]==g2_raw and read_pinned(g3_path,g3_pin)[0]==g3_raw and read_pinned(dict_path,dict_pin)[0]==dict_raw and read_pinned(scope_path,scope_pin)[0]==scope_raw,'receipt changed during count compilation')
+        recheck_contract(contract,g2_path,g2_pin,g3_path,g3_pin,mixed_evidence_dir,mixed_admission_sha256,mixed_scope_sha256)
+        need(read_pinned(dict_path,dict_pin)[0]==dict_raw and read_pinned(scope_path,scope_pin)[0]==scope_raw,'receipt changed during count compilation')
+        if direct:need(read_pinned(dictionary_scope,dictionary_scope_sha256)[0]==dsraw,'dictionary-specific scope changed during count compilation')
         # Verify exact pinned base identities again, never consult old dicts.
         read_bases(base_ru,base_en,base_metadata)
         complete=root/'complete';complete.mkdir(mode=0o700);(complete/'sources').mkdir(mode=0o700);(complete/'receipts').mkdir(mode=0o700)
         payloads={l:b''.join(canonical(row) for row in rows[l]) for l in ('ru','en') if rows[l]}
-        descriptors=[];files={}
-        evidence={'schemaVersion':1,'status':STATUS,'legalReleaseAuthority':'NONE','productionReplacementAllowed':False,'g2ReceiptSha256':g2_pin,'g3ReceiptSha256':g3_pin,'dictionaryReceiptSha256':dict_pin,'modernScopeSha256':scope_pin,'trainSha256':g2['train_sha256'],'trainBytes':g2['train_bytes'],'g2ScopeSha256':g2['scope_sha256'],'pilotAdmissionSha256':pilot_pin,'actualTrainCounts':actual,'policy':POLICY,'baseDictionaries':base_metadata,'baseFrequencyPolicy':dr['policy'],'counts':counts,'producerSha256':row_for(Path(__file__).read_bytes())['sha256'],'outputs':{f'sources/modern-{l}.jsonl':row_for(raw) for l,raw in payloads.items()},'frequencywordsUsed':False,'legacyRead':False,'validationRead':False,'qualityAcceptance':False}
+        descriptors=[]
+        evidence={'schemaVersion':1,'status':STATUS,'legalReleaseAuthority':'NONE','productionReplacementAllowed':False,'g2ReceiptSha256':g2_pin,'dictionaryReceiptSha256':dict_pin,'modernScopeSha256':scope_pin,'trainSha256':g2['train_sha256'],'trainBytes':g2['train_bytes'],'g2ScopeSha256':g2['scope_sha256'],'actualTrainCounts':actual,'policy':POLICY,'baseDictionaries':base_metadata,'baseFrequencyPolicy':dr['policy'],'counts':counts,'producerSha256':row_for(Path(__file__).read_bytes())['sha256'],'outputs':{f'sources/modern-{l}.jsonl':row_for(raw) for l,raw in payloads.items()},'frequencywordsUsed':False,'legacyRead':False,'validationRead':False,'qualityAcceptance':False}
+        if direct:evidence.update(mode=g2['mode'],g3Required=False,splitEvidence=MIXED_SPLIT_EVIDENCE,g2AdmissionReceiptSha256=mixed_admission_sha256,dictionaryScopeSha256=dictionary_scope_sha256,admissionKind=kind,mixedChain=contract['mixed_chain'],familyReconciliation=reconciliation,mixedContractCodeSha256=row_for(Path(mixed.__file__).read_bytes())['sha256'])
+        else:evidence.update(g3ReceiptSha256=g3_pin,pilotAdmissionSha256=pilot_pin)
         evraw=canonical(evidence);(complete/'COMPILER_RECEIPT.json').write_bytes(evraw)
         for l,raw in sorted(payloads.items()):
             rel=f'sources/modern-{l}.jsonl';artifact={'path':rel,'role':'independent-augmentation-counts','lang':l,**row_for(raw)}
@@ -127,13 +145,14 @@ def compile_counts(train,g2_path,g2_pin,g3_path,g3_pin,dict_path,dict_pin,base_r
         except BaseException:output.rmdir();raise
     return evidence
 
-
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
-    for k in ('train','g2-receipt','g3-receipt','dictionary-receipt','base-ru','base-en','scope','out'):p.add_argument('--'+k,type=Path,required=True)
-    for k in ('g2-sha256','g3-sha256','dictionary-sha256','scope-sha256'):p.add_argument('--'+k,required=True)
-    p.add_argument('--pilot-admission-sha256');a=p.parse_args(argv)
-    try:r=compile_counts(a.train,a.g2_receipt,a.g2_sha256,a.g3_receipt,a.g3_sha256,a.dictionary_receipt,a.dictionary_sha256,a.base_ru,a.base_en,a.scope,a.scope_sha256,a.out,a.pilot_admission_sha256)
+    for k in ('train','g2-receipt','dictionary-receipt','base-ru','base-en','scope','out'):p.add_argument('--'+k,type=Path,required=True)
+    for k in ('g2-sha256','dictionary-sha256','scope-sha256'):p.add_argument('--'+k,required=True)
+    for k in ('g3-receipt','mixed-evidence-dir','dictionary-scope'):p.add_argument('--'+k,type=Path)
+    for k in ('g3-sha256','pilot-admission-sha256','mixed-admission-sha256','mixed-scope-sha256','dictionary-scope-sha256'):p.add_argument('--'+k)
+    a=p.parse_args(argv)
+    try:r=compile_counts(a.train,a.g2_receipt,a.g2_sha256,a.g3_receipt,a.g3_sha256,a.dictionary_receipt,a.dictionary_sha256,a.base_ru,a.base_en,a.scope,a.scope_sha256,a.out,a.pilot_admission_sha256,mixed_evidence_dir=a.mixed_evidence_dir,mixed_admission_sha256=a.mixed_admission_sha256,mixed_scope_sha256=a.mixed_scope_sha256,dictionary_scope=a.dictionary_scope,dictionary_scope_sha256=a.dictionary_scope_sha256)
     except (ValueError,OSError,sqlite3.Error,UnicodeError,EOFError) as e:print(json.dumps({'status':'BLOCKED','reason':str(e) if type(e) is ValueError else type(e).__name__}),file=sys.stderr);return 1
     print(json.dumps({k:r[k] for k in ('status','counts','outputs','qualityAcceptance')},sort_keys=True));return 0
 

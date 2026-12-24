@@ -36,15 +36,30 @@ def main():
         parser.error("not a supported diagnostic G3 receipt")
     if args.train.stat().st_size!=g["input"]["train_bytes"] or sha(args.train)!=g["train_sha256"]:
         parser.error("train input mismatch")
-    args.out.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=args.out.parent) as temp:
+    receipt=build_verified_train(args.train,args.out,g["train_sha256"],g["train_counts"],
+                                 {"g3_receipt_sha256":args.g3_sha256},
+                                 lambda:sha(args.g3_receipt)==args.g3_sha256)
+    print(json.dumps(receipt,sort_keys=True))
+
+def build_verified_train(train,out,train_sha256,declared,upstream,recheck):
+    """Existing ranking from a caller-verified train. Not an admission API.
+
+    Wrapper verifies the actual native G3 or strict mixed G2 receipt first.
+    Historical G3 CLI below keeps its prior receipt schema and checks.
+    """
+    if out.exists() or out.resolve().is_relative_to(Path(__file__).resolve().parents[1]):
+        raise ValueError("output must be a new directory outside the repository")
+    if sha(train)!=train_sha256 or not recheck():
+        raise ValueError("verified train/receipt changed before builder")
+    out.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as temp:
         db=sqlite3.connect(Path(temp)/"edges.sqlite")
         db.execute("PRAGMA cache_size=-8192")
         db.execute("PRAGMA temp_store=FILE")
         db.execute("""CREATE TABLE edges(n INTEGER,lang TEXT,context TEXT,nxt TEXT,
                    family TEXT,cnt INTEGER,PRIMARY KEY(n,lang,context,nxt,family)) WITHOUT ROWID""")
         docs=0;counts=Counter()
-        with args.train.open(encoding="utf-8") as f:
+        with train.open(encoding="utf-8") as f:
             for line in f:
                 obj=json.loads(line)
                 if obj.get("split")!="train" or not obj.get("family_id"):
@@ -67,7 +82,6 @@ def main():
                     [(n,l,ctx,w,family,c) for (n,l,ctx,w),c in local.items()])
                 if docs%2000==0:db.commit()
         db.commit()
-        declared=g["train_counts"]
         actual={"ru":counts["ru"],"en":counts["en"],"total":sum(counts.values())}
         if docs!=declared["records"] or actual!=declared["lexical_tokens"]:
             raise ValueError(f"train count mismatch: docs={docs}, tokens={actual}")
@@ -95,19 +109,20 @@ def main():
                 report[l]={"contexts":len(keys),"edges":sum(len(result[k]) for k in keys)}
             results[n]=result;reports[n]=report
         db.close()
-    if sha(args.train)!=g["train_sha256"] or sha(args.g3_receipt)!=args.g3_sha256:
+    if sha(train)!=train_sha256 or not recheck():
         raise ValueError("input changed during run")
-    args.out.mkdir()
+    out.mkdir()
     outputs={}
     for n,name in [(2,"bigrams.json"),(3,"starter_trigrams.json")]:
-        p=args.out/name
+        p=out/name
         p.write_text(json.dumps(results[n],ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8")
         outputs[name]={"sha256":sha(p),"bytes":p.stat().st_size}
-    receipt={"status":"research_only","train_sha256":g["train_sha256"],
-        "g3_receipt_sha256":args.g3_sha256,"docs":docs,"tokens":actual,
+    receipt={"status":"research_only","train_sha256":train_sha256,
+        **upstream,"docs":docs,"tokens":actual,
         "min_independent_families":MIN_FAMILIES,"max_successors":MAX_SUCCESSORS,
         "limits":LIMITS,"results":reports,"outputs":outputs}
-    (args.out/"receipt.json").write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
-    print(json.dumps(receipt,sort_keys=True))
+    (out/"receipt.json").write_text(json.dumps(receipt,sort_keys=True,indent=2)+"\n")
+    return receipt
+
 if __name__=="__main__":
     main()
