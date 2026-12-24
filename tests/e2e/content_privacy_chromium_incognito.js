@@ -108,8 +108,13 @@ async function attachRealPrivate(session,server){
   await send('Page.enable');
   await send('Page.addScriptToEvaluateOnNewDocument',{source:'('+installHostProbe.toString()+')('+JSON.stringify({marker:MARKER,tail:TAIL,hostId:HOST_ID})+')'});
   const navigate=async url=>{
-    await send('Page.navigate',{url});
-    await waitFor(()=>evaluate('location.href==='+JSON.stringify(url)+' && Boolean(window.__t9PrivacyProbe && document.querySelector("#editor"))').catch(()=>false),'page-world probe and synthetic editor at exact navigation');
+    // Browser canonicalizes bare HTTP origins to "/" in location.href.
+    const expected=new URL(url).href;
+    await send('Page.navigate',{url:expected});
+    await waitFor(()=>evaluate('location.href==='+JSON.stringify(expected)+' && Boolean(window.__t9PrivacyProbe && document.querySelector("#editor"))').catch(()=>false),'page-world probe and synthetic editor at exact navigation').catch(async error=>{
+      console.error('[A3 navigation diagnostic]',{expected,state:await evaluate('({url:location.href,hasProbe:!!window.__t9PrivacyProbe,hasEditor:!!document.querySelector("#editor")})').catch(()=>null)});
+      throw error;
+    });
     await send('Page.bringToFront');
     await pause(250);
   };
