@@ -1,0 +1,277 @@
+{
+  "archiveVerification": {
+    "archives": {
+      "dictionary": {
+        "bytes": 2285590,
+        "sha256": "ac8dc49f38f2b5f954a709c47a95d8f01b8b5434e7d4ea9fc27c194731c20720"
+      },
+      "g2": {
+        "bytes": 34489292,
+        "sha256": "bcbc922243b564a4610e3da1adaaaca3007036df257aeab3ea003c9cedb6733b"
+      },
+      "morphology": {
+        "bytes": 239552,
+        "sha256": "b624a36d52668fd5745f57c4f9841644f93e8409153eaaef9c4f3ad1e58c91b4"
+      }
+    },
+    "sameArchiveVerificationAfterExecutorReset": true,
+    "sha256": "536701edd89f7f224c98c449b7a58ce371d4e412645880ab7fb4ac42520e05ae",
+    "verifiedMembers": 23
+  },
+  "dictionary": {
+    "en": {
+      "lexicalMembership": 110641,
+      "observedSelected": 30276,
+      "unobservedSelected": 80365,
+      "words": 110641
+    },
+    "receiptSha256": "dee70aac69683d4cbf148b9754ab34093f160d65fc37baf2bbebbdd0f9f8638b",
+    "ru": {
+      "lexicalMembership": 3063632,
+      "observedSelected": 80646,
+      "unobservedSelected": 369354,
+      "words": 450000
+    }
+  },
+  "g2": {
+    "actualArtifactIdentities": 6,
+    "actualLexicalTokens": {
+      "en": 1000000,
+      "ru": 1000000
+    },
+    "actualTrainGlobalFamilies": 252106,
+    "actualTrainPerSourceFamilySum": 252108,
+    "actualTrainRecords": 255860,
+    "admissionSha256": "09835f8a8bbe64980c6d55b3e46d02e4802d051969e3b2c91a157330018bc50c",
+    "receiptSha256": "e50fa3bbb535d1b606f58a34571f9d07a60b8f3f2d439afd7f8c096cfd6ab05a",
+    "trainBytes": 147972160,
+    "trainSha256": "506e555ef671ef33436aa68cb8a9bf33ffb13f7d523b45dd036835c1ff19a042",
+    "validationBytes": 69350184,
+    "validationHashOnlyNotParsedForDerivatives": true,
+    "validationSha256": "df19c43c1569820026397d6f238683effc3d32e00c0461bd825bc708b6d84b8b"
+  },
+  "g4v4": {
+    "actualG4ModelSupplied": false,
+    "nonemptyExclusionSetNotReplayed": true,
+    "producerCommit": "f9a84448a6c546632e7f72f12d572bddb35cee8e",
+    "syntheticTestsPassed": 17
+  },
+  "legalReleaseAuthority": "NONE",
+  "modern": {
+    "compilerReceiptSha256": "affb9f759672ab06561df5655c6a2f93e86c0e2e9f8bb222cee1ac3e07b7ab90",
+    "emptySlangByproductStaged": false,
+    "en": {
+      "absentOccurrences": 21606,
+      "baseExcludedOccurrences": 977688,
+      "belowMin3Families": 6562,
+      "countSourceSha256": "ca549e5931f4353d04c12e694419e44f6c8bb43884a7bdae2a63b36cf7c9b4eb",
+      "distinctAbsentForms": 7005,
+      "runtimeIncompatible": 706,
+      "selected": 443
+    },
+    "lexicalManifestSha256": "965ac08a85835c0170354da68033d1aff0a110cf41e1808fc4677038e104333a",
+    "lexicalProducerReceiptSha256": "63d769e5f2fb0f00b36e06ab91e0343459e4e50c0f1b763c36b5e7830d023bbb",
+    "priorSlangLabelsReused": false,
+    "ru": {
+      "absentOccurrences": 6508,
+      "baseExcludedOccurrences": 993345,
+      "belowMin3Families": 4191,
+      "countSourceSha256": "e0c554826f3c67acef47761ffaa1b1fd9d501b3b78a07986e1b1bacef55af401",
+      "distinctAbsentForms": 4469,
+      "runtimeIncompatible": 147,
+      "selected": 278
+    }
+  },
+  "morphology": {
+    "rawBytes": 1038183,
+    "rawSha256": "0227bef15040a64998fbfff57939fd6e68518f4e0d99a01b4ad7f9a4840c1345",
+    "receiptSha256": "f9319c914d372aba185b27b063eb2724b919aa4dcfab7b8aef01fdcb02e8fef9"
+  },
+  "ownerPrivateHandoff": {
+    "archiveBytes": 2607992,
+    "archiveSha256": "bc38fb33681cee87ebe9cf7cd07fed6a237f5a7608de13421ce58433dda5a541",
+    "inventorySha256": "2b273dc409604a8ae0025a6ca6151e3d2f965858fabb3a10255ebab4c72fdd99",
+    "members": 41,
+    "noRawTrainOrValidation": true,
+    "noReleasePackage": true,
+    "noRetainedDisputedBytes": true,
+    "publicLinkOrApprovalRecordPublished": false,
+    "status": "OWNER_ONLY_HANDOFF_DELIVERED_NO_GO"
+  },
+  "privateRawDataOrApprovalArtifactsPublished": false,
+  "productionChanged": false,
+  "qualityEvaluationRun": false,
+  "scope": "PRIVATE_RESEARCH_NO_GO",
+  "stage": {
+    "base": {
+      "commit": "648aebf6a617c7e4fc6db128b6c1b13b2b43eee8",
+      "tree": "e96b0835b3f360cb364f917c76b9e529868c25c8"
+    },
+    "changedRuntime": [
+      "background.js",
+      "data/bigrams.json",
+      "data/en_dict.txt.gz",
+      "data/modern_dict.json",
+      "data/ru_dict.txt.gz",
+      "data/ru_morph.bin.gz",
+      "data/starter_trigrams.json"
+    ],
+    "changedSource": [
+      "data/bigrams.json",
+      "data/en_dict.txt.gz",
+      "data/modern_dict.json",
+      "data/ru_dict.txt.gz",
+      "data/ru_morph.bin.gz",
+      "data/starter_trigrams.json"
+    ],
+    "fingerprintAfter": "3ccd558f35217953edb2ea8b7bf8b5399fcd04af3988e126a56a52af3924b2d2",
+    "fingerprintBefore": "0d69ecb788b664d55be4655e7f1503ec1507c6ed39a47f69fc2fcce84703dd9f",
+    "manifestSha256": "6f1df512bcf53d698ad170c954c2c6cfa8a5e5665e6e6881489c0733947897d1",
+    "planSha256": "10861bd50c661fb4c7877c26c5ec631f76ce209f3b260f8e6bbc761e0ee7547d",
+    "resources": {
+      "data/bigrams.json": {
+        "bytes": 152059,
+        "disposition": "replace-local-test-only",
+        "parser": {
+          "decodedBytes": 152059,
+          "format": "T9_JSON",
+          "topLevelKeys": 1000
+        },
+        "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+        "sha256": "e9838c48d911fd1073f1b5e7e8fed3b76dc9e03c4b420393ba4820eb47b0a709"
+      },
+      "data/en_dict.txt.gz": {
+        "bytes": 354633,
+        "disposition": "replace-local-test-only",
+        "parser": {
+          "decodedBytes": 1343508,
+          "format": "T9_DICTIONARY_TEXT",
+          "wordRows": 110641
+        },
+        "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+        "sha256": "c35cfd92b2c3eb0c826227847074648a5dddb2cc92e9bc35a1ac598ab2eb185e"
+      },
+      "data/modern_dict.json": {
+        "bytes": 11883,
+        "disposition": "replace-local-test-only",
+        "parser": {
+          "decodedBytes": 11883,
+          "format": "T9_JSON",
+          "topLevelKeys": 2
+        },
+        "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+        "sha256": "03091691410fd28517c4bd20af3938ab04269dbdd4fbdbca3fe6bc8d721d2699"
+      },
+      "data/neural_lm.bin.gz": {
+        "bytes": 8602853,
+        "disposition": "retain-disputed-ab-only",
+        "parser": {
+          "decodedBytes": 9798884,
+          "dim": 128,
+          "enCount": 21995,
+          "format": "T9NL",
+          "numLayers": 4,
+          "ruCount": 38000,
+          "version": 1,
+          "vocabSize": 60000
+        },
+        "rights": "DISPUTED",
+        "sha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068"
+      },
+      "data/ngrams.bin.gz": {
+        "bytes": 832874,
+        "disposition": "retain-disputed-ab-only",
+        "parser": {
+          "biEntryCount": 130752,
+          "biKeyCount": 20079,
+          "decodedBytes": 1463344,
+          "format": "T9NG",
+          "triEntryCount": 115159,
+          "triKeyCount": 34422,
+          "version": 2,
+          "voEntryCount": 16202,
+          "voKeyCount": 2582,
+          "vocabSize": 31328
+        },
+        "rights": "DISPUTED",
+        "sha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0"
+      },
+      "data/ru_dict.txt.gz": {
+        "bytes": 1927069,
+        "disposition": "replace-local-test-only",
+        "parser": {
+          "decodedBytes": 11383811,
+          "format": "T9_DICTIONARY_TEXT",
+          "wordRows": 450000
+        },
+        "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+        "sha256": "0bd9c2ff63b16b2b74dc46e467feb442fa31206760c84a0b08d974cee2c4ac2d"
+      },
+      "data/ru_morph.bin.gz": {
+        "bytes": 238321,
+        "disposition": "replace-local-test-only",
+        "parser": {
+          "adjLemmaCount": 10000,
+          "decodedBytes": 1038183,
+          "exactVerbCount": 4034,
+          "format": "T9RM",
+          "nounLemmaCount": 27830,
+          "nounParadigmCount": 335,
+          "verbStemCount": 3923,
+          "version": 1
+        },
+        "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+        "sha256": "bc412188a960ae9e246f375bc2d757d6eab1d40f9f443da6e05bc150890c948b"
+      },
+      "data/slang_dict.json": {
+        "bytes": 161621,
+        "disposition": "retain-disputed-ab-only",
+        "parser": {
+          "decodedBytes": 161621,
+          "format": "T9_JSON",
+          "topLevelKeys": 2
+        },
+        "rights": "DISPUTED",
+        "sha256": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87"
+      },
+      "data/starter_trigrams.json": {
+        "bytes": 35019,
+        "disposition": "replace-local-test-only",
+        "parser": {
+          "decodedBytes": 35019,
+          "format": "T9_JSON",
+          "topLevelKeys": 220
+        },
+        "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+        "sha256": "231e763769df748fa1d31887ba1b4b9c27a3755b75595929780944b2ae512444"
+      }
+    },
+    "runtimeFiles": 26,
+    "runtimeInventorySha256": "38d49d5d1c1757f8f194e7f60afc3228549f1c7055d8198e938a6084e8ce5cbc",
+    "stageReceiptSha256": "fdf44bc2ba6f79dbb14907589b2489a7891fdbae4b8a6e3fed2de71d1544bfd4",
+    "status": "NO_GO_LOCAL_RESOURCE_STAGING_ONLY"
+  },
+  "starter": {
+    "bigram": {
+      "enContexts": 400,
+      "enSuccessors": 3844,
+      "ruContexts": 600,
+      "ruSuccessors": 5322
+    },
+    "builderReceiptSha256": "b8d865fa6f94c8a647a5256a2833511a3c65deaea4d3aa5733c5b19b0b79f75f",
+    "g3Required": false,
+    "trigram": {
+      "enContexts": 100,
+      "enSuccessors": 976,
+      "ruContexts": 120,
+      "ruSuccessors": 1072
+    },
+    "wrapperReceiptSha256": "5d283ce5e8e16459a5b2df1df7e146d1665dcb141e09becfde30d791a17d6aff"
+  },
+  "technicalRetry": {
+    "executorResetLostWorkspaceAndUnfinishedOutputs": true,
+    "sameApprovedScopesRestoredBitIdentically": true,
+    "stageRunSuccessfulCount": 1,
+    "successfulActualGenerationCount": 1
+  }
+}
