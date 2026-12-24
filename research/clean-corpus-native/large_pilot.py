@@ -122,7 +122,16 @@ def utc(value):
 
 
 def private(path):
-    return p.private_path(path)
+    result=p.private_path(path)
+    # Refuse alias spellings of existing ancestors (e.g. Windows 8.3 aliases)
+    # after holding the shared nofollow/reparse-safe directory backend.
+    ancestor=result if result.is_dir() else result.parent
+    while not ancestor.exists():
+        ancestor=ancestor.parent
+    with i.safe_directory(ancestor):
+        check(os.path.normcase(str(ancestor.resolve(strict=True)))==os.path.normcase(str(ancestor)),
+              "ambiguous private path alias")
+    return result
 
 
 def code_map():
@@ -474,11 +483,19 @@ def prepare_g1(admission,out):
          contextlib.ExitStack() as stack, \
          (target/"intake.jsonl").open("xb") as dest:
         f=stack.enter_context(i.safe_input(admission.prior_path))
-        for raw in f:
+        copied_sha=hashlib.sha256()
+        copied_bytes=0
+        while True:
+            raw=f.readline(g2.MAX_LINE_BYTES+1)
+            if not raw:break
             check(len(raw)<=g2.MAX_LINE_BYTES and raw.endswith(b"\n"),"invalid prior row length/terminator")
+            copied_sha.update(raw)
+            copied_bytes+=len(raw)
+            check(copied_bytes<=prior["intake_bytes"],"prior intake byte bound exceeded")
             dest.write(raw)
             seen_prior+=1
-        check(seen_prior==prior["accepted_records"],"prior row count changed")
+        check(seen_prior==prior["accepted_records"] and copied_bytes==prior["intake_bytes"] and
+              copied_sha.hexdigest()==prior["intake_sha256"],"exact copied prior G1 identity changed")
         rs=stack.enter_context(open_verified(root,m["members"]["ru_raw"]))
         es=stack.enter_context(open_verified(root,m["members"]["en_raw"]))
         xs=stack.enter_context(open_verified(root,m["members"]["alignment"]))
@@ -491,7 +508,9 @@ def prepare_g1(admission,out):
             # Publisher IDs from fixture intentionally use non-real synthetic
             # symbols; real mode refuses them, fixture mode refuses real symbols.
             synthetic_marker="SYNTH" in rec["publisher_symbol"].upper()
-            check(synthetic_marker != admission.real,"real/synthetic UNPC symbol mismatch")
+            check(synthetic_marker != admission.real and
+                  rec["family_id"]==opus.family_id(rec["publisher_symbol"]),
+                  "real/synthetic symbol or parser family mismatch")
             input_rows[lang]+=1
             check(sum(input_rows.values())<=admission.config["max_formal_records"],
                   "formal preselected candidate record limit exceeded; new review required")
@@ -559,7 +578,9 @@ def audit_splits(root,r2,a):
             con.execute("CREATE TABLE keys(kind TEXT,k TEXT,mask INT,PRIMARY KEY(kind,k)) WITHOUT ROWID")
             for split,bit in (("train",1),("validation",2)):
                 with i.safe_input(root/"g2"/(split+".jsonl")) as f:
-                    for raw in f:
+                    while True:
+                        raw=f.readline(g3.MAX_LINE+1)
+                        if not raw:break
                         check(len(raw)<=g3.MAX_LINE and raw.endswith(b"\n"),"invalid split row")
                         row=i.json_value(raw,"split row")
                         check(row["split"]==split and row["source_id"] in a.source_domains,"invalid split identity")
