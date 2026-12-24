@@ -143,7 +143,7 @@ def counts_obj(entry, name):
             "lexical_tokens": {k: lexical[k] for k in ("ru", "en", "total")}}
 
 
-def read_receipt(root):
+def read_receipt(root, real_gate=None, expected_g2_sha=None):
     p = root / "process_receipt.json"
     before_sha, size = hash_file(p)
     require(size <= MAX_LINE, "G2 receipt too large")
@@ -152,8 +152,18 @@ def read_receipt(root):
             "G2 receipt changed while reading")
     r = strict_json(receipt_bytes)
     require(type(r) is dict and type(r.get("schema_version")) is int and
-            r["schema_version"] == 1 and r.get("stage") == "G2" and
-            r.get("mode") == "synthetic", "requires synthetic G2 v1 process receipt")
+            r["schema_version"] == 1 and r.get("stage") == "G2", "requires G2 v1 process receipt")
+    if real_gate is not None:
+        from publisher_real_gate import RealGate
+        require(isinstance(real_gate,RealGate) and valid_sha(expected_g2_sha) and before_sha==expected_g2_sha and
+                r.get("mode")=="tatoeba-approved-pilot" and r.get("real_pilot_binding")==real_gate.binding() and
+                r.get("manifest_sha256")==real_gate.retrieval_sha and r.get("scope_sha256")==real_gate.review_sha and
+                r.get("intake_receipt_sha256")==real_gate.g1_sha and r.get("intake_sha256")==real_gate.intake_sha and
+                all(r.get(k) is False for k in ("training_allowed","distribution_allowed","production_replacement_allowed")),
+                "real G2 receipt or scope binding mismatch")
+    else:
+        require(r.get("mode")=="synthetic" and expected_g2_sha is None,
+                "requires synthetic G2 receipt without real gate")
     for key in ("train_sha256", "validation_sha256", "intake_sha256",
                 "intake_receipt_sha256", "manifest_sha256", "scope_sha256"):
         require(valid_sha(r.get(key)), "missing/invalid G2 " + key)
@@ -162,10 +172,13 @@ def read_receipt(root):
     require(type(r.get("counts")) is dict, "missing G2 counts")
     train = counts_obj(r["counts"].get("train"), "train")
     validation = counts_obj(r["counts"].get("validation"), "validation")
-    from intake import PUBLISHER_SOURCE, PUBLISHER_CAP
+    from intake import PUBLISHER_SOURCE, PUBLISHER_REAL_SOURCE, PUBLISHER_CAP
     source_rows = r.get("sources", [])
     publisher = isinstance(source_rows, list) and any(
-        isinstance(row, dict) and row.get("source_id") == PUBLISHER_SOURCE for row in source_rows)
+        isinstance(row, dict) and row.get("source_id") in (PUBLISHER_SOURCE,PUBLISHER_REAL_SOURCE) for row in source_rows)
+    if real_gate is not None:
+        require(publisher and len(source_rows)==1 and source_rows[0].get("source_id")==PUBLISHER_REAL_SOURCE and
+                source_rows[0].get("revision")==real_gate.retrieval_sha,"real G2 source mismatch")
     config = r.get("config", {})
     cap = config.get("publisher_train_cap_per_language") if isinstance(config, dict) else None
     if publisher or cap is not None:
@@ -660,7 +673,7 @@ def file_records(out):
     return records
 
 
-def run(input_dir,output_dir):
+def run(input_dir,output_dir,*,real_gate=None,expected_g2_sha=None):
     # Do not resolve symlinks first. G1 checks all ancestors and holds native
     # handles. Trust the operator-owned frozen parent, not a hostile same-UID race.
     root=absolute(input_dir)
@@ -669,11 +682,11 @@ def run(input_dir,output_dir):
     with safe_directory(root), safe_directory(out.parent):
         require(not out.exists() and not out.is_symlink(),
                 "output must be a new directory under an existing parent")
-        return _run(root,out)
+        return _run(root,out,real_gate=real_gate,expected_g2_sha=expected_g2_sha)
 
 
-def _run(root,out):
-    r,receipt_sha,receipt_size,declared_train,declared_val=read_receipt(root)
+def _run(root,out,*,real_gate=None,expected_g2_sha=None):
+    r,receipt_sha,receipt_size,declared_train,declared_val=read_receipt(root,real_gate=real_gate,expected_g2_sha=expected_g2_sha)
     with tempfile.TemporaryDirectory(prefix=".g3-scratch-",dir=out.parent) as td, \
          tempfile.TemporaryDirectory(prefix=".g3-publish-",dir=out.parent) as staging:
         tmp=Path(td)
@@ -682,9 +695,16 @@ def _run(root,out):
             con=new_db(tmp/"counts.sqlite")
             try:
                 actual,sources=ingest_train(con,root,r["train_sha256"],r["train_bytes"],declared_train)
-                from intake import PUBLISHER_SOURCE, PUBLISHER_CAP
-                if any(row["source_id"] == PUBLISHER_SOURCE for row in sources):
-                    require(all(row["source_id"] == PUBLISHER_SOURCE for row in sources) and
+                from intake import PUBLISHER_SOURCE, PUBLISHER_REAL_SOURCE, PUBLISHER_CAP
+                if real_gate is not None:
+                    hashes={digest for role,digest,_ in real_gate.artifact_roles if role in ("ru_cc0","en_cc0")}
+                    require(all(row["source_id"]==PUBLISHER_REAL_SOURCE and row["revision"]==real_gate.retrieval_sha and
+                                row["source_sha256"] in hashes for row in sources),"actual real train source mismatch")
+                else:
+                    require(not any(row["source_id"]==PUBLISHER_REAL_SOURCE for row in sources),"real train in synthetic G3")
+                if any(row["source_id"] in (PUBLISHER_SOURCE,PUBLISHER_REAL_SOURCE) for row in sources):
+                    expected_source=PUBLISHER_REAL_SOURCE if real_gate is not None else PUBLISHER_SOURCE
+                    require(all(row["source_id"]==expected_source for row in sources) and
                             r.get("config", {}).get("publisher_train_cap_per_language") == PUBLISHER_CAP and
                             all(actual["lexical_tokens"][lang] <= PUBLISHER_CAP for lang in LANGS),
                             "publisher train rows violate quota or source evidence")
@@ -715,7 +735,7 @@ def _run(root,out):
                 b=safe_read(repo/rel)
                 references[rel]={"sha256":sha(b),"bytes":len(b),"use":"reference_code_only"}
             result={
-                "schema_version":1,"stage":"G3","mode":"synthetic","status":status,
+                "schema_version":1,"stage":"G3","mode":r["mode"],"status":status,
                 "production_replacement_allowed":False,"training_allowed":False,
                 "train_sha256":r["train_sha256"],"validation_sha256":r["validation_sha256"],
                 "process_receipt_sha256":receipt_sha,
@@ -730,7 +750,7 @@ def _run(root,out):
                 "dictionary_policy":{"caps":DICT_CAP,"order":"count_desc_then_lexical_asc",
                                      "frequency_kind":"raw_observed_lexical_tokens",
                                      "single_chars":"production_allowed_observed_only",
-                                     "domain_weight_policy":"unit_for_all_admitted_synthetic_train",
+                                     "domain_weight_policy":("unit_for_all_admitted_real_pilot_train" if real_gate else "unit_for_all_admitted_synthetic_train"),
                                      "no_legacy_fill":True},
                 "ngram_policy":{"name":"t9ng-v2-native-kn-pmi-lift", "max_gzip_bytes":MAX_GZ_BYTES,
                                 "target_gzip_bytes":TARGET_GZ_BYTES,"equivalent_tokens":EQUIV_CORPUS_TOKENS,
@@ -742,6 +762,9 @@ def _run(root,out):
                 "attempts":attempts,"t9ng":binary,"artifacts":file_records(target),
                 "producer":{"sha256":sha(safe_read(Path(__file__))),"references":references},
             }
+            if real_gate is not None:
+                result["real_pilot_binding"]=real_gate.binding()
+                result["distribution_allowed"]=False
             (target/"ngram_receipt.json").write_bytes(canonical_json(result))
         # Same-parent atomic no-replace publication from G1 (no POSIX overwrite race).
         publish_output(target,out)

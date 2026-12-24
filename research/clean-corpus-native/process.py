@@ -117,14 +117,19 @@ def identifier(value, what):
     return value
 
 
-def validate_receipt(receipt):
+def validate_receipt(receipt, real_gate=None):
     """Validate structure/lineage and construct small source inventory."""
-    from intake import ALL_SPECS, FIXTURE_LICENSE, PUBLISHER_SOURCE
-    fields(receipt, RECEIPT_FIELDS, "G1 receipt")
-    if type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1 or \
-            receipt["stage"] != "G1" or receipt["mode"] != "synthetic":
-        raise ValueError("only native synthetic G1 receipts are accepted")
-    for key in ("manifest_sha256", "scope_sha256", "intake_sha256"):
+    from intake import ALL_SPECS, FIXTURE_LICENSE, PUBLISHER_SOURCE, PUBLISHER_REAL_SOURCE, PUBLISHER_FILES
+    if real_gate is not None:
+        from publisher_real_gate import RealGate
+        if not isinstance(real_gate, RealGate):
+            raise ValueError("real mode requires validated detached gate")
+        real_gate.validate_g1(receipt)
+    else:
+        fields(receipt, RECEIPT_FIELDS, "G1 receipt")
+        if type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1 or                 receipt["stage"] != "G1" or receipt["mode"] != "synthetic":
+            raise ValueError("only native synthetic G1 receipts are accepted without real gate")
+    for key in (("intake_sha256",) if real_gate else ("manifest_sha256", "scope_sha256", "intake_sha256")):
         digest(receipt[key], key)
     count(receipt["intake_bytes"], "intake_bytes", 1, MAX_INPUT_BYTES)
     for key in ("accepted_records", "rejected_records", "input_records"):
@@ -143,11 +148,16 @@ def validate_receipt(receipt):
             raise ValueError("duplicate G1 source revision")
         if digest(entry["snapshot_sha256"], "snapshot") != key[1]:
             raise ValueError("G1 revision is not its snapshot digest")
-        if digest(entry["license_sha256"], "license") != hexdigest(FIXTURE_LICENSE):
-            raise ValueError("not the native synthetic license fixture")
-        spec = ALL_SPECS.get(key[0])
+        if real_gate is not None:
+            if key[0] != PUBLISHER_REAL_SOURCE or digest(entry["license_sha256"], "license") != real_gate.license_sha:
+                raise ValueError("real G1 source/license mismatch")
+            spec = ("tatoeba_publisher_real", "CC0-1.0", PUBLISHER_FILES)
+        else:
+            if digest(entry["license_sha256"], "license") != hexdigest(FIXTURE_LICENSE):
+                raise ValueError("not the native synthetic license fixture")
+            spec = ALL_SPECS.get(key[0])
         if spec is None or entry["adapter"] != spec[0]:
-            raise ValueError("unknown synthetic G1 source or adapter")
+            raise ValueError("unknown admitted G1 source or adapter")
         roles = {}
         if not isinstance(entry["artifacts"], list):
             raise ValueError("invalid artifact inventory")
@@ -181,7 +191,7 @@ def validate_receipt(receipt):
                 sum(entry["rejections"].values()) != entry["rejected_records"]:
             raise ValueError("inconsistent G1 source exclusions")
         index[key] = (permitted, entry["accepted_records"])
-    if any(key[0] == PUBLISHER_SOURCE for key in index) and len(index) != 1:
+    if any(key[0] in (PUBLISHER_SOURCE, PUBLISHER_REAL_SOURCE) for key in index) and len(index) != 1:
         raise ValueError("publisher fixture receipt must contain only one source revision")
     if any(totals[k] != receipt[k] for k in ("input_records", "accepted_records", "rejected_records")):
         raise ValueError("G1 inventory totals disagree")
@@ -398,7 +408,7 @@ def reject(stats, reason):
 
 
 def intake_rows(db, stream, receipt, inventory, blocked):
-    from intake import PUBLISHER_SOURCE, publisher_date
+    from intake import PUBLISHER_SOURCE, PUBLISHER_REAL_SOURCE, publisher_date
     sha = hashlib.sha256()
     total_bytes, seen = 0, 0
     source_stats = {k: scoped_stats() for k in inventory}
@@ -417,7 +427,7 @@ def intake_rows(db, stream, receipt, inventory, blocked):
         if total_bytes > receipt["intake_bytes"] or seen > receipt["accepted_records"]:
             raise ValueError("G1 stream exceeds receipt")
         row = strict_json(raw)
-        publisher = isinstance(row, dict) and row.get("source_id") == PUBLISHER_SOURCE
+        publisher = isinstance(row, dict) and row.get("source_id") in (PUBLISHER_SOURCE,PUBLISHER_REAL_SOURCE)
         fields(row, INTAKE_FIELDS | ({"last_modified"} if publisher else set()), "G1 row")
         if publisher:
             publisher_date(row["last_modified"])
@@ -685,7 +695,7 @@ def write_split(db, path, split):
 
 def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
         posting_limit=DEFAULT_POSTING_LIMIT, max_db_bytes=DEFAULT_DB_BYTES,
-        min_lang_tokens=1, blocked_5grams=()):
+        min_lang_tokens=1, blocked_5grams=(), real_gate=None):
     # Shared G1 layer provides no-follow, handle-based Windows/Linux intake
     # checks and atomic no-replace publication. No permissive fallback.
     from intake import safe_input, safe_read, file_digest, safe_directory, publish_output
@@ -716,9 +726,9 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
         rec = strict_json(receipt_bytes)
         if newline(rec) != receipt_bytes:
             raise ValueError("noncanonical G1 receipt")
-        inventory = validate_receipt(rec)
-        from intake import PUBLISHER_SOURCE, PUBLISHER_CAP
-        publisher = any(key[0] == PUBLISHER_SOURCE for key in inventory)
+        inventory = validate_receipt(rec, real_gate=real_gate)
+        from intake import PUBLISHER_SOURCE, PUBLISHER_REAL_SOURCE, PUBLISHER_CAP
+        publisher = any(key[0] in (PUBLISHER_SOURCE,PUBLISHER_REAL_SOURCE) for key in inventory)
         # Scratch is a private directory with random name, never reused. The
         # DB is kept separate from staged files so no partial publication has
         # data or stale receipt from a previous run.
@@ -756,10 +766,11 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
                     "g1_rejected_records": rec["rejected_records"],
                 }
                 receipt = {
-                    "schema_version": SCHEMA_VERSION, "stage": "G2", "mode": "synthetic",
+                    "schema_version": SCHEMA_VERSION, "stage": "G2", "mode": rec["mode"],
                     "intake_sha256": rec["intake_sha256"],
                     "intake_receipt_sha256": hexdigest(receipt_bytes),
-                    "manifest_sha256": rec["manifest_sha256"], "scope_sha256": rec["scope_sha256"],
+                    "manifest_sha256": real_gate.retrieval_sha if real_gate else rec["manifest_sha256"],
+                    "scope_sha256": real_gate.review_sha if real_gate else rec["scope_sha256"],
                     "train_sha256": train_sha, "validation_sha256": val_sha,
                     "train_bytes": train_bytes, "validation_bytes": val_bytes,
                     "counts": counts,
@@ -777,6 +788,11 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
                                "real_product_decontamination": False},
                     "dedup_work": {**work, "exact_duplicate_rows": exact},
                 }
+                if real_gate is not None:
+                    receipt["real_pilot_binding"] = real_gate.binding()
+                    receipt["training_allowed"] = False
+                    receipt["distribution_allowed"] = False
+                    receipt["production_replacement_allowed"] = False
                 if publisher:
                     receipt["config"]["publisher_train_cap_per_language"] = PUBLISHER_CAP
                     receipt["policy"]["publisher_quota"] = "rank_ordered_whole_train_families_no_validation_refill"
