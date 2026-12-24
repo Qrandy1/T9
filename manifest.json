@@ -6,7 +6,7 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "ru-t9@dev.local",
-      "strict_min_version": "113.0"
+      "strict_min_version": "153.9.0"
     }
   },
   "permissions": [
