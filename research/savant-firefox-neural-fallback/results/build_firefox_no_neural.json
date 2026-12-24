@@ -1,0 +1,10 @@
+{
+  "output": "C:\\Users\\Aynar\\t9-savant-firefox-neural-fallback\\dist\\firefox-no-neural",
+  "omitted": "data/neural_lm.bin.gz",
+  "sourceNeuralPresent": true,
+  "sourceNeuralSha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+  "fileCount": 25,
+  "totalBytes": 6163456,
+  "neuralPresent": false,
+  "manifestSha256": "37284800839bbb7aed207f9be3195acdaef29d2a8f31913da0e017ceeff9aa15"
+}

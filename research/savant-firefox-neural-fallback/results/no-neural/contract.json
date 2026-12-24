@@ -1,0 +1,32 @@
+{
+  "status": "fallback-profile-contract-ok",
+  "package": "dist/firefox-no-neural",
+  "fileCount": 25,
+  "neuralPresent": false,
+  "neuralFetches": 0,
+  "neuralIdbReads": 0,
+  "neuralIdbWrites": 0,
+  "stats": {
+    "totalWords": 571836,
+    "ngramsBytes": 832874,
+    "ruMorphNounCount": 27398,
+    "neuralVocabSize": 0,
+    "semanticVectorsCount": 0
+  },
+  "queryTop": [
+    "привет",
+    "привести",
+    "привело",
+    "привёл",
+    "приведу"
+  ],
+  "autocorrect": "привет",
+  "nextTop": [
+    "утро",
+    "время",
+    "дело",
+    "слово",
+    "сердце"
+  ],
+  "consoleErrors": []
+}

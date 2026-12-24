@@ -1,0 +1,12 @@
+{
+  "status": "firefox-no-neural-smoke-ok",
+  "firefoxVersion": "162.0.1",
+  "package": "C:\\Users\\Aynar\\t9-savant-firefox-neural-fallback\\dist\\firefox-no-neural",
+  "packageHasNeuralFile": false,
+  "ghostWord": "привет",
+  "afterGhost": "привет ",
+  "afterAutocorrect": "привет ",
+  "nextWordGhost": "утро",
+  "pageErrors": [],
+  "consoleErrors": []
+}
