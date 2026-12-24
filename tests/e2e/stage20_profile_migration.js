@@ -149,6 +149,7 @@ function verify(result, id, version, previousVersion, snapshot) {
   assert.equal(event.reason, previousVersion ? 'update' : 'install');
   assert.equal(event.previousVersion, previousVersion);
   if (stage === 'old') return assert.deepEqual(data, seed);
+  if (stage === 'repeat' || stage === 'restart') assert(snapshot, 'missing migrated profile');
   assert(writes.length || snapshot || result.injected, 'expected observable local.set');
   if (['read', 'partial', 'reset'].includes(stage)) {
     assert(result.injected && error);
@@ -251,6 +252,47 @@ async function concurrentOptions(context, worker, id, fault) {
   return reset;
 }
 
+async function wakeWorker(context, worker, id, snapshot) {
+  const page = await context.newPage();
+  await page.goto('chrome-extension://' + id + '/icons/icon-48.png');
+  const cdp = await context.newCDPSession(page);
+  const versions = new Map();
+  cdp.on('ServiceWorker.workerVersionUpdated', event => {
+    for (const version of event.versions) versions.set(version.versionId, version);
+  });
+  await cdp.send('ServiceWorker.enable');
+  const running = () => [...versions.values()].find(v =>
+    v.scriptURL === worker.url() && v.runningStatus === 'running' && v.status === 'activated');
+  for (let i = 0; i < 100 && !running(); i++) await page.waitForTimeout(50);
+  const version = running();
+  assert(version, 'expected active extension service worker');
+  await cdp.send('ServiceWorker.stopWorker', { versionId: version.versionId });
+  for (let i = 0; i < 200 && versions.get(version.versionId).runningStatus !== 'stopped'; i++) {
+    await page.waitForTimeout(50);
+  }
+  assert.equal(versions.get(version.versionId).runningStatus, 'stopped');
+  const reply = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'T9_QUERY', prefix: 'test', limit: 3 }));
+  assert.equal(reply.ok, true);
+  const active = context.serviceWorkers().find(w => w.url() === worker.url());
+  assert(active);
+  const state = await active.evaluate(async () => {
+    const idx = await ensureReady();
+    return {
+      data: await chrome.storage.local.get(null), policy: bgStoreOriginalWords, id: chrome.runtime.id,
+      event: globalThis.stage20.event, writes: globalThis.stage20.writes,
+      hits: [idx.loadedFromCache, corpusNgramsFromCache, ruMorphFromCache, neuralLmFromCache]
+    };
+  });
+  assert.equal(state.id, id);
+  assert.equal(state.event, undefined);
+  assert.deepEqual(state.data, snapshot);
+  assert.deepEqual(state.writes, []);
+  assert.equal(state.policy, false);
+  assert.deepEqual(state.hits, [true, true, true, true]);
+  console.log('MV3 worker stopped and woken without onInstalled, profile unchanged, 4 cache hits');
+  await page.close();
+}
+
 async function chromiumRun(oldBuild, candidate, mode) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 't9-stage20-'));
   const extension = path.join(temp, 'extension');
@@ -280,6 +322,7 @@ async function chromiumRun(oldBuild, candidate, mode) {
         if (fault) assert.equal(result.injected, true);
         verify(result, id, version, previousVersion, snapshot);
         if (stage === 'update') snapshot = result.data;
+        if (stage === 'repeat') await wakeWorker(context, worker, id, snapshot);
         if (stage === 'restart' || stage === 'options') {
           const pages = stage === 'options'
             ? context.pages().filter(p => p.url().endsWith('/options.html'))

@@ -10,7 +10,7 @@ const path = require('node:path');
 const { firefox } = require('playwright');
 const { prepare, inspect, verify, seed, stale } = require('./stage20_profile_migration');
 
-async function session(oldBuild, candidate, stages) {
+async function session(oldBuild, candidate, stages, profile, snapshot) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 't9-stage20-ff-'));
   const listener = net.createServer().listen(0, '127.0.0.1');
   await once(listener, 'listening');
@@ -32,7 +32,7 @@ async function session(oldBuild, candidate, stages) {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const endpoint = 'http://127.0.0.1:' + server.address().port + '/report';
-    context = await firefox.launchPersistentContext('', { args: ['--remote-debugging-port=' + port] });
+    context = await firefox.launchPersistentContext(profile, { args: ['--remote-debugging-port=' + port] });
     ws = new WebSocket('ws://127.0.0.1:' + port + '/session');
     await once(ws, 'open');
     let sequence = 0;
@@ -46,7 +46,7 @@ async function session(oldBuild, candidate, stages) {
     }
     const { capabilities } = await send('session.new', { capabilities: {} });
     console.log('Firefox', capabilities.browserVersion);
-    let id, snapshot;
+    let id;
     for (const [stage, version, previous] of stages) {
       const dir = path.join(temp, stage);
       prepare(stage === 'old' ? oldBuild : candidate, dir, stage, version);
@@ -71,6 +71,7 @@ async function session(oldBuild, candidate, stages) {
         if (stage === 'update') snapshot = result.data;
       } finally { clearTimeout(timer); }
     }
+    return snapshot;
   } finally {
     ws?.close();
     server.close();
@@ -80,11 +81,16 @@ async function session(oldBuild, candidate, stages) {
 }
 
 async function run(oldBuild, candidate) {
-  await session(oldBuild, candidate, [['clean', '0.9.9']]);
-  await session(oldBuild, candidate, [
-    ['old', '0.9.9'], ['update', '0.9.10', '0.9.9'], ['repeat', '0.9.11', '0.9.10']
-  ]);
-  console.log('PASS Firefox temporary add-on');
+  await session(oldBuild, candidate, [['clean', '0.9.9']], '');
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 't9-stage20-ff-restart-'));
+  try {
+    const snapshot = await session(oldBuild, candidate, [
+      ['old', '0.9.9'], ['update', '0.9.10', '0.9.9'], ['repeat', '0.9.11', '0.9.10']
+    ], profile);
+    assert(snapshot);
+    await session(oldBuild, candidate, [['restart', '0.9.11']], profile, snapshot);
+    console.log('PASS Firefox restart');
+  } finally { fs.rmSync(profile,{ recursive: true, force: true, maxRetries: 5 }); }
 }
 
 run(...process.argv.slice(2)).catch(err => { console.error(err); process.exitCode = 1; });
