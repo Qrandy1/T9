@@ -1,0 +1,23 @@
+{
+  "oldInventorySha256": "51ba3cee303b5c7677437756e398240f9357b97ca7ce352d1168dfacd229e18c",
+  "versionOnlyInventorySha256": "569cc233cb122d8cfd68bb3013abd09d4827563402e1e5cfda4faa84b221f54a",
+  "testedInventorySha256": "ef3715b3eb647a06473ab3b8772889f44eb19db1db30faa1083cbc2dd932c83c",
+  "testedManifestSha256": "fa90abb9b9456c2946643adbd49da4e3a6e81799723686749c59cef796ff5469",
+  "testedMin": "153.9.0",
+  "manifestOnlyTestChange": [
+    "manifest.json"
+  ],
+  "inputPackagesUnchanged": true,
+  "temporaryAddonNotSigned": true,
+  "expected": "153.9.0",
+  "rows": [
+    {
+      "name": "failed-step",
+      "status": "FAIL",
+      "reason": "Timed out: confirmed migration/profile policy"
+    }
+  ],
+  "browser": "153.9.0",
+  "buildID": "20261202012535",
+  "pass": false
+}
