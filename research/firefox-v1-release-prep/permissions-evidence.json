@@ -1,0 +1,2521 @@
+{
+  "schema": "t9-firefox-v1-permissions-evidence-v1",
+  "baseVersionCommit": "336528498386f973017d172baa3f6d555cafe9c7",
+  "testedMinSourceCommit": "c66867860438f18e8a8fcab208aa6510e92d2990",
+  "decision": "retain-activeTab-redundancy-not-proven",
+  "packageEvidence": {
+    "b01308c3b48cb60ab5ed98f6add3c8412260e8bbd25b67b16ca56b769988cf2b": {
+      "background.js": {
+        "size": 351126,
+        "sha256": "44a40b83703b76e6c3aabce455a17e952cc2b8fb44be5a4d398d512749423ebc"
+      },
+      "content.js": {
+        "size": 318965,
+        "sha256": "6d85b4f0897f07c4857ebba25dafa43af7e88233b42170dc82f167cf80c6e2f2"
+      },
+      "data/bigrams.json": {
+        "size": 111676,
+        "sha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73"
+      },
+      "data/en_dict.txt.gz": {
+        "size": 586336,
+        "sha256": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8"
+      },
+      "data/modern_dict.json": {
+        "size": 91870,
+        "sha256": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe"
+      },
+      "data/neural_lm.bin.gz": {
+        "size": 8602853,
+        "sha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068"
+      },
+      "data/ngrams.bin.gz": {
+        "size": 832874,
+        "sha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0"
+      },
+      "data/ru_dict.txt.gz": {
+        "size": 2330470,
+        "sha256": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db"
+      },
+      "data/ru_morph.bin.gz": {
+        "size": 235656,
+        "sha256": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5"
+      },
+      "data/slang_dict.json": {
+        "size": 161621,
+        "sha256": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87"
+      },
+      "data/starter_trigrams.json": {
+        "size": 20354,
+        "sha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9"
+      },
+      "emoji.js": {
+        "size": 7197,
+        "sha256": "e79f887ab5c8cd549b5b0742c8dadf4dcf76476f1ebfe5d8a30da90d6932bb88"
+      },
+      "engine.js": {
+        "size": 770265,
+        "sha256": "15e5e5b46091c0d904f8eead0bda9305329f12bd12e0fa0e7d21853210e9d80c"
+      },
+      "icons/icon-128.png": {
+        "size": 4657,
+        "sha256": "48b6566b0395f43be7a13a9cb305f1316d3d8a68b0d2080ca859cb3fa9a9e0e2"
+      },
+      "icons/icon-48.png": {
+        "size": 1920,
+        "sha256": "59ea745c9e83b6151699ea39efaeb708396d058eced9d558211cec1192ec9609"
+      },
+      "languages.js": {
+        "size": 9180,
+        "sha256": "6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94"
+      },
+      "manifest.json": {
+        "size": 1303,
+        "sha256": "b01308c3b48cb60ab5ed98f6add3c8412260e8bbd25b67b16ca56b769988cf2b"
+      },
+      "options.css": {
+        "size": 26160,
+        "sha256": "e5e1723d4f1f3698fad1677e50a83810b33ae9e5d7520e0f733f84ca9ff842ca"
+      },
+      "options.html": {
+        "size": 75522,
+        "sha256": "bd5ad788b2e360ef8f4d272c928698a4c527a7310ce8f47343311b301b9e102b"
+      },
+      "options.js": {
+        "size": 172238,
+        "sha256": "e6457695d4f54986469b7571d9e0892dc2c6264023c16caf06d72f7edf478eb2"
+      },
+      "popup.css": {
+        "size": 7345,
+        "sha256": "f1151a632de4031808cd235727a604152a697233b3ab21fce2abdb14ed7b4c5f"
+      },
+      "popup.html": {
+        "size": 4150,
+        "sha256": "181d4e47cb93ccaed20e15308e04a066ee7a209156465bed56d536bfcd2afc3e"
+      },
+      "popup.js": {
+        "size": 14211,
+        "sha256": "a5d85cda6f49a564a18f85430b3cbcd0d38e496231fb59069d812ffb1b330edb"
+      },
+      "privacy-display.html": {
+        "size": 1098,
+        "sha256": "b55182cefae55286b16f71f7c8bc38720450a9ad2343ea57055b2665b6d6fa8e"
+      },
+      "privacy-display.js": {
+        "size": 3724,
+        "sha256": "ae885070e418122144da746d10739bf92a35265fc755a9b2961810e7e89f2a9a"
+      },
+      "settings.js": {
+        "size": 24935,
+        "sha256": "0d9a009aaaed45e535cd7bd9fa4855f4406ebf6ec2ae12df0382e658c227dee3"
+      }
+    },
+    "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c": {
+      "background.js": {
+        "size": 351126,
+        "sha256": "44a40b83703b76e6c3aabce455a17e952cc2b8fb44be5a4d398d512749423ebc"
+      },
+      "content.js": {
+        "size": 318965,
+        "sha256": "6d85b4f0897f07c4857ebba25dafa43af7e88233b42170dc82f167cf80c6e2f2"
+      },
+      "data/bigrams.json": {
+        "size": 111676,
+        "sha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73"
+      },
+      "data/en_dict.txt.gz": {
+        "size": 586336,
+        "sha256": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8"
+      },
+      "data/modern_dict.json": {
+        "size": 91870,
+        "sha256": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe"
+      },
+      "data/neural_lm.bin.gz": {
+        "size": 8602853,
+        "sha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068"
+      },
+      "data/ngrams.bin.gz": {
+        "size": 832874,
+        "sha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0"
+      },
+      "data/ru_dict.txt.gz": {
+        "size": 2330470,
+        "sha256": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db"
+      },
+      "data/ru_morph.bin.gz": {
+        "size": 235656,
+        "sha256": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5"
+      },
+      "data/slang_dict.json": {
+        "size": 161621,
+        "sha256": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87"
+      },
+      "data/starter_trigrams.json": {
+        "size": 20354,
+        "sha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9"
+      },
+      "emoji.js": {
+        "size": 7197,
+        "sha256": "e79f887ab5c8cd549b5b0742c8dadf4dcf76476f1ebfe5d8a30da90d6932bb88"
+      },
+      "engine.js": {
+        "size": 770265,
+        "sha256": "15e5e5b46091c0d904f8eead0bda9305329f12bd12e0fa0e7d21853210e9d80c"
+      },
+      "icons/icon-128.png": {
+        "size": 4657,
+        "sha256": "48b6566b0395f43be7a13a9cb305f1316d3d8a68b0d2080ca859cb3fa9a9e0e2"
+      },
+      "icons/icon-48.png": {
+        "size": 1920,
+        "sha256": "59ea745c9e83b6151699ea39efaeb708396d058eced9d558211cec1192ec9609"
+      },
+      "languages.js": {
+        "size": 9180,
+        "sha256": "6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94"
+      },
+      "manifest.json": {
+        "size": 1305,
+        "sha256": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c"
+      },
+      "options.css": {
+        "size": 26160,
+        "sha256": "e5e1723d4f1f3698fad1677e50a83810b33ae9e5d7520e0f733f84ca9ff842ca"
+      },
+      "options.html": {
+        "size": 75522,
+        "sha256": "bd5ad788b2e360ef8f4d272c928698a4c527a7310ce8f47343311b301b9e102b"
+      },
+      "options.js": {
+        "size": 172238,
+        "sha256": "e6457695d4f54986469b7571d9e0892dc2c6264023c16caf06d72f7edf478eb2"
+      },
+      "popup.css": {
+        "size": 7345,
+        "sha256": "f1151a632de4031808cd235727a604152a697233b3ab21fce2abdb14ed7b4c5f"
+      },
+      "popup.html": {
+        "size": 4150,
+        "sha256": "181d4e47cb93ccaed20e15308e04a066ee7a209156465bed56d536bfcd2afc3e"
+      },
+      "popup.js": {
+        "size": 14211,
+        "sha256": "a5d85cda6f49a564a18f85430b3cbcd0d38e496231fb59069d812ffb1b330edb"
+      },
+      "privacy-display.html": {
+        "size": 1098,
+        "sha256": "b55182cefae55286b16f71f7c8bc38720450a9ad2343ea57055b2665b6d6fa8e"
+      },
+      "privacy-display.js": {
+        "size": 3724,
+        "sha256": "ae885070e418122144da746d10739bf92a35265fc755a9b2961810e7e89f2a9a"
+      },
+      "settings.js": {
+        "size": 24935,
+        "sha256": "0d9a009aaaed45e535cd7bd9fa4855f4406ebf6ec2ae12df0382e658c227dee3"
+      }
+    }
+  },
+  "runs": [
+    {
+      "label": "exploratory-privileged-bidi",
+      "originalAggregateSha256": "30df5063ef7a24c3c838a2d23e40da2bf3f8722ac8ab465f6298530a15480b78",
+      "packageRef": "b01308c3b48cb60ab5ed98f6add3c8412260e8bbd25b67b16ca56b769988cf2b",
+      "schema": "t9-firefox-v1-permissions-probe-1",
+      "baseline": [
+        "storage",
+        "activeTab"
+      ],
+      "candidate": [
+        "storage"
+      ],
+      "delta": [
+        "manifest.json"
+      ],
+      "baselineManifestSha256": "b01308c3b48cb60ab5ed98f6add3c8412260e8bbd25b67b16ca56b769988cf2b",
+      "candidateManifestSha256": "e188ad3245320991904c7949b1eef55005d6d173ac86b9c7b2514455151f4335",
+      "packageUntouched": true,
+      "variants": [
+        {
+          "variant": "with-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "granted-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "restricted-page",
+              "status": "FAIL",
+              "reason": "BiDi unsupported operation: The command does not support browsing contexts in privileged scope"
+            }
+          ],
+          "status": "INCOMPLETE",
+          "browser": "162.0.1",
+          "buildID": "20261214154921"
+        },
+        {
+          "variant": "without-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "granted-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "restricted-page",
+              "status": "FAIL",
+              "reason": "BiDi unsupported operation: The command does not support browsing contexts in privileged scope"
+            }
+          ],
+          "status": "INCOMPLETE",
+          "browser": "162.0.1",
+          "buildID": "20261214154921"
+        }
+      ],
+      "limitations": [
+        "Temporary add-on in disposable profile only; not signed AMO install or update.",
+        "Native headless WebDriver toolbar action and remote popup Marionette actor perform actual popup handler click. Browser host grant/revoke uses native ExtensionPermissions service and actual policy readback, not human click in about:addons.",
+        "Private access opt-in initialized in disposable browser profile; actual browser private state and allow flag verified.",
+        "Loopback HTTP fixture with deny external HTTP/CONNECT/upgrade; not a new whole-network audit. Firefox origin controls and tabs access behavior may differ on other versions, managed policies or unsupported URI schemes."
+      ]
+    },
+    {
+      "label": "exploratory-async-ui-and-esr-capabilities",
+      "originalAggregateSha256": "5a4ee11d83ab0422d6724b80f3ba18b2f9788be4ea8226acd8dd6a6276060e39",
+      "packageRef": "b01308c3b48cb60ab5ed98f6add3c8412260e8bbd25b67b16ca56b769988cf2b",
+      "schema": "t9-firefox-v1-permissions-probe-1",
+      "baseline": [
+        "storage",
+        "activeTab"
+      ],
+      "candidate": [
+        "storage"
+      ],
+      "delta": [
+        "manifest.json"
+      ],
+      "baselineManifestSha256": "b01308c3b48cb60ab5ed98f6add3c8412260e8bbd25b67b16ca56b769988cf2b",
+      "candidateManifestSha256": "e188ad3245320991904c7949b1eef55005d6d173ac86b9c7b2514455151f4335",
+      "packageUntouched": true,
+      "variants": [
+        {
+          "variant": "with-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "granted-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "restricted-page",
+              "status": "PASS",
+              "popup": {
+                "domain": "Системная страница",
+                "disabled": true,
+                "button": "Недоступно на этой странице",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": true,
+                "originState": {
+                  "noAccess": true,
+                  "quarantined": false
+                },
+                "urlScheme": "about",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              }
+            },
+            {
+              "name": "host-revoke",
+              "status": "PASS",
+              "policy": {
+                "allUrls": false,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "revoked-host-popup-user-action",
+              "status": "PASS",
+              "beforeGrant": {
+                "allUrls": false,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "afterGrant": {
+                "allUrls": false,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": true,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": true,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "explicitTemporaryAccess": true
+            },
+            {
+              "name": "revoked-host-popup-restore",
+              "status": "FAIL",
+              "reason": "The expression evaluated to a falsy value:\n\n  assert(!s.disabled&&s.button.includes('Включить'))\n"
+            }
+          ],
+          "status": "INCOMPLETE",
+          "browser": "162.0.1",
+          "buildID": "20261214154921"
+        },
+        {
+          "variant": "without-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "granted-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "restricted-page",
+              "status": "PASS",
+              "popup": {
+                "domain": "Системная страница",
+                "disabled": true,
+                "button": "Недоступно на этой странице",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "noAccess": true,
+                  "quarantined": false
+                },
+                "urlScheme": "about",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              }
+            },
+            {
+              "name": "host-revoke",
+              "status": "PASS",
+              "policy": {
+                "allUrls": false,
+                "hasActiveTabManifest": false,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "revoked-host-popup-user-action",
+              "status": "PASS",
+              "beforeGrant": {
+                "allUrls": false,
+                "hasActiveTabManifest": false,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "afterGrant": {
+                "allUrls": false,
+                "hasActiveTabManifest": false,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": true,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": true,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "explicitTemporaryAccess": true
+            },
+            {
+              "name": "revoked-host-popup-restore",
+              "status": "FAIL",
+              "reason": "The expression evaluated to a falsy value:\n\n  assert(!s.disabled&&s.button.includes('Включить'))\n"
+            }
+          ],
+          "status": "INCOMPLETE",
+          "browser": "162.0.1",
+          "buildID": "20261214154921"
+        },
+        {
+          "variant": "with-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "FAIL",
+              "reason": "Marionette javascript error: TypeError: capabilities.toJSON is not a function"
+            }
+          ],
+          "status": "INCOMPLETE",
+          "browser": "153.9.0",
+          "buildID": "20261202012535"
+        },
+        {
+          "variant": "without-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "FAIL",
+              "reason": "Marionette javascript error: TypeError: capabilities.toJSON is not a function"
+            }
+          ],
+          "status": "INCOMPLETE",
+          "browser": "153.9.0",
+          "buildID": "20261202012535"
+        }
+      ],
+      "limitations": [
+        "Temporary add-on in disposable profile only; not signed AMO install or update.",
+        "Native headless WebDriver toolbar action and remote popup Marionette actor perform actual popup handler click. Browser host grant/revoke uses native ExtensionPermissions service and actual policy readback, not human click in about:addons.",
+        "Private access opt-in initialized in disposable browser profile; actual browser private state and allow flag verified.",
+        "Loopback HTTP fixture with deny external HTTP/CONNECT/upgrade; not a new whole-network audit. Firefox origin controls and tabs access behavior may differ on other versions, managed policies or unsupported URI schemes."
+      ]
+    },
+    {
+      "label": "stable-full-matrix-and-esr-capability-error",
+      "originalAggregateSha256": "8421afd28e3657151eb0e237bdbfe4b657f934dfa02b97af728065b7a867bd89",
+      "packageRef": "b01308c3b48cb60ab5ed98f6add3c8412260e8bbd25b67b16ca56b769988cf2b",
+      "schema": "t9-firefox-v1-permissions-probe-1",
+      "baseline": [
+        "storage",
+        "activeTab"
+      ],
+      "candidate": [
+        "storage"
+      ],
+      "delta": [
+        "manifest.json"
+      ],
+      "baselineManifestSha256": "b01308c3b48cb60ab5ed98f6add3c8412260e8bbd25b67b16ca56b769988cf2b",
+      "candidateManifestSha256": "e188ad3245320991904c7949b1eef55005d6d173ac86b9c7b2514455151f4335",
+      "packageUntouched": true,
+      "variants": [
+        {
+          "variant": "with-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "granted-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "restricted-page",
+              "status": "PASS",
+              "popup": {
+                "domain": "Системная страница",
+                "disabled": true,
+                "button": "Недоступно на этой странице",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": true,
+                "originState": {
+                  "noAccess": true,
+                  "quarantined": false
+                },
+                "urlScheme": "about",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              }
+            },
+            {
+              "name": "host-revoke",
+              "status": "PASS",
+              "policy": {
+                "allUrls": false,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "revoked-host-popup-user-action",
+              "status": "PASS",
+              "beforeGrant": {
+                "allUrls": false,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "afterGrant": {
+                "allUrls": false,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": true,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": true,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "explicitTemporaryAccess": true
+            },
+            {
+              "name": "revoked-host-popup-restore",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "afterNavigation": {
+                "allUrls": false,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "host-regrant",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "private-granted",
+              "status": "PASS",
+              "privateProof": {
+                "incognito": true,
+                "tabs": [
+                  {
+                    "incognito": true,
+                    "cookieStoreId": "firefox-private"
+                  }
+                ],
+                "allowed": true
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": true,
+                "privateBrowsingId": 1
+              },
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "private-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": true,
+                "privateBrowsingId": 1
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "private-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": true,
+                "privateBrowsingId": 1
+              },
+              "corrected": true,
+              "raw": false
+            }
+          ],
+          "status": "PASS",
+          "browser": "162.0.1",
+          "buildID": "20261214154921"
+        },
+        {
+          "variant": "without-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "granted-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "restricted-page",
+              "status": "PASS",
+              "popup": {
+                "domain": "Системная страница",
+                "disabled": true,
+                "button": "Недоступно на этой странице",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "noAccess": true,
+                  "quarantined": false
+                },
+                "urlScheme": "about",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              }
+            },
+            {
+              "name": "host-revoke",
+              "status": "PASS",
+              "policy": {
+                "allUrls": false,
+                "hasActiveTabManifest": false,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "revoked-host-popup-user-action",
+              "status": "PASS",
+              "beforeGrant": {
+                "allUrls": false,
+                "hasActiveTabManifest": false,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "afterGrant": {
+                "allUrls": false,
+                "hasActiveTabManifest": false,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": true,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": true,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "explicitTemporaryAccess": true
+            },
+            {
+              "name": "revoked-host-popup-restore",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "afterNavigation": {
+                "allUrls": false,
+                "hasActiveTabManifest": false,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "host-regrant",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "private-granted",
+              "status": "PASS",
+              "privateProof": {
+                "incognito": true,
+                "tabs": [
+                  {
+                    "incognito": true,
+                    "cookieStoreId": "firefox-private"
+                  }
+                ],
+                "allowed": true
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": true,
+                "privateBrowsingId": 1
+              },
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "private-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": true,
+                "privateBrowsingId": 1
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "private-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": true,
+                "privateBrowsingId": 1
+              },
+              "corrected": true,
+              "raw": false
+            }
+          ],
+          "status": "PASS",
+          "browser": "162.0.1",
+          "buildID": "20261214154921"
+        },
+        {
+          "variant": "with-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "FAIL",
+              "reason": "Marionette javascript error: TypeError: capabilities.toJSON is not a function"
+            }
+          ],
+          "status": "INCOMPLETE",
+          "browser": "153.9.0",
+          "buildID": "20261202012535"
+        },
+        {
+          "variant": "without-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "FAIL",
+              "reason": "Marionette javascript error: TypeError: capabilities.toJSON is not a function"
+            }
+          ],
+          "status": "INCOMPLETE",
+          "browser": "153.9.0",
+          "buildID": "20261202012535"
+        }
+      ],
+      "limitations": [
+        "Temporary add-on in disposable profile only; not signed AMO install or update.",
+        "Native headless WebDriver toolbar action and remote popup Marionette actor perform actual popup handler click. Browser host grant/revoke uses native ExtensionPermissions service and actual policy readback, not human click in about:addons.",
+        "Private access opt-in initialized in disposable browser profile; actual browser private state and allow flag verified.",
+        "Loopback HTTP fixture with deny external HTTP/CONNECT/upgrade; not a new whole-network audit. Firefox origin controls and tabs access behavior may differ on other versions, managed policies or unsupported URI schemes."
+      ]
+    },
+    {
+      "label": "selected-minimum-esr-full-matrix",
+      "originalAggregateSha256": "783774503456a0cface5c0c8d638393a34b0df76ffe03fe2d5e536572a66d720",
+      "packageRef": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+      "schema": "t9-firefox-v1-permissions-probe-1",
+      "baseline": [
+        "storage",
+        "activeTab"
+      ],
+      "candidate": [
+        "storage"
+      ],
+      "delta": [
+        "manifest.json"
+      ],
+      "baselineManifestSha256": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+      "candidateManifestSha256": "b857da40b5c8f6856e93f88187147034242180ea968632fb02e6bcb32a25c110",
+      "packageUntouched": true,
+      "variants": [
+        {
+          "variant": "with-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "granted-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "restricted-page",
+              "status": "PASS",
+              "popup": {
+                "domain": "Системная страница",
+                "disabled": true,
+                "button": "Недоступно на этой странице",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": true,
+                "originState": {
+                  "noAccess": true,
+                  "quarantined": false
+                },
+                "urlScheme": "about",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              }
+            },
+            {
+              "name": "host-revoke",
+              "status": "PASS",
+              "policy": {
+                "allUrls": false,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "revoked-host-popup-user-action",
+              "status": "PASS",
+              "beforeGrant": {
+                "allUrls": false,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "afterGrant": {
+                "allUrls": false,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": true,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": true,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "explicitTemporaryAccess": true
+            },
+            {
+              "name": "revoked-host-popup-restore",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "afterNavigation": {
+                "allUrls": false,
+                "hasActiveTabManifest": true,
+                "hostGranted": false,
+                "policyCanAccess": false,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "whenClicked": true,
+                  "alwaysOn": true,
+                  "temporaryAccess": false,
+                  "hasAccess": false
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "host-regrant",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "private-granted",
+              "status": "PASS",
+              "privateProof": {
+                "incognito": true,
+                "tabs": [
+                  {
+                    "incognito": true,
+                    "cookieStoreId": "firefox-private"
+                  }
+                ],
+                "allowed": true
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": true,
+                "privateBrowsingId": 1
+              },
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "private-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": true,
+                "privateBrowsingId": 1
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "private-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": true,
+                "privateBrowsingId": 1
+              },
+              "corrected": true,
+              "raw": false
+            }
+          ],
+          "status": "PASS",
+          "browser": "153.9.0",
+          "buildID": "20261202012535"
+        },
+        {
+          "variant": "without-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": false,
+              "raw": true
+            },
+            {
+              "name": "granted-toggle-enable",
+              "status": "FAIL",
+              "reason": "effective content: expected corrected, got \"првиет \""
+            }
+          ],
+          "status": "INCOMPLETE",
+          "browser": "153.9.0",
+          "buildID": "20261202012535"
+        }
+      ],
+      "limitations": [
+        "Temporary add-on in disposable profile only; not signed AMO install or update.",
+        "Native headless WebDriver toolbar action and remote popup Marionette actor perform actual popup handler click. Browser host grant/revoke uses native ExtensionPermissions service and actual policy readback, not human click in about:addons.",
+        "Private access opt-in initialized in disposable browser profile; actual browser private state and allow flag verified.",
+        "Loopback HTTP fixture with deny external HTTP/CONNECT/upgrade; not a new whole-network audit. Firefox origin controls and tabs access behavior may differ on other versions, managed policies or unsupported URI schemes."
+      ]
+    },
+    {
+      "label": "selected-minimum-esr-targeted-diagnosis",
+      "originalAggregateSha256": "d91f5f1d505fb75ff017192418827d02450ec526bf025ea70bc279776d4b8b84",
+      "packageRef": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+      "schema": "t9-firefox-v1-permissions-probe-1",
+      "baseline": [
+        "storage",
+        "activeTab"
+      ],
+      "candidate": [
+        "storage"
+      ],
+      "delta": [
+        "manifest.json"
+      ],
+      "baselineManifestSha256": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+      "candidateManifestSha256": "81403b8e1ae3209c66b87f091d35669bc757c1103067c41cf78732341296856b",
+      "packageUntouched": true,
+      "variants": [
+        {
+          "variant": "with-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false,
+              "matches": true,
+              "domBefore": {
+                "readyState": "complete",
+                "extensionHost": false
+              },
+              "domAfter": {
+                "readyState": "complete",
+                "extensionHost": true
+              }
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": false,
+              "raw": true,
+              "matches": true,
+              "domBefore": {
+                "readyState": "complete",
+                "extensionHost": false
+              },
+              "domAfter": {
+                "readyState": "complete",
+                "extensionHost": false
+              }
+            },
+            {
+              "name": "granted-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "immediate": {
+                "corrected": true,
+                "raw": false,
+                "matches": true,
+                "domBefore": {
+                  "readyState": "complete",
+                  "extensionHost": false
+                },
+                "domAfter": {
+                  "readyState": "complete",
+                  "extensionHost": true
+                }
+              }
+            },
+            {
+              "name": "same-page-settled-diagnostic-not-retroactive-pass",
+              "status": "DIAGNOSTIC",
+              "late": {
+                "valueClass": "corrected",
+                "extensionHost": true
+              },
+              "settled": {
+                "corrected": true,
+                "raw": false,
+                "matches": true,
+                "domBefore": {
+                  "readyState": "complete",
+                  "extensionHost": true
+                },
+                "domAfter": {
+                  "readyState": "complete",
+                  "extensionHost": true
+                }
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": true,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              }
+            }
+          ],
+          "status": "PASS-TARGETED",
+          "browser": "153.9.0",
+          "buildID": "20261202012535"
+        },
+        {
+          "variant": "without-activeTab",
+          "rows": [
+            {
+              "name": "actual-engine-ready",
+              "status": "PASS",
+              "ok": true,
+              "totalWords": 571836,
+              "privateAllowed": true
+            },
+            {
+              "name": "granted-content",
+              "status": "PASS",
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "corrected": true,
+              "raw": false,
+              "matches": true,
+              "domBefore": {
+                "readyState": "complete",
+                "extensionHost": false
+              },
+              "domAfter": {
+                "readyState": "complete",
+                "extensionHost": true
+              }
+            },
+            {
+              "name": "granted-toggle-disable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Включить на этом сайте",
+                "status": "Выкл. на сайте",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [
+                  "127.0.0.1"
+                ],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "corrected": false,
+              "raw": true,
+              "matches": true,
+              "domBefore": {
+                "readyState": "complete",
+                "extensionHost": false
+              },
+              "domAfter": {
+                "readyState": "complete",
+                "extensionHost": false
+              }
+            },
+            {
+              "name": "granted-toggle-enable",
+              "status": "PASS",
+              "popup": {
+                "domain": "127.0.0.1",
+                "disabled": false,
+                "button": "Отключить на этом сайте",
+                "status": "Активно",
+                "badge": "v1.0.0",
+                "dict": "571 836 слов"
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "immediate": {
+                "corrected": true,
+                "raw": false,
+                "matches": true,
+                "domBefore": {
+                  "readyState": "complete",
+                  "extensionHost": false
+                },
+                "domAfter": {
+                  "readyState": "complete",
+                  "extensionHost": true
+                }
+              }
+            },
+            {
+              "name": "same-page-settled-diagnostic-not-retroactive-pass",
+              "status": "DIAGNOSTIC",
+              "late": {
+                "valueClass": "corrected",
+                "extensionHost": true
+              },
+              "settled": {
+                "corrected": true,
+                "raw": false,
+                "matches": true,
+                "domBefore": {
+                  "readyState": "complete",
+                  "extensionHost": true
+                },
+                "domAfter": {
+                  "readyState": "complete",
+                  "extensionHost": true
+                }
+              },
+              "policy": {
+                "allUrls": true,
+                "hasActiveTabManifest": false,
+                "hostGranted": true,
+                "policyCanAccess": true,
+                "temporaryTabAccess": false,
+                "originState": {
+                  "allDomains": true,
+                  "hasAccess": true
+                },
+                "urlScheme": "http",
+                "privateWindow": false,
+                "privateBrowsingId": 0
+              },
+              "storage": {
+                "mode": "blacklist",
+                "disabledSites": [],
+                "allowedSites": [],
+                "enabled": true
+              }
+            }
+          ],
+          "status": "PASS-TARGETED",
+          "browser": "153.9.0",
+          "buildID": "20261202012535"
+        }
+      ],
+      "limitations": [
+        "Temporary add-on in disposable profile only; not signed AMO install or update.",
+        "Native headless WebDriver toolbar action and remote popup Marionette actor perform actual popup handler click. Browser host grant/revoke uses native ExtensionPermissions service and actual policy readback, not human click in about:addons.",
+        "Private access opt-in initialized in disposable browser profile; actual browser private state and allow flag verified.",
+        "Loopback HTTP fixture with deny external HTTP/CONNECT/upgrade; not a new whole-network audit. Firefox origin controls and tabs access behavior may differ on other versions, managed policies or unsupported URI schemes."
+      ]
+    }
+  ],
+  "mozillaArchives": {
+    "162.0.1": {
+      "sha256": "0bba1f8c3c0187f1a1fff7de07ff4eb25a6524eb8ed2de8d638a2eed1e310d1a",
+      "source": "https://archive.mozilla.org/pub/firefox/releases/162.0.1/SHA256SUMS"
+    },
+    "153.9.0esr": {
+      "sha256": "59d3245692ab4522bac50a8fe06d55e5783f95fe0bae9416bc93b113d3d8bc99",
+      "source": "https://archive.mozilla.org/pub/firefox/releases/153.9.0esr/SHA256SUMS"
+    }
+  }
+}
