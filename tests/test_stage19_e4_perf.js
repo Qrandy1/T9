@@ -264,10 +264,56 @@ function testOverlayPrefixMaskParse() {
   console.log('? E4: overlay prefix mask parser equals exact overlay semantics');
 }
 
+function testNegativeEnOneLetterBucketAndScratchIso() {
+  const tiny = {
+    vocabSize: 10, specialCount: 2, ruCount: 3, enCount: 5, dim: 1,
+    words: ['<pad>', '<unk>', 'ru1', 'ru2', 'ru3', 'apple', 'ant', 'bee', 'cat', 'dog'],
+    embQ: new Int8Array(10), embScales: new Float32Array(10), vocabBias: new Float32Array(10),
+    ruByPrefix1: null, ruByPrefix2: null, enByPrefix1: null, enByPrefix2: null
+  };
+  const q = new Float32Array([1]);
+  assert.deepEqual(E.findNeuralPrefixCandidates(tiny, q, 'q', 'en', 4, 1.0), []);
+  assert.ok(tiny.enByPrefix1 instanceof Map);
+  assert.equal(tiny.enByPrefix1.get('q'), null, 'negative EN 1-letter lookup cached as null');
+  assert.equal(tiny.enByPrefix1.size, 1);
+  assert.equal(tiny.enByPrefix2, null);
+  assert.equal(tiny.ruByPrefix1, null);
+  assert.deepEqual(E.findNeuralPrefixCandidates(tiny, q, 'q', 'en', 4, 1.0), []);
+  assert.equal(tiny.enByPrefix1.size, 1);
+
+  const model = loadModel();
+  const view = E.createSemanticViewFromNeuralLm(model);
+  const ctx = E.buildSemanticContextVector(['кухня'], '', 'сформировать', view, 'ru', null);
+  assert.ok(ctx && view._ruIso);
+  const original = view._ruIso;
+  E.computeSemanticCosSim(ctx, 'кофе', view, 'ru', null);
+  const beforeNonZero = countNonZero(original.invCen);
+  const beforeHash = Buffer.from(original.invCen.buffer, original.invCen.byteOffset, original.invCen.byteLength).toString('hex');
+  const scratch = E.createNeuralSemanticScratchIso(original);
+  assert.ok(scratch && scratch !== original);
+  assert.equal(scratch.invRaw, original.invRaw);
+  assert.equal(scratch.mean, original.mean);
+  assert.equal(scratch.model, original.model);
+  assert.equal(countNonZero(scratch.invCen), 0, 'scratch iso starts without ordinary row readiness');
+  assert.equal(scratch.ruCanonicalMask, undefined);
+  assert.equal(scratch.canonicalRows, undefined);
+  scratch.invCen[12] = 99;
+  scratch.ruCanonicalMask = new Int8Array([1, -1]);
+  scratch.canonicalRows = new Int32Array([3, 4]);
+  scratch.canonicalRowsMorph = {};
+  assert.equal(countNonZero(original.invCen), beforeNonZero, 'ordinary iso readiness untouched');
+  assert.equal(Buffer.from(original.invCen.buffer, original.invCen.byteOffset, original.invCen.byteLength).toString('hex'), beforeHash);
+  assert.equal(original.ruCanonicalMask, undefined);
+  assert.equal(original.canonicalRows, undefined);
+  assert.equal(E.createNeuralSemanticScratchIso(null), null);
+  console.log('? E4: negative EN 1-letter bucket and scratch iso isolation PASS');
+}
+
 function main() {
   testOverlayPrefixMaskParse();
   testLazyPrefixBuckets();
   testLazySemanticIso();
+  testNegativeEnOneLetterBucketAndScratchIso();
   console.log('Stage 19/E4 performance invariants PASS');
 }
 

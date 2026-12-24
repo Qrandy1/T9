@@ -1228,47 +1228,27 @@
     return mults;
   }
 
-  function neuralEnsureSemanticInvCen(iso, idx) {
-    const cached = iso.invCen[idx];
-    if (cached !== 0) return cached;
-    const model = iso.model;
-    const dim = model.dim;
-    const embQ = model.embQ;
-    const mean = iso.mean;
-    const o = (iso.start + idx) * dim;
-    const ir = iso.invRaw[idx];
-    const lim4 = dim - 3;
-    let ns = 0.0;
-    let d = 0;
-    for (; d < lim4; d += 4) {
-      const a = embQ[o + d] * ir - mean[d];
-      const b = embQ[o + d + 1] * ir - mean[d + 1];
-      const c = embQ[o + d + 2] * ir - mean[d + 2];
-      const e = embQ[o + d + 3] * ir - mean[d + 3];
-      ns += a * a + b * b + c * c + e * e;
-    }
-    for (; d < dim; d += 1) {
-      const a = embQ[o + d] * ir - mean[d];
-      ns += a * a;
-    }
-    iso.invCen[idx] = 1.0 / Math.sqrt(ns > 1e-8 ? ns : 1e-8);
-    return iso.invCen[idx];
-  }
+  // Immutable normalization statistics depend only on the shipped model
+  // weights, not on any query. Cache them per semantic view so isolated
+  // private/aggregate-only requests never recompute the full-vocabulary pass
+  // while still keeping every mutable readiness row in scratch objects.
+  const NEURAL_SEMANTIC_BASE_CACHE = new WeakMap();
 
-  function ensureNeuralSemanticIso(view, langId) {
+  function getNeuralSemanticBase(view, langId) {
     if (!view || !view.isNeuralView || !view.model) return null;
     const isRu = langId === 'ru';
     if (!isRu && langId !== 'en') return null;
-    const existing = isRu ? view._ruIso : view._enIso;
-    if (existing) return existing;
-
     const model = view.model;
     const dim = model.dim;
-    const embQ = model.embQ;
     const start = isRu ? model.specialCount : model.specialCount + model.ruCount;
     const count = isRu ? model.ruCount : model.enCount;
     if (!(count > 0) || !(dim > 0)) return null;
+    const baseKey = isRu ? 'ru' : 'en';
+    let entry = NEURAL_SEMANTIC_BASE_CACHE.get(view);
+    const cached = entry && entry[baseKey];
+    if (cached && cached.model === model && cached.start === start && cached.count === count) return cached;
 
+    const embQ = model.embQ;
     const invRaw = new Float32Array(count);
     const mean = new Float32Array(dim);
     const lim4 = dim - 3;
@@ -1306,6 +1286,67 @@
     for (let d = 0; d < dim; d += 1) {
       mean[d] *= invCount;
     }
+    const base = { start, count, invRaw, mean, model };
+    if (!entry) {
+      entry = {};
+      NEURAL_SEMANTIC_BASE_CACHE.set(view, entry);
+    }
+    entry[baseKey] = base;
+    return base;
+  }
+
+  // A normal worker may reuse an already-built immutable iso base (invRaw and
+  // mean are pure functions of the shipped model). Mutable row readiness and
+  // canonical caches must stay private to one isolated request.
+  function createNeuralSemanticScratchIso(iso) {
+    if (!iso || !iso.model || !iso.model.embQ || !(iso.count > 0)) return null;
+    return {
+      start: iso.start,
+      count: iso.count,
+      invRaw: iso.invRaw,
+      invCen: new Float32Array(iso.count),
+      mean: iso.mean,
+      model: iso.model
+    };
+  }
+
+  function neuralEnsureSemanticInvCen(iso, idx) {
+    const cached = iso.invCen[idx];
+    if (cached !== 0) return cached;
+    const model = iso.model;
+    const dim = model.dim;
+    const embQ = model.embQ;
+    const mean = iso.mean;
+    const o = (iso.start + idx) * dim;
+    const ir = iso.invRaw[idx];
+    const lim4 = dim - 3;
+    let ns = 0.0;
+    let d = 0;
+    for (; d < lim4; d += 4) {
+      const a = embQ[o + d] * ir - mean[d];
+      const b = embQ[o + d + 1] * ir - mean[d + 1];
+      const c = embQ[o + d + 2] * ir - mean[d + 2];
+      const e = embQ[o + d + 3] * ir - mean[d + 3];
+      ns += a * a + b * b + c * c + e * e;
+    }
+    for (; d < dim; d += 1) {
+      const a = embQ[o + d] * ir - mean[d];
+      ns += a * a;
+    }
+    iso.invCen[idx] = 1.0 / Math.sqrt(ns > 1e-8 ? ns : 1e-8);
+    return iso.invCen[idx];
+  }
+
+  function ensureNeuralSemanticIso(view, langId) {
+    if (!view || !view.isNeuralView || !view.model) return null;
+    const isRu = langId === 'ru';
+    if (!isRu && langId !== 'en') return null;
+    const existing = isRu ? view._ruIso : view._enIso;
+    if (existing) return existing;
+
+    const base = getNeuralSemanticBase(view, langId);
+    if (!base) return null;
+    const { start, count, invRaw, mean, model } = base;
 
     // invCen is filled lazily per row on first use: only rows that actually
     // participate in a query need centered-norm normalization. The formula and

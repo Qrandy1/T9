@@ -513,6 +513,7 @@
     NEURAL_TOKEN_NUM,
     parseNeuralLmBuffer,
     clearNeuralContextCache,
+    createNeuralSemanticScratchIso,
     lookupNeuralWordId,
     buildNeuralContextIds,
     computeNeuralContextQuery,
