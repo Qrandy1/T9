@@ -443,7 +443,7 @@ async function main(){
     report.distribution.unchanged=true;
     report.cdp=aggregateCDP(report.cdpGenerations,controlRecords);
     const netlogGenerations=report.cdpGenerations.map(r=>({generation:r.generation,...r.netlog}));
-    report.netlogGenerations=netlogGenerations;
+    report.netlogGenerations=netlogGenerations;report.netlogCleanupAllVerified=netlogGenerations.length>0&&netlogGenerations.every(g=>g.cleanupVerified===true);
     const netlogControls={};
     for(const g of netlogGenerations)for(const [id,c] of Object.entries(g.controls||{}))netlogControls[id]={...c,generation:g.generation};
     report.netlogControls=netlogControls;
@@ -519,7 +519,7 @@ async function main(){
     report.runtimeTargetNetworkFailures=sumTargetFailures('networkFailures');
     report.status=!report.cdpGenerations.length?'BLOCKED':report.runtimeExternalExtensionCDP>0||report.runtimeNetlogExtensionExternal>0||report.runtimeProxyNetlogLinkedExtension>0||report.runtimeExactSocketTunnelExtension>0?'FAIL_EXTERNAL_EXTENSION':
       report.runtimeMarkerOnExternalProxy>0?'FAIL_EXTERNAL_MARKER_ATTEMPT_UNATTRIBUTED':
-      !report.requiredControlPass||!report.additionalControlPass||!report.directControlPass||!report.workerCyclePass||!report.runtimeRestartProof||!report.runtimeBrowserPidChanged||!report.controlBrowserPidChanged||report.baselineScenarios.length!==24||report.baselineScenarios.some(r=>['FAIL','BLOCKED'].includes(r.status))||!report.scenarios.length||
+      !report.requiredControlPass||!report.additionalControlPass||!report.directControlPass||!report.workerCyclePass||!report.netlogCleanupAllVerified||!report.runtimeRestartProof||!report.runtimeBrowserPidChanged||!report.controlBrowserPidChanged||report.baselineScenarios.length!==24||report.baselineScenarios.some(r=>['FAIL','BLOCKED'].includes(r.status))||!report.scenarios.length||
       failures.length||report.errors.length||report.runtimeExternalUnknownCDP||report.runtimeProxyStillUnknown||report.runtimeNetlogUnknownExternal||
       report.runtimeMarkerOnAnyObservedRequest||report.runtimeUnrecognizedLoopbackPaths||report.runtimeProxyParserErrors||report.runtimeUnparsedProxyConnections||
       report.runtimeTargetAttachFailures||report.runtimeTargetNetworkFailures?'INCOMPLETE':'PASS_PROXY_AND_CDP_SCOPE';
@@ -529,7 +529,8 @@ async function main(){
   }finally{
     if(run)await stop(run,report.cdpGenerations,phase).catch(()=>{});
     if(o){if(!report.observer)report.observer=o.getReport();await o.close().catch(()=>{});}
-    if(tmp)await fs.rm(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:200}).catch(()=>{});
+    if(tmp){let cleanup=false;try{await fs.rm(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:200});try{await fs.lstat(tmp);}catch(e){cleanup=e.code==='ENOENT';}}catch{}
+      report.tempCleanupVerified=cleanup;if(!cleanup){report.errors.push({phase:'cleanup',reason:'temporary profile absence not verified'});if(report.status==='PASS_PROXY_AND_CDP_SCOPE')report.status='INCOMPLETE';}}
   }
   return report;
 }

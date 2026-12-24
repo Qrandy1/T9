@@ -1,7 +1,10 @@
 'use strict';
 // Metadata-only Chromium NetLog extension. Pinned contract (161.0.8219.4):
 // https://github.com/chromium/chromium/blob/3dacba2955826493d51e29f0f3ef29a9812225af/net/log/net_log_event_type_list.h
-// A successful TCP_CONNECT_ATTEMPT END has local_address + remote_address.
+// Event-list contract documents successful TCP_CONNECT_ATTEMPT endpoint pair.
+// Windows 161 implementation actually logs the pair on TCP_CONNECT END:
+// https://github.com/chromium/chromium/blob/3dacba2955826493d51e29f0f3ef29a9812225af/net/socket/tcp_socket_win.cc
+// Support both, merging only nested same-source same-tuple observations.
 // A SOCKET_ALIVE dependency and explicit source_dependency edges may bind a
 // tunnel to a request. No destination- or timestamp-only link is promoted.
 const fs=require('node:fs/promises');
@@ -25,18 +28,19 @@ function browserAnnotation(annotation,version){
   return annotation===88863520&&version==='161.0.8219.4'?'browser-autofill-annotation':null;
 }
 function parseSocketNetLog(data,{observer,extensionId,controlURLs=new Map(),proxyEvents=[],serverEvents=[],connections=[],launchMs,stopMs,observerOriginMs,version,cdpReadyMs,closeRequestedMs}){
-  const r={status:'PARSED',tcpConnectAttempts:0,tcpSuccessWithTuple:0,tcpEndWithoutTuple:0,tcpErrors:0,
+  const r={status:'PARSED',tcpConnectAttempts:0,tcpConnectEndEvents:0,tcpSuccessWithTuple:0,tcpEndWithoutTuple:0,tcpConnectEndWithoutTuple:0,tcpErrors:0,tcpConnectErrors:0,tcpMergedPairObservations:0,
     tcpTupleCategories:{},tcpTupleBoundaryCounts:{},connections:{observed:connections.length,matchedUnique:0,unmatched:0,ambiguous:0,missingKey:0},
     socketLinks:[],tunnels:{seen:0,unparsed:0,exactLinked:0,transportUnlinked:0,ambiguousGraph:0,requestUnlinked:0},
     exactTunnelLinks:[],directControls:{},unparsedConnections:{},
     note:'Only observed same-generation exact TCP tuple (unique on both sides) can link accepted sockets. CONNECT attribution additionally requires explicit source_dependency graph, unique tunnel/URL_REQUEST candidate and exact target agreement. Browser annotations are version-pinned corroboration; no TLS payload inspection.'};
   const types=data?.constants?.logEventTypes;
-  if(!Array.isArray(data?.events)||!types||!Number.isInteger(types.TCP_CONNECT_ATTEMPT))return {...r,status:'UNSUPPORTED_FORMAT'};
-  const phaseEnd=data.constants.logEventPhase?.PHASE_END??2,offset=Number(data.constants.timeTickOffset);
+  if(!Array.isArray(data?.events)||!types||!Number.isInteger(types.TCP_CONNECT_ATTEMPT)&&!Number.isInteger(types.TCP_CONNECT))return {...r,status:'UNSUPPORTED_FORMAT'};
+  const phaseEnd=data.constants.logEventPhase?.PHASE_END??2,phaseBegin=data.constants.logEventPhase?.PHASE_BEGIN??1,offset=Number(data.constants.timeTickOffset);
   const time=e=>Number(e.time)+offset;
   const validTime=t=>Number.isFinite(t)&&(!Number.isFinite(launchMs)||t>=launchMs-2000)&&(!Number.isFinite(stopMs)||t<=stopMs+2000);
   const byType=new Map(Object.entries(types).map(([k,v])=>[v,k]));
-  const nodes=new Map(),edges=new Map(),requests=new Map(),annotations=new Map(),tunnels=[],sockets=[];
+  const edges=new Map(),requests=new Map(),annotations=new Map(),tunnels=[],sockets=[],activeConnect=new Map();
+  let connectGeneration=0;
   const bytes=new Map(),lifetimeEnd=new Map(),lifetimeStart=new Map();
   function link(a,b,t){if(!a||!b||a===b)return;for(const [x,y] of [[a,b],[b,a]]){let arr=edges.get(x);if(!arr)edges.set(x,arr=[]);arr.push({other:y,time:t});}}
   const ann=p=>p.traffic_annotation!==undefined&&p.traffic_annotation!==null&&Number.isInteger(Number(p.traffic_annotation))?Number(p.traffic_annotation):null;
@@ -56,17 +60,24 @@ function parseSocketNetLog(data,{observer,extensionId,controlURLs=new Map(),prox
   for(const e of data.events){
     const k=sid(e.source),p=e.params||{},t=time(e),name=byType.get(e.type);
     if(!k)continue;
-    if(name==='TCP_CONNECT_ATTEMPT'&&e.phase===phaseEnd){
-      r.tcpConnectAttempts++;
-      if(Number.isInteger(p.net_error)&&p.net_error!==0){r.tcpErrors++;continue;}
+    if(name==='TCP_CONNECT'&&e.phase===phaseBegin)activeConnect.set(k,++connectGeneration);
+    if((name==='TCP_CONNECT_ATTEMPT'||name==='TCP_CONNECT')&&e.phase===phaseEnd){
+      const attempt=name==='TCP_CONNECT_ATTEMPT',group=activeConnect.get(k)??null;
+      if(attempt)r.tcpConnectAttempts++;else{r.tcpConnectEndEvents++;activeConnect.delete(k);}
+      if((Number.isInteger(p.net_error)&&p.net_error!==0)||(Number.isInteger(p.os_error)&&p.os_error!==0)){increment(r,attempt?'tcpErrors':'tcpConnectErrors');continue;}
       const a=endpoint(p.local_address),b=endpoint(p.remote_address);
       const key=a&&b&&observer.socketTupleKey(a.ip,a.port,b.ip,b.port);
-      if(!key){r.tcpEndWithoutTuple++;continue;}
-      r.tcpSuccessWithTuple++;
+      if(!key){increment(r,attempt?'tcpEndWithoutTuple':'tcpConnectEndWithoutTuple');continue;}
       const addressClass=b.ip==='::1'||b.ip.startsWith('127.')?'loopback':'nonloopback';
+      // Actual Windows TCP_CONNECT_ATTEMPT success may have no pair; use end
+      // of outer TCP_CONNECT where implementation emits both endpoints. Merge
+      // only with one nested ATTEMPT observation witnessed in this same group.
+      const previous=!attempt&&group!==null?sockets.filter(x=>x.id===k&&x.key===key&&x.group===group&&x.attempt):[];
+      if(previous.length===1){previous[0].connectEndObserved=true;previous[0].t=Math.min(previous[0].t,t);r.tcpMergedPairObservations++;continue;}
+      r.tcpSuccessWithTuple++;
       increment(r.tcpTupleCategories,addressClass);
       increment(r.tcpTupleBoundaryCounts,!Number.isFinite(t)?'clock-unknown':Number.isFinite(cdpReadyMs)&&t<cdpReadyMs?'before-cdp-root-ready':Number.isFinite(closeRequestedMs)&&t>=closeRequestedMs?'after-close-request':'during-main-window');
-      sockets.push({id:k,key,t,end:lifetimeEnd.get(k),start:lifetimeStart.get(k),addressClass});
+      sockets.push({id:k,key,t,end:lifetimeEnd.get(k),start:lifetimeStart.get(k),addressClass,group,attempt,connectEndObserved:!attempt});
     }
     if(name==='URL_REQUEST_START_JOB'&&typeof p.url==='string'){
       const destination=schemeGroup(p.url),item={id:k,time:t,source:requestInitiator(p,extensionId),destination,
@@ -157,12 +168,16 @@ function parseSocketNetLog(data,{observer,extensionId,controlURLs=new Map(),prox
   return r;
 }
 async function readAndRemoveNetLog(file,opts){
+  let report;
   try{
     const stat=await fs.stat(file);
-    if(!stat.isFile()||stat.size>MAX_BYTES)return {status:'FILE_LIMIT_OR_NOT_REGULAR',socketCorrelation:{status:'BLOCKED'}};
-    const data=JSON.parse(await fs.readFile(file,'utf8'));
-    return {...parseNetLog(data,opts),socketCorrelation:parseSocketNetLog(data,opts)};
-  }catch{return {status:'UNAVAILABLE_OR_UNPARSEABLE',socketCorrelation:{status:'BLOCKED'}};}
-  finally{await fs.rm(file,{force:true,maxRetries:5,retryDelay:200}).catch(()=>{});}
+    if(!stat.isFile()||stat.size>MAX_BYTES)report={status:'FILE_LIMIT_OR_NOT_REGULAR',socketCorrelation:{status:'BLOCKED'}};
+    else{const data=JSON.parse(await fs.readFile(file,'utf8'));report={...parseNetLog(data,opts),socketCorrelation:parseSocketNetLog(data,opts)};}
+  }catch{report={status:'UNAVAILABLE_OR_UNPARSEABLE',socketCorrelation:{status:'BLOCKED'}};}
+  let cleanupVerified=false;
+  try{await fs.rm(file,{force:true,maxRetries:5,retryDelay:200});try{await fs.lstat(file);}catch(e){if(e.code==='ENOENT')cleanupVerified=true;}}
+  catch{} // do not export raw path or error text
+  if(!cleanupVerified&&report.status==='PARSED')report.status='PARSED_CLEANUP_UNVERIFIED';
+  return {...report,cleanupVerified,rawCleanup:cleanupVerified?'ABSENCE_VERIFIED':'UNVERIFIED'};
 }
 module.exports={parseSocketNetLog,readAndRemoveNetLog,endpoint,browserAnnotation};

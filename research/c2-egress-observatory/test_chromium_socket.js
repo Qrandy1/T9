@@ -3,7 +3,7 @@ const {test}=require('node:test');const assert=require('node:assert/strict');
 const http=require('node:http'),net=require('node:net');
 const {setTimeout:wait}=require('node:timers/promises');
 const {startObserver,tupleKey,canonicalIP,classifyConnection}=require('./observer');
-const {endpoint,parseSocketNetLog,browserAnnotation}=require('./chromium_socket_netlog');
+const {endpoint,parseSocketNetLog,browserAnnotation,readAndRemoveNetLog}=require('./chromium_socket_netlog');
 const {browserArgs}=require('./chromium_network');
 const K=Buffer.alloc(32,5), socketTupleKey=(a,p,b,q)=>tupleKey(K,'tcp',a,p,b,q);
 const fixtureObserver={socketTupleKey,keyForUrl:u=>new URL(u).hostname==='synthetic.invalid'?'target':'other'};
@@ -51,7 +51,7 @@ test('only test-specific direct control bypass port may be added, old implicit l
   assert(browserArgs(o,'unchanged',false).includes('--proxy-bypass-list=<-loopback>'));
   assert.throws(()=>browserArgs({...o,directPort:'*'},'test-only',true));
 });
-const names={TCP_CONNECT_ATTEMPT:1,URL_REQUEST_START_JOB:2,REQUEST_ALIVE:3,BOUND:4,HTTP_TRANSACTION_SEND_TUNNEL_HEADERS:5,SOCKET_BYTES_SENT:6,SOCKET_ALIVE:7};
+const names={TCP_CONNECT_ATTEMPT:1,URL_REQUEST_START_JOB:2,REQUEST_ALIVE:3,BOUND:4,HTTP_TRANSACTION_SEND_TUNNEL_HEADERS:5,SOCKET_BYTES_SENT:6,SOCKET_ALIVE:7,TCP_CONNECT:8};
 const ss=(id,type)=>({id,type}),sock=ss(2,2),url=ss(1,1),tunnel=ss(3,3);
 const ev=(type,source,t,params={},phase=0)=>({type,source,time:String(t),params,phase});
 const key=socketTupleKey('127.0.0.1',40000,'127.0.0.1',3456);
@@ -88,4 +88,21 @@ test('direct control uses receiver tuple and explicitly bound request; no proxy 
   const o=opts();o.connections=[{...conn(),kind:'direct-fixture'}];o.proxyEvents=[];o.serverEvents=[{connectionId:9,clientSocketKey:key,directEndpoint:true,completed:true,matchedControl:'direct',method:'GET',linkedProxyEvent:null}];o.controlURLs=new Map([['http://127.0.0.1:3456/control','direct']]);
   let r=parseSocketNetLog(b,o);assert.equal(r.directControls.direct.exactRequestSocketLinks,1);assert.equal(r.directControls.direct.source,'extension-origin');
   b.events.pop();r=parseSocketNetLog(b,o);assert.equal(r.directControls.direct.exactRequestSocketLinks,0);assert.equal(r.directControls.direct.exactTcpSocketLinks,1);
+});
+
+test('Windows outer TCP_CONNECT END contains address pair when nested ATTEMPT success is empty; explicit group deduplicates both forms',()=>{
+  const b=base();b.events.splice(3,1,ev(8,sock,3,{},1),ev(1,sock,3,{},1),ev(1,sock,4,{},2),ev(8,sock,4,{local_address:'127.0.0.1:40000',remote_address:'127.0.0.1:3456'},2));
+  let r=parseSocketNetLog(b,opts());assert.equal(r.tcpConnectAttempts,1);assert.equal(r.tcpConnectEndEvents,1);assert.equal(r.tcpEndWithoutTuple,1);assert.equal(r.connections.matchedUnique,1);assert.equal(r.exactTunnelLinks.length,1);
+  b.events[5].params={local_address:'127.0.0.1:40000',remote_address:'127.0.0.1:3456'};
+  r=parseSocketNetLog(b,opts());assert.equal(r.tcpMergedPairObservations,1);assert.equal(r.tcpSuccessWithTuple,1);assert.equal(r.exactTunnelLinks.length,1);
+  b.events.push(ev(8,sock,12,{},1),ev(1,sock,13,{local_address:'127.0.0.1:40000',remote_address:'127.0.0.1:3456'},2),ev(8,sock,14,{local_address:'127.0.0.1:40000',remote_address:'127.0.0.1:3456'},2));
+  r=parseSocketNetLog(b,opts());assert.equal(r.tcpSuccessWithTuple,2);assert.equal(r.exactTunnelLinks.length,0);
+});
+
+test('temporary raw NetLog absence verified; a directory at its path cannot be falsely reported removed',async()=>{
+  const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');const d=await fs.mkdtemp(path.join(os.tmpdir(),'t9-netlog-unit-'));
+  try{const p=path.join(d,'log.json');await fs.writeFile(p,JSON.stringify(base()));
+    const ok=await readAndRemoveNetLog(p,opts());assert.equal(ok.cleanupVerified,true);assert.equal(ok.rawCleanup,'ABSENCE_VERIFIED');await assert.rejects(fs.lstat(p),e=>e.code==='ENOENT');
+    const wrong=path.join(d,'not-file');await fs.mkdir(wrong);const bad=await readAndRemoveNetLog(wrong,opts());assert.equal(bad.cleanupVerified,false);assert.equal(bad.rawCleanup,'UNVERIFIED');assert((await fs.stat(wrong)).isDirectory());
+  }finally{await fs.rm(d,{recursive:true,force:true});}
 });

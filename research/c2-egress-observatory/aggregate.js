@@ -81,7 +81,17 @@ function bindingProjection(before,after){
 }
 function chromeLane(r,o){if(!r)return null;
   const aliases={ordinary:'page',worker:'background',options:'options',content:'content',webframe:'frame',renderer:'renderer'};
-  const controls=list(r.controlEvidence).filter(c=>!c.direct&&!String(c.id).includes('-cycle')).map(c=>{const [generation,kind]=String(c.id||'').split('-');return {generation,source:aliases[kind],linked:c.independentlyObserved===true&&c.netlog?.calibratedProxyReceipts>0};});
+  const expectedSources={ordinary:'ordinary-page',worker:'extension-worker',options:'extension-page',content:'extension-content',webframe:'ordinary-page',renderer:'extension-iframe'};
+  const controlPrerequisites=r.requiredControlPass===true&&r.additionalControlPass===true&&r.controlRestartProof===true&&r.controlBrowserPidChanged===true;
+  const runtimeRestart=r.runtimeRestartProof===true&&r.runtimeBrowserPidChanged===true;
+  const controls=list(r.controlEvidence).filter(c=>!c.direct&&!String(c.id).includes('-cycle')).map(c=>{
+    const id=/^(before|after)-(ordinary|worker|options|content|webframe|renderer)$/.exec(String(c.id||''));
+    const generation=id?.[1]??null,kind=id?.[2],expectedPhase='controls-'+generation;
+    // Content isolated-world control is proven by CDP; NetLog's principal
+    // is ordinary-loopback here, not evidence that arbitrary content is ordinary.
+    const netlogOrigin=['ordinary','webframe','content'].includes(kind)?'ordinary-loopback-origin':'extension-origin';
+    return {generation,source:aliases[kind]??null,linked:!!id&&controlPrerequisites&&c.expectedSource===expectedSources[kind]&&c.expectedPhase===expectedPhase&&c.netlog?.generation===expectedPhase&&c.independentlyObserved===true&&c.netlog?.calibratedProxyReceipts>0&&c.netlog?.sources?.[netlogOrigin]>0};
+  });
   const etw=etwCorrelation(r,o);const browserFlows=list(o?.flows).filter(f=>browserRole(f.role)&&f.generation!==null);
   const flowCounts={};for(const f of browserFlows){const key=`${f.protocol}/${f.destinationClass}/${f.portClass}`;flowCounts[key]=(flowCounts[key]||0)+1;}
   const os={status:o?.status,ownedTreeVerified:o?.started===true&&etw.browserGenerations.allObservedStopped===true&&o.coverage?.processLimitLoss===0&&o.coverage?.missingStops===0&&o.coverage?.ownedParentOutsideKnownLifetime===0&&o.coverage?.reusedPidMissingStop===0,
@@ -96,22 +106,26 @@ function chromeLane(r,o){if(!r)return null;
   const network={t9External:maxKnown(r.runtimeExternalExtensionCDP,r.runtimeNetlogExtensionExternal,r.runtimeExactSocketTunnelExtension),
     // Raw CONNECT unknown is preserved, rather than subtracting annotation-only
     // or partial exact links from the count. Exact resolved links reported separately.
-    unattributed:maxKnown(r.runtimeProxyUnattributed,r.runtimeNetlogUnknownExternal,r.runtimeExternalUnknownCDP),unparsed:n(r.runtimeUnparsedProxyConnections),markerHits:n(r.runtimeMarkerOnAnyObservedRequest),
-    lost:maxKnown(r.runtimeTargetAttachFailures,r.runtimeTargetNetworkFailures,r.runtimeProxyParserErrors),preAttachCovered:false,postWorkerCovered:false};
+    unattributed:maxKnown(r.runtimeProxyUnattributed,r.runtimeNetlogUnknownExternal,r.runtimeExternalUnknownCDP,r.runtimeUnrecognizedLoopbackPaths),unparsed:n(r.runtimeUnparsedProxyConnections),markerHits:n(r.runtimeMarkerOnAnyObservedRequest),
+    lost:maxKnown(r.runtimeTargetAttachFailures,r.runtimeTargetNetworkFailures,r.runtimeProxyParserErrors,runtimeRestart?0:null,r.netlogCleanupAllVerified===true&&r.tempCleanupVerified===true?0:null),preAttachCovered:false,postWorkerCovered:false};
   return {browser:'Chromium',started:list(r.cdpGenerations).length>0,controls,runtimeRows:r.scenarios,baselineRows:r.baselineScenarios,network,os,
-    details:{browserStatus:r.status,packageUnchanged:r.distribution?.unchanged===true,rawProxyUnknown:n(r.runtimeProxyUnattributed),netlogUnknown:n(r.runtimeNetlogUnknownExternal),exactSocketTunnelLinks:n(r.runtimeExactSocketTunnelLinks),exactSocketAnnotationLinks:n(r.runtimeExactSocketTunnelBrowserAnnotation),workerCyclePass:r.workerCyclePass===true,workerCycleControls:list(r.workerCycleControls).map(c=>({generation:c.generation??null,stopped:c.stopped===true,woke:c.woke===true,newTarget:c.newTarget===true,reason:c.reason??null})),unparsedConnections:r.runtimeUnparsedConnectionsDetailed||{},etw,flowCounts}};
+    details:{browserStatus:r.status,packageUnchanged:r.distribution?.unchanged===true,rawProxyUnknown:n(r.runtimeProxyUnattributed),netlogUnknown:n(r.runtimeNetlogUnknownExternal),exactSocketTunnelLinks:n(r.runtimeExactSocketTunnelLinks),exactSocketAnnotationLinks:n(r.runtimeExactSocketTunnelBrowserAnnotation),workerCyclePass:r.workerCyclePass===true,controlPrerequisites,runtimeRestart,netlogCleanupAllVerified:r.netlogCleanupAllVerified===true,tempCleanupVerified:r.tempCleanupVerified===true,workerLifecycle:list(r.controls).map(c=>({generation:c.generation??null,stopped:c.workerCycle?.stopped===true,woke:c.workerCycle?.woke===true,newTarget:c.workerCycle?.newTarget===true,reason:c.workerCycle?.reason??null})),workerCycleControls:list(r.workerCycleControls).map(c=>({id:c.id??null,expectedSource:c.expectedSource??null,expectedPhase:c.expectedPhase??null,direct:c.direct===true,execution:c.execution===true,passed:c.passed===true})),unparsedConnections:r.runtimeUnparsedConnectionsDetailed||{},etw,flowCounts}};
 }
 function firefoxLane(r,o){if(!r)return null;
   const sources={page:'page',background:'background',options:'options',content:'content',frameContent:'frame',extensionIframe:'renderer'};
-  const controls=list(r.controls).map(c=>({generation:String(c.id).startsWith('control-initial-')?'before':'after',source:sources[c.expectedSource],linked:c.observedViaProxy===true&&c.directOrUnlinkedReceipts===0&&c.nativeExpectedObserved===true}));
-  const runtime=list(r.runs).filter(x=>x.kind==='unmodified-runtime'),baseline=list(r.runs).filter(x=>x.kind==='no-extension-reference');
+  const controlPrerequisites=r.proxyNativeControlsComplete===true&&r.restarts===true;
+  const controls=list(r.controls).map(c=>{const id=/^control-(initial|restart)-(page|background|options|content|frameContent|extensionIframe)$/.exec(String(c.id||''));
+    return {generation:id?id[1]==='initial'?'before':'after':null,source:id?sources[id[2]]:null,linked:!!id&&controlPrerequisites&&c.expectedSource===id[2]&&c.expectedPhase===`control-${id[1]}-installed`&&c.observedViaProxy===true&&c.directOrUnlinkedReceipts===0&&c.nativeExpectedObserved===true};});
+  const runs=list(r.runs),runtime=runs.filter(x=>x.kind==='unmodified-runtime'),baseline=runs.filter(x=>x.kind==='no-extension-reference');
+  const nativeLoss=runs.length===6?maxKnown(...runs.flatMap(x=>[x.native?.errorCount,x.native?.overflow,x.native?.activity?.errorCount,x.native?.activity?.overflow])):null;
+  const coverageLoss=nativeLoss>0?nativeLoss:r.nativeCoverage===true&&r.nativeActivityCoverage===true&&r.restarts===true&&nativeLoss===0?0:null;
   const osControls=list(o?.control_matches),direct=list(r.exactCorrelation?.directControls);
   const exact=id=>direct.some(c=>c.id===id&&c.exactDirectNative===true)&&osControls.some(c=>c.id===id&&c.match==='OBSERVED_EXACT_OWNED_TUPLE');
   const ids=['control-initial-direct-page','control-restart-direct-page','control-initial-direct-background','control-restart-direct-background'];
   const os={status:o?.status,ownedTreeVerified:false,launchThroughShutdown:false,tcp:osControls.some(c=>c.match==='OBSERVED_EXACT_OWNED_TUPLE'&&c.protocol==='TCP'),udp:false,dns:false,directBypass:ids.slice(0,2).every(exact),bgBypass:ids.slice(2).every(exact),lost:null,unknown:null,unparsed:n(o?.malformed_or_missing_control_sidecar_count)};
-  const network={t9External:n(r.externalNativeChannels?.extension),unattributed:maxKnown(r.proxyRuntime?.externalUnattributed,r.externalNativeChannels?.unknown),unparsed:n(r.proxyRuntime?.unparsedConnections),markerHits:n(r.registeredMarkerRuntimeProxyHits),lost:r.nativeCoverage===true?0:null,preAttachCovered:false,postWorkerCovered:false};
+  const network={t9External:n(r.externalNativeChannels?.extension),unattributed:maxKnown(r.proxyRuntime?.externalUnattributed,r.externalNativeChannels?.unknown,r.proxyRuntime?.unknown,r.proxyRuntime?.unregisteredLoopback,r.proxyRuntime?.unrecognizedLoopbackRoutes,r.proxyRuntime?.directOrUnlinkedReceipts),unparsed:n(r.proxyRuntime?.unparsedConnections),markerHits:n(r.registeredMarkerRuntimeProxyHits),lost:coverageLoss,preAttachCovered:false,postWorkerCovered:false};
   return {browser:'Firefox',started:list(r.runs).length>0,controls,runtimeRows:runtime.flatMap(x=>list(x.actions)),baselineRows:baseline.flatMap(x=>list(x.actions)),network,os,
-    details:{browserStatus:r.networkStatus,packageUnchanged:r.unchangedRuntime===true,rawProxyUnknown:n(r.proxyRuntime?.externalUnattributed),nativeChannels:r.externalNativeChannels,exactCorrelationCounts:r.exactCorrelation?.summary||{},directControls:direct,osControlMatches:osControls,osSnapshotClasses:o?.distinct_owned_socket_tuples_by_role_protocol_scope_state||{},osSamplingGapMs:o?.max_sample_start_gap_ms??null}};
+    details:{browserStatus:r.networkStatus,packageUnchanged:r.unchangedRuntime===true,rawProxyUnknown:n(r.proxyRuntime?.externalUnattributed),proxyUnknownClasses:{unknown:n(r.proxyRuntime?.unknown),unregisteredLoopback:n(r.proxyRuntime?.unregisteredLoopback),unrecognizedLoopbackRoutes:n(r.proxyRuntime?.unrecognizedLoopbackRoutes),directOrUnlinkedReceipts:n(r.proxyRuntime?.directOrUnlinkedReceipts)},nativeCoverage:r.nativeCoverage===true,nativeActivityCoverage:r.nativeActivityCoverage===true,controlPrerequisites,nativeLoss,baselineActionsComplete:r.baselineActionsComplete===true,nativeChannels:r.externalNativeChannels,exactCorrelationCounts:r.exactCorrelation?.summary||{},directControls:direct,osControlMatches:osControls,osSnapshotClasses:o?.distinct_owned_socket_tuples_by_role_protocol_scope_state||{},osSamplingGapMs:o?.max_sample_start_gap_ms??null}};
 }
 function summarize({before,after,chrome,windows,firefox,linux}){
   const runtimeBinding=bindingProjection(before,after),lanes=[chromeLane(chrome,windows),firefoxLane(firefox,linux)].filter(Boolean);

@@ -9,3 +9,20 @@ test('exact TCP match missing dependency is not tunnel source attribution',()=>{
 test('missing reports remain BLOCKED, never green',()=>assert.equal(summarize({}).status,'BLOCKED'));
 
 test('duplicate process identity or missing stop proof remains ambiguous/lifecycle unverified',()=>{for(const modify of [({os})=>os.processes.push({...os.processes[0]}),({os})=>delete os.processes[0].stopMs,({os})=>os.flows.push({...os.flows[0],role:'test-host'})]){const v=fixture();modify(v);assert.equal(etwCorrelation(v.chrome,v.os).matchedSockets,0);}});
+
+test('Firefox activity loss, unknown proxy classes, strict old phase and restart evidence',()=>{
+  const {firefoxLane}=require('./aggregate');
+  const run=()=>({native:{errorCount:0,overflow:0,activity:{errorCount:0,overflow:0}}});
+  const r={nativeCoverage:true,nativeActivityCoverage:true,restarts:true,proxyNativeControlsComplete:true,runs:Array.from({length:6},run),externalNativeChannels:{extension:0,unknown:0},proxyRuntime:{externalUnattributed:0,unknown:5,unregisteredLoopback:2,unrecognizedLoopbackRoutes:0,directOrUnlinkedReceipts:0,unparsedConnections:0},controls:[{id:'control-initial-page',expectedSource:'page',expectedPhase:'control-initial-installed',observedViaProxy:true,directOrUnlinkedReceipts:0,nativeExpectedObserved:true}]};
+  let lane=firefoxLane(r,null);assert.equal(lane.network.unattributed,5);assert.equal(lane.network.lost,0);assert.equal(lane.controls[0].linked,true);
+  r.runs[1].native.activity.overflow=3;assert.equal(firefoxLane(r,null).network.lost,3);
+  r.runs[1].native.activity.overflow=0;r.nativeActivityCoverage=false;assert.equal(firefoxLane(r,null).network.lost,null);
+  r.controls[0].id='bad-restart-page';assert.equal(firefoxLane(r,null).controls[0].linked,false);r.controls[0].id='control-initial-page';r.controls[0].expectedPhase='control-restart-installed';assert.equal(firefoxLane(r,null).controls[0].linked,false);
+  r.controls[0].expectedPhase='control-initial-installed';r.restarts=false;assert.equal(firefoxLane(r,null).controls[0].linked,false);
+});
+test('Chromium strict phase/source + restart and lifecycle/endpoint records stay separate',()=>{
+  const {chromeLane}=require('./aggregate');const c={id:'before-content',expectedSource:'extension-content',expectedPhase:'controls-before',independentlyObserved:true,netlog:{generation:'controls-before',calibratedProxyReceipts:1,sources:{'ordinary-loopback-origin':1}}};
+  const r={requiredControlPass:true,additionalControlPass:true,controlRestartProof:true,controlBrowserPidChanged:true,runtimeRestartProof:true,runtimeBrowserPidChanged:true,controlEvidence:[c],controls:[{generation:'before',workerCycle:{stopped:true,woke:true,newTarget:true}}],workerCycleControls:[{id:'before-cycleworker',passed:true,execution:true}],runtimeTargetAttachFailures:0,runtimeTargetNetworkFailures:0,runtimeProxyParserErrors:0,netlogCleanupAllVerified:true,tempCleanupVerified:true};
+  let lane=chromeLane(r,null);assert.equal(lane.controls[0].linked,true);assert.equal(lane.details.workerLifecycle[0].newTarget,true);assert.equal(lane.details.workerCycleControls[0].passed,true);assert.equal(lane.details.workerCycleControls[0].id,'before-cycleworker');assert.equal(lane.network.lost,0);
+  c.netlog.generation='controls-after';assert.equal(chromeLane(r,null).controls[0].linked,false);c.netlog.generation='controls-before';c.expectedPhase='controls-after';assert.equal(chromeLane(r,null).controls[0].linked,false);c.expectedPhase='controls-before';r.controlRestartProof=false;assert.equal(chromeLane(r,null).controls[0].linked,false);r.netlogCleanupAllVerified=false;assert.equal(chromeLane(r,null).network.lost,null);r.netlogCleanupAllVerified=true;r.runtimeBrowserPidChanged=false;assert.equal(chromeLane(r,null).network.lost,null);
+});
