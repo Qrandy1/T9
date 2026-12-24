@@ -11,6 +11,7 @@ const {setTimeout:wait}=require('node:timers/promises');
 const {chromium}=require('playwright');
 const {startObserver}=require('./observer');
 const {startChromiumCDP}=require('./chromium_cdp');
+const {readAndRemoveNetLog}=require('./chromium_netlog');
 const {configureFixture,runScenarios}=require('./scenarios');
 
 const ROOT=path.resolve(__dirname,'../..');
@@ -31,7 +32,7 @@ async function files(dir,rel=''){
 }
 async function until(fn,label,timeout=20000){
   const end=Date.now()+timeout;
-  do {const r=await fn().catch(()=>null);if(r)return r;await wait(100);} while(Date.now()<end);
+  do {const r=await Promise.resolve().then(fn).catch(()=>null);if(r)return r;await wait(100);} while(Date.now()<end);
   throw Error('Timed out: '+label);
 }
 function safeError(e){
@@ -91,11 +92,14 @@ function browserArgs(observer,dir){
     ...(dir?['--disable-extensions-except='+dir,'--load-extension='+dir]:['--disable-extensions']),
   ];
 }
-async function launch(profile,dir,observer,plan,phase,origins){
+async function launch(profile,dir,observer,plan,phase,origins,observerOriginMs){
   // Same proven bundled Chromium persistent-context launch mode as A3 CI.
   // Never branded Chrome or an existing user profile.
+  const netLogFile=profile+'-netlog.json',launchMs=Date.now();
+  // Default capture mode only; raw NetLog is local temp and deleted immediately
+  // after parse. Never enable IncludeSensitive/Everything or upload raw bytes.
   const context=await chromium.launchPersistentContext(profile,{
-    headless:false,acceptDownloads:true,args:browserArgs(observer,dir)
+    headless:false,acceptDownloads:true,args:[...browserArgs(observer,dir),'--log-net-log='+netLogFile]
   });
   let cdp;
   try{
@@ -103,7 +107,7 @@ async function launch(profile,dir,observer,plan,phase,origins){
     const worker=dir?await currentWorker(context):null;
     const extId=worker?new URL(worker.url()).hostname:null;
     if(extId)cdp.setExtensionId(extId);
-    return {context,cdp,extId,worker,version:context.browser().version()};
+    return {context,cdp,extId,worker,version:context.browser().version(),netLogFile,launchMs,observer,observerOriginMs,controlURLs:plan.lookup};
   }catch(e){if(cdp)await cdp.close().catch(()=>{});await context.close().catch(()=>{});throw e;}
 }
 async function stop(run,records,generation){
@@ -111,7 +115,15 @@ async function stop(run,records,generation){
   // Keep the deny proxy active through browser shutdown. Closing browser first
   // lets CDP record last live target events, then snapshot and detach safely.
   await run.context.close().catch(()=>{});
-  records.push({generation,version:run.version,...run.cdp.report()});
+  const stopMs=Date.now();
+  const proxyEvents=run.observer.getReport().proxy.events.filter(e=>{
+    const t=run.observerOriginMs+e.elapsedMs;return t>=run.launchMs-100&&t<=stopMs+100;
+  });
+  const netlog=await readAndRemoveNetLog(run.netLogFile,{
+    observer:run.observer,extensionId:run.extId,controlURLs:run.controlURLs,launchMs:run.launchMs,
+    stopMs,observerOriginMs:run.observerOriginMs,proxyEvents
+  });
+  records.push({generation,version:run.version,...run.cdp.report(),netlog});
   await run.cdp.close().catch(()=>{});
 }
 async function fetchProbe(page,url){
@@ -296,7 +308,7 @@ async function main(){
     const st=await fs.stat(executable).catch(()=>null);
     if(!st?.isFile()){report.status='BLOCKED';report.errors.push({phase:'launch',reason:'Pinned bundled Chromium executable absent'});return report;}
     tmp=await fs.mkdtemp(path.join(os.tmpdir(),'t9-c2-chromium-'));
-    o=await startObserver();
+    const observerOriginMs=Date.now();o=await startObserver();
     const base=configureFixture(o),origin=new URL(base).origin;
     const alternate='http://localhost:'+o.loopbackPort;
     const plan=createControlPlan(o);
@@ -314,7 +326,7 @@ async function main(){
     // when destination keys recur; cannot reassign unknown production events.
     setPhase('browser-only-baseline');
     try{
-      run=await launch(path.join(tmp,'browser-only-profile'),null,o,plan,()=>phase,origins);
+      run=await launch(path.join(tmp,'browser-only-profile'),null,o,plan,()=>phase,origins,observerOriginMs);
       const page=await run.context.newPage();await page.goto(o.url('/chromium-empty'));await wait(2000);await page.close();
       report.browserOnly={completed:true,extensionWorkerTargets:run.context.serviceWorkers().filter(w=>w.url().startsWith('chrome-extension:')).length};
     }catch(e){report.errors.push({phase,reason:safeError(e)});}
@@ -324,14 +336,14 @@ async function main(){
     for(const generation of ['before','after']){
       setPhase('controls-'+generation);
       try{
-        run=await launch(controlProfile,controlDir,o,plan,()=>phase,origins);
+        run=await launch(controlProfile,controlDir,o,plan,()=>phase,origins,observerOriginMs);
         await phaseControls(run,plan,generation,o,controlRecords);
       }catch(e){report.errors.push({phase,reason:safeError(e)});}
       finally{if(run)await stop(run,report.cdpGenerations,'controls-'+generation);run=null;}
     }
     setPhase('runtime-private-setup');
     try{
-      run=await launch(mainProfile,DIST,o,plan,()=>phase,origins);
+      run=await launch(mainProfile,DIST,o,plan,()=>phase,origins,observerOriginMs);
       report.privatePermissionSet=await allowPrivate(run);
     }catch(e){report.errors.push({phase,reason:safeError(e)});}
     finally{if(run)await stop(run,report.cdpGenerations,'runtime-private-setup');run=null;}
@@ -339,7 +351,7 @@ async function main(){
     for(const generation of ['main','restart']){
       setPhase('runtime-'+generation+'-bootstrap');
       try{
-        run=await launch(mainProfile,DIST,o,plan,()=>phase,origins);
+        run=await launch(mainProfile,DIST,o,plan,()=>phase,origins,observerOriginMs);
         const t=await run.cdp.waitTarget(x=>x.type==='service_worker'&&x.url===run.worker.url(),'runtime worker');
         const restartProof=generation==='restart'&&mainClosed&&prevExt===run.extId&&mainWorkerId!==t.info.targetId;
         if(generation==='main'){prevExt=run.extId;mainWorkerId=t.info.targetId;}
@@ -353,6 +365,11 @@ async function main(){
     assert.deepEqual(await files(DIST),before,'untouched distribution byte identity');
     report.distribution.unchanged=true;
     report.cdp=aggregateCDP(report.cdpGenerations,controlRecords);
+    const netlogGenerations=report.cdpGenerations.map(r=>({generation:r.generation,...r.netlog}));
+    report.netlogGenerations=netlogGenerations;
+    const netlogControls={};
+    for(const g of netlogGenerations)for(const [id,c] of Object.entries(g.controls||{}))netlogControls[id]={...c,generation:g.generation};
+    report.netlogControls=netlogControls;
     const observed=o.getReport();
     report.observer=observed;
     report.controlRestartProof=controlRecords.length===2&&controlRecords[0].workerTarget!==controlRecords[1].workerTarget;
@@ -364,6 +381,7 @@ async function main(){
       const d=report.cdp.control[c.id]||{events:0,sources:{},targetTypes:{},phaseSources:{}};
       const execution=controlRecords.find(x=>c.id.startsWith(x.generation+'-'))?.executed[c.id.split('-').slice(1).join('-')]===true;
       return {...c,execution,cdp:d,expectedCDPSourceSeen:!!d.phaseSources[c.expectedPhase+'/'+c.expectedSource],
+        netlog:netlogControls[c.id]||null,
         independentlyObserved:execution&&c.observedViaProxy&&!!d.phaseSources[c.expectedPhase+'/'+c.expectedSource]};
     });
     const essential=new Set(['ordinary','worker','options']);
@@ -384,13 +402,35 @@ async function main(){
     const failures=report.scenarios.filter(s=>s.status!=='PASS');
     report.scenarioCounts=Object.fromEntries(['PASS','FAIL','BLOCKED'].map(k=>[k,report.scenarios.filter(s=>s.status===k).length]));
     const runtimeGenerations=report.cdpGenerations.filter(r=>r.generation.startsWith('runtime-'));
+    const runtimeNetlogs=runtimeGenerations.map(r=>r.netlog||{});
+    const netSum=(prefix)=>runtimeNetlogs.reduce((n,r)=>n+Object.entries(r.externalRequests||{}).reduce((a,[k,v])=>a+(k.startsWith(prefix+'/')?v:0),0),0);
+    report.runtimeNetlogExtensionExternal=netSum('extension-origin');
+    report.runtimeNetlogBrowserUIExternal=netSum('browser-ui-origin');
+    report.runtimeNetlogUnknownExternal=netSum('unknown')+netSum('ordinary-loopback-origin');
+    const mandatoryNetlogControls=report.controlEvidence.filter(c=>essential.has(c.id.split('-')[1]));
+    report.netlogEssentialControlPass=mandatoryNetlogControls.length===6&&mandatoryNetlogControls.every(c=>{
+      const expected=c.expectedSource==='ordinary-page'?'ordinary-loopback-origin':'extension-origin';
+      return c.netlog?.calibratedProxyReceipts>0&&!!c.netlog?.sources[expected];
+    });
+    const runtimeExternalProxyIds=new Set(observed.proxy.events.filter(e=>e.phase.startsWith('runtime-')&&e.category==='external-destination-unattributed').map(e=>e.seq));
+    const provedLinks=runtimeNetlogs.flatMap(r=>r.linkedProxyEvents||[]).filter(x=>x.explicitDependency&&runtimeExternalProxyIds.has(x.proxyEventId)&&['extension-origin','browser-ui-origin'].includes(x.source));
+    const repeatedLinkIds=new Set(provedLinks.filter((x,i,a)=>a.findIndex(y=>y.proxyEventId===x.proxyEventId)!==i).map(x=>x.proxyEventId));
+    const definiteLinks=provedLinks.filter(x=>!repeatedLinkIds.has(x.proxyEventId));
+    report.runtimeProxyNetlogLinkedBrowser=definiteLinks.filter(x=>x.source==='browser-ui-origin').length;
+    report.runtimeProxyNetlogLinkedExtension=definiteLinks.filter(x=>x.source==='extension-origin').length;
+    report.runtimeProxyStillUnknown=report.runtimeProxyUnattributed-(report.netlogEssentialControlPass?report.runtimeProxyNetlogLinkedBrowser+report.runtimeProxyNetlogLinkedExtension:0);
+    // Browser-only same destination AND numeric annotation is corroboration,
+    // never origin evidence and never used to subtract unknown transports.
+    const baseline=netlogGenerations.find(r=>r.generation==='browser-only-baseline')?.externalRequests||{};
+    const baselinePairs=new Set(Object.keys(baseline).map(k=>k.split('/').slice(1).join('/')).filter(k=>!k.endsWith('/no-annotation')));
+    report.runtimeNetlogBaselineCorroborated=runtimeNetlogs.reduce((n,r)=>n+Object.entries(r.externalRequests||{}).reduce((m,[k,v])=>m+(baselinePairs.has(k.split('/').slice(1).join('/'))?v:0),0),0);
     const sumTargetFailures=key=>runtimeGenerations.reduce((n,r)=>n+Object.entries(r[key]||{}).reduce((a,[type,v])=>a+(['page','iframe','service_worker','background_page'].includes(type)?v:0),0),0);
     report.runtimeTargetAttachFailures=sumTargetFailures('attachFailures');
     report.runtimeTargetNetworkFailures=sumTargetFailures('networkFailures');
-    report.status=!report.cdpGenerations.length?'BLOCKED':report.runtimeExternalExtensionCDP>0?'FAIL_EXTERNAL_EXTENSION':
+    report.status=!report.cdpGenerations.length?'BLOCKED':report.runtimeExternalExtensionCDP>0||report.runtimeNetlogExtensionExternal>0||report.runtimeProxyNetlogLinkedExtension>0?'FAIL_EXTERNAL_EXTENSION':
       report.runtimeMarkerOnExternalProxy>0?'FAIL_EXTERNAL_MARKER_ATTEMPT_UNATTRIBUTED':
       !report.requiredControlPass||!report.additionalControlPass||!report.runtimeRestartProof||!report.scenarios.length||
-      failures.length||report.errors.length||report.runtimeExternalUnknownCDP||report.runtimeProxyUnattributed||
+      failures.length||report.errors.length||report.runtimeExternalUnknownCDP||report.runtimeProxyStillUnknown||report.runtimeNetlogUnknownExternal||
       report.runtimeMarkerOnAnyObservedRequest||report.runtimeUnrecognizedLoopbackPaths||report.runtimeProxyParserErrors||report.runtimeUnparsedProxyConnections||
       report.runtimeTargetAttachFailures||report.runtimeTargetNetworkFailures?'INCOMPLETE':'PASS_PROXY_AND_CDP_SCOPE';
   }catch(e){
@@ -410,11 +450,12 @@ if(require.main===module)main().then(async r=>{
   // raw browser protocol or console dumps. CI retains even incomplete evidence.
   const summary={...r,observer:r.observer?{controls:r.observer.controls,markerMatchCounts:r.observer.markerMatchCounts,proxy:{counts:r.observer.proxy.counts,endpointCounts:r.observer.proxy.endpointCounts,acceptedConnections:r.observer.proxy.acceptedConnections,unparsedConnections:r.observer.proxy.unparsedConnections,parserErrors:r.observer.proxy.parserErrors},loopbackServer:{counts:r.observer.loopbackServer.counts,endpointCounts:r.observer.loopbackServer.endpointCounts}}:null};
   // Separate log lines avoid runner truncation of one enormous JSON record.
-  console.log('[C2-CHROMIUM-SUMMARY] '+JSON.stringify({...summary,scenarios:undefined,cdpGenerations:undefined,observer:undefined,cdp:undefined,controlEvidence:undefined}));
+  console.log('[C2-CHROMIUM-SUMMARY] '+JSON.stringify({...summary,scenarios:undefined,cdpGenerations:undefined,netlogGenerations:undefined,netlogControls:undefined,observer:undefined,cdp:undefined,controlEvidence:undefined}));
   console.log('[C2-CHROMIUM-CONTROLS] '+JSON.stringify(r.controlEvidence||[]));
   console.log('[C2-CHROMIUM-SCENARIOS] '+JSON.stringify(r.scenarios||[]));
   console.log('[C2-CHROMIUM-CDP] '+JSON.stringify(r.cdp||{}));
+  console.log('[C2-CHROMIUM-NETLOG] '+JSON.stringify(r.netlogGenerations||[]));
   console.log('[C2-CHROMIUM-PROXY] '+JSON.stringify(summary.observer||{}));
   process.exitCode=r.status==='PASS_PROXY_AND_CDP_SCOPE'?0:1;
 }).catch(e=>{console.error('[C2-CHROMIUM-FATAL] '+safeError(e));process.exitCode=1;});
-module.exports={browserArgs,keyboardKey,controlCopy,createControlPlan,aggregateCDP};
+module.exports={browserArgs,keyboardKey,controlCopy,createControlPlan,aggregateCDP,until};

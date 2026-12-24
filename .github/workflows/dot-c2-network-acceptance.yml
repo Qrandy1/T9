@@ -7,6 +7,7 @@ on:
       - .github/workflows/dot-c2-network-acceptance.yml
       - research/c2-network-acceptance/chromium_network.js
       - research/c2-network-acceptance/chromium_cdp.js
+      - research/c2-network-acceptance/chromium_netlog.js
       - research/c2-network-acceptance/test_chromium_cdp.js
       - research/c2-network-acceptance/observer.js
       - research/c2-network-acceptance/test_observer.js

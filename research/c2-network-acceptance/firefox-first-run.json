@@ -1,0 +1,661 @@
+{
+  "status": "exploratory-run-workflow-harness-failure",
+  "note": "Actual proxy/native controls all passed. Options bringToFront used unsupported privileged BiDi scope. Manual marker addition failed and dependent rows consequently failed. Retained separately; not a successful runtime acceptance.",
+  "browser": "Firefox",
+  "unchangedRuntime": true,
+  "controls": [
+    {
+      "id": "control-initial-page",
+      "expectedSource": "page",
+      "expectedPhase": "control-initial-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        49
+      ],
+      "serverEventIds": [
+        50
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 1
+    },
+    {
+      "id": "control-initial-background",
+      "expectedSource": "background",
+      "expectedPhase": "control-initial-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        37
+      ],
+      "serverEventIds": [
+        38
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 0
+    },
+    {
+      "id": "control-initial-options",
+      "expectedSource": "options",
+      "expectedPhase": "control-initial-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        55
+      ],
+      "serverEventIds": [
+        56
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 1
+    },
+    {
+      "id": "control-initial-content",
+      "expectedSource": "content",
+      "expectedPhase": "control-initial-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        47
+      ],
+      "serverEventIds": [
+        48
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 1
+    },
+    {
+      "id": "control-initial-frameContent",
+      "expectedSource": "frameContent",
+      "expectedPhase": "control-initial-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        51
+      ],
+      "serverEventIds": [
+        52
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 1
+    },
+    {
+      "id": "control-initial-extensionIframe",
+      "expectedSource": "extensionIframe",
+      "expectedPhase": "control-initial-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        53
+      ],
+      "serverEventIds": [
+        54
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 1
+    },
+    {
+      "id": "control-restart-page",
+      "expectedSource": "page",
+      "expectedPhase": "control-restart-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        83
+      ],
+      "serverEventIds": [
+        84
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 1
+    },
+    {
+      "id": "control-restart-background",
+      "expectedSource": "background",
+      "expectedPhase": "control-restart-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        73
+      ],
+      "serverEventIds": [
+        74
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 0
+    },
+    {
+      "id": "control-restart-options",
+      "expectedSource": "options",
+      "expectedPhase": "control-restart-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        91
+      ],
+      "serverEventIds": [
+        92
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 1
+    },
+    {
+      "id": "control-restart-content",
+      "expectedSource": "content",
+      "expectedPhase": "control-restart-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        87
+      ],
+      "serverEventIds": [
+        88
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 1
+    },
+    {
+      "id": "control-restart-frameContent",
+      "expectedSource": "frameContent",
+      "expectedPhase": "control-restart-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        85
+      ],
+      "serverEventIds": [
+        86
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 1
+    },
+    {
+      "id": "control-restart-extensionIframe",
+      "expectedSource": "extensionIframe",
+      "expectedPhase": "control-restart-installed",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        89
+      ],
+      "serverEventIds": [
+        90
+      ],
+      "nativeObserved": 1,
+      "bidiObserved": 1
+    }
+  ],
+  "externalNativeChannels": {
+    "extension": 0,
+    "browserSystemPrincipal": 25,
+    "unknown": 0
+  },
+  "proxyCounts": {
+    "browser-reference-startup/external-destination-unattributed/connect": 14,
+    "browser-reference-observation/loopback/http-proxy": 3,
+    "browser-reference-observation/external-destination-unattributed/connect": 2,
+    "control-initial-startup/external-destination-unattributed/connect": 14,
+    "control-initial-installed/loopback/http-proxy": 9,
+    "control-initial-installed/external-destination-unattributed/connect": 2,
+    "control-restart-startup/external-destination-unattributed/connect": 16,
+    "control-restart-installed/loopback/http-proxy": 9,
+    "control-restart-installed/external-destination-unattributed/connect": 2,
+    "runtime-initial-startup/external-destination-unattributed/connect": 14,
+    "runtime-initial-main-typed-text/loopback/http-proxy": 3,
+    "runtime-initial-main-typed-text/external-destination-unattributed/connect": 4,
+    "runtime-initial-main-autocorrect/loopback/http-proxy": 2,
+    "runtime-initial-main-sensitive-field/loopback/http-proxy": 2,
+    "runtime-initial-main-sensitive-field/external-destination-unattributed/connect": 3,
+    "runtime-initial-main-cross-origin-frame/loopback/http-proxy": 2,
+    "runtime-initial-main-ghost/loopback/http-proxy": 2,
+    "runtime-initial-main-ghost/external-destination-unattributed/connect": 2,
+    "runtime-initial-main-session-vocabulary/loopback/http-proxy": 2,
+    "runtime-initial-main-normal-learning/loopback/http-proxy": 2,
+    "runtime-initial-main-private-mode/loopback/http-proxy": 3,
+    "runtime-initial-main-private-mode/external-destination-unattributed/connect": 1,
+    "runtime-initial-main-aggregate-typing/loopback/http-proxy": 2,
+    "runtime-initial-main-resume-learning/loopback/http-proxy": 2,
+    "runtime-restart-startup/external-destination-unattributed/connect": 16,
+    "runtime-restart-restart-restart-ghost/loopback/http-proxy": 3,
+    "runtime-restart-restart-restart-ghost/external-destination-unattributed/connect": 4,
+    "runtime-restart-restart-restart-typing/loopback/http-proxy": 2
+  },
+  "markerMatchCounts": {
+    "proxy": {},
+    "loopbackServer": {}
+  },
+  "runs": [
+    {
+      "kind": "no-extension-reference",
+      "version": "162.0.1",
+      "processID": 26,
+      "gracefulExit": true,
+      "nativeAttribution": {
+        "browser-system-principal": 5,
+        "loopback-page": 2
+      },
+      "nativeErrorCount": 0,
+      "nativeControlAttribution": []
+    },
+    {
+      "kind": "positive-controls",
+      "label": "control-initial",
+      "version": "162.0.1",
+      "processID": 449,
+      "gracefulExit": true,
+      "nativeAttribution": {
+        "t9-extension": 3,
+        "browser-system-principal": 5,
+        "loopback-page": 5
+      },
+      "nativeErrorCount": 0,
+      "nativeControlAttribution": [
+        {
+          "control": "control-initial-background",
+          "attribution": "t9-extension",
+          "loadingPrincipal": "t9-addon",
+          "triggeringPrincipal": "t9-addon",
+          "method": "GET"
+        },
+        {
+          "control": "control-initial-content",
+          "attribution": "loopback-page",
+          "loadingPrincipal": "loopback-page",
+          "triggeringPrincipal": "loopback-page",
+          "method": "GET"
+        },
+        {
+          "control": "control-initial-page",
+          "attribution": "loopback-page",
+          "loadingPrincipal": "loopback-page",
+          "triggeringPrincipal": "loopback-page",
+          "method": "GET"
+        },
+        {
+          "control": "control-initial-frameContent",
+          "attribution": "loopback-page",
+          "loadingPrincipal": "loopback-page",
+          "triggeringPrincipal": "loopback-page",
+          "method": "GET"
+        },
+        {
+          "control": "control-initial-extensionIframe",
+          "attribution": "t9-extension",
+          "loadingPrincipal": "t9-addon",
+          "triggeringPrincipal": "t9-addon",
+          "method": "GET"
+        },
+        {
+          "control": "control-initial-options",
+          "attribution": "t9-extension",
+          "loadingPrincipal": "t9-addon",
+          "triggeringPrincipal": "t9-addon",
+          "method": "GET"
+        }
+      ]
+    },
+    {
+      "kind": "positive-controls",
+      "label": "control-restart",
+      "version": "162.0.1",
+      "processID": 901,
+      "gracefulExit": true,
+      "nativeAttribution": {
+        "t9-extension": 3,
+        "browser-system-principal": 5,
+        "loopback-page": 5
+      },
+      "nativeErrorCount": 0,
+      "nativeControlAttribution": [
+        {
+          "control": "control-restart-background",
+          "attribution": "t9-extension",
+          "loadingPrincipal": "t9-addon",
+          "triggeringPrincipal": "t9-addon",
+          "method": "GET"
+        },
+        {
+          "control": "control-restart-page",
+          "attribution": "loopback-page",
+          "loadingPrincipal": "loopback-page",
+          "triggeringPrincipal": "loopback-page",
+          "method": "GET"
+        },
+        {
+          "control": "control-restart-frameContent",
+          "attribution": "loopback-page",
+          "loadingPrincipal": "loopback-page",
+          "triggeringPrincipal": "loopback-page",
+          "method": "GET"
+        },
+        {
+          "control": "control-restart-content",
+          "attribution": "loopback-page",
+          "loadingPrincipal": "loopback-page",
+          "triggeringPrincipal": "loopback-page",
+          "method": "GET"
+        },
+        {
+          "control": "control-restart-extensionIframe",
+          "attribution": "t9-extension",
+          "loadingPrincipal": "t9-addon",
+          "triggeringPrincipal": "t9-addon",
+          "method": "GET"
+        },
+        {
+          "control": "control-restart-options",
+          "attribution": "t9-extension",
+          "loadingPrincipal": "t9-addon",
+          "triggeringPrincipal": "t9-addon",
+          "method": "GET"
+        }
+      ]
+    },
+    {
+      "kind": "unmodified-runtime",
+      "label": "runtime-initial",
+      "version": "162.0.1",
+      "processID": 1305,
+      "gracefulExit": true,
+      "actions": [
+        {
+          "name": "startup",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 8297,
+          "detail": {
+            "trustedExtensionPage": true,
+            "dictionariesReady": true,
+            "totalWords": 571836,
+            "symSpellReady": true,
+            "configSeeded": true
+          }
+        },
+        {
+          "name": "normal-policy",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 59,
+          "detail": {
+            "before": true,
+            "after": true,
+            "backgroundAcknowledged": true,
+            "optionUI": true
+          }
+        },
+        {
+          "name": "typed-text",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 3177,
+          "detail": {
+            "exactValue": true,
+            "typedCharacters": 19
+          }
+        },
+        {
+          "name": "autocorrect",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 2232,
+          "detail": {
+            "beforeTypo": true,
+            "afterCorrection": true,
+            "spacePreserved": true
+          }
+        },
+        {
+          "name": "sensitive-field",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 5073,
+          "detail": {
+            "exactNativeValue": true,
+            "noVisiblePopup": true,
+            "notInLocalStorage": true
+          }
+        },
+        {
+          "name": "cross-origin-frame",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 3065,
+          "detail": {
+            "typed": true,
+            "committed": true,
+            "distinctLoopbackOrigin": true,
+            "actualFrameInput": true
+          }
+        },
+        {
+          "name": "manual-word",
+          "phase": "main",
+          "status": "FAIL",
+          "elapsedMs": 17,
+          "reason": "Error"
+        },
+        {
+          "name": "ghost",
+          "phase": "main",
+          "status": "FAIL",
+          "elapsedMs": 14442,
+          "reason": "Timed out: visible actual suggestion popup"
+        },
+        {
+          "name": "session-vocabulary",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 4733,
+          "detail": {
+            "accepted": true,
+            "exactValue": true,
+            "layout": "ghost",
+            "ghostMode": "inline",
+            "rendererVisible": true,
+            "privacyReady": true,
+            "suppliedByVisiblePage": true,
+            "notInLocalStorage": true,
+            "learningDisabledForProbe": true
+          }
+        },
+        {
+          "name": "normal-learning",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 2985,
+          "detail": {
+            "typed": true,
+            "committed": true,
+            "storedByNormalLearning": true
+          }
+        },
+        {
+          "name": "private-mode",
+          "phase": "main",
+          "status": "FAIL",
+          "elapsedMs": 18881,
+          "reason": "Timed out: visible actual suggestion popup"
+        },
+        {
+          "name": "aggregate-policy",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 137,
+          "detail": {
+            "before": true,
+            "after": false,
+            "backgroundAcknowledged": true,
+            "optionUI": true
+          }
+        },
+        {
+          "name": "aggregate-typing",
+          "phase": "main",
+          "status": "FAIL",
+          "elapsedMs": 17744,
+          "reason": "Timed out: visible actual suggestion popup"
+        },
+        {
+          "name": "resume-policy",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 96,
+          "detail": {
+            "before": false,
+            "after": true,
+            "backgroundAcknowledged": true,
+            "optionUI": true
+          }
+        },
+        {
+          "name": "resume-learning",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 2807,
+          "detail": {
+            "typed": true,
+            "committed": true,
+            "storedAfterResume": true
+          }
+        },
+        {
+          "name": "export",
+          "phase": "main",
+          "status": "FAIL",
+          "elapsedMs": 270,
+          "reason": "actually exported manual dictionary marker"
+        },
+        {
+          "name": "reset",
+          "phase": "main",
+          "status": "PASS",
+          "elapsedMs": 934,
+          "detail": {
+            "feedback": true,
+            "noTestMarkers": true,
+            "defaultStorageEnabled": true
+          }
+        },
+        {
+          "name": "import",
+          "phase": "main",
+          "status": "FAIL",
+          "elapsedMs": 36,
+          "reason": "Error"
+        },
+        {
+          "name": "restart-preparation",
+          "phase": "main",
+          "status": "FAIL",
+          "elapsedMs": 523,
+          "reason": "Error"
+        }
+      ],
+      "nativeAttribution": {
+        "browser-system-principal": 27,
+        "loopback-page": 20
+      },
+      "nativeErrorCount": 0,
+      "nativeControlAttribution": []
+    },
+    {
+      "kind": "unmodified-runtime",
+      "label": "runtime-restart",
+      "version": "162.0.1",
+      "processID": 2614,
+      "gracefulExit": true,
+      "actions": [
+        {
+          "name": "startup",
+          "phase": "restart",
+          "status": "PASS",
+          "elapsedMs": 3612,
+          "detail": {
+            "trustedExtensionPage": true,
+            "dictionariesReady": true,
+            "totalWords": 571836,
+            "symSpellReady": true,
+            "configSeeded": false
+          }
+        },
+        {
+          "name": "restart-persisted",
+          "phase": "restart",
+          "status": "FAIL",
+          "elapsedMs": 23,
+          "reason": "manual word restored after restart"
+        },
+        {
+          "name": "restart-ghost",
+          "phase": "restart",
+          "status": "FAIL",
+          "elapsedMs": 14575,
+          "reason": "Timed out: visible actual suggestion popup"
+        },
+        {
+          "name": "restart-typing",
+          "phase": "restart",
+          "status": "PASS",
+          "elapsedMs": 3226,
+          "detail": {
+            "typed": true,
+            "committed": true
+          }
+        },
+        {
+          "name": "restart-final-reset",
+          "phase": "restart",
+          "status": "PASS",
+          "elapsedMs": 284,
+          "detail": {
+            "feedback": true,
+            "noTestMarkers": true,
+            "defaultStorageEnabled": true
+          }
+        }
+      ],
+      "nativeAttribution": {
+        "browser-system-principal": 10,
+        "loopback-page": 4
+      },
+      "nativeErrorCount": 0,
+      "nativeControlAttribution": []
+    }
+  ]
+}

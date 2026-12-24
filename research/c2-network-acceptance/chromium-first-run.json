@@ -1,0 +1,1128 @@
+{
+  "run": 51625987281,
+  "job": 159573241753,
+  "commit": "f8967b712d93f127c96ab94a76bb917b9cea8bf7",
+  "summary": {
+    "schema": "c2-chromium-network-v1",
+    "status": "INCOMPLETE",
+    "errors": [
+      {
+        "phase": "controls-before",
+        "reason": "TypeError"
+      },
+      {
+        "phase": "controls-after",
+        "reason": "TypeError"
+      }
+    ],
+    "controls": [
+      {
+        "generation": "before",
+        "executed": {
+          "worker": true,
+          "ordinary": true,
+          "content": false,
+          "options": true
+        },
+        "errors": [
+          {
+            "name": "content",
+            "reason": "TypeError"
+          }
+        ],
+        "rendererOOPIF": false,
+        "webFrameOOPIF": false
+      },
+      {
+        "generation": "after",
+        "executed": {
+          "worker": true,
+          "ordinary": true,
+          "content": false,
+          "options": true
+        },
+        "errors": [
+          {
+            "name": "content",
+            "reason": "TypeError"
+          }
+        ],
+        "rendererOOPIF": false,
+        "webFrameOOPIF": false
+      }
+    ],
+    "notes": [
+      "Fresh disposable profiles; deny proxy forwards registered loopback HTTP only, no HTTPS interception.",
+      "Browser flags disable QUIC and nonproxied WebRTC UDP and deny ordinary host resolution; these are containment settings, not claims about production.",
+      "Proxy covers configured browser networking from launch through shutdown; CDP begins post-launch. Not host firewall/packet capture; direct sockets/DNS/UDP/bypass remain outside this proof.",
+      "Control-only copy modifies four scripts and renderer CSP for loopback. Baseline runtime never modified. CDP debugger attachment may alter worker lifetime. Whole-browser process restart tested separately.",
+      "External proxy events cannot be attributed from timing/destination alone; keep unknown. Browser baseline is corroboration, not proof. Raw URLs/payloads/headers are not emitted."
+    ],
+    "distribution": {
+      "files": 26,
+      "sha256": "9a270ede1b5e650ca12d5d658097a0b63a83dcc1029b35aae6056ef80f404b6d",
+      "unchanged": true
+    },
+    "controlCopyChanged": [
+      "background.js",
+      "content.js",
+      "options.js",
+      "privacy-display.html",
+      "privacy-display.js"
+    ],
+    "browserOnly": {
+      "completed": true,
+      "extensionWorkerTargets": 0
+    },
+    "privatePermissionSet": true,
+    "runtimeRestartProof": true,
+    "controlRestartProof": true,
+    "requiredControlPass": true,
+    "additionalControlPass": false,
+    "runtimeExternalExtensionCDP": 0,
+    "runtimeExternalUnknownCDP": 0,
+    "runtimeUnparsedProxyConnections": 3,
+    "runtimeMarkerOnExternalProxy": 0,
+    "runtimeMarkerOnAnyObservedRequest": 0,
+    "runtimeUnrecognizedLoopbackPaths": 0,
+    "runtimeProxyParserErrors": 0,
+    "runtimeProxyUnattributed": 88,
+    "scenarioCounts": {
+      "PASS": 24,
+      "FAIL": 0,
+      "BLOCKED": 0
+    },
+    "runtimeTargetAttachFailures": 0,
+    "runtimeTargetNetworkFailures": 0
+  },
+  "controls": [
+    {
+      "id": "before-ordinary",
+      "expectedSource": "ordinary-page",
+      "expectedPhase": "controls-before",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        17
+      ],
+      "serverEventIds": [
+        18
+      ],
+      "execution": true,
+      "cdp": {
+        "events": 1,
+        "sources": {
+          "ordinary-page": 1
+        },
+        "targetTypes": {
+          "page": 1
+        },
+        "phaseSources": {
+          "controls-before/ordinary-page": 1
+        }
+      },
+      "expectedCDPSourceSeen": true,
+      "independentlyObserved": true
+    },
+    {
+      "id": "before-worker",
+      "expectedSource": "extension-worker",
+      "expectedPhase": "controls-before",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        9
+      ],
+      "serverEventIds": [
+        10
+      ],
+      "execution": true,
+      "cdp": {
+        "events": 1,
+        "sources": {
+          "extension-worker": 1
+        },
+        "targetTypes": {
+          "service_worker": 1
+        },
+        "phaseSources": {
+          "controls-before/extension-worker": 1
+        }
+      },
+      "expectedCDPSourceSeen": true,
+      "independentlyObserved": true
+    },
+    {
+      "id": "before-options",
+      "expectedSource": "extension-page",
+      "expectedPhase": "controls-before",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        19
+      ],
+      "serverEventIds": [
+        20
+      ],
+      "execution": true,
+      "cdp": {
+        "events": 1,
+        "sources": {
+          "extension-page": 1
+        },
+        "targetTypes": {
+          "page": 1
+        },
+        "phaseSources": {
+          "controls-before/extension-page": 1
+        }
+      },
+      "expectedCDPSourceSeen": true,
+      "independentlyObserved": true
+    },
+    {
+      "id": "before-content",
+      "expectedSource": "extension-content",
+      "expectedPhase": "controls-before",
+      "proxyRequests": 0,
+      "serverReceipts": 0,
+      "sameTransportReceipts": 0,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": false,
+      "proxyEventIds": [],
+      "serverEventIds": [],
+      "execution": false,
+      "cdp": {
+        "events": 0,
+        "sources": {},
+        "targetTypes": {},
+        "phaseSources": {}
+      },
+      "expectedCDPSourceSeen": false,
+      "independentlyObserved": false
+    },
+    {
+      "id": "before-renderer",
+      "expectedSource": "extension-iframe",
+      "expectedPhase": "controls-before",
+      "proxyRequests": 0,
+      "serverReceipts": 0,
+      "sameTransportReceipts": 0,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": false,
+      "proxyEventIds": [],
+      "serverEventIds": [],
+      "execution": false,
+      "cdp": {
+        "events": 0,
+        "sources": {},
+        "targetTypes": {},
+        "phaseSources": {}
+      },
+      "expectedCDPSourceSeen": false,
+      "independentlyObserved": false
+    },
+    {
+      "id": "before-webframe",
+      "expectedSource": "ordinary-page",
+      "expectedPhase": "controls-before",
+      "proxyRequests": 0,
+      "serverReceipts": 0,
+      "sameTransportReceipts": 0,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": false,
+      "proxyEventIds": [],
+      "serverEventIds": [],
+      "execution": false,
+      "cdp": {
+        "events": 0,
+        "sources": {},
+        "targetTypes": {},
+        "phaseSources": {}
+      },
+      "expectedCDPSourceSeen": false,
+      "independentlyObserved": false
+    },
+    {
+      "id": "after-ordinary",
+      "expectedSource": "ordinary-page",
+      "expectedPhase": "controls-after",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        31
+      ],
+      "serverEventIds": [
+        32
+      ],
+      "execution": true,
+      "cdp": {
+        "events": 1,
+        "sources": {
+          "ordinary-page": 1
+        },
+        "targetTypes": {
+          "page": 1
+        },
+        "phaseSources": {
+          "controls-after/ordinary-page": 1
+        }
+      },
+      "expectedCDPSourceSeen": true,
+      "independentlyObserved": true
+    },
+    {
+      "id": "after-worker",
+      "expectedSource": "extension-worker",
+      "expectedPhase": "controls-after",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        23
+      ],
+      "serverEventIds": [
+        24
+      ],
+      "execution": true,
+      "cdp": {
+        "events": 1,
+        "sources": {
+          "extension-worker": 1
+        },
+        "targetTypes": {
+          "service_worker": 1
+        },
+        "phaseSources": {
+          "controls-after/extension-worker": 1
+        }
+      },
+      "expectedCDPSourceSeen": true,
+      "independentlyObserved": true
+    },
+    {
+      "id": "after-options",
+      "expectedSource": "extension-page",
+      "expectedPhase": "controls-after",
+      "proxyRequests": 1,
+      "serverReceipts": 1,
+      "sameTransportReceipts": 1,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": true,
+      "proxyEventIds": [
+        33
+      ],
+      "serverEventIds": [
+        34
+      ],
+      "execution": true,
+      "cdp": {
+        "events": 1,
+        "sources": {
+          "extension-page": 1
+        },
+        "targetTypes": {
+          "page": 1
+        },
+        "phaseSources": {
+          "controls-after/extension-page": 1
+        }
+      },
+      "expectedCDPSourceSeen": true,
+      "independentlyObserved": true
+    },
+    {
+      "id": "after-content",
+      "expectedSource": "extension-content",
+      "expectedPhase": "controls-after",
+      "proxyRequests": 0,
+      "serverReceipts": 0,
+      "sameTransportReceipts": 0,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": false,
+      "proxyEventIds": [],
+      "serverEventIds": [],
+      "execution": false,
+      "cdp": {
+        "events": 0,
+        "sources": {},
+        "targetTypes": {},
+        "phaseSources": {}
+      },
+      "expectedCDPSourceSeen": false,
+      "independentlyObserved": false
+    },
+    {
+      "id": "after-renderer",
+      "expectedSource": "extension-iframe",
+      "expectedPhase": "controls-after",
+      "proxyRequests": 0,
+      "serverReceipts": 0,
+      "sameTransportReceipts": 0,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": false,
+      "proxyEventIds": [],
+      "serverEventIds": [],
+      "execution": false,
+      "cdp": {
+        "events": 0,
+        "sources": {},
+        "targetTypes": {},
+        "phaseSources": {}
+      },
+      "expectedCDPSourceSeen": false,
+      "independentlyObserved": false
+    },
+    {
+      "id": "after-webframe",
+      "expectedSource": "ordinary-page",
+      "expectedPhase": "controls-after",
+      "proxyRequests": 0,
+      "serverReceipts": 0,
+      "sameTransportReceipts": 0,
+      "directOrUnlinkedReceipts": 0,
+      "observedViaProxy": false,
+      "proxyEventIds": [],
+      "serverEventIds": [],
+      "execution": false,
+      "cdp": {
+        "events": 0,
+        "sources": {},
+        "targetTypes": {},
+        "phaseSources": {}
+      },
+      "expectedCDPSourceSeen": false,
+      "independentlyObserved": false
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "startup",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 1498,
+      "detail": {
+        "trustedExtensionPage": true,
+        "dictionariesReady": true,
+        "totalWords": 571836,
+        "symSpellReady": true,
+        "configSeeded": true
+      }
+    },
+    {
+      "name": "normal-policy",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 18,
+      "detail": {
+        "before": true,
+        "after": true,
+        "backgroundAcknowledged": true,
+        "optionUI": true
+      }
+    },
+    {
+      "name": "typed-text",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 1551,
+      "detail": {
+        "exactValue": true,
+        "typedCharacters": 19
+      }
+    },
+    {
+      "name": "autocorrect",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 1022,
+      "detail": {
+        "beforeTypo": true,
+        "afterCorrection": true,
+        "spacePreserved": true
+      }
+    },
+    {
+      "name": "sensitive-field",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 3455,
+      "detail": {
+        "exactNativeValue": true,
+        "noVisiblePopup": true,
+        "notInLocalStorage": true
+      }
+    },
+    {
+      "name": "cross-origin-frame",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 1618,
+      "detail": {
+        "exactValue": true,
+        "distinctLoopbackOrigin": true,
+        "actualFrameInput": true
+      }
+    },
+    {
+      "name": "manual-word",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 440,
+      "detail": {
+        "stored": true,
+        "exactDictionaryKey": true
+      }
+    },
+    {
+      "name": "ghost",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 1340,
+      "detail": {
+        "accepted": true,
+        "exactValue": true,
+        "layout": "ghost",
+        "ghostMode": "inline",
+        "rendererVisible": true,
+        "privacyReady": true
+      }
+    },
+    {
+      "name": "session-vocabulary",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 3763,
+      "detail": {
+        "accepted": true,
+        "exactValue": true,
+        "layout": "ghost",
+        "ghostMode": "inline",
+        "rendererVisible": true,
+        "privacyReady": true,
+        "suppliedByVisiblePage": true,
+        "notInLocalStorage": true,
+        "learningDisabledForProbe": true
+      }
+    },
+    {
+      "name": "normal-learning",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 1523,
+      "detail": {
+        "typed": true,
+        "committed": true,
+        "storedByNormalLearning": true
+      }
+    },
+    {
+      "name": "private-mode",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 7238,
+      "detail": {
+        "typed": true,
+        "committed": true,
+        "realPrivate": true,
+        "distinctContext": true,
+        "personalSuggestionAccepted": true,
+        "notInLocalStorage": true,
+        "ordinaryAcceptedMetricUnchanged": true
+      }
+    },
+    {
+      "name": "aggregate-policy",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 38,
+      "detail": {
+        "before": true,
+        "after": false,
+        "backgroundAcknowledged": true,
+        "optionUI": true
+      }
+    },
+    {
+      "name": "aggregate-typing",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 5409,
+      "detail": {
+        "typed": true,
+        "committed": true,
+        "existingPersonalSuggestionAccepted": true,
+        "notInLocalStorage": true,
+        "numericAcceptedDelta": 1,
+        "explicitWordRetained": true
+      }
+    },
+    {
+      "name": "resume-policy",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 23,
+      "detail": {
+        "before": false,
+        "after": true,
+        "backgroundAcknowledged": true,
+        "optionUI": true
+      }
+    },
+    {
+      "name": "resume-learning",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 1695,
+      "detail": {
+        "typed": true,
+        "committed": true,
+        "storedAfterResume": true
+      }
+    },
+    {
+      "name": "export",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 226,
+      "detail": {
+        "schemaVersion": 2,
+        "bytes": 10567,
+        "manualWordIncluded": true,
+        "retentionPreferenceExcluded": true
+      }
+    },
+    {
+      "name": "reset",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 119,
+      "detail": {
+        "feedback": true,
+        "noTestMarkers": true,
+        "defaultStorageEnabled": true
+      }
+    },
+    {
+      "name": "import",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 229,
+      "detail": {
+        "actualBackupImported": true,
+        "manualMarkerRestored": true,
+        "retentionPolicyUnchanged": true,
+        "fileInput": "native Playwright setInputFiles"
+      }
+    },
+    {
+      "name": "restart-preparation",
+      "phase": "main",
+      "status": "PASS",
+      "elapsedMs": 367,
+      "detail": {
+        "manualWordStored": true,
+        "normalPolicy": true,
+        "settingsSeededForPostRestart": true
+      }
+    },
+    {
+      "name": "startup",
+      "phase": "restart",
+      "status": "PASS",
+      "elapsedMs": 1412,
+      "detail": {
+        "trustedExtensionPage": true,
+        "dictionariesReady": true,
+        "totalWords": 571836,
+        "symSpellReady": true,
+        "configSeeded": false
+      }
+    },
+    {
+      "name": "restart-persisted",
+      "phase": "restart",
+      "status": "PASS",
+      "elapsedMs": 11,
+      "detail": {
+        "manualWordPresent": true,
+        "normalPolicy": true,
+        "adapterRestartProof": true
+      }
+    },
+    {
+      "name": "restart-ghost",
+      "phase": "restart",
+      "status": "PASS",
+      "elapsedMs": 1460,
+      "detail": {
+        "accepted": true,
+        "exactValue": true,
+        "layout": "ghost",
+        "ghostMode": "inline",
+        "rendererVisible": true,
+        "privacyReady": true
+      }
+    },
+    {
+      "name": "restart-typing",
+      "phase": "restart",
+      "status": "PASS",
+      "elapsedMs": 1833,
+      "detail": {
+        "typed": true,
+        "committed": true
+      }
+    },
+    {
+      "name": "restart-final-reset",
+      "phase": "restart",
+      "status": "PASS",
+      "elapsedMs": 128,
+      "detail": {
+        "feedback": true,
+        "noTestMarkers": true,
+        "defaultStorageEnabled": true
+      }
+    }
+  ],
+  "cdp": {
+    "counts": {
+      "browser-only-baseline/loopback/ordinary-page/page/requestWillBeSent": 2,
+      "controls-before/packaged-resource/extension-worker/service_worker/requestWillBeSent": 12,
+      "controls-before/loopback/extension-worker/service_worker/requestWillBeSent": 1,
+      "controls-before/loopback/ordinary-page/page/requestWillBeSent": 4,
+      "controls-before/packaged-resource/extension-iframe/page/requestWillBeSent": 2,
+      "controls-before/packaged-resource/extension-page/page/requestWillBeSent": 7,
+      "controls-before/loopback/extension-page/page/requestWillBeSent": 1,
+      "controls-after/loopback/extension-worker/service_worker/requestWillBeSent": 1,
+      "controls-after/loopback/ordinary-page/page/requestWillBeSent": 4,
+      "controls-after/packaged-resource/extension-iframe/page/requestWillBeSent": 2,
+      "controls-after/packaged-resource/extension-page/page/requestWillBeSent": 7,
+      "controls-after/packaged-resource/extension-worker/service_worker/requestWillBeSent": 6,
+      "controls-after/loopback/extension-page/page/requestWillBeSent": 1,
+      "runtime-private-setup/packaged-resource/extension-worker/service_worker/requestWillBeSent": 3,
+      "runtime-private-setup/local-internal/browser-ui/page/requestWillBeSent": 19,
+      "runtime-main-bootstrap/packaged-resource/extension-worker/service_worker/requestWillBeSent": 3,
+      "runtime-main-startup/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-main-startup/packaged-resource/extension-page/page/requestWillBeSent": 7,
+      "runtime-main-startup/packaged-resource/extension-worker/service_worker/requestWillBeSent": 9,
+      "runtime-main-typed-text/loopback/ordinary-page/page/requestWillBeSent": 3,
+      "runtime-main-typed-text/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-main-autocorrect/loopback/ordinary-page/page/requestWillBeSent": 3,
+      "runtime-main-autocorrect/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-main-sensitive-field/loopback/ordinary-page/page/requestWillBeSent": 3,
+      "runtime-main-cross-origin-frame/loopback/ordinary-page/page/requestWillBeSent": 3,
+      "runtime-main-cross-origin-frame/packaged-resource/extension-iframe/iframe/requestWillBeSent": 2,
+      "runtime-main-ghost/loopback/ordinary-page/page/requestWillBeSent": 3,
+      "runtime-main-ghost/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-main-ghost/packaged-resource/extension-iframe/iframe/requestWillBeSent": 1,
+      "runtime-main-session-vocabulary/loopback/ordinary-page/page/requestWillBeSent": 3,
+      "runtime-main-session-vocabulary/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-main-session-vocabulary/packaged-resource/extension-iframe/iframe/requestWillBeSent": 1,
+      "runtime-main-normal-learning/loopback/ordinary-page/page/requestWillBeSent": 3,
+      "runtime-main-normal-learning/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-main-normal-learning/packaged-resource/extension-iframe/iframe/requestWillBeSent": 1,
+      "runtime-main-private-mode/loopback/ordinary-page/page/requestWillBeSent": 6,
+      "runtime-main-private-mode/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-main-private-mode/packaged-resource/extension-iframe/iframe/requestWillBeSent": 1,
+      "runtime-main-aggregate-typing/loopback/ordinary-page/page/requestWillBeSent": 3,
+      "runtime-main-aggregate-typing/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-main-aggregate-typing/packaged-resource/extension-iframe/iframe/requestWillBeSent": 1,
+      "runtime-main-resume-learning/loopback/ordinary-page/page/requestWillBeSent": 3,
+      "runtime-main-resume-learning/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-restart-startup/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-restart-startup/packaged-resource/extension-page/page/requestWillBeSent": 7,
+      "runtime-restart-startup/packaged-resource/extension-worker/service_worker/requestWillBeSent": 9,
+      "runtime-restart-restart-ghost/loopback/ordinary-page/page/requestWillBeSent": 3,
+      "runtime-restart-restart-ghost/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-restart-restart-ghost/packaged-resource/extension-iframe/iframe/requestWillBeSent": 1,
+      "runtime-restart-restart-typing/loopback/ordinary-page/page/requestWillBeSent": 3,
+      "runtime-restart-restart-typing/packaged-resource/extension-iframe/page/requestWillBeSent": 1,
+      "runtime-restart-restart-typing/packaged-resource/extension-iframe/iframe/requestWillBeSent": 1
+    },
+    "control": {
+      "before-worker": {
+        "events": 1,
+        "sources": {
+          "extension-worker": 1
+        },
+        "targetTypes": {
+          "service_worker": 1
+        },
+        "phaseSources": {
+          "controls-before/extension-worker": 1
+        }
+      },
+      "before-ordinary": {
+        "events": 1,
+        "sources": {
+          "ordinary-page": 1
+        },
+        "targetTypes": {
+          "page": 1
+        },
+        "phaseSources": {
+          "controls-before/ordinary-page": 1
+        }
+      },
+      "before-options": {
+        "events": 1,
+        "sources": {
+          "extension-page": 1
+        },
+        "targetTypes": {
+          "page": 1
+        },
+        "phaseSources": {
+          "controls-before/extension-page": 1
+        }
+      },
+      "after-worker": {
+        "events": 1,
+        "sources": {
+          "extension-worker": 1
+        },
+        "targetTypes": {
+          "service_worker": 1
+        },
+        "phaseSources": {
+          "controls-after/extension-worker": 1
+        }
+      },
+      "after-ordinary": {
+        "events": 1,
+        "sources": {
+          "ordinary-page": 1
+        },
+        "targetTypes": {
+          "page": 1
+        },
+        "phaseSources": {
+          "controls-after/ordinary-page": 1
+        }
+      },
+      "after-options": {
+        "events": 1,
+        "sources": {
+          "extension-page": 1
+        },
+        "targetTypes": {
+          "page": 1
+        },
+        "phaseSources": {
+          "controls-after/extension-page": 1
+        }
+      }
+    },
+    "externalByDestination": {},
+    "targetCoverage": {
+      "page": 27,
+      "service_worker": 5,
+      "iframe": 24
+    },
+    "networkFailures": {
+      "iframe": 3
+    },
+    "attachFailures": {}
+  },
+  "proxy": {
+    "controls": [
+      {
+        "id": "before-ordinary",
+        "expectedSource": "ordinary-page",
+        "expectedPhase": "controls-before",
+        "proxyRequests": 1,
+        "serverReceipts": 1,
+        "sameTransportReceipts": 1,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": true,
+        "proxyEventIds": [
+          17
+        ],
+        "serverEventIds": [
+          18
+        ]
+      },
+      {
+        "id": "before-worker",
+        "expectedSource": "extension-worker",
+        "expectedPhase": "controls-before",
+        "proxyRequests": 1,
+        "serverReceipts": 1,
+        "sameTransportReceipts": 1,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": true,
+        "proxyEventIds": [
+          9
+        ],
+        "serverEventIds": [
+          10
+        ]
+      },
+      {
+        "id": "before-options",
+        "expectedSource": "extension-page",
+        "expectedPhase": "controls-before",
+        "proxyRequests": 1,
+        "serverReceipts": 1,
+        "sameTransportReceipts": 1,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": true,
+        "proxyEventIds": [
+          19
+        ],
+        "serverEventIds": [
+          20
+        ]
+      },
+      {
+        "id": "before-content",
+        "expectedSource": "extension-content",
+        "expectedPhase": "controls-before",
+        "proxyRequests": 0,
+        "serverReceipts": 0,
+        "sameTransportReceipts": 0,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": false,
+        "proxyEventIds": [],
+        "serverEventIds": []
+      },
+      {
+        "id": "before-renderer",
+        "expectedSource": "extension-iframe",
+        "expectedPhase": "controls-before",
+        "proxyRequests": 0,
+        "serverReceipts": 0,
+        "sameTransportReceipts": 0,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": false,
+        "proxyEventIds": [],
+        "serverEventIds": []
+      },
+      {
+        "id": "before-webframe",
+        "expectedSource": "ordinary-page",
+        "expectedPhase": "controls-before",
+        "proxyRequests": 0,
+        "serverReceipts": 0,
+        "sameTransportReceipts": 0,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": false,
+        "proxyEventIds": [],
+        "serverEventIds": []
+      },
+      {
+        "id": "after-ordinary",
+        "expectedSource": "ordinary-page",
+        "expectedPhase": "controls-after",
+        "proxyRequests": 1,
+        "serverReceipts": 1,
+        "sameTransportReceipts": 1,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": true,
+        "proxyEventIds": [
+          31
+        ],
+        "serverEventIds": [
+          32
+        ]
+      },
+      {
+        "id": "after-worker",
+        "expectedSource": "extension-worker",
+        "expectedPhase": "controls-after",
+        "proxyRequests": 1,
+        "serverReceipts": 1,
+        "sameTransportReceipts": 1,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": true,
+        "proxyEventIds": [
+          23
+        ],
+        "serverEventIds": [
+          24
+        ]
+      },
+      {
+        "id": "after-options",
+        "expectedSource": "extension-page",
+        "expectedPhase": "controls-after",
+        "proxyRequests": 1,
+        "serverReceipts": 1,
+        "sameTransportReceipts": 1,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": true,
+        "proxyEventIds": [
+          33
+        ],
+        "serverEventIds": [
+          34
+        ]
+      },
+      {
+        "id": "after-content",
+        "expectedSource": "extension-content",
+        "expectedPhase": "controls-after",
+        "proxyRequests": 0,
+        "serverReceipts": 0,
+        "sameTransportReceipts": 0,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": false,
+        "proxyEventIds": [],
+        "serverEventIds": []
+      },
+      {
+        "id": "after-renderer",
+        "expectedSource": "extension-iframe",
+        "expectedPhase": "controls-after",
+        "proxyRequests": 0,
+        "serverReceipts": 0,
+        "sameTransportReceipts": 0,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": false,
+        "proxyEventIds": [],
+        "serverEventIds": []
+      },
+      {
+        "id": "after-webframe",
+        "expectedSource": "ordinary-page",
+        "expectedPhase": "controls-after",
+        "proxyRequests": 0,
+        "serverReceipts": 0,
+        "sameTransportReceipts": 0,
+        "directOrUnlinkedReceipts": 0,
+        "observedViaProxy": false,
+        "proxyEventIds": [],
+        "serverEventIds": []
+      }
+    ],
+    "markerMatchCounts": {
+      "proxy": {},
+      "loopbackServer": {}
+    },
+    "proxy": {
+      "counts": {
+        "browser-only-baseline/loopback/http-proxy": 2,
+        "browser-only-baseline/external-destination-unattributed/connect": 4,
+        "controls-before/loopback/http-proxy": 6,
+        "controls-before/external-destination-unattributed/connect": 2,
+        "controls-after/loopback/http-proxy": 6,
+        "controls-after/external-destination-unattributed/connect": 2,
+        "runtime-main-typed-text/loopback/http-proxy": 3,
+        "runtime-main-typed-text/external-destination-unattributed/connect": 6,
+        "runtime-main-autocorrect/loopback/http-proxy": 3,
+        "runtime-main-autocorrect/external-destination-unattributed/connect": 5,
+        "runtime-main-sensitive-field/loopback/http-proxy": 3,
+        "runtime-main-sensitive-field/external-destination-unattributed/connect": 8,
+        "runtime-main-cross-origin-frame/loopback/http-proxy": 3,
+        "runtime-main-cross-origin-frame/external-destination-unattributed/connect": 6,
+        "runtime-main-ghost/loopback/http-proxy": 3,
+        "runtime-main-ghost/external-destination-unattributed/connect": 6,
+        "runtime-main-session-vocabulary/loopback/http-proxy": 3,
+        "runtime-main-session-vocabulary/external-destination-unattributed/connect": 8,
+        "runtime-main-normal-learning/loopback/http-proxy": 3,
+        "runtime-main-normal-learning/external-destination-unattributed/connect": 6,
+        "runtime-main-private-mode/loopback/http-proxy": 7,
+        "runtime-main-private-mode/external-destination-unattributed/connect": 16,
+        "runtime-main-aggregate-typing/loopback/http-proxy": 3,
+        "runtime-main-aggregate-typing/external-destination-unattributed/connect": 8,
+        "runtime-main-resume-learning/loopback/http-proxy": 3,
+        "runtime-main-resume-learning/external-destination-unattributed/connect": 6,
+        "runtime-restart-restart-ghost/loopback/http-proxy": 3,
+        "runtime-restart-restart-ghost/external-destination-unattributed/connect": 6,
+        "runtime-restart-restart-typing/loopback/http-proxy": 3,
+        "runtime-restart-restart-typing/external-destination-unattributed/connect": 7
+      },
+      "endpointCounts": {
+        "browser-only-baseline/registered-fixture-route": 2,
+        "browser-only-baseline/unrecognized-target": 4,
+        "controls-before/control": 3,
+        "controls-before/registered-fixture-route": 3,
+        "controls-before/unrecognized-target": 2,
+        "controls-after/control": 3,
+        "controls-after/registered-fixture-route": 3,
+        "controls-after/unrecognized-target": 2,
+        "runtime-main-typed-text/registered-fixture-route": 3,
+        "runtime-main-typed-text/unrecognized-target": 6,
+        "runtime-main-autocorrect/registered-fixture-route": 3,
+        "runtime-main-autocorrect/unrecognized-target": 5,
+        "runtime-main-sensitive-field/registered-fixture-route": 3,
+        "runtime-main-sensitive-field/unrecognized-target": 8,
+        "runtime-main-cross-origin-frame/registered-fixture-route": 3,
+        "runtime-main-cross-origin-frame/unrecognized-target": 6,
+        "runtime-main-ghost/registered-fixture-route": 3,
+        "runtime-main-ghost/unrecognized-target": 6,
+        "runtime-main-session-vocabulary/registered-fixture-route": 3,
+        "runtime-main-session-vocabulary/unrecognized-target": 8,
+        "runtime-main-normal-learning/registered-fixture-route": 3,
+        "runtime-main-normal-learning/unrecognized-target": 6,
+        "runtime-main-private-mode/registered-fixture-route": 7,
+        "runtime-main-private-mode/unrecognized-target": 16,
+        "runtime-main-aggregate-typing/registered-fixture-route": 3,
+        "runtime-main-aggregate-typing/unrecognized-target": 8,
+        "runtime-main-resume-learning/registered-fixture-route": 3,
+        "runtime-main-resume-learning/unrecognized-target": 6,
+        "runtime-restart-restart-ghost/registered-fixture-route": 3,
+        "runtime-restart-restart-ghost/unrecognized-target": 6,
+        "runtime-restart-restart-typing/registered-fixture-route": 3,
+        "runtime-restart-restart-typing/unrecognized-target": 7
+      },
+      "acceptedConnections": 120,
+      "unparsedConnections": 6,
+      "parserErrors": 0
+    },
+    "loopbackServer": {
+      "counts": {
+        "browser-only-baseline/loopback/http-server": 2,
+        "controls-before/loopback/http-server": 6,
+        "controls-after/loopback/http-server": 6,
+        "runtime-main-typed-text/loopback/http-server": 3,
+        "runtime-main-autocorrect/loopback/http-server": 3,
+        "runtime-main-sensitive-field/loopback/http-server": 3,
+        "runtime-main-cross-origin-frame/loopback/http-server": 3,
+        "runtime-main-ghost/loopback/http-server": 3,
+        "runtime-main-session-vocabulary/loopback/http-server": 3,
+        "runtime-main-normal-learning/loopback/http-server": 3,
+        "runtime-main-private-mode/loopback/http-server": 7,
+        "runtime-main-aggregate-typing/loopback/http-server": 3,
+        "runtime-main-resume-learning/loopback/http-server": 3,
+        "runtime-restart-restart-ghost/loopback/http-server": 3,
+        "runtime-restart-restart-typing/loopback/http-server": 3
+      },
+      "endpointCounts": {
+        "browser-only-baseline/registered-fixture-route": 2,
+        "controls-before/control": 3,
+        "controls-before/registered-fixture-route": 3,
+        "controls-after/control": 3,
+        "controls-after/registered-fixture-route": 3,
+        "runtime-main-typed-text/registered-fixture-route": 3,
+        "runtime-main-autocorrect/registered-fixture-route": 3,
+        "runtime-main-sensitive-field/registered-fixture-route": 3,
+        "runtime-main-cross-origin-frame/registered-fixture-route": 3,
+        "runtime-main-ghost/registered-fixture-route": 3,
+        "runtime-main-session-vocabulary/registered-fixture-route": 3,
+        "runtime-main-normal-learning/registered-fixture-route": 3,
+        "runtime-main-private-mode/registered-fixture-route": 7,
+        "runtime-main-aggregate-typing/registered-fixture-route": 3,
+        "runtime-main-resume-learning/registered-fixture-route": 3,
+        "runtime-restart-restart-ghost/registered-fixture-route": 3,
+        "runtime-restart-restart-typing/registered-fixture-route": 3
+      }
+    }
+  }
+}

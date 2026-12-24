@@ -83,14 +83,24 @@ async function setMode(p,enabled){
   },'stored and background-acknowledged retention mode');
   return {before,after:enabled,backgroundAcknowledged:true,optionUI:true};
 }
-async function addWord(p,word){
+async function addWord(p,word,adapter){
   await optClick(p,'[data-tab="dictionaries"]');
-  if(p.bringToFront)await p.bringToFront();
-  await p.click('#input-add-word');
-  await p.keyboard.type(word,{delay:18});
-  await p.keyboard.press('Enter');
+  let inputMethod='native keyboard input + Enter';
+  if(typeof adapter?.addWordViaOptionsUI==='function'){
+    // Certain native BiDi privileged options contexts cannot receive keyboard
+    // input. The adapter may dispatch real form events on the actual options
+    // page, never directly write the dictionary; disclose this method.
+    const detail=await adapter.addWordViaOptionsUI(p,word);
+    inputMethod=typeof detail==='string'?detail:detail?.inputMethod||'synthetic DOM form input + submit';
+  }else{
+    if(p.bringToFront)await p.bringToFront();
+    await p.click('#input-add-word');
+    await p.keyboard.type(word,{delay:18});
+    assert(await p.evaluate(w=>document.activeElement?.id==='input-add-word'&&document.getElementById('input-add-word').value===w,word),'actual options field focused and filled');
+    await p.keyboard.press('Enter');
+  }
   await until(async()=>isSaved(await storage(p,['userDict']),word),'manual dictionary addition stored');
-  return {stored:true,exactDictionaryKey:true};
+  return {stored:true,exactDictionaryKey:true,inputMethod};
 }
 async function newFixture(a,baseUrl,label,privateMode=false){
   const page=await a.newPage({privateMode});
@@ -231,7 +241,7 @@ async function runScenarios(adapter,{baseUrl,phase='main',onPhase}={}){
       await until(()=>loc.evaluate((el,word)=>el.value===word+' ',MARKERS.frame),'actual cross-frame commit');
       return {exactValue:true,distinctLoopbackOrigin:true,actualFrameInput:true};
     });
-    await step('manual-word',()=>addWord(opt,MARKERS.manual));
+    await step('manual-word',()=>addWord(opt,MARKERS.manual,adapter));
     await onPage('ghost',p=>ghost(p,MARKERS.manual.slice(0,-5),MARKERS.manual));
     // Session marker exists on the fixture page, never added to user settings.
     // Turn learning off only during this feature-specific run, verify the word
@@ -331,7 +341,7 @@ async function runScenarios(adapter,{baseUrl,phase='main',onPhase}={}){
     // unsupported. This is a new explicit UI operation, not a forged import.
     await step('restart-preparation',async()=>{
       await setConfig(opt,SETTINGS);await setMode(opt,true);
-      if(!isSaved(await storage(opt,'userDict'),MARKERS.manual))await addWord(opt,MARKERS.manual);
+      if(!isSaved(await storage(opt,'userDict'),MARKERS.manual))await addWord(opt,MARKERS.manual,adapter);
       return {manualWordStored:true,normalPolicy:true,settingsSeededForPostRestart:true};
     });
   }finally{if(opt)await opt.close().catch(()=>{});}

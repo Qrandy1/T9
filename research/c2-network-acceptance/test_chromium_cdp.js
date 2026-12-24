@@ -84,3 +84,36 @@ test('target observer receives actual non-OPTIONS controls and reattaches after 
   }finally{await observer.close();}
 });
 async function untilForTest(fn){const end=Date.now()+2000;while(Date.now()<end){if(fn())return;await wait(30);}throw Error('mock recovery timeout');}
+const {until}=require('./chromium_network');
+const {parseNetLog}=require('./chromium_netlog');
+test('wait predicate accepts synchronous and Promise results',async()=>{
+  assert.equal(await until(()=>true,'sync',200),true);
+  assert.deepEqual(await until(async()=>({ready:true}),'async',200),{ready:true});
+  await assert.rejects(until(()=>false,'false',20),/Timed out: false/);
+});
+test('NetLog unique dependency chain and one-to-one time+destination yields explicit source, while absent origin stays unknown',()=>{
+  const names={URL_REQUEST_START_JOB:1,REQUEST_ALIVE:2,HTTP_TRANSACTION_SEND_TUNNEL_HEADERS:3,BOUND:4};
+  const source=(id,type)=>({id,type});
+  const data={constants:{logEventTypes:names,timeTickOffset:'10000'},events:[
+    {type:2,source:source(1,1),time:'1',params:{traffic_annotation:123}},
+    {type:1,source:source(1,1),time:'2',params:{url:'https://synthetic.invalid/path',initiator:'chrome://settings',method:'GET'}},
+    {type:4,source:source(2,2),time:'3',params:{source_dependency:source(1,1)}},
+    {type:3,source:source(2,2),time:'4',params:{line:'CONNECT synthetic.invalid:443 HTTP/1.1'}},
+    {type:1,source:source(3,1),time:'5',params:{url:'https://synthetic.invalid/other',method:'GET'}},
+    {type:1,source:source(4,1),time:'6',params:{url:'http://127.0.0.1:123/unique',method:'GET',initiator:'chrome-extension://'+id}},
+  ]};
+  const report=parseNetLog(data,{observer:{keyForUrl:u=>new URL(u).host==='synthetic.invalid'? 'test-key':'other'},extensionId:id,
+    controlURLs:new Map([['http://127.0.0.1:123/unique','worker']]),launchMs:10000,stopMs:10100,observerOriginMs:10000,
+    proxyEvents:[{seq:91,transport:'connect',destinationKey:'test-key',elapsedMs:4},
+      {seq:92,transport:'http-proxy',matchedControl:'worker',method:'GET',elapsedMs:6}]});
+  assert.equal(report.controls.worker.sources['extension-origin'],1);
+  assert.equal(report.controls.worker.calibratedProxyReceipts,1);
+  assert.equal(report.externalRequests['unknown/test-key/no-annotation'],1);
+  assert.deepEqual(report.linkedProxyEvents,[{proxyEventId:91,source:'browser-ui-origin',destinationKey:'test-key',annotation:123,explicitDependency:true}]);
+  assert(!JSON.stringify(report).includes('synthetic.invalid'));
+  // An unrelated request to the same host is not used as source evidence.
+  const unlinked=structuredClone(data);unlinked.events.splice(2,1);
+  const x=parseNetLog(unlinked,{observer:{keyForUrl:()=> 'test-key'},extensionId:id,controlURLs:new Map(),launchMs:10000,stopMs:10100,observerOriginMs:10000,
+    proxyEvents:[{seq:91,transport:'connect',destinationKey:'test-key',elapsedMs:4}]});
+  assert.equal(x.linkedProxyEvents.length,0);assert.equal(x.ambiguousTunnelEvents,1);
+});
