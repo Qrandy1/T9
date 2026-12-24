@@ -1,0 +1,716 @@
+{
+  "schema": "t9-c2-egress-bounded-gate-v1",
+  "status": "PARTIAL",
+  "adverseEvidence": false,
+  "scope": "Bounded calibrated observatory only, not an unrestricted egress/privacy or legal claim. Unknowns retained by layer.",
+  "binding": {
+    "verified": true,
+    "commit": "f372b1cc463b27088d0338f824ad00dc9afe1111",
+    "tree": "3f48d259260471214e6d34706413d5139369b240",
+    "fileCount": 52
+  },
+  "matrix": {
+    "Firefox": {
+      "started": true,
+      "controls": {
+        "proved": 12,
+        "expected": 12,
+        "invalid": 0
+      },
+      "runtimeRows": {
+        "pass": 24,
+        "notApplicable": 0,
+        "unverified": 0,
+        "invalidOrFailed": 0
+      },
+      "baselineRows": {
+        "pass": 15,
+        "notApplicable": 9,
+        "unverified": 0,
+        "invalidOrFailed": 0
+      },
+      "network": {
+        "t9External": 0,
+        "unattributed": 48,
+        "unparsed": 0,
+        "markerHits": 0,
+        "lost": 0,
+        "preAttachCovered": false,
+        "postWorkerCovered": false
+      },
+      "os": {
+        "status": "PARTIAL",
+        "ownedTreeVerified": false,
+        "launchThroughShutdown": false,
+        "tcp": true,
+        "udp": false,
+        "dns": false,
+        "directBypass": true,
+        "bgBypass": true,
+        "lost": null,
+        "unknown": null,
+        "unparsed": 0
+      }
+    },
+    "Chromium": {
+      "started": true,
+      "controls": {
+        "proved": 12,
+        "expected": 12,
+        "invalid": 0
+      },
+      "runtimeRows": {
+        "pass": 24,
+        "notApplicable": 0,
+        "unverified": 0,
+        "invalidOrFailed": 0
+      },
+      "baselineRows": {
+        "pass": 15,
+        "notApplicable": 9,
+        "unverified": 0,
+        "invalidOrFailed": 0
+      },
+      "network": {
+        "t9External": 0,
+        "unattributed": 120,
+        "unparsed": 4,
+        "markerHits": 0,
+        "lost": 0,
+        "preAttachCovered": false,
+        "postWorkerCovered": false
+      },
+      "os": {
+        "status": "PARTIAL",
+        "ownedTreeVerified": false,
+        "launchThroughShutdown": true,
+        "tcp": true,
+        "udp": false,
+        "dns": false,
+        "directBypass": true,
+        "bgBypass": true,
+        "lost": 0,
+        "unknown": 0,
+        "unparsed": 147
+      }
+    }
+  },
+  "reasons": [
+    {
+      "scope": "Firefox",
+      "code": "network-unattributed-nonzero"
+    },
+    {
+      "scope": "Firefox",
+      "code": "network-preAttachCovered-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "network-postWorkerCovered-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-event-coverage-not-pass"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-ownedTreeVerified-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-launchThroughShutdown-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-udp-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-dns-not-proven"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-lost-missing-or-invalid"
+    },
+    {
+      "scope": "Firefox",
+      "code": "os-unknown-missing-or-invalid"
+    },
+    {
+      "scope": "Chromium",
+      "code": "network-unattributed-nonzero"
+    },
+    {
+      "scope": "Chromium",
+      "code": "network-unparsed-nonzero"
+    },
+    {
+      "scope": "Chromium",
+      "code": "network-preAttachCovered-not-proven"
+    },
+    {
+      "scope": "Chromium",
+      "code": "network-postWorkerCovered-not-proven"
+    },
+    {
+      "scope": "Chromium",
+      "code": "os-event-coverage-not-pass"
+    },
+    {
+      "scope": "Chromium",
+      "code": "os-ownedTreeVerified-not-proven"
+    },
+    {
+      "scope": "Chromium",
+      "code": "os-udp-not-proven"
+    },
+    {
+      "scope": "Chromium",
+      "code": "os-dns-not-proven"
+    },
+    {
+      "scope": "Chromium",
+      "code": "os-unparsed-nonzero"
+    }
+  ],
+  "supplemental": {
+    "Firefox": {
+      "sensitive": {
+        "pass": true,
+        "count": 4,
+        "expected": 4,
+        "rows": [
+          {
+            "name": "final-sensitive-normal-static",
+            "status": "PASS"
+          },
+          {
+            "name": "final-sensitive-normal-transition",
+            "status": "PASS"
+          },
+          {
+            "name": "final-sensitive-private-static",
+            "status": "PASS"
+          },
+          {
+            "name": "final-sensitive-private-transition",
+            "status": "PASS"
+          }
+        ]
+      },
+      "activeConfig": {
+        "available": false,
+        "reason": "Firefox hook unavailable; existing functional/storage checks remain"
+      }
+    },
+    "Chromium": {
+      "sensitive": {
+        "pass": true,
+        "count": 4,
+        "expected": 4,
+        "rows": [
+          {
+            "name": "final-sensitive-normal-static",
+            "status": "PASS"
+          },
+          {
+            "name": "final-sensitive-normal-transition",
+            "status": "PASS"
+          },
+          {
+            "name": "final-sensitive-private-static",
+            "status": "PASS"
+          },
+          {
+            "name": "final-sensitive-private-transition",
+            "status": "PASS"
+          }
+        ]
+      },
+      "runtimeWorker": {
+        "status": "PASS",
+        "forced": true,
+        "naturalIdleNotProven": true
+      },
+      "activeConfig": {
+        "pass": true,
+        "count": 4,
+        "expected": 4,
+        "rows": [
+          {
+            "phase": "main",
+            "name": "startup",
+            "pass": true
+          },
+          {
+            "phase": "main",
+            "name": "session-vocabulary",
+            "pass": true
+          },
+          {
+            "phase": "main",
+            "name": "restart-preparation",
+            "pass": true
+          },
+          {
+            "phase": "restart",
+            "name": "startup",
+            "pass": true
+          }
+        ]
+      }
+    }
+  },
+  "laneBindings": {
+    "Chromium": {
+      "verified": true,
+      "commit": "f372b1cc463b27088d0338f824ad00dc9afe1111",
+      "tree": "3f48d259260471214e6d34706413d5139369b240",
+      "fileCount": 52
+    },
+    "Firefox": {
+      "verified": true,
+      "commit": "f372b1cc463b27088d0338f824ad00dc9afe1111",
+      "tree": "3f48d259260471214e6d34706413d5139369b240",
+      "fileCount": 52
+    }
+  },
+  "observations": {
+    "Chromium": {
+      "browserStatus": "INCOMPLETE",
+      "packageUnchanged": true,
+      "rawProxyUnknown": 120,
+      "netlogUnknown": 120,
+      "exactSocketTunnelLinks": 120,
+      "exactSocketAnnotationLinks": 120,
+      "workerCyclePass": true,
+      "controlPrerequisites": true,
+      "runtimeRestart": true,
+      "netlogCleanupAllVerified": true,
+      "tempCleanupVerified": true,
+      "workerLifecycle": [
+        {
+          "generation": "before",
+          "stopped": true,
+          "woke": true,
+          "newTarget": false,
+          "instanceChanged": true,
+          "cdpTargetObserved": true,
+          "stopEvidence": "serviceworker-version-stopped",
+          "method": "ServiceWorker.stopWorker",
+          "reason": null
+        },
+        {
+          "generation": "after",
+          "stopped": true,
+          "woke": true,
+          "newTarget": false,
+          "instanceChanged": true,
+          "cdpTargetObserved": true,
+          "stopEvidence": "serviceworker-version-stopped",
+          "method": "ServiceWorker.stopWorker",
+          "reason": null
+        }
+      ],
+      "workerCycleControls": [
+        {
+          "id": "before-cycleworker",
+          "expectedSource": "extension-worker",
+          "expectedPhase": "controls-before",
+          "direct": false,
+          "execution": true,
+          "passed": true
+        },
+        {
+          "id": "before-cycledirectworker",
+          "expectedSource": "extension-worker",
+          "expectedPhase": "controls-before",
+          "direct": true,
+          "execution": true,
+          "passed": true
+        },
+        {
+          "id": "after-cycleworker",
+          "expectedSource": "extension-worker",
+          "expectedPhase": "controls-after",
+          "direct": false,
+          "execution": true,
+          "passed": true
+        },
+        {
+          "id": "after-cycledirectworker",
+          "expectedSource": "extension-worker",
+          "expectedPhase": "controls-after",
+          "direct": true,
+          "execution": true,
+          "passed": true
+        }
+      ],
+      "unparsedConnections": {
+        "unparsed-closed-zero-inbound-bytes/exact-netlog-tcp": 3,
+        "unparsed-closed-zero-inbound-bytes/no-exact-netlog-tcp": 1
+      },
+      "etw": {
+        "status": "PARTIAL",
+        "sharedKey": true,
+        "matchedSockets": 0,
+        "matchedTcpEventNoConnid": 277,
+        "legacyTupleOrientationCollisions": 0,
+        "unmatchedSockets": 0,
+        "ambiguousSockets": 0,
+        "exactTunnelTriples": 0,
+        "exactAnnotationTriples": 0,
+        "exactExtensionTriples": 0,
+        "tcpEventNoConnidTunnelTriples": 120,
+        "tcpEventNoConnidAnnotationTriples": 120,
+        "tcpEventNoConnidExtensionTriples": 0,
+        "directControls": [
+          {
+            "id": "before-directordinary",
+            "source": "ordinary-page",
+            "nativePassed": true,
+            "osStatus": "exact-owned-tcp-event-no-connid",
+            "transportObserved": false,
+            "passed": false,
+            "transportTcpEventNoConnid": true,
+            "passedTcpEventNoConnid": true
+          },
+          {
+            "id": "before-directworker",
+            "source": "extension-worker",
+            "nativePassed": true,
+            "osStatus": "exact-owned-tcp-event-no-connid",
+            "transportObserved": false,
+            "passed": false,
+            "transportTcpEventNoConnid": true,
+            "passedTcpEventNoConnid": true
+          },
+          {
+            "id": "after-directordinary",
+            "source": "ordinary-page",
+            "nativePassed": true,
+            "osStatus": "exact-owned-tcp-event-no-connid",
+            "transportObserved": false,
+            "passed": false,
+            "transportTcpEventNoConnid": true,
+            "passedTcpEventNoConnid": true
+          },
+          {
+            "id": "after-directworker",
+            "source": "extension-worker",
+            "nativePassed": true,
+            "osStatus": "exact-owned-tcp-event-no-connid",
+            "transportObserved": false,
+            "passed": false,
+            "transportTcpEventNoConnid": true,
+            "passedTcpEventNoConnid": true
+          }
+        ],
+        "directCycleControls": [
+          {
+            "id": "before-cycledirectworker",
+            "source": "extension-worker",
+            "nativePassed": true,
+            "osStatus": "exact-owned-tcp-event-no-connid",
+            "transportObserved": false,
+            "passed": false,
+            "transportTcpEventNoConnid": true,
+            "passedTcpEventNoConnid": true
+          },
+          {
+            "id": "after-cycledirectworker",
+            "source": "extension-worker",
+            "nativePassed": true,
+            "osStatus": "exact-owned-tcp-event-no-connid",
+            "transportObserved": false,
+            "passed": false,
+            "transportTcpEventNoConnid": true,
+            "passedTcpEventNoConnid": true
+          }
+        ],
+        "helperControls": [
+          {
+            "phase": "pre",
+            "kind": "direct-tcp",
+            "protocol": "tcp",
+            "receipt": true,
+            "matchedCandidates": 1,
+            "matchedPeerCandidates": 1,
+            "passed": false,
+            "passedTcpEventNoConnid": true,
+            "legacyOrientationCollision": false
+          },
+          {
+            "phase": "pre",
+            "kind": "direct-http",
+            "protocol": "tcp",
+            "receipt": true,
+            "matchedCandidates": 1,
+            "matchedPeerCandidates": 1,
+            "passed": false,
+            "passedTcpEventNoConnid": true,
+            "legacyOrientationCollision": false
+          },
+          {
+            "phase": "pre",
+            "kind": "direct-udp",
+            "protocol": "udp",
+            "receipt": true,
+            "matchedCandidates": 1,
+            "matchedPeerCandidates": 1,
+            "passed": true,
+            "passedTcpEventNoConnid": false,
+            "legacyOrientationCollision": false
+          },
+          {
+            "phase": "pre",
+            "kind": "direct-dns",
+            "protocol": "udp",
+            "receipt": true,
+            "matchedCandidates": 1,
+            "matchedPeerCandidates": 1,
+            "passed": true,
+            "passedTcpEventNoConnid": false,
+            "legacyOrientationCollision": false
+          },
+          {
+            "phase": "post",
+            "kind": "direct-tcp",
+            "protocol": "tcp",
+            "receipt": true,
+            "matchedCandidates": 1,
+            "matchedPeerCandidates": 1,
+            "passed": false,
+            "passedTcpEventNoConnid": true,
+            "legacyOrientationCollision": false
+          },
+          {
+            "phase": "post",
+            "kind": "direct-http",
+            "protocol": "tcp",
+            "receipt": true,
+            "matchedCandidates": 1,
+            "matchedPeerCandidates": 1,
+            "passed": false,
+            "passedTcpEventNoConnid": true,
+            "legacyOrientationCollision": false
+          },
+          {
+            "phase": "post",
+            "kind": "direct-udp",
+            "protocol": "udp",
+            "receipt": true,
+            "matchedCandidates": 1,
+            "matchedPeerCandidates": 1,
+            "passed": true,
+            "passedTcpEventNoConnid": false,
+            "legacyOrientationCollision": false
+          },
+          {
+            "phase": "post",
+            "kind": "direct-dns",
+            "protocol": "udp",
+            "receipt": true,
+            "matchedCandidates": 1,
+            "matchedPeerCandidates": 1,
+            "passed": true,
+            "passedTcpEventNoConnid": false,
+            "legacyOrientationCollision": false
+          }
+        ],
+        "unparsed": {
+          "unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 7
+        },
+        "byGeneration": {
+          "browser-only-main": {
+            "netlogExactSockets": 89,
+            "etwExactSockets": 0,
+            "etwTcpEventNoConnid": 89
+          },
+          "browser-only-restart": {
+            "netlogExactSockets": 20,
+            "etwExactSockets": 0,
+            "etwTcpEventNoConnid": 20
+          },
+          "controls-before": {
+            "netlogExactSockets": 17,
+            "etwExactSockets": 0,
+            "etwTcpEventNoConnid": 17
+          },
+          "controls-after": {
+            "netlogExactSockets": 16,
+            "etwExactSockets": 0,
+            "etwTcpEventNoConnid": 16
+          },
+          "runtime-private-setup": {
+            "netlogExactSockets": 0,
+            "etwExactSockets": 0,
+            "etwTcpEventNoConnid": 0
+          },
+          "runtime-main": {
+            "netlogExactSockets": 120,
+            "etwExactSockets": 0,
+            "etwTcpEventNoConnid": 120
+          },
+          "runtime-restart": {
+            "netlogExactSockets": 15,
+            "etwExactSockets": 0,
+            "etwTcpEventNoConnid": 15
+          }
+        },
+        "proxyToOs": {
+          "observed": 278,
+          "exact": 0,
+          "tcpEventNoConnid": 278,
+          "unknown": 0,
+          "byGenerationClass": {
+            "browser-only-main/proxy/parsed-http/exact-owned-tcp-event-no-connid": 88,
+            "browser-only-main/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 1,
+            "browser-only-restart/proxy/parsed-http/exact-owned-tcp-event-no-connid": 19,
+            "browser-only-restart/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 1,
+            "controls-before/proxy/parsed-http/exact-owned-tcp-event-no-connid": 13,
+            "controls-before/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 1,
+            "controls-after/proxy/parsed-http/exact-owned-tcp-event-no-connid": 13,
+            "controls-after/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 1,
+            "runtime-main/proxy/parsed-http/exact-owned-tcp-event-no-connid": 118,
+            "runtime-main/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 3,
+            "runtime-restart/proxy/parsed-http/exact-owned-tcp-event-no-connid": 14,
+            "runtime-restart/proxy/unparsed-closed-zero-inbound-bytes/exact-owned-tcp-event-no-connid": 1,
+            "controls-before/direct-fixture/parsed-http/exact-owned-tcp-event-no-connid": 3,
+            "controls-after/direct-fixture/parsed-http/exact-owned-tcp-event-no-connid": 2
+          }
+        },
+        "browserGenerations": {
+          "expected": 7,
+          "matchedUnique": 7,
+          "missing": 0,
+          "ambiguous": 0,
+          "allObservedStopped": true
+        }
+      },
+      "flowCounts": {
+        "tcp/loopback/other": 278
+      }
+    },
+    "Firefox": {
+      "browserStatus": "PARTIAL-UNATTRIBUTED",
+      "packageUnchanged": true,
+      "rawProxyUnknown": 48,
+      "proxyUnknownClasses": {
+        "unknown": 0,
+        "unregisteredLoopback": 0,
+        "unrecognizedLoopbackRoutes": 5,
+        "directOrUnlinkedReceipts": 0
+      },
+      "nativeCoverage": true,
+      "nativeActivityCoverage": true,
+      "controlPrerequisites": true,
+      "nativeLoss": 0,
+      "baselineActionsComplete": true,
+      "nativeChannels": {
+        "extension": 0,
+        "browserSystemPrincipal": 33,
+        "unknown": 0
+      },
+      "exactCorrelationCounts": {
+        "unknown": 89,
+        "browser-system-principal": 39
+      },
+      "directControls": [
+        {
+          "id": "control-initial-direct-background",
+          "expectedAttribution": "t9-extension",
+          "receiverComplete": true,
+          "heldMs": 1105,
+          "matchingNativeChannels": 1,
+          "proxyDestinationEvents": 0,
+          "exactDirectNative": true,
+          "status": "PASS"
+        },
+        {
+          "id": "control-initial-direct-page",
+          "expectedAttribution": "loopback-page",
+          "receiverComplete": true,
+          "heldMs": 1100,
+          "matchingNativeChannels": 1,
+          "proxyDestinationEvents": 0,
+          "exactDirectNative": true,
+          "status": "PASS"
+        },
+        {
+          "id": "control-restart-direct-background",
+          "expectedAttribution": "t9-extension",
+          "receiverComplete": true,
+          "heldMs": 1164,
+          "matchingNativeChannels": 1,
+          "proxyDestinationEvents": 0,
+          "exactDirectNative": true,
+          "status": "PASS"
+        },
+        {
+          "id": "control-restart-direct-page",
+          "expectedAttribution": "loopback-page",
+          "receiverComplete": true,
+          "heldMs": 1099,
+          "matchingNativeChannels": 1,
+          "proxyDestinationEvents": 0,
+          "exactDirectNative": true,
+          "status": "PASS"
+        }
+      ],
+      "osControlMatches": [
+        {
+          "all_matching_roles": [
+            "firefox"
+          ],
+          "id": "control-initial-direct-background",
+          "match": "OBSERVED_EXACT_OWNED_TUPLE",
+          "matching_owner_socket_instances": 1,
+          "matching_samples": 24,
+          "protocol": "TCP",
+          "receiver_window_ms": 1105
+        },
+        {
+          "all_matching_roles": [
+            "firefox"
+          ],
+          "id": "control-initial-direct-page",
+          "match": "OBSERVED_EXACT_OWNED_TUPLE",
+          "matching_owner_socket_instances": 1,
+          "matching_samples": 21,
+          "protocol": "TCP",
+          "receiver_window_ms": 1100
+        },
+        {
+          "all_matching_roles": [
+            "firefox"
+          ],
+          "id": "control-restart-direct-background",
+          "match": "OBSERVED_EXACT_OWNED_TUPLE",
+          "matching_owner_socket_instances": 1,
+          "matching_samples": 20,
+          "protocol": "TCP",
+          "receiver_window_ms": 1164
+        },
+        {
+          "all_matching_roles": [
+            "firefox"
+          ],
+          "id": "control-restart-direct-page",
+          "match": "OBSERVED_EXACT_OWNED_TUPLE",
+          "matching_owner_socket_instances": 1,
+          "matching_samples": 17,
+          "protocol": "TCP",
+          "receiver_window_ms": 1099
+        }
+      ],
+      "osSnapshotClasses": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 71,
+        "firefox/TCP/remote_unknown/listening": 12,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 68,
+        "other_owned/TCP/remote_unknown/listening": 4
+      },
+      "osSamplingGapMs": 391.32
+    }
+  }
+}

@@ -1,0 +1,325 @@
+{
+  "child_exit": 1,
+  "configured_interval_ms": 40.0,
+  "control_expected_role": "firefox",
+  "control_matches": [
+    {
+      "all_matching_roles": [
+        "firefox"
+      ],
+      "id": "control-initial-direct-background",
+      "match": "OBSERVED_EXACT_OWNED_TUPLE",
+      "matching_owner_socket_instances": 1,
+      "matching_samples": 24,
+      "protocol": "TCP",
+      "receiver_window_ms": 1105.0
+    },
+    {
+      "all_matching_roles": [
+        "firefox"
+      ],
+      "id": "control-initial-direct-page",
+      "match": "OBSERVED_EXACT_OWNED_TUPLE",
+      "matching_owner_socket_instances": 1,
+      "matching_samples": 21,
+      "protocol": "TCP",
+      "receiver_window_ms": 1100.0
+    },
+    {
+      "all_matching_roles": [
+        "firefox"
+      ],
+      "id": "control-restart-direct-background",
+      "match": "OBSERVED_EXACT_OWNED_TUPLE",
+      "matching_owner_socket_instances": 1,
+      "matching_samples": 20,
+      "protocol": "TCP",
+      "receiver_window_ms": 1164.0
+    },
+    {
+      "all_matching_roles": [
+        "firefox"
+      ],
+      "id": "control-restart-direct-page",
+      "match": "OBSERVED_EXACT_OWNED_TUPLE",
+      "matching_owner_socket_instances": 1,
+      "matching_samples": 17,
+      "protocol": "TCP",
+      "receiver_window_ms": 1099.0
+    }
+  ],
+  "distinct_own_processes_fd_readable": 279,
+  "distinct_own_processes_fd_unreadable": 90,
+  "distinct_owned_birth_identities": 288,
+  "distinct_owned_socket_tuples_by_role_protocol_scope_state": {
+    "firefox/TCP/loopback/connected_or_bound_snapshot": 71,
+    "firefox/TCP/remote_unknown/listening": 12,
+    "other_owned/TCP/loopback/connected_or_bound_snapshot": 68,
+    "other_owned/TCP/remote_unknown/listening": 4
+  },
+  "distinct_process_births_by_last_observed_exe_role": {
+    "firefox": 195,
+    "unknown_owned_role": 89
+  },
+  "distinct_process_births_by_observed_exe_role": {
+    "firefox": 274,
+    "other_owned": 5,
+    "unknown_owned_role": 89
+  },
+  "elapsed_ms": 206380.103,
+  "expected_role_socket_observed": true,
+  "first_sample_after_spawn_request_ms": 1.405,
+  "limitations": [
+    "Sampling sees only sockets still present at poll plus fd recheck. Connect attempts and short-lived or never-bound sockets can be missed.",
+    "First sample starts after spawn; transient/reparented-before-discovery processes, unreadable FDs/ns/tables and PID races remain gaps.",
+    "Only same-birth own descendant FDs are inspected; IP/port rows in /proc/<owned pid>/net are decoded only for owned socket inodes; no other process socket addresses are interpreted or retained.",
+    "TCP snapshot state is not HTTP(S) classification, no direction/byte/payload capture. UDP destination unknown for unconnected sockets; DNS is not inferred from port.",
+    "Browser-owned socket is not an extension-origin event. Only exact loopback tuple and receiver-window overlap on an observed own socket supports a direct control association.",
+    "No raw IPs/ports/tuples, process IDs, payload, or key persisted. Opaque keys are per-process in-memory. No ptrace, firewall/elevation or system packet trace."
+  ],
+  "malformed_or_missing_control_sidecar_count": 0,
+  "malformed_or_missing_phase_sidecar_count": 0,
+  "malformed_or_missing_proxy_sidecar_count": 0,
+  "max_sample_duration_ms": 390.836,
+  "max_sample_start_gap_ms": 391.32,
+  "max_simultaneous_owned_processes": 16,
+  "official_references": [
+    "https://man7.org/linux/man-pages/man5/proc_pid_fd.5.html",
+    "https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html",
+    "https://man7.org/linux/man-pages/man5/proc_pid_net.5.html",
+    "https://docs.kernel.org/networking/proc_net_tcp.html"
+  ],
+  "owned_process_snapshot_counts_by_role": {
+    "firefox": 31675,
+    "other_owned": 3823,
+    "unknown_owned_role": 171
+  },
+  "phase_windows": [
+    {
+      "distinct_owned_socket_tuples_by_role_protocol_scope_state": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 12,
+        "firefox/TCP/remote_unknown/listening": 2,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 12,
+        "other_owned/TCP/remote_unknown/listening": 4
+      },
+      "distinct_process_births_by_observed_role": {
+        "firefox": 80,
+        "other_owned": 2,
+        "unknown_owned_role": 26
+      },
+      "duration_ms": 54038.0,
+      "owned_process_snapshot_counts": {
+        "firefox": 8549,
+        "other_owned": 867,
+        "unknown_owned_role": 48
+      },
+      "phase": "baseline-initial",
+      "socket_owner_snapshot_counts": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 2312,
+        "firefox/TCP/remote_unknown/listening": 1661,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 2312,
+        "other_owned/TCP/remote_unknown/listening": 3464
+      }
+    },
+    {
+      "distinct_owned_socket_tuples_by_role_protocol_scope_state": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 9,
+        "firefox/TCP/remote_unknown/listening": 2,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 8,
+        "other_owned/TCP/remote_unknown/listening": 4
+      },
+      "distinct_process_births_by_observed_role": {
+        "firefox": 34,
+        "other_owned": 1,
+        "unknown_owned_role": 8
+      },
+      "duration_ms": 12308.0,
+      "owned_process_snapshot_counts": {
+        "firefox": 1818,
+        "other_owned": 229,
+        "unknown_owned_role": 17
+      },
+      "phase": "baseline-restart",
+      "socket_owner_snapshot_counts": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 540,
+        "firefox/TCP/remote_unknown/listening": 427,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 539,
+        "other_owned/TCP/remote_unknown/listening": 916
+      }
+    },
+    {
+      "distinct_owned_socket_tuples_by_role_protocol_scope_state": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 8,
+        "firefox/TCP/remote_unknown/listening": 2,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 7,
+        "other_owned/TCP/remote_unknown/listening": 4
+      },
+      "distinct_process_births_by_observed_role": {
+        "firefox": 22,
+        "other_owned": 2,
+        "unknown_owned_role": 9
+      },
+      "duration_ms": 9008.0,
+      "owned_process_snapshot_counts": {
+        "firefox": 1069,
+        "other_owned": 168,
+        "unknown_owned_role": 23
+      },
+      "phase": "controls-initial",
+      "socket_owner_snapshot_counts": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 370,
+        "firefox/TCP/remote_unknown/listening": 264,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 368,
+        "other_owned/TCP/remote_unknown/listening": 668
+      }
+    },
+    {
+      "distinct_owned_socket_tuples_by_role_protocol_scope_state": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 10,
+        "firefox/TCP/remote_unknown/listening": 2,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 10,
+        "other_owned/TCP/remote_unknown/listening": 4
+      },
+      "distinct_process_births_by_observed_role": {
+        "firefox": 22,
+        "other_owned": 1,
+        "unknown_owned_role": 9
+      },
+      "duration_ms": 9532.0,
+      "owned_process_snapshot_counts": {
+        "firefox": 1354,
+        "other_owned": 180,
+        "unknown_owned_role": 25
+      },
+      "phase": "controls-restart",
+      "socket_owner_snapshot_counts": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 511,
+        "firefox/TCP/remote_unknown/listening": 298,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 513,
+        "other_owned/TCP/remote_unknown/listening": 717
+      }
+    },
+    {
+      "distinct_owned_socket_tuples_by_role_protocol_scope_state": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 18,
+        "firefox/TCP/remote_unknown/listening": 2,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 18,
+        "other_owned/TCP/remote_unknown/listening": 4
+      },
+      "distinct_process_births_by_observed_role": {
+        "firefox": 89,
+        "other_owned": 2,
+        "unknown_owned_role": 27
+      },
+      "duration_ms": 88014.0,
+      "owned_process_snapshot_counts": {
+        "firefox": 16029,
+        "other_owned": 1695,
+        "unknown_owned_role": 46
+      },
+      "phase": "runtime-initial",
+      "socket_owner_snapshot_counts": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 4363,
+        "firefox/TCP/remote_unknown/listening": 3257,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 4361,
+        "other_owned/TCP/remote_unknown/listening": 6644
+      }
+    },
+    {
+      "distinct_owned_socket_tuples_by_role_protocol_scope_state": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 14,
+        "firefox/TCP/remote_unknown/listening": 2,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 13,
+        "other_owned/TCP/remote_unknown/listening": 4
+      },
+      "distinct_process_births_by_observed_role": {
+        "firefox": 27,
+        "other_owned": 2,
+        "unknown_owned_role": 9
+      },
+      "duration_ms": 17636.0,
+      "owned_process_snapshot_counts": {
+        "firefox": 2856,
+        "other_owned": 340,
+        "unknown_owned_role": 11
+      },
+      "phase": "runtime-restart",
+      "socket_owner_snapshot_counts": {
+        "firefox/TCP/loopback/connected_or_bound_snapshot": 891,
+        "firefox/TCP/remote_unknown/listening": 651,
+        "other_owned/TCP/loopback/connected_or_bound_snapshot": 890,
+        "other_owned/TCP/remote_unknown/listening": 1356
+      }
+    }
+  ],
+  "proxy_socket_exact_correlation_counts_by_phase_connection_class": {
+    "baseline-initial-main-aggregate-typing/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "baseline-initial-main-cross-origin-frame/parsed-http/MISSED": 2,
+    "baseline-initial-main-cross-origin-frame/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 2,
+    "baseline-initial-main-normal-learning/parsed-http/MISSED": 2,
+    "baseline-initial-main-private-mode/parsed-http/MISSED": 1,
+    "baseline-initial-main-private-mode/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "baseline-initial-main-resume-learning/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "baseline-initial-main-startup/parsed-http/MISSED": 2,
+    "baseline-initial-main-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "baseline-initial-main-typed-text/parsed-http/MISSED": 2,
+    "baseline-initial-startup/parsed-http/MISSED": 10,
+    "baseline-initial-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 4,
+    "baseline-restart-restart-restart-ghost/parsed-http/MISSED": 4,
+    "baseline-restart-restart-startup/parsed-http/MISSED": 2,
+    "baseline-restart-restart-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "baseline-restart-startup/parsed-http/MISSED": 10,
+    "baseline-restart-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 6,
+    "control-initial-installed/parsed-http/MISSED": 3,
+    "control-initial-installed/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 2,
+    "control-initial-startup/parsed-http/MISSED": 12,
+    "control-initial-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "control-restart-installed/parsed-http/MISSED": 2,
+    "control-restart-installed/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 2,
+    "control-restart-startup/parsed-http/MISSED": 12,
+    "control-restart-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 4,
+    "runtime-initial-final-sensitive-normal-static/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-final-sensitive-private-static/parsed-http/MISSED": 1,
+    "runtime-initial-final-sensitive-private-static/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-final-sensitive-private-transition/parsed-http/MISSED": 1,
+    "runtime-initial-final-sensitive-private-transition/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-main-aggregate-typing/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-main-normal-learning/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-main-private-mode/parsed-http/MISSED": 1,
+    "runtime-initial-main-private-mode/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-main-resume-learning/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-main-sensitive-field/parsed-http/MISSED": 3,
+    "runtime-initial-main-session-vocabulary/parsed-http/MISSED": 2,
+    "runtime-initial-main-typed-text/parsed-http/MISSED": 6,
+    "runtime-initial-main-typed-text/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 1,
+    "runtime-initial-startup/parsed-http/MISSED": 6,
+    "runtime-initial-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 8,
+    "runtime-restart-restart-restart-ghost/parsed-http/MISSED": 2,
+    "runtime-restart-restart-restart-ghost/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 4,
+    "runtime-restart-startup/parsed-http/MISSED": 8,
+    "runtime-restart-startup/parsed-http/OBSERVED_EXACT_OWNED_TUPLE": 8
+  },
+  "reason": "bounded, sampled own process/socket metadata; not event or packet observation",
+  "root_birth_verified": true,
+  "sample_counts": {
+    "owned_fd_directory_readable": 35497,
+    "owned_fd_directory_unreadable": 172,
+    "owned_fd_link_unreadable_or_closed": 327,
+    "owned_matching_malformed_rows": 0,
+    "owned_matching_socket_lost_before_recheck": 16,
+    "owned_netns_unavailable": 3,
+    "owned_network_table_read": 111883,
+    "owned_network_table_unavailable": 285,
+    "owned_process_disappeared_before_fd_scan": 51,
+    "owned_process_samples": 35720,
+    "owned_socket_inode_observations": 354876,
+    "owned_unmatched_socket_inode_observations": 316556,
+    "process_tree_stat_unavailable": 12,
+    "samples": 3788,
+    "socket_owner_observations": 38304,
+    "stored_tuple_samples": 38304
+  },
+  "schema": "c2-linux-process-socket-snapshot-v1",
+  "status": "PARTIAL",
+  "still_live_owned_at_stop": 0
+}
