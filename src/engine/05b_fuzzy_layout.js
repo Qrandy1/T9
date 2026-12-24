@@ -1541,6 +1541,34 @@
       if (normQuery.length >= 9) {
         scanLongPrefixRange(normQuery.slice(0, 6), T9_WEIGHTS.FUZZY_LONG_TAIL_SCAN6_MAX_SPAN);
       }
+      // The fixed SymSpell quota can omit a valid rare long word when the
+      // lexicon is rebuilt. Recover a bounded one-vowel prefix error using
+      // the existing phonetic-equivalence notion, only after ordinary lookup
+      // has found no autocorrectable candidate. Keep the existing scoring.
+      if (activeMatch.id === 'ru' && normQuery.length >= 12 &&
+          state.knownFreq === 0 && !state.fuzzyCandidates.some(c => c.canAutocorrect)) {
+        const vowels = 'аеёиоуыэюя';
+        const prefix = normQuery.slice(0, 6);
+        let budget = 256;
+        for (let j = 0; j < prefix.length && budget > 0; j += 1) {
+          if (!vowels.includes(prefix[j])) continue;
+          for (const v of vowels) {
+            if (v === prefix[j] || budget <= 0) continue;
+            const candidatePrefix = prefix.slice(0, j) + v + prefix.slice(j + 1);
+            const range = findPrefixRange(index.norms, index.sortedIndices, candidatePrefix);
+            const span = range.end - range.start;
+            if (span <= 0 || span > T9_WEIGHTS.FUZZY_LONG_TAIL_SCAN6_MAX_SPAN || span > budget) continue;
+            budget -= span;
+            for (let k = range.start; k < range.end; k += 1) {
+              const idx = index.sortedIndices[k];
+              if (getWordLangId(index, idx) !== activeMatch.id ||
+                  Math.abs(index.norms[idx].length - normQuery.length) > 2 ||
+                  ruPhoneticKey(index.norms[idx]) !== state.queryPhonKey) continue;
+              evaluateIndex(idx, '');
+            }
+          }
+        }
+      }
     }
 
     // C) Фонетический поиск для RU
@@ -1887,6 +1915,14 @@
     if (!best.needsRuEvidence) return false;
     const source = state.normQuery;
     const target = best.candNorm;
+    // Unknown short committed words with ambiguous trailing changes may be
+    // names, acronyms or technical terms. Do not silently add/drop their last
+    // letter without context, known-word evidence or the existing high
+    // frequency threshold for missing-last corrections.
+    if (state.opts.isCommittedWord && source.length <= 6 && best.edits === 1 &&
+        best.freq < T9_WEIGHTS.FUZZY_MISSING_LAST_MIN_FREQ &&
+        ((target.length === source.length + 1 && target.startsWith(source)) ||
+         (source.length === target.length + 1 && source.startsWith(target)))) return true;
     // A regular oblique form may be absent from the frequency index.
     // Require both a known lemma and a compatible prepositional reading.
     const prep = RU_MORPH_PREPS[state.prevLower];
