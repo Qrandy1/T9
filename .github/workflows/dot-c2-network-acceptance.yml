@@ -1,0 +1,68 @@
+name: T9 C2 real Chromium network acceptance
+on:
+  push:
+    branches:
+      - test/dot-c2-network-acceptance
+    paths:
+      - .github/workflows/dot-c2-network-acceptance.yml
+      - research/c2-network-acceptance/chromium_network.js
+      - research/c2-network-acceptance/chromium_cdp.js
+      - research/c2-network-acceptance/test_chromium_cdp.js
+      - research/c2-network-acceptance/observer.js
+      - research/c2-network-acceptance/test_observer.js
+      - research/c2-network-acceptance/scenarios.js
+permissions:
+  contents: read
+jobs:
+  chromium-network:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 35
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Confirm exact protected runtime and install bundled Chromium
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          Write-Host "Diagnostic checkout: $(git rev-parse HEAD); baseline: d266aa9d981c232f1a31a881164f9c849a90216b"
+          git diff --exit-code d266aa9d981c232f1a31a881164f9c849a90216b HEAD -- src content.js background.js engine.js options.js options.html options.css popup.html popup.js popup.css settings.js languages.js emoji.js icons data build.js manifest.json manifest.chrome.json package.json package-lock.json privacy-display.html privacy-display.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node node_modules/playwright/cli.js install chromium --no-shell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build.js chrome
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check_release_package.js --target chrome
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $browser = node -p "require('playwright').chromium.executablePath()"
+          Write-Host "Chromium: $((Get-Item -LiteralPath $browser).VersionInfo.ProductVersion)"
+      - name: Independent observer and classification unit checks
+        shell: pwsh
+        run: |
+          node --test research/c2-network-acceptance/test_chromium_cdp.js research/c2-network-acceptance/test_observer.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Real browser controls, restart, unchanged runtime scenes
+        timeout-minutes: 16
+        shell: pwsh
+        run: |
+          $report=Join-Path $env:RUNNER_TEMP 'c2-chromium-network.json'
+          node research/c2-network-acceptance/chromium_network.js "--output=$report"
+          $status=$LASTEXITCODE
+          Write-Host "[C2-CHROMIUM-EXIT] $status"
+          if (!(Test-Path -LiteralPath $report)) { throw "No aggregated report" }
+          exit $status
+      - name: Retain sanitized aggregate evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: c2-chromium-network-aggregate
+          path: ${{ runner.temp }}/c2-chromium-network.json
+          if-no-files-found: warn
+          retention-days: 7
