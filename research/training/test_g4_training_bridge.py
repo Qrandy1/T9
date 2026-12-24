@@ -81,6 +81,39 @@ class G4BridgeTests(unittest.TestCase):
             shutil.rmtree(p)
         return p
 
+    def _real_labeled_bridge(self, name, mutate=None):
+        """Test-only synthetic bridge labeled real for negative gates only."""
+        dst = self._fresh_dir(name)
+        shutil.copytree(self.bridge, dst)
+        rec = json.loads((dst / "bridge_receipt.json").read_text(encoding="utf-8"))
+        rec["input"]["g2_mode"] = "real-unpc-large-pilot"
+        if mutate is not None:
+            mutate(rec)
+        (dst / "bridge_receipt.json").write_bytes(canonical_bytes(rec))
+        return dst
+
+    def _write_owner_authorization(self, name, br, overrides=None):
+        bindings = trainer.owner_authorization_bindings(br)
+        auth = {
+            "schema_version": 1,
+            "authorization_kind": "owner-model-training-authorization",
+            "decision": "owner-approved-clean-neural-v2-training",
+            "scope": ["model_training"],
+            "model_training_allowed": True,
+            "production_replacement_allowed": False,
+            "distribution_allowed": False,
+            "dataset_distribution_allowed": False,
+            "weights_distribution_allowed": False,
+            "approved_at_utc": "2026-12-24T19:00:00Z",
+            **bindings,
+        }
+        if overrides:
+            auth.update(overrides)
+        data = canonical_bytes(auth)
+        p = self.root / name
+        p.write_bytes(data)
+        return p, hashlib.sha256(data).hexdigest(), auth
+
     def test_configs_are_t9nl_v1_and_pilot_is_5m(self):
         pilot, _ = adapter.load_config(PILOT_CONFIG)
         scale, _ = adapter.load_config(SCALE_CONFIG)
@@ -258,10 +291,28 @@ class G4BridgeTests(unittest.TestCase):
         self.assertFalse(receipt["gates"]["quality_claim"])
         self.assertFalse(receipt["gates"]["validation_used_for_vocab_or_freq"])
         self.assertFalse(receipt["gates"]["old_cache_used"])
+        self.assertFalse(receipt["gates"]["owner_model_training_authorization_required"])
+        self.assertFalse(receipt["gates"]["owner_model_training_authorization_verified"])
+        self.assertIsNone(receipt["owner_model_training_authorization"]["pinned_sha256"])
         self.assertTrue((out / "neural_lm.bin.gz").is_file())
         self.assertTrue((out / "parity_probe.json").is_file())
         self.assertIsNotNone(receipt["training_metrics"]["first_step_seconds"])
         self.assertEqual(receipt["model_output"]["parity_probes"], 2)
+        metrics = receipt["training_metrics"]
+        self.assertEqual(metrics["throughput"]["nominal_tokens_per_step"], 4 * 1 * 32)
+        self.assertEqual(metrics["throughput"]["first_step_kind"], "ordinary")
+        self.assertGreater(metrics["throughput"]["first_step_loss_bearing_targets"], 0)
+        self.assertLessEqual(
+            metrics["throughput"]["first_step_loss_bearing_targets"],
+            metrics["throughput"]["nominal_tokens_per_step"],
+        )
+        tb = metrics["timing_breakdown_seconds"]
+        self.assertEqual(tb["ordinary_steps"]["count"], 1)
+        self.assertEqual(tb["qat_steps"]["count"], 2)
+        self.assertGreaterEqual(tb["validation"]["count"], 1)
+        self.assertGreater(tb["validation"]["total_seconds"], 0)
+        self.assertGreaterEqual(tb["checkpoint"]["count"], 1)
+        self.assertGreater(tb["checkpoint"]["total_seconds"], 0)
 
         # Resume with the same corpus/config must accept the checkpoint.
         receipt2 = trainer.train(self.bridge, out, SMOKE_CONFIG, resume=True,
@@ -283,6 +334,103 @@ class G4BridgeTests(unittest.TestCase):
         with self.assertRaises(G4Error):
             trainer.train(self.bridge, out, changed, resume=True,
                            device_name="cpu", verbose=False)
+
+    def test_real_train_resume_export_require_owner_authorization(self):
+        bridge = self._real_labeled_bridge("bridge_real_no_auth")
+        for label, kwargs in (("train", {}), ("resume", {"resume": True}),
+                               ("export", {"export_only": True})):
+            out = self._fresh_dir("out_real_no_auth_" + label)
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(G4Error, "requires explicit --owner-authorization"):
+                    trainer.train(bridge, out, SMOKE_CONFIG, device_name="cpu",
+                                   verbose=False, **kwargs)
+                self.assertFalse(out.exists())
+
+    def test_owner_authorization_pin_scope_and_bindings(self):
+        bridge = self._real_labeled_bridge("bridge_auth_unit")
+        br = trainer.load_bridge(bridge, SMOKE_CONFIG)
+        auth_path, auth_pin, auth_obj = self._write_owner_authorization("auth_ok.json", br)
+        loaded = trainer.load_owner_authorization(auth_path, auth_pin, br)
+        self.assertEqual(loaded["sha256"], auth_pin)
+        self.assertEqual(loaded["authorization"], auth_obj)
+        self.assertEqual(auth_obj["scope"], ["model_training"])
+        self.assertFalse(auth_obj["production_replacement_allowed"])
+        self.assertFalse(auth_obj["distribution_allowed"])
+
+        for bad_path, bad_pin in ((None, auth_pin), (auth_path, None),
+                                   (auth_path, "0" * 64), (auth_path, "a" * 64)):
+            with self.subTest(pin=bad_pin):
+                with self.assertRaises(G4Error):
+                    trainer.load_owner_authorization(bad_path, bad_pin, br)
+
+        invalid_overrides = (
+            {"scope": ["model_training", "distribution"]},
+            {"model_training_allowed": False},
+            {"production_replacement_allowed": True},
+            {"distribution_allowed": True},
+            {"dataset_distribution_allowed": True},
+            {"weights_distribution_allowed": True},
+            {"approved_at_utc": "2026-02-30T19:00:00Z"},
+            {"bridge_receipt_sha256": "f" * 64},
+            {"config_sha256": "f" * 64},
+            {"sources_sha256": "f" * 64},
+            {"g2_receipt_sha256": "f" * 64},
+        )
+        for i, override in enumerate(invalid_overrides):
+            p, pin, _ = self._write_owner_authorization(
+                f"auth_bad_{i}.json", br, override
+            )
+            with self.subTest(override=override):
+                with self.assertRaises(G4Error):
+                    trainer.load_owner_authorization(p, pin, br)
+
+        # A different corpus identity, bridge receipt, or config changes expected bindings.
+        changed_br = copy.copy(br)
+        changed_br["receipt"] = copy.deepcopy(br["receipt"])
+        changed_br["receipt"]["corpus_identity_sha256"] = "f" * 64
+        with self.assertRaisesRegex(G4Error, "binding mismatch: corpus_identity_sha256|binding mismatch: bridge_receipt_sha256"):
+            trainer.load_owner_authorization(auth_path, auth_pin, changed_br)
+        changed_cfg = copy.deepcopy(br)
+        changed_cfg["cfg"]["training"]["lr"] = 0.001
+        with self.assertRaisesRegex(G4Error, "binding mismatch: training_config_sha256|binding mismatch: config_sha256"):
+            trainer.load_owner_authorization(auth_path, auth_pin, changed_cfg)
+
+    def test_real_train_refuses_stale_authorization_on_corpus_and_config_change(self):
+        bridge = self._real_labeled_bridge("bridge_auth_public")
+        br = trainer.load_bridge(bridge, SMOKE_CONFIG)
+        auth_path, auth_pin, _ = self._write_owner_authorization("auth_for_public.json", br)
+
+        # Corpus/bridge change: approval for original receipt must not authorize it.
+        changed_bridge = self._real_labeled_bridge(
+            "bridge_corpus_changed",
+            mutate=lambda rec: rec.update(corpus_identity_sha256="f" * 64),
+        )
+        out1 = self._fresh_dir("out_changed_corpus")
+        with self.assertRaisesRegex(G4Error, "binding mismatch"):
+            trainer.train(changed_bridge, out1, SMOKE_CONFIG, device_name="cpu",
+                           verbose=False, owner_authorization=auth_path,
+                           owner_authorization_sha256=auth_pin)
+        self.assertFalse(out1.exists())
+
+        # Config change: adapter receipt was bound to the original config bytes.
+        cfg = json.loads(SMOKE_CONFIG.read_text(encoding="utf-8"))
+        cfg["training"]["lr"] = 0.001
+        changed_cfg = self.root / "smoke_real_lr_changed.json"
+        changed_cfg.write_bytes(canonical_bytes(cfg))
+        out2 = self._fresh_dir("out_changed_config")
+        with self.assertRaisesRegex(G4Error, "different config/profile"):
+            trainer.train(bridge, out2, changed_cfg, device_name="cpu",
+                           verbose=False, owner_authorization=auth_path,
+                           owner_authorization_sha256=auth_pin)
+        self.assertFalse(out2.exists())
+
+        # Synthetic smoke stays autonomous: passing authorization is refused.
+        out3 = self._fresh_dir("out_synthetic_with_auth")
+        with self.assertRaisesRegex(G4Error, "must not be supplied for synthetic"):
+            trainer.train(self.bridge, out3, SMOKE_CONFIG, device_name="cpu",
+                           verbose=False, owner_authorization=auth_path,
+                           owner_authorization_sha256=auth_pin)
+        self.assertFalse(out3.exists())
 
     def test_bridge_sources_have_no_network_or_legacy_corpus_builder(self):
         for name in ("g2_to_v2_adapter.py", "train_clean_v2.py"):

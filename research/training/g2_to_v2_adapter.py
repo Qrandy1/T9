@@ -107,7 +107,10 @@ def private_path(value, *, role):
         low = part.lower()
         check(not any(m in low for m in FORBIDDEN_PATH_MARKERS),
               f"forbidden path component for {role}")
-    ancestor = p if p.exists() else p.parent
+    if p.exists():
+        ancestor = p if p.is_dir() else p.parent
+    else:
+        ancestor = p.parent
     while not ancestor.exists():
         ancestor = ancestor.parent
     with native_intake.safe_directory(ancestor):
@@ -120,8 +123,14 @@ def private_path(value, *, role):
 def private_path_outside_repo(value, *, role):
     p = private_path(value, role=role)
     resolved_repo = REPO.resolve()
-    resolved = (p if p.exists() else p.parent).resolve(strict=True)
-    candidate = resolved if p.exists() else resolved / p.name
+    if p.exists():
+        resolved = p if p.is_dir() else p.parent
+        candidate = resolved.resolve(strict=True)
+        if p.is_file():
+            candidate = candidate / p.name
+    else:
+        resolved = p.parent.resolve(strict=True)
+        candidate = resolved / p.name
     check(not candidate.is_relative_to(resolved_repo),
           f"{role} must be outside the Git checkout")
     return p

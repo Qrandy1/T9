@@ -50,7 +50,7 @@
     "k_global": 32,
     "warmup_fraction": 0.04,
     "warmup_steps_min": 1,
-    "qat_start_fraction": 0.5,
+    "qat_start_fraction": 0.67,
     "grad_clip_norm": 1.5,
     "eval_every_steps": 3,
     "save_every_steps": 1,

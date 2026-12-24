@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+from datetime import datetime
 import hashlib
 import itertools
 import json
@@ -51,6 +52,7 @@ from g4_config import (  # noqa: E402
     canonical_bytes,
     check,
     exact_fields,
+    is_hex64,
     load_config,
     sha256_bytes,
     strict_json,
@@ -77,6 +79,116 @@ BRIDGE_RECEIPT_FIELDS = {
     "vocab", "train", "validation", "dev_decontamination", "gates",
     "outputs", "corpus_identity_sha256",
 }
+
+OWNER_AUTH_SCHEMA_VERSION = 1
+OWNER_AUTH_KIND = "owner-model-training-authorization"
+OWNER_AUTH_DECISION = "owner-approved-clean-neural-v2-training"
+OWNER_AUTH_SCOPE = ["model_training"]
+OWNER_AUTH_FIELDS = {
+    "schema_version", "authorization_kind", "decision", "profile",
+    "scope", "model_training_allowed", "production_replacement_allowed",
+    "distribution_allowed", "dataset_distribution_allowed",
+    "weights_distribution_allowed", "approved_at_utc",
+    "bridge_receipt_sha256", "g2_receipt_sha256", "g2_manifest_sha256",
+    "g2_scope_sha256", "g2_pilot_admission_sha256", "corpus_identity_sha256",
+    "vocab_order_sha256", "config_sha256", "architecture_sha256",
+    "training_config_sha256", "sources_sha256", "source_identities",
+    "g2_train_sha256", "g2_validation_sha256",
+}
+UTC_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
+
+
+def _timing_stats(values):
+    if not values:
+        return {
+            "count": 0, "total_seconds": 0.0, "mean_seconds": None,
+            "min_seconds": None, "max_seconds": None,
+        }
+    total = float(sum(values))
+    return {
+        "count": len(values),
+        "total_seconds": round(total, 6),
+        "mean_seconds": round(total / len(values), 6),
+        "min_seconds": round(min(values), 6),
+        "max_seconds": round(max(values), 6),
+    }
+
+
+def owner_authorization_bindings(br):
+    """Exact values an owner authorization must bind for this bridge/config."""
+    rec = br["receipt"]
+    inp = rec.get("input")
+    check(isinstance(inp, dict), "G4 bridge input receipt missing")
+    for key in ("g2_receipt_sha256", "g2_manifest_sha256", "g2_scope_sha256",
+                "g2_pilot_admission_sha256", "g2_train_sha256", "g2_validation_sha256"):
+        check(is_hex64(inp.get(key)), f"G4 bridge input receipt missing {key}")
+    cfg = br["cfg"]
+    source_identities = [
+        {"source_id": s["source_id"], "revision": s["revision"]}
+        for s in sorted(rec["sources"], key=lambda s: (s["source_id"], s["revision"]))
+    ]
+    return {
+        "profile": cfg["profile"],
+        "bridge_receipt_sha256": br["receipt_sha"],
+        "g2_receipt_sha256": inp["g2_receipt_sha256"],
+        "g2_manifest_sha256": inp["g2_manifest_sha256"],
+        "g2_scope_sha256": inp["g2_scope_sha256"],
+        "g2_pilot_admission_sha256": inp["g2_pilot_admission_sha256"],
+        "corpus_identity_sha256": rec["corpus_identity_sha256"],
+        "vocab_order_sha256": br["vocab_order_sha"],
+        "config_sha256": br["config_sha"],
+        "architecture_sha256": sha256_bytes(canonical_bytes(cfg["architecture"])),
+        "training_config_sha256": sha256_bytes(canonical_bytes(cfg["training"])),
+        "sources_sha256": sha256_bytes(canonical_bytes(rec["sources"])),
+        "source_identities": source_identities,
+        "g2_train_sha256": inp["g2_train_sha256"],
+        "g2_validation_sha256": inp["g2_validation_sha256"],
+    }
+
+
+def load_owner_authorization(path, pinned_sha, br):
+    """Load explicit real-training owner authorization pinned by external SHA."""
+    if path is None or path == "" or pinned_sha is None or pinned_sha == "":
+        raise G4Error(
+            "real-unpc-large-pilot training/resume/export requires explicit "
+            "--owner-authorization and --owner-authorization-sha256"
+        )
+    check(is_hex64(pinned_sha) and pinned_sha != "0" * 64,
+          "invalid owner authorization SHA-256 pin")
+    p = private_path_outside_repo(path, role="owner model-training authorization")
+    check(p.is_file(), "owner authorization file not found")
+    raw = native_intake.safe_read(p, 2 * 1024 * 1024)
+    check(sha256_bytes(raw) == pinned_sha,
+          "owner authorization SHA-256 does not match externally pinned SHA")
+    obj = strict_json(raw, "owner authorization")
+    check(canonical_bytes(obj) == raw,
+          "owner authorization must be canonical JSON")
+    exact_fields(obj, OWNER_AUTH_FIELDS, "owner authorization")
+    check(type(obj["schema_version"]) is int
+          and obj["schema_version"] == OWNER_AUTH_SCHEMA_VERSION,
+          "owner authorization unsupported schema_version")
+    check(obj["authorization_kind"] == OWNER_AUTH_KIND
+          and obj["decision"] == OWNER_AUTH_DECISION,
+          "owner authorization kind/decision mismatch")
+    check(obj["scope"] == OWNER_AUTH_SCOPE
+          and obj.get("model_training_allowed") is True,
+          "owner authorization must grant exactly model_training scope")
+    for key in ("production_replacement_allowed", "distribution_allowed",
+                 "dataset_distribution_allowed", "weights_distribution_allowed"):
+        check(obj.get(key) is False,
+              f"owner authorization must deny {key}")
+    check(type(obj["approved_at_utc"]) is str
+          and UTC_RE.fullmatch(obj["approved_at_utc"]) is not None,
+          "owner authorization approved_at_utc invalid")
+    try:
+        datetime.strptime(obj["approved_at_utc"], "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError as exc:
+        raise G4Error("owner authorization approved_at_utc invalid") from exc
+    expected = owner_authorization_bindings(br)
+    for key in sorted(expected):
+        check(obj[key] == expected[key],
+              f"owner authorization binding mismatch: {key}")
+    return {"sha256": pinned_sha, "authorization": obj}
 
 
 def _peak_rss_bytes():
@@ -400,7 +512,7 @@ def write_parity_probe(model, words, ru_count, out_path):
     return len(probes)
 
 
-def _finish_export(out, model, br, identity, metrics):
+def _finish_export(out, model, br, identity, metrics, *, is_real=False, owner_auth=None):
     t9 = _load_train_module()
     cfg = br["cfg"]
     model.eval()
@@ -423,12 +535,19 @@ def _finish_export(out, model, br, identity, metrics):
         "status": "training-export-complete",
         "identity_sha256": identity,
         "profile": cfg["profile"],
+        "g2_mode": br["receipt"]["input"]["g2_mode"],
         "config_sha256": br["config_sha"],
         "adapter_receipt_sha256": br["receipt_sha"],
         "corpus_identity_sha256": br["receipt"]["corpus_identity_sha256"],
         "vocab_order_sha256": br["vocab_order_sha"],
         "architecture": cfg["architecture"],
         "training_config": cfg["training"],
+        "owner_model_training_authorization": {
+            "required": bool(is_real),
+            "verified": bool(owner_auth),
+            "pinned_sha256": owner_auth["sha256"] if owner_auth else None,
+            "authorization": owner_auth["authorization"] if owner_auth else None,
+        },
         "adapter_receipt": br["receipt"],
         "model_output": {
             "file": MODEL_FILE,
@@ -458,7 +577,10 @@ def _finish_export(out, model, br, identity, metrics):
             "validation_used_for_vocab_or_freq": False,
             "checkpoint_family_verified": CHECKPOINT_FAMILY,
             "closed_release_test_read": False,
+            "owner_model_training_authorization_required": bool(is_real),
+            "owner_model_training_authorization_verified": bool(owner_auth),
             "production_replacement_allowed": False,
+            "distribution_allowed": False,
             "quality_claim": False,
             "synthetic_or_smoke_quality_claim": False,
         },
@@ -474,11 +596,24 @@ def _finish_export(out, model, br, identity, metrics):
 
 
 def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=False,
-          device_name="auto", max_steps_override=0, verbose=True):
+          device_name="auto", max_steps_override=0, verbose=True,
+          owner_authorization=None, owner_authorization_sha256=None):
     t9 = _load_train_module()
     br = load_bridge(bridge_dir, config_path)
     cfg = br["cfg"]
     tr = cfg["training"]
+    is_real = br["receipt"]["input"].get("g2_mode") == "real-unpc-large-pilot"
+    owner_auth = None
+    if is_real:
+        # Explicit separate owner authorization is mandatory for real train,
+        # resume and export-only. Never derive it from a config boolean.
+        owner_auth = load_owner_authorization(
+            owner_authorization, owner_authorization_sha256, br
+        )
+    else:
+        check(owner_authorization is None and owner_authorization_sha256 is None,
+              "owner authorization must not be supplied for synthetic-unpc-large-pilot; "
+              "synthetic smoke stays autonomous")
     out = private_path_outside_repo(output_dir, role="training output")
     check(out.parent.is_dir(), "training output parent directory must exist")
     identity = expected_identity(br)
@@ -597,7 +732,9 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
             "step_in_epoch": step_in_epoch,
             "device": str(device),
         }
-        receipt = _finish_export(out, model, br, identity, metrics)
+        receipt = _finish_export(
+            out, model, br, identity, metrics, is_real=is_real, owner_auth=owner_auth
+        )
         if verbose:
             print(json.dumps({
                 "status": receipt["status"],
@@ -676,9 +813,19 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
     short_masks = [t9.build_banded_causal_mask(SEQ_LEN, w, device) for w in (2, 3, 4, 5)]
 
     train_chunks = np.arange(sampler.num_chunks, dtype=np.int64)
-    effective_tokens_per_step = batch_size * grad_accum * SEQ_LEN
+    nominal_tokens_per_step = batch_size * grad_accum * SEQ_LEN
     step_times = []
+    ordinary_step_times = []
+    qat_step_times = []
+    loss_bearing_per_step = []
+    ordinary_loss_bearing = []
+    qat_loss_bearing = []
+    validation_times = []
+    checkpoint_times = []
     first_step_seconds = None
+    first_step_loss_bearing = None
+    first_step_kind = None
+    last_eta_seconds = None
     last_eval_step = -1
     last_val = None
     train_started = time.perf_counter()
@@ -696,14 +843,23 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
             "steps_per_epoch": steps_per_epoch,
             "batch_size": batch_size,
             "grad_accum_steps": grad_accum,
+            "nominal_tokens_per_step": nominal_tokens_per_step,
             "train_chunks": int(sampler.num_chunks),
             "validation_chunks": int(val_sampler.num_chunks),
         }, ensure_ascii=False, sort_keys=True), flush=True)
+
+    def timed_save_checkpoint(*save_args, **save_kwargs):
+        t_ck = time.perf_counter()
+        try:
+            return _save_checkpoint(*save_args, **save_kwargs)
+        finally:
+            checkpoint_times.append(time.perf_counter() - t_ck)
 
     def run_eval_and_save():
         nonlocal best_val_p2, best_state, last_eval_step, last_val
         if not fixed_val_batches:
             return None
+        t_val = time.perf_counter()
         model.eval()
         ev_raw = t9.evaluate_model(
             model, val_sampler, val_chunks, proposal_cdf, log_q_prob,
@@ -727,7 +883,10 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
                 chosen_ev = ev_ema
                 chosen_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
             ema.restore(model, backup)
-        last_val = {**chosen_ev, "chosen": chosen_tag, "step": global_step}
+        val_elapsed = time.perf_counter() - t_val
+        validation_times.append(val_elapsed)
+        last_val = {**chosen_ev, "chosen": chosen_tag, "step": global_step,
+                    "validation_seconds": round(val_elapsed, 6)}
         if verbose:
             print(json.dumps({
                 "event": "g4-val",
@@ -737,12 +896,13 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
                 "raw_prefix": ev_raw["val_prefix"],
                 "chosen": chosen_tag,
                 "p2_top1": chosen_ev["val_p2_top1"],
+                "validation_seconds": round(val_elapsed, 6),
             }, ensure_ascii=False, sort_keys=True), flush=True)
         if chosen_ev["val_p2_top1"] >= best_val_p2:
             best_val_p2 = float(chosen_ev["val_p2_top1"])
             best_state = chosen_state
             next_epoch, next_step = (epoch + 1, 0) if step_in_epoch >= steps_per_epoch else (epoch, step_in_epoch)
-            _save_checkpoint(
+            timed_save_checkpoint(
                 best_path, model, ema, optimizer, scaler, br, identity,
                 epoch=next_epoch, step_in_epoch=next_step, global_step=global_step,
                 qat_active=qat_active, best_val_p2=best_val_p2, device=device,
@@ -776,6 +936,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
             loss_sum = 0.0
             lg_sum = 0.0
             lp_sum = 0.0
+            loss_bearing_targets = 0
             next_step = global_step + 1
             if not qat_active and next_step >= qat_start_step:
                 qat_active = True
@@ -794,6 +955,9 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
                 pg["lr"] = lr_now
             for micro in range(grad_accum):
                 x_np, y_np, t_np, tm_np = next(micro_iter)
+                loss_bearing_targets += int(
+                    ((y_np != 0) & (y_np != 1) & (y_np != 2)).sum()
+                )
                 x = torch.from_numpy(x_np).to(device, non_blocking=True)
                 y = torch.from_numpy(y_np).to(device, non_blocking=True)
                 t = torch.from_numpy(t_np).to(device, non_blocking=True)
@@ -823,27 +987,48 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
             global_step = next_step
             step_in_epoch += 1
             elapsed = time.perf_counter() - t_step
+            step_kind = "qat" if qat_active else "ordinary"
             step_times.append(elapsed)
+            loss_bearing_per_step.append(loss_bearing_targets)
+            if qat_active:
+                qat_step_times.append(elapsed)
+                qat_loss_bearing.append(loss_bearing_targets)
+            else:
+                ordinary_step_times.append(elapsed)
+                ordinary_loss_bearing.append(loss_bearing_targets)
             if first_step_seconds is None:
                 first_step_seconds = elapsed
+                first_step_loss_bearing = loss_bearing_targets
+                first_step_kind = step_kind
+            mean_step = sum(step_times) / len(step_times)
+            remaining_steps = max(0, total_steps - global_step)
+            eta_seconds = remaining_steps * mean_step
+            last_eta_seconds = eta_seconds
             if verbose and (total_steps <= 10 or global_step == 1
                              or global_step % 100 == 0 or global_step == total_steps):
                 print(json.dumps({
                     "event": "g4-step",
                     "step": global_step,
                     "total_steps": total_steps,
+                    "step_kind": step_kind,
                     "loss": round(loss_sum / grad_accum, 6),
                     "loss_global": round(lg_sum / grad_accum, 6),
                     "loss_prefix": round(lp_sum / grad_accum, 6),
                     "lr": round(lr_now, 8),
                     "step_seconds": round(elapsed, 6),
-                    "tokens_per_second": round(effective_tokens_per_step / max(elapsed, 1e-9), 1),
+                    "nominal_tokens_per_step": nominal_tokens_per_step,
+                    "loss_bearing_targets": loss_bearing_targets,
+                    "nominal_tokens_per_second": round(nominal_tokens_per_step / max(elapsed, 1e-9), 1),
+                    "loss_bearing_targets_per_second": round(loss_bearing_targets / max(elapsed, 1e-9), 1),
+                    "eta_seconds": round(eta_seconds, 6),
+                    "validation_seconds_total": round(sum(validation_times), 6),
+                    "checkpoint_seconds_total": round(sum(checkpoint_times), 6),
                 }, ensure_ascii=False, sort_keys=True), flush=True)
 
             if global_step % int(tr["eval_every_steps"]) == 0 or global_step == total_steps:
                 run_eval_and_save()
             if global_step % int(tr["save_every_steps"]) == 0 and global_step < total_steps:
-                _save_checkpoint(
+                timed_save_checkpoint(
                     last_path, model, ema, optimizer, scaler, br, identity,
                     epoch=epoch, step_in_epoch=step_in_epoch, global_step=global_step,
                     qat_active=qat_active, best_val_p2=best_val_p2, device=device,
@@ -856,7 +1041,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
             next_step_in_epoch = 0
         else:
             next_epoch, next_step_in_epoch = epoch, step_in_epoch
-        _save_checkpoint(
+        timed_save_checkpoint(
             last_path, model, ema, optimizer, scaler, br, identity,
             epoch=next_epoch, step_in_epoch=next_step_in_epoch,
             global_step=global_step, qat_active=qat_active,
@@ -882,10 +1067,37 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
         "mean_step_seconds": (sum(step_times) / len(step_times)) if step_times else None,
         "last_step_seconds": step_times[-1] if step_times else None,
         "total_training_seconds": elapsed_total,
-        "effective_tokens_per_step": effective_tokens_per_step,
-        "first_step_tokens_per_second": (
-            effective_tokens_per_step / first_step_seconds if first_step_seconds else None
-        ),
+        "last_logged_eta_seconds": last_eta_seconds,
+        "throughput": {
+            "nominal_tokens_per_step": nominal_tokens_per_step,
+            "nominal_definition": "batch_size * grad_accum_steps * seq_len(32)",
+            "first_step_kind": first_step_kind,
+            "first_step_loss_bearing_targets": first_step_loss_bearing,
+            "first_step_nominal_tokens_per_second": (
+                nominal_tokens_per_step / first_step_seconds
+                if first_step_seconds else None
+            ),
+            "first_step_loss_bearing_targets_per_second": (
+                first_step_loss_bearing / first_step_seconds
+                if first_step_seconds and first_step_loss_bearing is not None else None
+            ),
+            "measured_nominal_tokens_total": len(step_times) * nominal_tokens_per_step,
+            "measured_loss_bearing_targets_total": sum(loss_bearing_per_step),
+            "loss_bearing_definition": "targets with y not in {pad(0), unk(1), bos(2)}",
+        },
+        "timing_breakdown_seconds": {
+            "ordinary_steps": {
+                **_timing_stats(ordinary_step_times),
+                "loss_bearing_targets_total": sum(ordinary_loss_bearing),
+            },
+            "qat_steps": {
+                **_timing_stats(qat_step_times),
+                "loss_bearing_targets_total": sum(qat_loss_bearing),
+            },
+            "validation": _timing_stats(validation_times),
+            "checkpoint": _timing_stats(checkpoint_times),
+            "training_wall": round(elapsed_total, 6),
+        },
         "peak_rss_bytes": _peak_rss_bytes(),
         "cuda_max_memory_allocated_bytes": (
             int(torch.cuda.max_memory_allocated()) if device.type == "cuda" else 0
@@ -894,7 +1106,9 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
         "device": str(device),
         "model_parameters": params_count,
     }
-    receipt = _finish_export(out, model, br, identity, metrics)
+    receipt = _finish_export(
+        out, model, br, identity, metrics, is_real=is_real, owner_auth=owner_auth
+    )
     if verbose:
         print(json.dumps({
             "status": receipt["status"],
@@ -904,7 +1118,11 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
             "identity_sha256": identity,
             "global_step": global_step,
             "first_step_seconds": first_step_seconds,
+            "first_step_kind": first_step_kind,
+            "first_step_loss_bearing_targets": first_step_loss_bearing,
+            "nominal_tokens_per_step": nominal_tokens_per_step,
             "peak_rss_bytes": metrics["peak_rss_bytes"],
+            "timing_breakdown_seconds": metrics["timing_breakdown_seconds"],
         }, ensure_ascii=False, sort_keys=True), flush=True)
     return receipt
 
@@ -921,12 +1139,18 @@ def main(argv=None):
     parser.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
     parser.add_argument("--max-steps", type=int, default=0,
                         help="optional override for a short run (allows CPU smoke)")
+    parser.add_argument("--owner-authorization", default=None,
+                        help="real-unpc-large-pilot only: canonical owner authorization JSON outside Git")
+    parser.add_argument("--owner-authorization-sha256", default=None,
+                        help="real-unpc-large-pilot only: externally pinned SHA-256 of the authorization bytes")
     args = parser.parse_args(argv)
     try:
         receipt = train(
             args.bridge_dir, args.output_dir, args.config,
             resume=args.resume, export_only=args.export_only,
             device_name=args.device, max_steps_override=args.max_steps,
+            owner_authorization=args.owner_authorization,
+            owner_authorization_sha256=args.owner_authorization_sha256,
         )
         print(json.dumps({
             "status": receipt["status"],
