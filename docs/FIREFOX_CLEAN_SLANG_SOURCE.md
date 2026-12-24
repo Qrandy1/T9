@@ -49,3 +49,41 @@ python -B research/firefox-clean-slang-source/run_private_slang_correction.py \
   --stage /external/verified-v2-stage --stage-sha256 EXACT_REVIEWED_STAGE_SHA256 \
   --manifest-sha256 EXACT_REVIEWED_MANIFEST_SHA256 --output /external/new-diagnostic
 ```
+
+## Offline source compilers (synthetic verification only)
+
+### Protective labels from pinned metadata
+
+[`compile_wiktionary_slang_labels.py`](../scripts/compile_wiktionary_slang_labels.py) requires independently pinned scope, original collector receipt and separate private exact review manifest. The receipt binds canonical snapshot bytes, the original request provenance, exact category/revision identities and observation times. Actual collector status may not be passed using a synthetic review flag. It rejects broad/redirect/disambiguation/missing/inconsistent/foreign or ambiguous scoped membership, normalized-title collisions and unsupported spellings; only single-script exact lowercase NFC letter-only 2–32 length (Russian `ё` explicitly excluded rather than risking folding ambiguity). A category is only an eligibility condition. The review must identify the exact page ID, revid, category, language, title and revision timestamp, with explicit `protect-only` or `reject` and genuine review evidence. Nonreviewed or ambiguous entries stay out, conflicting decisions fail closed. No frequencies, generated labels, old slang words or article text are read. Private outputs: `sources/slang-*.jsonl` with only `word` and `register:"slang"`, `receipts/slang-*.json` plus `DESCRIPTORS.json`, `COMPILER_RECEIPT.json` and `ATTRIBUTION.jsonl`. Attribution rows bind revision link, category and original title, observed timestamps and response hashes. Keep titles, source rows, raw responses, review/approval and attribution records outside Git for local diagnostic only; final rights/NOTICE review is separate.
+
+```bash
+# Once the exact snapshot and private per-page review are explicitly admitted:
+python -B scripts/compile_wiktionary_slang_labels.py \
+  --snapshot /external/snapshot.jsonl --scope /external/scope.json \
+  --scope-sha256 EXACT_SCOPE_SHA256 --collector-receipt /external/receipt.json \
+  --collector-sha256 EXACT_COLLECTOR_SHA256 --review /external/review.json \
+  --review-sha256 EXACT_REVIEW_SHA256 --out /external/new-protective-inputs
+```
+
+The review contract (`POLICY` in the script is exact) is `{schemaVersion:1,scope:"OPERATOR_REVIEWED_LOCAL_TEST_ONLY",purpose:"WIKTIONARY_CATEGORY_PROTECT_ONLY",snapshotSha256,sourceScopeSha256,collectorReceiptSha256,policy,legalReleaseAuthority:"NONE",productionReplacementAllowed:false,distributionAllowed:false,source:{name,revision,license,reviewEvidence},decisions:[...]}`. `source.revision` is exact snapshot SHA; actual `source.name` must be `English Wiktionary` and declared `source.license` exactly `CC-BY-SA-4.0 (applicable contributions only; exceptions unresolved)`; source and per-page review evidence cannot be placeholders. No real decisions synthesized from the category list. Put only actual selected JSONL, corresponding source receipts and the separately pinned reviewed manifest into the existing [lexical builder](FIREFOX_CLEAN_JSON_RESOURCES.md#рабочие-offline-producer-paths), with exact two approved base inputs. Do not copy compiler's complete private artifact folder into Git. The generic lexical builder now excludes every protective label (RU `е/ё` folding equivalent included) from any simultaneous would-be modern additions; existing independently verified base words are preserved. Synthetic RU+EN engine test also proves positive protection but no new vocabulary/prefix suggestions. This guard does not independently remove existing model/dictionary content.
+
+### Independent modern counts from future approved G2 train and new train-only dictionaries
+
+[`compile_train_modern_counts.py`](../scripts/compile_train_modern_counts.py) binds exact G2 and G3 receipts, train SHA/counts/connected families, curator train-only dictionary receipt and its exact two output bytes, separate local modern scope and exact curator source/rules hashes. Reuses `validate_chain` and `observe_train` from verified starter wrapper; added known G2 mixed-approved mode is still subject to exact separate admission pin. Counts raw observed valid lexical occurrences of forms absent from the new dictionary, excluding exact/folded RU forms and unsupported runtime words; minimum three distinct connected document families, deterministic count descending/lexical ascending cap 10,000 per language, raw int32 counts, no extrapolated counts, no old resources/FrequencyWords/validation. Source receipt binds actual byte and independent family evidence; no invented register labels. New stage lineage type `train-only-dictionary-v1` requires actual output size/SHA/word count for both dictionaries, train receipt identities and all legacy/validation/FrequencyWords/release flags false. This is diagnostic metadata consistency only; no replacement permission.
+
+```bash
+python -B scripts/compile_train_modern_counts.py \
+  --train /external/train.jsonl --g2-receipt /external/process_receipt.json \
+  --g2-sha256 EXACT_G2_SHA256 --g3-receipt /external/ngram_receipt.json \
+  --g3-sha256 EXACT_G3_SHA256 --dictionary-receipt /external/train_only_dictionary_receipt.json \
+  --dictionary-sha256 EXACT_DICTIONARY_RECEIPT_SHA256 \
+  --base-ru /external/ru_dict.txt.gz --base-en /external/en_dict.txt.gz \
+  --scope /external/modern_scope.json --scope-sha256 EXACT_LOCAL_MODERN_SCOPE_SHA256 \
+  --pilot-admission-sha256 EXACT_ADMISSION_SHA256 --out /external/new-modern-inputs
+```
+
+Separate modern scope binds purpose `private-train-only-modern-augmentation`, G2/G3/dictionary/train/scope/admission hashes, exact `POLICY`, source name/revision (G2 manifest SHA)/license/review evidence, no production replacement/model training/distribution. Compiler emits actual `sources/modern-*.jsonl` `{word,count}`, source receipts, private compiler receipt and descriptors for existing lexical builder. No actual admitted G2 train/dictionary receipts supplied for this task; no modern output generated. No FrequencyWords in this new path. Old prior B comparator private columns include previously admitted old candidate dictionaries only for the fixed new-slang comparison, not for new train-only dictionary generation.
+
+### Verification and decision
+
+Affected synthetic tests independently rerun: slang14/14 (no unreviewed admission, exact reviewed decisions, attribute traces, broad/ambiguous exclusion, actual/synthetic separation, exact declared license and placeholder refusal), modern8/8 (actual counts/families/digest/scope/base/legacy exclusion and producer lineage adapter), lexical12/12, verified starter14/14, unified lineage14/14, original staging11/11, engine safety4/4 (including two-language protection-only test). Collector6/6, one-shot receipt preflight6/6, original curator train-only frequency tests9/9. No actual source labels or new counts, no release package generated, no closed evaluation. Exact publication gate remains NO-GO.
