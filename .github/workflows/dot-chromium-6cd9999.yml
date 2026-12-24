@@ -1,0 +1,90 @@
+# One isolated public-repo verification job. Never deploys, publishes or signs.
+name: T9 candidate Chromium 6cd9999
+on:
+  push:
+    branches:
+      - test/dot-chromium-6cd9999
+    paths:
+      - .github/workflows/dot-chromium-6cd9999.yml
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - name: Checkout frozen candidate
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 6cd999906db2d96218af733d7e5e5668f030fcc0
+          persist-credentials: false
+      - name: Exact Node toolchain
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verify snapshot, install locked deps and bundled Chromium
+        id: prepare
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $commit = (git rev-parse HEAD).Trim()
+          $tree = (git rev-parse 'HEAD^{tree}').Trim()
+          if ($commit -ne '6cd999906db2d96218af733d7e5e5668f030fcc0' -or $tree -ne 'a92a08aa82e2cf9d5e7621fde564d89524c52463') { throw 'Unexpected candidate' }
+          Write-Host "Candidate commit=$commit tree=$tree workflow=${{ github.sha }}"
+          node --version
+          npm --version
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node node_modules/playwright/cli.js install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $browser = node -p "require('playwright').chromium.executablePath()"
+          Write-Host "Playwright Chromium version: $((Get-Item -LiteralPath $browser).VersionInfo.ProductVersion)"
+          node build.js check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node build.js chrome
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check_release_package.js --target chrome
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: A3 protected personal suggestion and content privacy
+        id: privacy
+        timeout-minutes: 4
+        continue-on-error: true
+        shell: pwsh
+        run: node tests/e2e/content_privacy.js --chromium
+      - name: Iframe and Ghost acceptance
+        id: frames
+        timeout-minutes: 3
+        continue-on-error: true
+        if: steps.prepare.outcome == 'success'
+        shell: pwsh
+        run: node tests/e2e/run_e2e.js --frames-only
+      - name: Profile privacy C1-C5 and real incognito
+        id: profile
+        timeout-minutes: 6
+        continue-on-error: true
+        if: steps.prepare.outcome == 'success'
+        shell: pwsh
+        run: node tests/e2e/run_e2e.js --profile-only
+      - name: Full Chromium E2E
+        id: full
+        timeout-minutes: 10
+        continue-on-error: true
+        if: steps.prepare.outcome == 'success'
+        shell: pwsh
+        run: node tests/e2e/run_e2e.js
+      - name: Verification summary (actual outcomes, no release approval)
+        if: always()
+        shell: pwsh
+        env:
+          PREPARE: ${{ steps.prepare.outcome }}
+          PRIVACY: ${{ steps.privacy.outcome }}
+          FRAMES: ${{ steps.frames.outcome }}
+          PROFILE: ${{ steps.profile.outcome }}
+          FULL: ${{ steps.full.outcome }}
+        run: |
+          Write-Host "prepare=$env:PREPARE privacy=$env:PRIVACY frames=$env:FRAMES profile=$env:PROFILE full=$env:FULL"
+          Write-Host 'A3 Chromium real private renderer window is explicitly NOT VERIFIED by content_privacy.js; separate profile C3b checks real Chromium incognito storage and scopes.'
+          $outcomes = @($env:PREPARE,$env:PRIVACY,$env:FRAMES,$env:PROFILE,$env:FULL)
+          if (@($outcomes | Where-Object { $_ -ne 'success' }).Count -ne 0) { exit 1 }
