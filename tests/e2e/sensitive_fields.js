@@ -39,16 +39,48 @@ function observeMessages() {
 function configureA2Case() {
   const state = document.documentElement.dataset;
   state.a2AutoCapitalize = 'pending';
-  const verify = () => chrome.storage.local.get({autoCapitalize:true}, items => {
-    state.a2AutoCapitalize = chrome.runtime.lastError ? 'error' : String(items.autoCapitalize);
-  });
-  chrome.storage.local.get({autoCapitalize:true}, items => {
-    if (chrome.runtime.lastError) { state.a2AutoCapitalize='error'; return; }
-    if (items.autoCapitalize === false) { verify(); return; }
-    chrome.storage.local.set({autoCapitalize:false}, () => {
-      if (chrome.runtime.lastError) { state.a2AutoCapitalize='error'; return; }
-      verify();
+  chrome.runtime.sendMessage({type:'T9_A2_FIXTURE_CONFIGURE'}, result => {
+    if (chrome.runtime.lastError || !result?.ok || result.autoCapitalize !== false) {
+      state.a2AutoCapitalize = 'error';
+      return;
+    }
+    chrome.storage.local.get({autoCapitalize:true}, items => {
+      state.a2AutoCapitalize = chrome.runtime.lastError ? 'error' : String(items.autoCapitalize);
     });
+  });
+}
+
+// Observe the real onInstalled migration, rather than racing an early
+// content-side preference write against initial defaults. Test-only script,
+// appended to the disposable copy after the original background modules.
+function observeA2FixtureMigration(origin) {
+  let migration, configured;
+  const original = migrateInstalledSettings;
+  migrateInstalledSettings = function(...args) {
+    const actual = original.apply(this,args);
+    migration = Promise.resolve(actual);
+    migration.catch(()=>{});
+    return actual;
+  };
+  async function configure() {
+    for(let i=0;i<80 && !migration;i++) await new Promise(resolve=>setTimeout(resolve,100));
+    if(!migration) throw Error('A2 actual install migration not observed');
+    await migration;
+    await persistVerifiedProfilePatch({autoCapitalize:false});
+    const stored = await readProfileStorage({autoCapitalize:true});
+    if(stored.autoCapitalize !== false) throw Error('A2 fixture preference readback mismatch');
+    return {ok:true,autoCapitalize:false};
+  }
+  chrome.runtime.onMessage.addListener((message,sender,sendResponse)=>{
+    if (message?.type !== 'T9_A2_FIXTURE_CONFIGURE' || !sender?.tab) return false;
+    try { if(new URL(sender.url || sender.tab.url).origin !== origin) return false; }
+    catch (_) { return false; }
+    configured ||= configure();
+    configured.then(sendResponse,error=>{
+      console.error('A2 fixture setup failed:',String(error.message||error));
+      sendResponse({ok:false});
+    });
+    return true;
   });
 }
 
@@ -58,6 +90,8 @@ async function firefoxProfile(baseUrl, privateMode, tmp, run) {
   await fs.cp(process.env.T9_FIREFOX_DIST || path.join(root,'dist/firefox'), dir, {recursive:true});
   const manifest = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
   manifest.content_scripts[0].js.unshift('probe.js');
+  manifest.background.scripts.push('a2-fixture-background.js');
+  await fs.writeFile(path.join(dir,'a2-fixture-background.js'),'('+observeA2FixtureMigration.toString()+')('+JSON.stringify(baseUrl)+');');
   await fs.writeFile(path.join(dir,'manifest.json'), JSON.stringify(manifest));
   await fs.writeFile(path.join(dir,'probe.js'),
     'if(location.origin===' + JSON.stringify(baseUrl) + '){(' + observeMessages.toString() + ')();(' + configureA2Case.toString() + ')();}');
