@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { EXTENSION_BASE, ADMIN_UI } = require('../tests/helpers/mock_sender');
 
 const ROOT = path.resolve(__dirname, '..');
 const FIXED_NOW_MS = 1700000000000;
@@ -76,7 +77,7 @@ function createRuntimeEnv() {
   const chrome = {
     runtime: {
       lastError: null,
-      getURL: (rel) => path.join(ROOT, rel),
+      getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(ROOT, rel),
       onMessage: { addListener: (fn) => listeners.push(fn) },
       onInstalled: { addListener() {} }
     },
@@ -123,7 +124,7 @@ function createRuntimeEnv() {
   for (const f of ['languages.js', 'settings.js', 'engine.js', 'background.js']) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   }
-  function send(msg) {
+  function send(msg, sender = {}) {
     return new Promise((resolve, reject) => {
       let done = false;
       const finish = (resp) => {
@@ -133,7 +134,7 @@ function createRuntimeEnv() {
       };
       let handled = false;
       for (const fn of listeners) {
-        if (fn(msg, {}, finish) === true) handled = true;
+        if (fn(msg, sender, finish) === true) handled = true;
       }
       if (!handled && !done) reject(new Error('Unhandled message ' + msg.type));
     });
@@ -238,7 +239,7 @@ async function main() {
   const holdKsrData = loadHoldoutKsr();
 
   const { send, ctx, sandbox } = createRuntimeEnv();
-  await send({ type: 'T9_STATS', waitSymSpell: true });
+  await send({ type: 'T9_STATS', waitSymSpell: true }, ADMIN_UI);
 
   const allScorers = sandbox.T9_ENGINE.listRegisteredScorers().filter((s) => s.ablatable);
   const targetScorers = opts.only ? allScorers.filter((s) => opts.only.has(s.id)) : allScorers;

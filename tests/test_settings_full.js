@@ -1,6 +1,7 @@
 const { installMockPrivateDisplay } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI, asAdminChrome } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 const { execFileSync } = require('child_process');
@@ -129,11 +130,11 @@ function makeChrome(isBg) {
   return {
     runtime: {
       lastError: null,
-      getURL: (rel) => path.join(ROOT, rel),
+      getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(ROOT, rel),
       onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
       onInstalled: { addListener() {} },
       openOptionsPage() {},
-      sendMessage(msg, cb) {
+      sendMessage(msg, cb, senderOverride) {
         return new Promise((resolve) => {
           let settled = false;
           const finish = (resp) => {
@@ -143,7 +144,7 @@ function makeChrome(isBg) {
             if (typeof cb === 'function') cb(out);
             resolve(out);
           };
-          for (const fn of bgMessageListeners) fn(msg, {}, finish);
+          for (const fn of bgMessageListeners) fn(msg, senderOverride || {}, finish);
         });
       }
     },
@@ -172,6 +173,16 @@ function makeChrome(isBg) {
             const newValue = clone(items[k]);
             storageData[k] = newValue;
             changes[k] = { oldValue, newValue };
+          }
+          for (const fn of [...storageListeners]) fn(clone(changes), 'local');
+          if (typeof cb === 'function') cb();
+          return Promise.resolve();
+        },
+        clear(cb) {
+          const changes = {};
+          for (const k of Object.keys(storageData)) {
+            changes[k] = { oldValue: clone(storageData[k]), newValue: undefined };
+            delete storageData[k];
           }
           for (const fn of [...storageListeners]) fn(clone(changes), 'local');
           if (typeof cb === 'function') cb();
@@ -451,7 +462,7 @@ async function runTests() {
   vm.runInContext(sources['background.js'], bgCtx, { filename: 'background.js' });
 
   const bgChrome = makeChrome(false);
-  const stats = await bgChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stats = await bgChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert(stats.ok && stats.totalWords >= 570000);
   assert.strictEqual(capturedConsole.length, 0, 'DEBUG defaults to false (zero console output)');
   console.log(`✓ Background SW booted cleanly with ${stats.totalWords} words and zero console noise`);
@@ -557,7 +568,7 @@ async function runTests() {
     Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 },
     Element: MockElement, HTMLElement: MockElement, HTMLInputElement: MockInput, HTMLTextAreaElement: MockTextArea,
     Event: MockEvent, CustomEvent: MockEvent, KeyboardEvent: MockEvent, Range: MockRange,
-    chrome: makeChrome(false)
+    chrome: asAdminChrome(makeChrome(false))
   });
   optCtx.globalThis = optCtx;
   installMockPrivateDisplay(optCtx);
@@ -755,7 +766,7 @@ async function runTests() {
   field.dispatchEvent(upperTab);
   assert(upperTab.defaultPrevented && field.value === 'REQ-42', 'snippetTriggerMode=tab must expand case-sensitive ID -> REQ-42 on Tab');
 
-  await bgChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  await bgChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   // Test yoMode='off' vs 'force'
   await clientStorage.set({ yoMode: 'off', autocorrectTypos: true });
   const yoOff = await bgChrome.runtime.sendMessage({ type: 'T9_AUTOCORRECT', word: 'елка', yoMode: 'off' });

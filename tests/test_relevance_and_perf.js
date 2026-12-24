@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 
@@ -80,10 +81,10 @@ function createBgEnv(sharedStorage, sharedIDB) {
   const makeChrome = (isBg) => ({
     runtime: {
       lastError: null,
-      getURL: (r) => path.join(ROOT, r),
+      getURL: (r) => r === '' ? EXTENSION_BASE : path.join(ROOT, r),
       onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
       onInstalled: { addListener() {} },
-      sendMessage(msg, cb) {
+      sendMessage(msg, cb, senderOverride) {
         return new Promise((resolve) => {
           let settled = false;
           const finish = (resp) => {
@@ -93,7 +94,7 @@ function createBgEnv(sharedStorage, sharedIDB) {
             if (typeof cb === 'function') cb(out);
             resolve(out);
           };
-          for (const fn of bgMessageListeners) fn(msg, {}, finish);
+          for (const fn of bgMessageListeners) fn(msg, senderOverride || {}, finish);
         });
       }
     },
@@ -174,9 +175,9 @@ async function runTests() {
   };
   const sharedIDB = createMockIndexedDB();
   const env = createBgEnv(sharedStorage, sharedIDB);
-  const send = (m) => env.clientChrome.runtime.sendMessage(m);
+  const send = (m, sender) => env.clientChrome.runtime.sendMessage(m, undefined, sender);
 
-  const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
+  const stats = await send({ type: 'T9_STATS', waitSymSpell: true }, ADMIN_UI);
   assert.strictEqual(stats.ok, true);
 
   // 1. Modal infinitive & Russian case ranking

@@ -48,7 +48,8 @@ const NEURAL_TESTS = new Set([
   'test_mobile_t9_sprint.js',
   'test_neural_reranker.js',
   'test_usage_metrics.js',
-  'test_stage16_7_metrics_and_protocol.js'
+  'test_stage16_7_metrics_and_protocol.js',
+  'test_background_private_isolation.js'
 ]);
 
 // Suites that invoke `build.js all` and remove `dist/`; never run two of them concurrently in --parallel mode.

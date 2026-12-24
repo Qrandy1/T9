@@ -458,6 +458,8 @@ function loadSourcesAndCheck(rootDir, files) {
   return sources;
 }
 
+const { EXTENSION_BASE, fixtureSenderForDirectTest } = require('./mock_sender');
+
 function createRuntimeHarness(rootDir, opts = {}) {
   if (opts && Object.prototype.hasOwnProperty.call(opts, 'storage')) {
     throw new Error('createRuntimeHarness: unsupported option "storage"; pass "initialStorage" instead');
@@ -483,14 +485,14 @@ function createRuntimeHarness(rootDir, opts = {}) {
     return {
       runtime: {
         lastError: null,
-        getURL: (rel) => path.join(rootDir, rel),
+        getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(rootDir, rel),
         onMessage: {
           addListener: (fn) => {
             if (isBg) bgMessageListeners.push(fn);
           }
         },
         onInstalled: { addListener() {} },
-        sendMessage(msg, cb) {
+        sendMessage(msg, cb, senderOverride) {
           return new Promise((resolve, reject) => {
             let settled = false;
             const finish = (resp) => {
@@ -502,7 +504,7 @@ function createRuntimeHarness(rootDir, opts = {}) {
             };
             let handled = false;
             for (const fn of bgMessageListeners) {
-              if (fn(msg, clientSender, finish) === true) handled = true;
+              if (fn(msg, senderOverride || clientSender, finish) === true) handled = true;
             }
             if (!handled && !settled) {
               reject(new Error('Unhandled runtime message: ' + msg.type));
@@ -533,6 +535,16 @@ function createRuntimeHarness(rootDir, opts = {}) {
             for (const k of Object.keys(items)) {
               changes[k] = { oldValue: clone(storageData[k]), newValue: clone(items[k]) };
               storageData[k] = clone(items[k]);
+            }
+            for (const fn of [...storageListeners]) fn(clone(changes), 'local');
+            if (typeof cb === 'function') cb();
+            return Promise.resolve();
+          },
+          clear(cb) {
+            const changes = {};
+            for (const k of Object.keys(storageData)) {
+              changes[k] = { oldValue: clone(storageData[k]), newValue: undefined };
+              delete storageData[k];
             }
             for (const fn of [...storageListeners]) fn(clone(changes), 'local');
             if (typeof cb === 'function') cb();
@@ -675,7 +687,7 @@ function createRuntimeHarness(rootDir, opts = {}) {
     doc,
     win,
     getHost: () => doc.getElementById('ru-t9-extension-host'),
-    sendBgMessage: (msg) => clientChrome.runtime.sendMessage(msg),
+    sendBgMessage: (msg) => clientChrome.runtime.sendMessage(msg, undefined, fixtureSenderForDirectTest(msg, clientSender)),
     flush: tick
   };
 }

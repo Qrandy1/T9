@@ -455,6 +455,7 @@
     parseDictionaryText,
     buildSearchIndex,
     createQueryCache,
+    clearQueryScratch,
     detectWordLangIdForUserEntry,
     computeWeightedDamerauLevenshtein,
     computePersonalAdjacentTieBonus,

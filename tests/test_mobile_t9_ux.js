@@ -3,6 +3,7 @@
 const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 const { loadSourcesAndCheck, tick, waitUntil, clone } = require('./helpers/mock_env');
@@ -440,10 +441,10 @@ async function run() {
     return {
       runtime: {
         lastError: null,
-        getURL: (r) => path.join(ROOT, r),
+        getURL: (r) => r === '' ? EXTENSION_BASE : path.join(ROOT, r),
         onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
         onInstalled: { addListener() {} },
-        sendMessage(msg, cb) {
+        sendMessage(msg, cb, senderOverride) {
           return new Promise((resolve) => {
             let settled = false;
             const finish = (resp) => {
@@ -454,7 +455,7 @@ async function run() {
               resolve(out);
             };
             for (const fn of bgMessageListeners) {
-              fn(msg, {}, finish);
+              fn(msg, senderOverride || {}, finish);
             }
           });
         }
@@ -514,7 +515,7 @@ async function run() {
   vm.runInContext(sources['background.js'], bgCtx, { filename: 'background.js' });
 
   const bgClient = makeChrome(false);
-  await bgClient.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  await bgClient.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
 
   const doc = new MobDocument();
   class MockInput extends MobElement { constructor(d) { super('input', d); } }
@@ -638,7 +639,7 @@ async function run() {
 
   // 2. One-Backspace Undo in <input> and contenteditable + backspaceUndoEnabled=false fallback
   {
-    await bgClient.runtime.sendMessage({ type: 'T9_CLEAR_STATS' });
+    await bgClient.runtime.sendMessage({ type: 'T9_CLEAR_STATS' }, undefined, ADMIN_UI);
     const inpUndo = doc.createElement('input');
     inpUndo.type = 'text';
     doc.body.appendChild(inpUndo);
@@ -653,7 +654,7 @@ async function run() {
     inpUndo.dispatchEvent(new MobEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     await tick(40);
     assert.strictEqual(inpUndo.value, `${acceptedTargetWord} `);
-    const statsBeforeUndo = await bgClient.runtime.sendMessage({ type: 'T9_STATS' });
+    const statsBeforeUndo = await bgClient.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
     assert(statsBeforeUndo.boostCount >= 1);
 
     const bsInput = new MobEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true });
@@ -663,7 +664,7 @@ async function run() {
     assert.strictEqual(inpUndo.selectionStart, 5);
     assert(!getPopup().classList.contains('is-open'), 'Popup must stay dismissed right after One-Backspace Undo');
     await tick(40);
-    const statsAfterUndo = await bgClient.runtime.sendMessage({ type: 'T9_STATS' });
+    const statsAfterUndo = await bgClient.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
     assert.strictEqual(statsAfterUndo.boostCount, 0, 'One-Backspace Undo must roll back T9_RECORD_SELECTION boost');
 
     // ContentEditable One-Backspace Undo
@@ -687,14 +688,14 @@ async function run() {
     assert.strictEqual(bsCe.defaultPrevented, true, 'One-Backspace Undo in contenteditable must intercept Backspace');
     assert.strictEqual(ce.textContent, 'прогр', `Expected CE restored to "прогр", got "${ce.textContent}"`);
     await tick(40);
-    const statsAfterCeUndo = await bgClient.runtime.sendMessage({ type: 'T9_STATS' });
+    const statsAfterCeUndo = await bgClient.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
     assert.strictEqual(statsAfterCeUndo.boostCount, 0, 'CE One-Backspace Undo must roll back learning');
     console.log('✓ One-Backspace Undo in <input> and contenteditable verified');
   }
 
   // 3. Fuzzy-Prefix Completion + Ghost Chip Mode + 0 False Autocorrects + Cold Latency <= 2.5 ms
   {
-    await bgClient.runtime.sendMessage({ type: 'T9_CLEAR_STATS' });
+    await bgClient.runtime.sendMessage({ type: 'T9_CLEAR_STATS' }, undefined, ADMIN_UI);
     const fuzzyCases = [
       { prefix: 'прогром', expectedAny: ['программа', 'программу', 'программирование'], expectNoAuto: false },
       { prefix: 'ркеомен', expectedAny: ['рекомендация', 'рекомендации', 'рекомендую', 'рекомендацию'], expectNoAuto: true },
@@ -772,22 +773,22 @@ async function run() {
     assert(!qCaps.suggestions.includes('message'), 'ALL CAPS "MSG" must not expand shorthand');
 
     // Language filter guard: disabling EN suppresses EN shorthands
-    await bgClient.runtime.sendMessage({ type: 'T9_STATS', enabledLanguages: ['ru'], waitSymSpell: true });
+    await bgClient.runtime.sendMessage({ type: 'T9_STATS', enabledLanguages: ['ru'], waitSymSpell: true }, undefined, ADMIN_UI);
     const qEnOff = await bgClient.runtime.sendMessage({ type: 'T9_QUERY', prefix: 'tmrw', limit: 5 });
     assert(!qEnOff.suggestions.includes('tomorrow'), 'EN shorthand "tmrw" must be suppressed when EN is disabled');
-    await bgClient.runtime.sendMessage({ type: 'T9_STATS', enabledLanguages: ['ru', 'en'], waitSymSpell: true });
+    await bgClient.runtime.sendMessage({ type: 'T9_STATS', enabledLanguages: ['ru', 'en'], waitSymSpell: true }, undefined, ADMIN_UI);
 
     // IgnoredWords guard
     await bgClient.runtime.sendMessage({ type: 'T9_IGNORED_ADD', word: 'пожалуйста' });
     const qIgn = await bgClient.runtime.sendMessage({ type: 'T9_QUERY', prefix: 'пжлст', limit: 5 });
     assert(!qIgn.suggestions.includes('пожалуйста'), 'Ignored word must be excluded from shorthand suggestions');
-    await bgClient.runtime.sendMessage({ type: 'T9_IGNORED_REMOVE', word: 'пожалуйста' });
+    await bgClient.runtime.sendMessage({ type: 'T9_IGNORED_REMOVE', word: 'пожалуйста' }, undefined, ADMIN_UI);
     console.log('✓ Shorthand / Consonant T9 & 0 false autocorrects verified');
   }
 
   // 5. Dismissal Decay (2x Escape demotes top-1 below top-2 without ignoring; T9_CLEAR_STATS restores)
   {
-    await bgClient.runtime.sendMessage({ type: 'T9_CLEAR_STATS' });
+    await bgClient.runtime.sendMessage({ type: 'T9_CLEAR_STATS' }, undefined, ADMIN_UI);
     const inpDec = doc.createElement('input');
     inpDec.type = 'text';
     doc.body.appendChild(inpDec);
@@ -822,14 +823,14 @@ async function run() {
     const decayedWords = getWords();
     assert.strictEqual(decayedWords[0], w2, `After 2 dismissals of "${w1}", expected "${w2}" at #1, got ${JSON.stringify(decayedWords)}`);
     assert(decayedWords.includes(w1), `Dismissed "${w1}" must still remain available (not added to ignoredWords)`);
-    const stDismissed = await bgClient.runtime.sendMessage({ type: 'T9_STATS' });
+    const stDismissed = await bgClient.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
     assert(stDismissed.dismissalCount >= 1 && stDismissed.ignoredCount === 0);
 
     // Clear stats resets dismissals and restores original order
-    await bgClient.runtime.sendMessage({ type: 'T9_CLEAR_STATS' });
+    await bgClient.runtime.sendMessage({ type: 'T9_CLEAR_STATS' }, undefined, ADMIN_UI);
     const qRestored = await bgClient.runtime.sendMessage({ type: 'T9_QUERY', prefix: 'вопро', limit: 5 });
     assert.strictEqual(qRestored.suggestions[0], w1, `After T9_CLEAR_STATS, "${w1}" must return to #1, got ${JSON.stringify(qRestored.suggestions)}`);
-    const stCleared = await bgClient.runtime.sendMessage({ type: 'T9_STATS' });
+    const stCleared = await bgClient.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
     assert.strictEqual(stCleared.dismissalCount, 0, 'T9_CLEAR_STATS must clear dismissal table');
     console.log('✓ Dismissal Decay (2x Esc demotion + T9_CLEAR_STATS restore) verified');
   }

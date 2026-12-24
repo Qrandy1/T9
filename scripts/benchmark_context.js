@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { ADMIN_UI } = require('../tests/helpers/mock_sender');
 const predict = require('./benchmark_predict');
 const ksr = require('./benchmark_ksr');
 
@@ -63,7 +64,7 @@ async function main() {
   const p = predict.createEnv();
   const k = process.argv.includes('--ksr') ? ksr.createEnv() : null;
   for (const env of [p, k].filter(Boolean)) {
-    const stats = await env.send({ type: 'T9_STATS', waitSymSpell: true });
+    const stats = await env.send({ type: 'T9_STATS', waitSymSpell: true }, ADMIN_UI);
     assert(stats.ok && stats.semanticVectorsCount > 0 && stats.neuralVocabSize > 0,
       'Semantic and Transformer resources must be loaded');
   }

@@ -1,6 +1,7 @@
 const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 const { execFileSync } = require('child_process');
@@ -68,10 +69,10 @@ function makeChrome(isBg) {
   return {
     runtime: {
       lastError: null,
-      getURL: (rel) => path.join(ROOT, rel),
+      getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(ROOT, rel),
       onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
       onInstalled: { addListener() {} },
-      sendMessage(msg, cb) {
+      sendMessage(msg, cb, senderOverride) {
         return new Promise((resolve, reject) => {
           let settled = false;
           const finish = (resp) => {
@@ -83,7 +84,7 @@ function makeChrome(isBg) {
           };
           let handled = false;
           for (const fn of bgMessageListeners) {
-            if (fn(msg, {}, finish) === true) handled = true;
+            if (fn(msg, senderOverride || {}, finish) === true) handled = true;
           }
           if (!handled && !settled) {
             reject(new Error('Unhandled runtime message: ' + msg.type));
@@ -263,7 +264,7 @@ async function run() {
 
   // Check async non-blocking SymSpell startup: T9_STATS without waitSymSpell shows base index ready immediately,
   // prefix suggestions already work, and then waitSymSpell:true completes background chunked SymSpell.
-  const immediateStats = await bg.runtime.sendMessage({ type: 'T9_STATS' });
+  const immediateStats = await bg.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(immediateStats.ok, true);
   assert(immediateStats.totalWords >= 570000);
   if (!immediateStats.symSpellReady) {
@@ -271,7 +272,7 @@ async function run() {
     assert(earlyPrefix.ok && earlyPrefix.suggestions.includes('привет'), 'Prefix lookup must work while SymSpell builds asynchronously');
   }
 
-  const stats = await bg.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const stats = await bg.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   console.log('Engine stats:', stats);
   assert.strictEqual(stats.ok, true);
   assert.strictEqual(stats.symSpellReady, true);
@@ -362,7 +363,7 @@ async function run() {
   const bHowRuOnly = await nextW('how');
   assert.deepStrictEqual(bHowRuOnly.suggestions, [], 'English bigrams should be suppressed when EN is disabled');
   await bg.storage.local.set({ enabledLanguages: ['ru', 'en'] });
-  await bg.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  await bg.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   console.log('✓ Built-in starter bigrams, personal priority, and language filtering passed');
 
   // 8. End-to-end content.js apostrophe contraction + autocorrect "dont" -> "don't "
@@ -428,20 +429,20 @@ async function run() {
   console.log("✓ content.js E2E contraction autocorrect (dont -> don't), apostrophe tail replacement & quote stripping passed");
 
   // 9. Verify v0.96 optimizations: LRU Cache hit rate + invalidation, circular 50-item autocorrectLog + Backspace Undo flag
-  const beforeCache = (await bg.runtime.sendMessage({ type: 'T9_STATS' })).cacheStats;
+  const beforeCache = (await bg.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI)).cacheStats;
   await query('првиет');
   await query('првиет');
-  const afterCache = (await bg.runtime.sendMessage({ type: 'T9_STATS' })).cacheStats;
+  const afterCache = (await bg.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI)).cacheStats;
   assert(afterCache.hits > beforeCache.hits, `Expected LRU cache hit increment: ${JSON.stringify({ beforeCache, afterCache })}`);
   await bg.runtime.sendMessage({ type: 'T9_LEARN_WORD', word: 'кэштест', source: 'manual' });
-  const clearedCache = (await bg.runtime.sendMessage({ type: 'T9_STATS' })).cacheStats;
+  const clearedCache = (await bg.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI)).cacheStats;
   assert.strictEqual(clearedCache.size, 0, 'User dictionary change must invalidate LRU cache');
 
   // Verify 50-item circular buffer & Backspace undo marking
   for (let i = 0; i < 55; i += 1) {
     await bg.runtime.sendMessage({ type: 'T9_LOG_AUTOCORRECT', id: `batch-${i}`, original: `w${i}`, replaced: `r${i}`, prevWord: 'ctx', timestamp: 1000 + i });
   }
-  const stLog50 = await bg.runtime.sendMessage({ type: 'T9_STATS' });
+  const stLog50 = await bg.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(stLog50.autocorrectLog.length, 50, 'Circular autocorrectLog must cap at 50 entries');
   assert.strictEqual(stLog50.autocorrectLog[0].original, 'w5', 'Oldest entries must roll out of circular buffer');
 
@@ -456,7 +457,7 @@ async function run() {
   inp.dispatchEvent(new MockEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
   await new Promise((r) => setTimeout(r, 50));
   assert.strictEqual(inp.value, 'првиет ');
-  const stAfterUndo = await bg.runtime.sendMessage({ type: 'T9_STATS' });
+  const stAfterUndo = await bg.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   const lastLogItem = stAfterUndo.autocorrectLog[stAfterUndo.autocorrectLog.length - 1];
   assert.strictEqual(lastLogItem.original, 'првиет');
   assert.strictEqual(lastLogItem.replaced, 'привет');

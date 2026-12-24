@@ -15,6 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { EXTENSION_BASE, ADMIN_UI } = require('../tests/helpers/mock_sender');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -247,7 +248,7 @@ function createRuntimeEnv() {
   const chrome = {
     runtime: {
       lastError: null,
-      getURL: (rel) => path.join(ROOT, rel),
+      getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(ROOT, rel),
       onMessage: { addListener: (fn) => listeners.push(fn) },
       onInstalled: { addListener() {} }
     },
@@ -298,7 +299,7 @@ function createRuntimeEnv() {
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'engine.js'), 'utf8'), ctx, { filename: 'engine.js' });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'background.js'), 'utf8'), ctx, { filename: 'background.js' });
 
-  function send(msg) {
+  function send(msg, sender = {}) {
     return new Promise((resolve, reject) => {
       let done = false;
       const finish = (resp) => {
@@ -308,7 +309,7 @@ function createRuntimeEnv() {
       };
       let handled = false;
       for (const fn of listeners) {
-        if (fn(msg, {}, finish) === true) handled = true;
+        if (fn(msg, sender, finish) === true) handled = true;
       }
       if (!handled && !done) reject(new Error('Unhandled message ' + msg.type));
     });
@@ -331,7 +332,7 @@ function applyCaseSimple(word, original) {
 
 async function runHardBenchmark() {
   const { send, sandbox } = createRuntimeEnv();
-  const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
+  const stats = await send({ type: 'T9_STATS', waitSymSpell: true }, ADMIN_UI);
   console.log(`\n[Hard Benchmark v2] Слов: ${stats.totalWords}, кейсов опечаток: ${HARD_TYPO_CASES.length}, слов FP: ${VALID_HARD_WORDS.length}, фраз FP: ${VALID_CONTEXT_PHRASES.length}\n`);
 
   let typoHits = 0;
@@ -421,7 +422,7 @@ async function runHardBenchmark() {
   for (let i = 0; i < 3; i += 1) {
     await send({ type: 'T9_LOG_AUTOCORRECT', id: `bh-omit-${i}`, original: 'првет', replaced: 'привет', timestamp: Date.now() });
   }
-  const stAfterPersonal = await send({ type: 'T9_STATS' });
+  const stAfterPersonal = await send({ type: 'T9_STATS' }, ADMIN_UI);
   const omitPair = (stAfterPersonal.typingStats.personalKeyPairs || []).find(
     (p) => p.kind === 'omit' && p.expected === 'и'
   );

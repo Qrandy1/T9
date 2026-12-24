@@ -1081,14 +1081,19 @@ function storageLocalClearAsync() {
 }
 
 function getIncognitoScopeKey(sender) {
-  if (sender && sender.tab && typeof sender.tab.id === 'number') {
+  if (sender && sender.tab && Number.isInteger(sender.tab.id) && sender.tab.id >= 0) {
     return `tab:${sender.tab.id}`;
   }
-  return 'incognito:session';
+  // An unscoped private message cannot be tied to a tab-close event.
+  // Never keep a session-wide fallback containing user words.
+  return null;
 }
 
 function clearIncognitoScope(scopeKey) {
   if (!scopeKey) return;
+  incognitoIgnoredByScope.get(scopeKey)?.clear();
+  incognitoSuppressedWordsByScope.get(scopeKey)?.clear();
+  incognitoSuppressedPairsByScope.get(scopeKey)?.clear();
   incognitoIgnoredByScope.delete(scopeKey);
   incognitoSuppressedWordsByScope.delete(scopeKey);
   incognitoSuppressedPairsByScope.delete(scopeKey);
@@ -1100,6 +1105,7 @@ function addIncognitoIgnoredWord(sender, rawWord) {
     return { added: false, reason: 'invalid' };
   }
   const scopeKey = getIncognitoScopeKey(sender);
+  if (!scopeKey) return { added: false, reason: 'incognito_scope_unavailable', persisted: false };
   let set = incognitoIgnoredByScope.get(scopeKey);
   if (!set) {
     set = new Set();
@@ -1115,6 +1121,7 @@ function addIncognitoSuppressedAutocorrect(sender, rawOriginal, rawReplaced, mod
   const repl = String(rawReplaced || '').trim().toLowerCase();
   if (!orig) return null;
   const scopeKey = getIncognitoScopeKey(sender);
+  if (!scopeKey) return null;
   const usePair = mode === 'pair' && repl && repl !== '*' && repl !== orig;
   if (usePair) {
     let pairs = incognitoSuppressedPairsByScope.get(scopeKey);
@@ -1136,18 +1143,12 @@ function addIncognitoSuppressedAutocorrect(sender, rawOriginal, rawReplaced, mod
 }
 
 function getIncognitoOverrides(sender) {
-  if (!sender || !sender.tab || sender.tab.incognito !== true) return null;
+  if (!isIncognitoSender(sender)) return null;
   const scopeKey = getIncognitoScopeKey(sender);
   const ignoredSet = incognitoIgnoredByScope.get(scopeKey) || null;
   const suppressedWordsSet = incognitoSuppressedWordsByScope.get(scopeKey) || null;
   const suppressedPairsSet = incognitoSuppressedPairsByScope.get(scopeKey) || null;
-  if (
-    (!ignoredSet || ignoredSet.size === 0) &&
-    (!suppressedWordsSet || suppressedWordsSet.size === 0) &&
-    (!suppressedPairsSet || suppressedPairsSet.size === 0)
-  ) {
-    return null;
-  }
+  // An empty override set is still a private request, not the normal context.
   return { ignoredSet, suppressedWordsSet, suppressedPairsSet };
 }
 
@@ -1159,24 +1160,72 @@ function getEffectiveIgnoredWordsSet(overrides) {
   return merged;
 }
 
-function runWithIncognitoOverrides(overrides, fn) {
-  if (!overrides) return fn();
-  const prev = activeIncognitoOverrides;
-  activeIncognitoOverrides = overrides;
-  try {
-    return fn();
-  } finally {
-    activeIncognitoOverrides = prev;
+// Query-context state (including negative lexical lookups) is potentially
+// personal even if it is derived from static dictionaries. Do not retain it in
+// the normal model/index. Shared immutable language resources remain intact.
+function clearAllQueryContextCaches() {
+  invalidateQueryCache();
+  ENGINE.clearQueryScratch();
+  searchIndex?._ruNormIdxCache?.clear();
+  ruMorph?._analysisCache?.clear();
+  ruMorph?._slotCache?.clear();
+  ruMorph?._semRowCache?.clear();
+  semanticEmbeddings?._rowCache?.clear();
+  if (semanticEmbeddings) semanticEmbeddings._domainProfiles = null;
+  if (neuralLm) {
+    ENGINE.clearNeuralContextCache(neuralLm);
+    for (const array of Object.values(neuralLm.scratch || {})) array.fill(0);
   }
 }
 
-const NOOP_QUERY_CACHE = {
-  get: () => undefined,
-  set: () => {},
-  clear: () => {},
-  deleteWhere: () => {},
-  getStats: () => ({ size: 0, capacity: 0, hits: 0, misses: 0, hitRate: 0 })
-};
+function runWithIncognitoOverrides(sender, index, fn) {
+  // Resolve sets at execution time, after all asynchronous readiness work. A
+  // tab closed during ensureReady() must not keep an old set alive.
+  const overrides = getIncognitoOverrides(sender);
+  if (!overrides && bgStoreOriginalWords) return fn();
+  const prev = activeIncognitoOverrides;
+  const restore = [];
+  function replace(object, key, value) {
+    if (!object) return;
+    const hadKey = Object.prototype.hasOwnProperty.call(object, key);
+    const old = object[key];
+    restore.push(() => {
+      if (hadKey) object[key] = old;
+      else delete object[key];
+    });
+    object[key] = value;
+  }
+  let scratch = null;
+  activeIncognitoOverrides = overrides;
+  try {
+    // All callers perform synchronous ranking/transliteration inside this
+    // callback. No await can expose the swapped objects to another request.
+    // Private/no-store requests have no shared query or neural KV/context-cache hits.
+    replace(neuralLm, 'ctxCache', null);
+    replace(neuralLm, 'kvCache', null);
+    if (neuralLm && neuralLm.scratch) {
+      // Separate work arrays also prevent residual activation data in normal RAM.
+      scratch = Object.fromEntries(Object.entries(neuralLm.scratch).map(
+        ([key, array]) => [key, new array.constructor(array.length)]
+      ));
+      replace(neuralLm, 'scratch', scratch);
+    }
+    for (const key of ['_analysisCache', '_slotCache', '_semRowCache']) {
+      replace(ruMorph, key, new Map());
+    }
+    replace(ruMorph, '_semRowCacheEmb', null);
+    replace(semanticEmbeddings, '_rowCache', new Map());
+    replace(semanticEmbeddings, '_domainProfiles', null);
+    replace(index, '_ruNormIdxCache', new Map());
+    if (searchIndex !== index) replace(searchIndex, '_ruNormIdxCache', new Map());
+    return fn();
+  } finally {
+    if (scratch) for (const array of Object.values(scratch)) array.fill(0);
+    ENGINE.clearQueryScratch();
+    for (let i = restore.length - 1; i >= 0; i -= 1) restore[i]();
+    activeIncognitoOverrides = prev;
+  }
+}
 
 function rebuildIgnoredWordsCache() {
   const nextSet = new Set();
@@ -1212,7 +1261,7 @@ function getEngineContext(nowMs, overrides) {
   let effectiveIgnored = ignoredWordsSet;
   let effectiveSupWords = suppressedAutocorrectWords;
   let effectiveSupPairs = suppressedAutocorrectPairs;
-  let effectiveCache = queryCache;
+  let effectiveCache = bgStoreOriginalWords ? queryCache : null;
 
   if (ov) {
     if (ov.ignoredSet && ov.ignoredSet.size > 0) {
@@ -1227,7 +1276,7 @@ function getEngineContext(nowMs, overrides) {
       effectiveSupPairs = new Set(suppressedAutocorrectPairs);
       for (const p of ov.suppressedPairsSet) effectiveSupPairs.add(p);
     }
-    effectiveCache = NOOP_QUERY_CACHE;
+    effectiveCache = null;
   }
 
   return {
@@ -1765,7 +1814,7 @@ function rebuildPersonalKeyDiscounts(opts) {
   return changed;
 }
 
-function removePersonalKeyPair(rawTyped, rawExpected) {
+function removePersonalKeyPair(rawTyped, rawExpected, deferPersist = false) {
   const exp = String(rawExpected || '').trim().toLowerCase();
   const typ = rawTyped === '_omit' ? '_omit' : String(rawTyped || '').trim().toLowerCase();
   if (!HEATMAP_VALID_KEYS.has(exp) || (typ !== '_omit' && !HEATMAP_VALID_KEYS.has(typ))) {
@@ -1782,7 +1831,7 @@ function removePersonalKeyPair(rawTyped, rawExpected) {
     delete typingStats.keyMisses[exp];
   }
   rebuildPersonalKeyDiscounts();
-  persistTypingStatsImmediate();
+  if (!deferPersist) persistTypingStatsImmediate().catch(() => {});
   return true;
 }
 
@@ -1874,6 +1923,13 @@ function recordAutocorrectToStats(original, replaced, timestamp) {
   bucket.corrections += 1;
   bucket.charsSaved += estSaved;
 
+  // In aggregate-only mode neither word pairs nor the derived key heatmap
+  // learn from the text, while the existing numeric correction count remains.
+  if (!bgStoreOriginalWords) {
+    schedulePersistTypingStats();
+    return;
+  }
+
   const pairKey = `${orig}\t${repl}`;
   const prevPair = typingStats.typoPairs[pairKey];
   if (prevPair) {
@@ -1923,7 +1979,7 @@ function recordAutocorrectUndoToStats(original, replaced, timestamp) {
     bucket.corrections -= 1;
   }
 
-  if (orig && repl) {
+  if (bgStoreOriginalWords && orig && repl) {
     const pairKey = `${orig}\t${repl}`;
     const entry = typingStats.typoPairs[pairKey];
     if (entry) {
@@ -2405,9 +2461,19 @@ function normalizeUsageSource(rawSource) {
   return USAGE_SUGGESTION_SOURCE_SET.has(s) ? s : '';
 }
 
-function rememberRecentAutocorrectMetric(logId, metricType) {
+function metricTrackingId(rawId) {
+  if (bgStoreOriginalWords) return rawId;
+  const id = typeof rawId === 'string' ? rawId : '';
+  // Content uses ac/sn/punct-<numeric epoch>-<numeric sequence>. Do not retain
+  // arbitrary sender-provided strings as RAM metric IDs when opted out.
+  return /^(?:ac|sn|punct)-[0-9]{1,16}-[0-9]{1,10}$/.test(id) ? id : '';
+}
+
+function rememberRecentAutocorrectMetric(logId, metricType, timestamp) {
   if (!logId) return;
-  recentAutocorrectMetricMap.set(logId, { type: metricType, undone: false, lateEdited: false });
+  const row = { type: metricType, undone: false, lateEdited: false };
+  if (!bgStoreOriginalWords) row.timestamp = Number(timestamp) || Date.now();
+  recentAutocorrectMetricMap.set(logId, row);
   if (recentAutocorrectMetricMap.size > MAX_RECENT_AC_METRIC_IDS) {
     const oldestKey = recentAutocorrectMetricMap.keys().next().value;
     if (oldestKey !== undefined) recentAutocorrectMetricMap.delete(oldestKey);
@@ -2442,18 +2508,21 @@ function recordUsageSuggestionDismissed(rawCount) {
   schedulePersistUsageMetrics();
 }
 
-function recordUsageAutocorrectApplied(logId, rawReason, isSnippet, original, replaced) {
+function recordUsageAutocorrectApplied(logId, rawReason, isSnippet, original, replaced, timestamp) {
+  logId = metricTrackingId(logId);
   const metricType = classifyAutocorrectMetricType(rawReason, isSnippet, original, replaced);
   usageMetrics.autocorrect[metricType].applied += 1;
   if (logId) {
-    rememberRecentAutocorrectMetric(logId, metricType);
+    rememberRecentAutocorrectMetric(logId, metricType, timestamp);
   }
   schedulePersistUsageMetrics();
   return metricType;
 }
 
 function recordUsageAutocorrectUndone(logId, rawReason, isSnippet, original, replaced) {
+  logId = metricTrackingId(logId);
   const rec = logId ? recentAutocorrectMetricMap.get(logId) : null;
+  if (!bgStoreOriginalWords && !rec) return false;
   if (rec && rec.undone) return false;
   const metricType = rec
     ? rec.type
@@ -2469,7 +2538,9 @@ function recordUsageAutocorrectUndone(logId, rawReason, isSnippet, original, rep
 }
 
 function recordUsageAutocorrectLateEdit(logId, rawReason, original, replaced) {
+  logId = metricTrackingId(logId);
   const rec = logId ? recentAutocorrectMetricMap.get(logId) : null;
+  if (!bgStoreOriginalWords && !rec) return false;
   if (rec && (rec.undone || rec.lateEdited)) return false;
   const metricType = rec
     ? rec.type
@@ -2681,6 +2752,15 @@ function computeUsageMetricsSummary() {
     }
   };
 }
+// Backend-only retention contract; UI wiring and backup policy are deferred to
+// Stage 18.5-C. False pauses automatic lexical writes, including RAM rollback
+// mutations. Existing data is not erased; explicit extension-owned edits and
+// numeric aggregates remain independent. Missing key preserves legacy behavior.
+// The processing boundary is loadUserData/onChanged: events processed before
+// the observed opt-out are valid prior-profile operations and pending writes may
+// finish; events processed after it must not add lexical mutations to any timer.
+let bgStoreOriginalWords = true;
+
 // Serialize read-modify-write across tabs. Keep only capped counters for known rules.
 let punctuationWrite = Promise.resolve();
 function countPunctuationUndo(rule) {
@@ -2712,6 +2792,7 @@ function persistAutocorrectLog() {
 }
 
 function appendAutocorrectLog(entry) {
+  if (!bgStoreOriginalWords) return null;
   if (!entry || typeof entry !== 'object') return null;
   const original = String(entry.original || '').trim();
   const replaced = String(entry.replaced || '').trim();
@@ -2898,6 +2979,7 @@ function trimSuppressedAutocorrectsIfNeeded() {
 }
 
 function recordAutocorrectUndoAdaptive(rawOriginal, rawReplaced) {
+  if (!bgStoreOriginalWords) return { suppressedNow: false, undoCount: 0, key: '' };
   const orig = String(rawOriginal || '').trim().toLowerCase();
   const repl = String(rawReplaced || '').trim().toLowerCase();
   if (!orig || !repl || orig === repl) {
@@ -2932,7 +3014,7 @@ function recordAutocorrectUndoAdaptive(rawOriginal, rawReplaced) {
   return { suppressedNow, undoCount: nextCount, key: pairKey };
 }
 
-function addSuppressedAutocorrect(rawOriginal, rawReplaced, mode, source) {
+function addSuppressedAutocorrect(rawOriginal, rawReplaced, mode, source, deferPersist = false) {
   const orig = String(rawOriginal || '').trim().toLowerCase();
   const repl = String(rawReplaced || '').trim().toLowerCase();
   if (!orig) return null;
@@ -2963,11 +3045,11 @@ function addSuppressedAutocorrect(rawOriginal, rawReplaced, mode, source) {
   trimSuppressedAutocorrectsIfNeeded();
   rebuildSuppressedAutocorrectsCache();
   invalidateQueryCache();
-  persistSuppressedAutocorrects();
+  if (!deferPersist) persistSuppressedAutocorrects();
   return { key, entry: suppressedAutocorrects[key] };
 }
 
-function removeSuppressedAutocorrect(rawKey, rawOriginal) {
+function removeSuppressedAutocorrect(rawKey, rawOriginal, deferPersist = false) {
   let removed = false;
   const targetKey = typeof rawKey === 'string' ? rawKey.trim().toLowerCase() : '';
   if (targetKey && Object.prototype.hasOwnProperty.call(suppressedAutocorrects, targetKey)) {
@@ -2987,7 +3069,7 @@ function removeSuppressedAutocorrect(rawKey, rawOriginal) {
   if (removed) {
     rebuildSuppressedAutocorrectsCache();
     invalidateQueryCache();
-    persistSuppressedAutocorrects();
+    if (!deferPersist) persistSuppressedAutocorrects();
   }
   return removed;
 }
@@ -3053,6 +3135,7 @@ function schedulePersistDismissals() {
 }
 
 function recordSuggestionDismissal(rawPrefix, rawWord) {
+  if (!bgStoreOriginalWords) return { recorded: false, count: 0, key: '' };
   const rawLower = String(rawPrefix || '').trim().toLowerCase();
   const prefixNorm = normalizeForSearch(rawLower);
   const wordLower = String(rawWord || '').trim().toLowerCase();
@@ -3148,6 +3231,7 @@ function loadUserData() {
       {
         ...DEFAULT_SETTINGS,
         uiStyleVersion: 0,
+        storeOriginalWords: true,
         userDict: {},
         ignoredWords: {},
         userBoosts: {},
@@ -3163,6 +3247,7 @@ function loadUserData() {
       },
       (items) => {
         bgSettings = SETTINGS_MOD.mergeSettings(items);
+        bgStoreOriginalWords = items.storeOriginalWords !== false;
         if ((Number(items && items.uiStyleVersion) || 0) < 2) {
           const stylePatch = { uiStyleVersion: 2 };
           if (!items || !items.popupLayout || items.popupLayout === 'vertical') {
@@ -3288,6 +3373,85 @@ function schedulePersistTrigrams() {
   }, 250);
 }
 
+// Drain prior writes before mutating a category. Dedicated verified writes are
+// used by explicit profile operations; automatic debounced updates retain their
+// existing asynchronous behaviour.
+async function waitForProfileStorageWrites() {
+  while (pendingStorageWrites.size) {
+    await Promise.allSettled([...pendingStorageWrites]);
+  }
+}
+
+function readProfileStorage(keys) {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local ||
+      typeof chrome.storage.local.get !== 'function') {
+    return Promise.reject(new Error('Profile storage unavailable'));
+  }
+  return new Promise((resolve, reject) => {
+    const fail = () => reject(new Error('Profile storage read failed'));
+    try {
+      const ret = chrome.storage.local.get(keys, (items) => {
+        if (chrome.runtime.lastError) fail();
+        else resolve(items);
+      });
+      if (ret && typeof ret.then === 'function') ret.then(resolve, fail);
+    } catch (_) {
+      fail();
+    }
+  });
+}
+
+function equivalentProfileValue(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' ||
+      Array.isArray(a) !== Array.isArray(b)) return false;
+  const keysA = Object.keys(a).sort();
+  const keysB = Object.keys(b).sort();
+  return keysA.length === keysB.length && keysA.every((k, i) =>
+    k === keysB[i] && equivalentProfileValue(a[k], b[k]));
+}
+
+async function verifyProfileStoragePatch(patch, verifyNoOtherKeys = false) {
+  // Object defaults allow older browser-compatible test doubles to exercise the
+  // same readback path, and a missing key must not pass as an empty collection.
+  const defaults = Object.fromEntries(Object.keys(patch).map((key) => [key, null]));
+  const actual = await readProfileStorage(verifyNoOtherKeys ? null : defaults);
+  for (const key of Object.keys(patch)) {
+    if (!Object.prototype.hasOwnProperty.call(actual || {}, key) ||
+        !equivalentProfileValue(actual[key], patch[key])) {
+      throw new Error('Profile storage verification failed: ' + key);
+    }
+  }
+  if (verifyNoOtherKeys && Object.keys(actual).some((k) =>
+      !Object.prototype.hasOwnProperty.call(patch, k))) {
+    throw new Error('Profile reset verification failed: unexpected storage key');
+  }
+}
+
+async function persistVerifiedProfilePatch(patch, expectedEpoch = storageResetEpoch) {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local ||
+      typeof chrome.storage.local.set !== 'function') throw new Error('Profile storage unavailable');
+  const result = await storageLocalSetAsync(patch, expectedEpoch);
+  if (result && result.skipped) throw new Error('Profile storage write superseded');
+  await verifyProfileStoragePatch(patch);
+}
+
+// A category deletion must invalidate matching historical rollback mutations,
+// but should keep rollback support for unaffected categories and action ids.
+function forgetLearningMutations(matches) {
+  for (const entry of learningActionLedger.values()) {
+    entry.mutations = (entry.mutations || []).filter((mutation) => !matches(mutation));
+  }
+}
+
+function isDictionaryLearningMutation(mutation) {
+  return mutation && ['userDict_inc', 'userDict_add', 'unknown_inc'].includes(mutation.kind);
+}
+
+function isNgramLearningMutation(mutation) {
+  return mutation && (mutation.kind === 'bigram' || mutation.kind === 'trigram');
+}
+
 function buildFullResetPayload() {
   const freshSettings = SETTINGS_MOD.mergeSettings({});
   const emptyStats = createEmptyTypingStats();
@@ -3297,6 +3461,7 @@ function buildFullResetPayload() {
     payload: {
       ...freshSettings,
       uiStyleVersion: 2,
+      storeOriginalWords: true,
       userDict: {},
       ignoredWords: {},
       suppressedAutocorrects: {},
@@ -3325,33 +3490,9 @@ function buildFullResetPayload() {
   };
 }
 
-async function performFullReset() {
-  const resetEpoch = ++storageResetEpoch;
-  cancelAllPendingPersistTimers();
+let profileResetInProgress = false;
 
-  const inflight = [...pendingStorageWrites, ...pendingIdbWrites];
-  if (inflight.length > 0) {
-    await Promise.allSettled(inflight);
-  }
-  cancelAllPendingPersistTimers();
-
-  const { freshSettings, payload } = buildFullResetPayload();
-
-  pendingSelfTypingStatsWrites += 1;
-  pendingSelfUsageMetricsWrites += 1;
-  try {
-    await storageLocalClearAsync();
-    await storageLocalSetAsync(payload, resetEpoch);
-  } finally {
-    pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
-    pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
-  }
-
-  const idbResult = await clearIndexSnapshotsIDB();
-  if (idbResult && idbResult.ok === false) {
-    throw new Error(idbResult.error || 'Failed to clear IndexedDB cache');
-  }
-
+function resetProfileMemory(freshSettings) {
   userDict = Object.create(null);
   ignoredWords = Object.create(null);
   suppressedAutocorrects = Object.create(null);
@@ -3378,6 +3519,19 @@ async function performFullReset() {
   e2eLatencySumMs = 0;
   e2eLatencyCount = 0;
   bgSettings = freshSettings;
+  bgStoreOriginalWords = true;
+  // Clear the old index's query-derived caches before dropping its reference.
+  clearAllQueryContextCaches();
+  // Do not write a new snapshot merely because settings reverted to defaults.
+  // The next normal request can lazily build a static index for those languages.
+  if (activeLanguageIds.join(',') !== freshSettings.enabledLanguages.join(',')) {
+    indexGeneration += 1;
+    if (activeBuildingIndex) activeBuildingIndex._cancelled = true;
+    if (searchIndex) searchIndex._cancelled = true;
+    indexPromise = null;
+    indexPromiseLangKey = '';
+    searchIndex = null;
+  }
   activeLanguageIds = freshSettings.enabledLanguages.slice();
 
   rebuildPersonalKeyDiscounts({ resetVersion: true });
@@ -3386,9 +3540,49 @@ async function performFullReset() {
   rebuildIgnoredWordsCache();
   rebuildSuppressedAutocorrectsCache();
   rebuildSuggestionDismissalsCache();
-  invalidateQueryCache();
+  clearAllQueryContextCaches();
+  queryCache.resetStats();
+}
 
-  return { ok: true, settings: freshSettings, idbCleared: Boolean(idbResult && idbResult.cleared) };
+async function performFullReset() {
+  const resetEpoch = ++storageResetEpoch;
+  cancelAllPendingPersistTimers();
+
+  const inflight = [...pendingStorageWrites, ...pendingIdbWrites];
+  if (inflight.length > 0) await Promise.allSettled(inflight);
+  cancelAllPendingPersistTimers();
+
+  const { freshSettings, payload } = buildFullResetPayload();
+  if (!chrome.storage || !chrome.storage.local ||
+      typeof chrome.storage.local.clear !== 'function' ||
+      typeof chrome.storage.local.set !== 'function') throw new Error('Profile storage unavailable');
+
+  pendingSelfTypingStatsWrites += 1;
+  pendingSelfUsageMetricsWrites += 1;
+  profileResetInProgress = true;
+  try {
+    await storageLocalClearAsync();
+    resetProfileMemory(freshSettings);
+    let storageError;
+    try {
+      await storageLocalSetAsync(payload, resetEpoch);
+      await verifyProfileStoragePatch(payload, true);
+    } catch (err) {
+      // The old profile has already been cleared. Keep memory empty even if
+      // repopulating default settings fails, and still attempt to clear IDB.
+      storageError = err;
+    }
+    const idbResult = await clearIndexSnapshotsIDB();
+    if (storageError) throw storageError;
+    if (idbResult && idbResult.ok === false) {
+      throw new Error(idbResult.error || 'Failed to clear IndexedDB cache');
+    }
+    return { ok: true, settings: freshSettings, idbCleared: Boolean(idbResult && idbResult.cleared) };
+  } finally {
+    pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
+    pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
+    profileResetInProgress = false;
+  }
 }
 function loadStarterBigrams() {
   if (starterBigramsPromise) {
@@ -4654,7 +4848,8 @@ function fixSelectedText(index, rawText, opts = {}) {
   return { fixedText: parts.join(''), changedCount };
 }
 
-function addWordToUserDict(rawWord, source, allowDigits, mutations) {
+function addWordToUserDict(rawWord, source, allowDigits, mutations, deferPersist = false) {
+  if (!bgStoreOriginalWords && source !== 'manual') return { added: false, reason: 'word_storage_disabled' };
   const word = String(rawWord || '').trim().toLowerCase();
   if (!isLearnableWord(word, allowDigits)) {
     return { added: false, reason: 'invalid' };
@@ -4689,16 +4884,16 @@ function addWordToUserDict(rawWord, source, allowDigits, mutations) {
 
   if (hadUnknown) {
     delete unknownCounts[word];
-    schedulePersistUnknown();
+    if (!deferPersist) schedulePersistUnknown();
   }
 
   rebuildUserDictCache();
   invalidateQueryCache();
-  persistUserDictImmediate();
+  if (!deferPersist) persistUserDictImmediate();
   return { added: true, alreadyExisted: Boolean(existing), word };
 }
 
-function addIgnoredWord(rawWord) {
+function addIgnoredWord(rawWord, deferPersist = false) {
   const word = String(rawWord || '').trim().toLowerCase();
   if (!word || /\s/.test(word)) {
     return { added: false, reason: 'invalid' };
@@ -4757,14 +4952,14 @@ function addIgnoredWord(rawWord) {
   }
 
   invalidateQueryCache();
-  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+  if (!deferPersist && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     storageLocalSetAsync(storagePatch, storageResetEpoch).catch(() => {});
   }
-  return { added: true, alreadyExisted: existed, word };
+  return { added: true, alreadyExisted: existed, word, ...(deferPersist ? { storagePatch } : {}) };
 }
 
 function recordSelectionBoost(rawWord, mutations) {
-  if (!bgSettings.learningEnabled) return false;
+  if (!bgSettings.learningEnabled || !bgStoreOriginalWords) return false;
   const word = String(rawWord || '').trim().toLowerCase();
   if (!isLearnableWord(word, !bgSettings.ignoreWordsWithDigits) || isIgnoredWord(word)) return false;
 
@@ -4817,6 +5012,7 @@ function markActionCancelled(actionId) {
 }
 
 function storeLearningAction(actionId, mutations) {
+  if (!bgStoreOriginalWords) return;
   const id = actionId ? String(actionId) : '';
   if (!id) return;
   learningActionLedger.set(id, {
@@ -4830,6 +5026,7 @@ function storeLearningAction(actionId, mutations) {
 }
 
 function rollbackLearningAction(actionId) {
+  if (!bgStoreOriginalWords) return { found: false, rolledBack: false, revertedCount: 0 };
   const id = actionId ? String(actionId) : '';
   if (!id) return { found: false, rolledBack: false, revertedCount: 0 };
   markActionCancelled(id);
@@ -5042,6 +5239,7 @@ function rollbackSingleTokenLearning(word, prev, prev2) {
 }
 
 function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
+  if (!bgStoreOriginalWords) return;
   const tokens = String(rawWord || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return;
 
@@ -5057,7 +5255,7 @@ function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
 }
 
 function recordBigramPair(rawPrev, rawNext, mutations) {
-  if (!bgSettings.learningEnabled) return false;
+  if (!bgSettings.learningEnabled || !bgStoreOriginalWords) return false;
   const prev = String(rawPrev || '').trim().toLowerCase();
   const next = String(rawNext || '').trim().toLowerCase();
   const allowDigits = !bgSettings.ignoreWordsWithDigits;
@@ -5123,7 +5321,7 @@ function recordBigramPair(rawPrev, rawNext, mutations) {
 }
 
 function recordTrigramTriple(rawPrev2, rawPrev1, rawNext, mutations) {
-  if (!bgSettings.learningEnabled) return false;
+  if (!bgSettings.learningEnabled || !bgStoreOriginalWords) return false;
   const prev2 = String(rawPrev2 || '').trim().toLowerCase();
   const prev1 = String(rawPrev1 || '').trim().toLowerCase();
   const next = String(rawNext || '').trim().toLowerCase();
@@ -5193,6 +5391,7 @@ function recordTrigramTriple(rawPrev2, rawPrev1, rawNext, mutations) {
 }
 
 function handleCommittedWord(index, rawWord, rawPrevWord, skipBoostAndBigram, options = {}) {
+  if (!bgStoreOriginalWords) return { learned: false, skipped: 'word_storage_disabled' };
   const actionId = options && options.actionId ? String(options.actionId) : '';
   if (actionId) {
     if (cancelledActionIds.has(actionId)) return { learned: false, cancelled: true };
@@ -6847,7 +7046,7 @@ if (chrome.runtime.onInstalled && typeof chrome.runtime.onInstalled.addListener 
 
 if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== 'local') return;
+    if (areaName !== 'local' || profileResetInProgress) return;
 
     const settingsPatch = {};
     let hasSettingChange = false;
@@ -6861,6 +7060,18 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
     if (hasSettingChange) {
       bgSettings = SETTINGS_MOD.mergeSettings({ ...bgSettings, ...settingsPatch });
       invalidateQueryCache();
+    }
+
+    if (changes.storeOriginalWords) {
+      bgStoreOriginalWords = changes.storeOriginalWords.newValue !== false;
+      if (!bgStoreOriginalWords) {
+        // Do not retain obsolete undo text / arbitrary action IDs after opt-out.
+        learningActionLedger.clear();
+        cancelledActionIds.clear();
+        undoneActionIds.clear();
+        recentAutocorrectMetricMap.clear();
+        clearAllQueryContextCaches();
+      }
     }
 
     if (changes.userDict) {
@@ -6964,20 +7175,44 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
   });
 }
 function isIncognitoSender(sender) {
-  return Boolean(sender && sender.tab && sender.tab.incognito === true);
+  // Browser-provided sender metadata, not client-supplied message fields.
+  return Boolean(
+    (sender && (sender.incognito === true || (sender.tab && sender.tab.incognito === true))) ||
+    (typeof chrome !== 'undefined' && chrome.extension && chrome.extension.inIncognitoContext === true)
+  );
 }
 
 function isExtensionOwnUrlBg(rawUrl) {
-  if (!rawUrl) return false;
-  if (/^(?:chrome-extension|moz-extension):\/\//i.test(String(rawUrl))) return true;
-  if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.getURL === 'function') {
-    try {
-      const base = chrome.runtime.getURL('');
-      return Boolean(base && String(rawUrl).startsWith(base));
-    } catch (_) {}
+  if (!rawUrl || typeof chrome === 'undefined' || !chrome.runtime ||
+      typeof chrome.runtime.getURL !== 'function') return false;
+  try {
+    const base = chrome.runtime.getURL('');
+    // URL.origin may be "null" for extension schemes; compare the browser-issued
+    // extension scheme and authority, including its terminating slash.
+    return /^(?:chrome-extension|moz-extension):\/\/[^/]+\/$/i.test(base) &&
+      String(rawUrl).startsWith(base);
+  } catch (_) {
+    return false;
   }
-  return false;
 }
+
+function isTrustedAdminSender(sender) {
+  return Boolean(sender && isExtensionOwnUrlBg(sender.url) &&
+    (!sender.id || !chrome.runtime.id || sender.id === chrome.runtime.id));
+}
+
+const PROFILE_ADMIN_TYPES = new Set([
+  'T9_STATS', 'T9_USER_DICT_ADD', 'T9_USER_DICT_BULK_ADD',
+  'T9_USER_DICT_REMOVE', 'T9_USER_DICT_CLEAR', 'T9_IGNORED_REMOVE',
+  'T9_IGNORED_CLEAR', 'T9_NGRAM_REMOVE', 'T9_NGRAMS_CLEAR',
+  'T9_UNSUPPRESS_AUTOCORRECT', 'T9_CLEAR_SUPPRESSED_AUTOCORRECTS',
+  'T9_CLEAR_AUTOCORRECT_LOG', 'T9_CLEAR_USAGE_METRICS', 'T9_CLEAR_TYPING_STATS',
+  'T9_REMOVE_PERSONAL_KEY_PAIR', 'T9_CLEAR_STATS', 'T9_FULL_RESET'
+]);
+
+let profileMaintenanceQueue = Promise.resolve();
+let pendingProfileMaintenance = 0;
+const inFlightBackgroundMessages = new Set();
 
 function isIncognitoWebSender(sender) {
   return isIncognitoSender(sender) && !isExtensionOwnUrlBg(sender && sender.url);
@@ -7048,14 +7283,78 @@ if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.onRemoved && typ
     }
   });
 }
+if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.onReplaced && typeof chrome.tabs.onReplaced.addListener === 'function') {
+  chrome.tabs.onReplaced.addListener((_addedTabId, removedTabId) => {
+    if (typeof removedTabId === 'number') clearIncognitoScope(`tab:${removedTabId}`);
+  });
+}
 
+// Only extension-owned pages can read or administer the full profile. Content
+// scripts keep their existing editor operations. Serialize explicit profile edits
+// after already-dispatched requests; reject new editor operations while an edit
+// is in progress rather than allowing a stale undo/write to resurrect data.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || typeof message !== 'object') return false;
+  const admin = PROFILE_ADMIN_TYPES.has(message.type);
+  const trusted = isTrustedAdminSender(sender);
+  if (admin && !trusted) {
+    sendResponse({ ok: false, reason: 'forbidden_sender' });
+    return false;
+  }
+  const maintenance = (admin && message.type !== 'T9_STATS') ||
+    (!isIncognitoWebSender(sender) && (message.type === 'T9_IGNORED_ADD' || message.type === 'T9_SUPPRESS_AUTOCORRECT'));
+  if (maintenance) {
+    pendingProfileMaintenance += 1;
+    profileMaintenanceQueue = profileMaintenanceQueue.then(async () => {
+      let response;
+      try {
+        await Promise.allSettled([...inFlightBackgroundMessages]);
+        await waitForProfileStorageWrites();
+        response = await new Promise((resolve) => {
+          if (handleBackgroundMessage(message, sender, resolve) === false) {
+            resolve({ ok: false, reason: 'unhandled' });
+          }
+        });
+      } catch (_) {
+        response = { ok: false, error: 'Profile operation failed' };
+      } finally {
+        pendingProfileMaintenance -= 1;
+      }
+      sendResponse(response);
+    }).catch(() => {});
+    return true;
+  }
+  if (pendingProfileMaintenance) {
+    sendResponse({ ok: false, reason: 'profile_maintenance' });
+    return false;
+  }
+
+  let done;
+  const pending = new Promise((resolve) => { done = resolve; });
+  inFlightBackgroundMessages.add(pending);
+  const complete = () => {
+    inFlightBackgroundMessages.delete(pending);
+    done();
+  };
+  try {
+    const keepChannel = handleBackgroundMessage(message, sender, (response) => {
+      complete();
+      sendResponse(response);
+    });
+    if (!keepChannel) complete();
+    return keepChannel;
+  } catch (err) {
+    complete();
+    throw err;
+  }
+});
+
+function handleBackgroundMessage(message, sender, sendResponse) {
   if (!message || typeof message !== 'object') {
     return false;
   }
   const incognito = isIncognitoSender(sender);
   const incognitoWeb = isIncognitoWebSender(sender);
-  const incognitoOverrides = incognito ? getIncognitoOverrides(sender) : null;
 
   if (message.type === 'T9_GET_SITE_POLICY') {
     loadUserData()
@@ -7088,7 +7387,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (message.waitSymSpell && index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
         }
-        const res = runWithIncognitoOverrides(incognitoOverrides, () =>
+        const res = runWithIncognitoOverrides(sender, index, () =>
           querySuggestions(index, message.prefix, message.limit, {
             prevWord: message.prevWord,
             prev2Word: message.prev2Word,
@@ -7130,11 +7429,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           recordUsageLatencyStage('ready', readyWaitMs, 'T9_QUERY');
           recordUsageLatencyStage('engine', res && res.tookMs, 'T9_QUERY', Boolean(res && res.cached));
         }
-        debugLog('T9_QUERY', message.prefix, '-> suggestions:', res.suggestions, 'autocorrect:', res.autocorrect);
+        if (!incognito) debugLog('T9_QUERY', 'suggestionCount:', Array.isArray(res.suggestions) ? res.suggestions.length : 0, 'hasAutocorrect:', Boolean(res.autocorrect));
         sendResponse(res);
       })
       .catch((err) => {
-        debugError('Ошибка поиска:', err);
+        if (!incognito) debugError('Ошибка поиска T9_QUERY');
         sendResponse({ ok: false, suggestions: [], autocorrect: null, tookMs: 0, error: String(err) });
       });
     return true;
@@ -7152,7 +7451,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (message.waitSymSpell && index && index.symSpellPromise && !index.symSpellReady) {
           await index.symSpellPromise;
         }
-        const res = runWithIncognitoOverrides(incognitoOverrides, () =>
+        const res = runWithIncognitoOverrides(sender, index, () =>
           queryAutocorrectOnly(index, message.word, {
             prevWord: message.prevWord,
             prev2Word: message.prev2Word,
@@ -7192,7 +7491,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           recordUsageLatencyStage('ready', readyWaitMs, 'T9_AUTOCORRECT');
           recordUsageLatencyStage('engine', res && res.tookMs, 'T9_AUTOCORRECT', Boolean(res && res.cached));
         }
-        debugLog('T9_AUTOCORRECT', message.word, '->', res.autocorrect, res.autocorrectReason);
+        if (!incognito) debugLog('T9_AUTOCORRECT', 'hasAutocorrect:', Boolean(res.autocorrect));
         sendResponse(res);
       })
       .catch((err) => {
@@ -7212,7 +7511,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await index.symSpellPromise;
         }
         const startedAt = performance.now();
-        const result = runWithIncognitoOverrides(incognitoOverrides, () =>
+        const result = runWithIncognitoOverrides(sender, index, () =>
           fixSelectedText(index, message.text, {
             allowTypos: message.allowTypos,
             allowLayout: message.allowLayout,
@@ -7270,7 +7569,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await index.symSpellPromise;
         }
         const startedAt = performance.now();
-        const result = runWithIncognitoOverrides(incognitoOverrides, () =>
+        const result = runWithIncognitoOverrides(sender, index, () =>
           ENGINE.transliterateTextToRu(
             index,
             message.text,
@@ -7307,7 +7606,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', startIdx: -1 });
           return;
         }
-        const startIdx = runWithIncognitoOverrides(incognitoOverrides, () =>
+        const startIdx = runWithIncognitoOverrides(sender, index, () =>
           findLayoutSwitchStart(
             index,
             String(message.lineText || ''),
@@ -7331,7 +7630,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, blocked: true, reason: 'site_disabled', suggestions: [], tookMs: 0 });
           return;
         }
-        const res = runWithIncognitoOverrides(incognitoOverrides, () =>
+        const res = runWithIncognitoOverrides(sender, searchIndex, () =>
           queryNextWordSuggestions(
             message.prevWord,
             message.limit,
@@ -7379,6 +7678,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ ok: false, added: false, reason: 'site_disabled' });
           return;
         }
+        if (!bgStoreOriginalWords) {
+          sendResponse({ ok: false, added: false, reason: 'word_storage_disabled' });
+          return;
+        }
         if (message.source === 'undo' && !bgSettings.learnOnUndo) {
           sendResponse({ ok: false, added: false, reason: 'learn_on_undo_disabled' });
           return;
@@ -7409,7 +7712,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
         const mutations = actionId ? [] : null;
-        if (bgSettings.learningEnabled) {
+        if (bgSettings.learningEnabled && bgStoreOriginalWords) {
           const tokens = String(message.word || '').trim().split(/\s+/).filter(Boolean);
           let p2 = message.prev2Word || '';
           let p1 = message.prevWord || '';
@@ -7454,8 +7757,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
         if (!message.afterUndo) recordUsageSuggestionDismissed(1);
-        if (!bgSettings.learningEnabled) {
-          sendResponse({ ok: true, recorded: false, count: 0, key: '', reason: 'learning_disabled' });
+        if (!bgSettings.learningEnabled || !bgStoreOriginalWords) {
+          sendResponse({ ok: true, recorded: false, count: 0, key: '', reason: bgStoreOriginalWords ? 'learning_disabled' : 'word_storage_disabled' });
           return;
         }
         const res = recordSuggestionDismissal(message.prefix, message.word);
@@ -7526,8 +7829,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     ensureReady()
-      .then(() => {
-        const res = addWordToUserDict(message.word, 'manual', !bgSettings.ignoreWordsWithDigits || Boolean(message.allowDigits));
+      .then(async () => {
+        await waitForProfileStorageWrites();
+        const res = addWordToUserDict(message.word, 'manual', !bgSettings.ignoreWordsWithDigits || Boolean(message.allowDigits), null, true);
+        if (res.added) await persistVerifiedProfilePatch({ userDict: { ...userDict }, unknownCounts: { ...unknownCounts } });
         sendResponse({ ok: res.added, ...res, userDict });
       })
       .catch((err) => {
@@ -7542,7 +7847,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     ensureReady()
-      .then(() => {
+      .then(async () => {
+        await waitForProfileStorageWrites();
         const rawList = Array.isArray(message.words) ? message.words : [];
         let addedCount = 0;
         let updatedCount = 0;
@@ -7567,7 +7873,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         rebuildUserDictCache();
         invalidateQueryCache();
-        persistUserDictImmediate();
+        await persistVerifiedProfilePatch({ userDict: { ...userDict } });
         sendResponse({ ok: true, addedCount, updatedCount, skippedCount, userDict });
       })
       .catch((err) => {
@@ -7582,12 +7888,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     ensureReady()
-      .then(() => {
+      .then(async () => {
+        await waitForProfileStorageWrites();
         const word = String(message.word || '').trim().toLowerCase();
         delete userDict[word];
+        delete unknownCounts[word];
+        forgetLearningMutations((m) => isDictionaryLearningMutation(m) && m.word === word);
         rebuildUserDictCache();
-        invalidateQueryCache();
-        persistUserDictImmediate();
+        clearAllQueryContextCaches();
+        await persistVerifiedProfilePatch({ userDict: { ...userDict }, unknownCounts: { ...unknownCounts } });
         sendResponse({ ok: true, userDict });
       })
       .catch((err) => {
@@ -7602,15 +7911,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     ensureReady()
-      .then(() => {
+      .then(async () => {
+        await waitForProfileStorageWrites();
         userDict = Object.create(null);
         unknownCounts = Object.create(null);
+        if (saveUnknownTimer) { clearTimeout(saveUnknownTimer); saveUnknownTimer = null; }
+        forgetLearningMutations(isDictionaryLearningMutation);
         rebuildUserDictCache();
-        invalidateQueryCache();
-        persistUserDictImmediate();
-        if (chrome.storage && chrome.storage.local) {
-          storageLocalSetAsync({ unknownCounts: {} }, storageResetEpoch).catch(() => {});
-        }
+        clearAllQueryContextCaches();
+        await persistVerifiedProfilePatch({ userDict: {}, unknownCounts: {} });
         sendResponse({ ok: true, userDict });
       })
       .catch((err) => {
@@ -7626,9 +7935,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     ensureReady()
-      .then(() => {
-        const res = addIgnoredWord(message.word);
-        sendResponse({ ok: res.added, ...res, temporary: false, persisted: Boolean(res.added), ignoredWords });
+      .then(async () => {
+        await waitForProfileStorageWrites();
+        const trusted = isTrustedAdminSender(sender);
+        if (!bgStoreOriginalWords && !trusted) {
+          sendResponse({ ok: false, added: false, reason: 'word_storage_disabled', persisted: false });
+          return;
+        }
+        const { storagePatch, ...res } = addIgnoredWord(message.word, true);
+        if (res.added) {
+          forgetLearningMutations((m) => m && [m.word, m.prev, m.prev2, m.prev1, m.next].includes(res.word));
+          clearAllQueryContextCaches();
+          await persistVerifiedProfilePatch(storagePatch);
+        }
+        sendResponse({ ok: res.added, ...res, temporary: false, persisted: Boolean(res.added),
+          ...(trusted ? { ignoredWords } : {}) });
       })
       .catch((err) => {
         sendResponse({ ok: false, error: String(err) });
@@ -7642,14 +7963,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     ensureReady()
-      .then(() => {
+      .then(async () => {
+        await waitForProfileStorageWrites();
         const word = String(message.word || '').trim().toLowerCase();
         delete ignoredWords[word];
         rebuildIgnoredWordsCache();
-        invalidateQueryCache();
-        if (chrome.storage && chrome.storage.local) {
-          storageLocalSetAsync({ ignoredWords: { ...ignoredWords } }, storageResetEpoch).catch(() => {});
-        }
+        clearAllQueryContextCaches();
+        await persistVerifiedProfilePatch({ ignoredWords: { ...ignoredWords } });
         sendResponse({ ok: true, ignoredWords });
       })
       .catch((err) => {
@@ -7664,13 +7984,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     ensureReady()
-      .then(() => {
+      .then(async () => {
+        await waitForProfileStorageWrites();
         ignoredWords = Object.create(null);
         rebuildIgnoredWordsCache();
-        invalidateQueryCache();
-        if (chrome.storage && chrome.storage.local) {
-          storageLocalSetAsync({ ignoredWords: {} }, storageResetEpoch).catch(() => {});
-        }
+        clearAllQueryContextCaches();
+        await persistVerifiedProfilePatch({ ignoredWords: {} });
         sendResponse({ ok: true, ignoredWords });
       })
       .catch((err) => {
@@ -7685,7 +8004,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     ensureReady()
-      .then(() => {
+      .then(async () => {
+        await waitForProfileStorageWrites();
         const kind = message.kind === 'trigram' ? 'trigram' : 'bigram';
         const prev = String(message.prev || '').trim().toLowerCase();
         const prev2 = String(message.prev2 || '').trim().toLowerCase();
@@ -7696,19 +8016,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             flatTrigrams.delete(`${prev2}\t${prev}\t${next}`);
             const nextTris = serializeTrigrams();
             rebuildTrigramCache(nextTris);
-            invalidateQueryCache();
-            if (chrome.storage && chrome.storage.local) {
-              storageLocalSetAsync({ userTrigrams: nextTris }, storageResetEpoch).catch(() => {});
-            }
+            forgetLearningMutations((m) => m && m.kind === 'trigram' &&
+              m.prev2 === prev2 && m.prev1 === prev && m.next === next);
+            clearAllQueryContextCaches();
+            await persistVerifiedProfilePatch({ userTrigrams: nextTris });
           }
         } else if (prev && next) {
           flatBigrams.delete(`${prev}\t${next}`);
           const nextBis = serializeBigrams();
           rebuildBigramCache(nextBis);
-          invalidateQueryCache();
-          if (chrome.storage && chrome.storage.local) {
-            storageLocalSetAsync({ userBigrams: nextBis }, storageResetEpoch).catch(() => {});
-          }
+          forgetLearningMutations((m) => m && m.kind === 'bigram' &&
+            m.prev === prev && m.next === next);
+          clearAllQueryContextCaches();
+          await persistVerifiedProfilePatch({ userBigrams: nextBis });
         }
         sendResponse({ ok: true, userBigrams: serializeBigrams(), userTrigrams: serializeTrigrams() });
       })
@@ -7724,15 +8044,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     ensureReady()
-      .then(() => {
+      .then(async () => {
+        await waitForProfileStorageWrites();
         flatBigrams = new Map();
         bigramsByPrev = new Map();
         flatTrigrams = new Map();
         trigramsByPair = new Map();
-        invalidateQueryCache();
-        if (chrome.storage && chrome.storage.local) {
-          storageLocalSetAsync({ userBigrams: [], userTrigrams: [] }, storageResetEpoch).catch(() => {});
-        }
+        if (saveBigramsTimer) { clearTimeout(saveBigramsTimer); saveBigramsTimer = null; }
+        if (saveTrigramsTimer) { clearTimeout(saveTrigramsTimer); saveTrigramsTimer = null; }
+        forgetLearningMutations(isNgramLearningMutation);
+        clearAllQueryContextCaches();
+        await persistVerifiedProfilePatch({ userBigrams: [], userTrigrams: [] });
         sendResponse({ ok: true, userBigrams: [], userTrigrams: [] });
       })
       .catch((err) => {
@@ -7750,6 +8072,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .then(() => {
         if (!evaluateSenderSitePolicy(sender).allowed) {
           sendResponse({ ok: false, entry: null, skipped: 'site_disabled' });
+          return;
+        }
+        if (!bgStoreOriginalWords) {
+          // Original/replacement are used only synchronously to compute permitted
+          // aggregate counters. No autocorrect history entry or derived typo pair.
+          const original = String(message.original || '').trim();
+          const replaced = String(message.replaced || '').trim();
+          if (!original || !replaced || original === replaced || message.undoneByBackspace) {
+            sendResponse({ ok: false, entry: null, skipped: 'word_storage_disabled' });
+            return;
+          }
+          const metricId = metricTrackingId(message.id);
+          if (metricId && recentAutocorrectMetricMap.has(metricId)) {
+            sendResponse({ ok: true, entry: null, duplicate: true });
+            return;
+          }
+          const timestamp = Number(message.timestamp) || Date.now();
+          recordAutocorrectToStats(original, replaced, timestamp);
+          recordUsageAutocorrectApplied(metricId, message.reason, false, original, replaced, timestamp);
+          sendResponse({ ok: true, entry: null, skipped: 'word_storage_disabled' });
           return;
         }
         const record = appendAutocorrectLog(message);
@@ -7778,6 +8120,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             adaptive: { suppressedNow: false, undoCount: 0, key: '' },
             skipped: 'site_disabled'
           });
+          return;
+        }
+        if (!bgStoreOriginalWords) {
+          const metricId = metricTrackingId(message.id);
+          const rec = metricId && recentAutocorrectMetricMap.get(metricId);
+          // Do not infer/change old lexical rows from an untracked undo while
+          // opted out. Content undo is independent of this aggregate accounting.
+          const counted = Boolean(rec && recordUsageAutocorrectUndone(metricId, rec.type, false));
+          if (counted) recordAutocorrectUndoToStats('', '', rec.timestamp);
+          sendResponse({ ok: counted, rolledBack: false, revertedCount: 0,
+            adaptive: { suppressedNow: false, undoCount: 0, key: '' }, skipped: 'word_storage_disabled' });
           return;
         }
         const targetId = message.id ? String(message.id) : '';
@@ -7836,19 +8189,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     loadUserData()
-      .then(() => {
+      .then(async () => {
+        await waitForProfileStorageWrites();
+        const trusted = isTrustedAdminSender(sender);
+        if (!bgStoreOriginalWords && !trusted) {
+          sendResponse({ ok: false, reason: 'word_storage_disabled', persisted: false });
+          return;
+        }
         const res = addSuppressedAutocorrect(
           message.original,
           message.replaced,
           message.mode,
-          message.source
+          message.source,
+          true
         );
+        if (res) await persistVerifiedProfilePatch({ suppressedAutocorrects: { ...suppressedAutocorrects } });
         sendResponse({
           ok: Boolean(res),
           key: res ? res.key : '',
           temporary: false,
           persisted: Boolean(res),
-          suppressedAutocorrects: { ...suppressedAutocorrects }
+          ...(trusted ? { suppressedAutocorrects: { ...suppressedAutocorrects } } : {})
         });
       })
       .catch((err) => {
@@ -7863,8 +8224,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     loadUserData()
-      .then(() => {
-        const removed = removeSuppressedAutocorrect(message.key, message.original);
+      .then(async () => {
+        await waitForProfileStorageWrites();
+        const removed = removeSuppressedAutocorrect(message.key, message.original, true);
+        clearAllQueryContextCaches();
+        await persistVerifiedProfilePatch({ suppressedAutocorrects: { ...suppressedAutocorrects } });
         sendResponse({
           ok: true,
           removed,
@@ -7883,11 +8247,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     loadUserData()
-      .then(() => {
+      .then(async () => {
+        await waitForProfileStorageWrites();
         suppressedAutocorrects = Object.create(null);
         rebuildSuppressedAutocorrectsCache();
-        invalidateQueryCache();
-        persistSuppressedAutocorrects();
+        clearAllQueryContextCaches();
+        await persistVerifiedProfilePatch({ suppressedAutocorrects: {} });
         sendResponse({ ok: true });
       })
       .catch((err) => {
@@ -7902,9 +8267,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     loadUserData()
-      .then(() => {
+      .then(async () => {
+        await waitForProfileStorageWrites();
         autocorrectLog = [];
-        persistAutocorrectLog();
+        // Numeric aggregate metrics are a separate category; do not reset
+        // their deduplication state merely because raw history was cleared.
+        clearAllQueryContextCaches();
+        await persistVerifiedProfilePatch({ autocorrectLog: [] });
         sendResponse({ ok: true });
       })
       .catch((err) => {
@@ -7978,13 +8347,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         } else if (kind === 'punctuation_applied') {
           recordUsageAutocorrectApplied(message.id || '', 'punctuation', false);
         } else if (kind === 'punctuation_undone') {
-          const rec = recentAutocorrectMetricMap.get(message.id);
+          const rec = recentAutocorrectMetricMap.get(metricTrackingId(message.id));
           if (recordUsageAutocorrectUndone(message.id || '', 'punctuation', false) &&
               rec && rec.type === 'punctuation') await countPunctuationUndo(message.rule);
         } else if (kind === 'punctuation_late_edit') {
           recordUsageAutocorrectLateEdit(message.id || '', 'punctuation', '', '');
         } else if (kind === 'autocorrect_late_edit') {
-          const row = message.id && autocorrectLog.find(item => item.id === message.id);
+          const row = bgStoreOriginalWords && message.id && autocorrectLog.find(item => item.id === message.id);
           if ((!row || (!row.undoneByBackspace && !row.lateEdited)) &&
               recordUsageAutocorrectLateEdit(message.id || '', message.reason, '', '') && row) {
             row.lateEdited = true;
@@ -8006,8 +8375,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     loadUserData()
       .then(async () => {
+        await waitForProfileStorageWrites();
         resetUsageMetricsState();
+        engineLatencySumMs = 0;
+        engineLatencyCount = 0;
+        e2eLatencySumMs = 0;
+        e2eLatencyCount = 0;
         await persistUsageMetricsImmediate();
+        await verifyProfileStoragePatch({ usageMetrics: serializeUsageMetrics() });
         sendResponse({ ok: true, usageMetrics: computeUsageMetricsSummary() });
       })
       .catch((err) => {
@@ -8061,11 +8436,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     loadUserData()
       .then(async () => {
+        await waitForProfileStorageWrites();
         typingStats = createEmptyTypingStats();
         resetUsageMetricsState();
         rebuildPersonalKeyDiscounts({ resetVersion: true });
         await persistTypingStatsImmediate();
         await persistUsageMetricsImmediate();
+        clearAllQueryContextCaches();
+        await verifyProfileStoragePatch({ typingStats: serializeTypingStats(), usageMetrics: serializeUsageMetrics() });
         sendResponse({
           ok: true,
           typingStats: computeTypingStatsSummary(),
@@ -8084,8 +8462,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
     loadUserData()
-      .then(() => {
-        const removed = removePersonalKeyPair(message.typed, message.expected);
+      .then(async () => {
+        await waitForProfileStorageWrites();
+        const removed = removePersonalKeyPair(message.typed, message.expected, true);
+        // A retry after a failed first write must persist the already-removed
+        // in-memory pair too, even if it is now absent from the RAM map.
+        await persistTypingStatsImmediate();
+        await verifyProfileStoragePatch({ typingStats: serializeTypingStats() });
+        clearAllQueryContextCaches();
         sendResponse({
           ok: true,
           removed,
@@ -8108,6 +8492,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     ensureReady()
       .then(async () => {
+        await waitForProfileStorageWrites();
         cancelAllPendingPersistTimers();
         userBoosts = Object.create(null);
         userBoostTimestamps = Object.create(null);
@@ -8130,11 +8515,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         engineLatencyCount = 0;
         e2eLatencySumMs = 0;
         e2eLatencyCount = 0;
-        invalidateQueryCache();
+        clearAllQueryContextCaches();
+        queryCache.resetStats();
         pendingSelfTypingStatsWrites += 1;
         pendingSelfUsageMetricsWrites += 1;
         try {
-          await storageLocalSetAsync(
+          await persistVerifiedProfilePatch(
             {
               userBoosts: {},
               userBoostTimestamps: {},
@@ -8279,6 +8665,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   return false;
-});
+}
 // Словари загружаются лениво при первом обращении через ensureReady(),
 // чтобы корректно переживать сон service worker в Chrome/Edge/Яндекс Браузере.

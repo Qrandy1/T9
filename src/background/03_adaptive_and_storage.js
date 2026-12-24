@@ -1,3 +1,12 @@
+// Backend-only retention contract; UI wiring and backup policy are deferred to
+// Stage 18.5-C. False pauses automatic lexical writes, including RAM rollback
+// mutations. Existing data is not erased; explicit extension-owned edits and
+// numeric aggregates remain independent. Missing key preserves legacy behavior.
+// The processing boundary is loadUserData/onChanged: events processed before
+// the observed opt-out are valid prior-profile operations and pending writes may
+// finish; events processed after it must not add lexical mutations to any timer.
+let bgStoreOriginalWords = true;
+
 // Serialize read-modify-write across tabs. Keep only capped counters for known rules.
 let punctuationWrite = Promise.resolve();
 function countPunctuationUndo(rule) {
@@ -29,6 +38,7 @@ function persistAutocorrectLog() {
 }
 
 function appendAutocorrectLog(entry) {
+  if (!bgStoreOriginalWords) return null;
   if (!entry || typeof entry !== 'object') return null;
   const original = String(entry.original || '').trim();
   const replaced = String(entry.replaced || '').trim();
@@ -215,6 +225,7 @@ function trimSuppressedAutocorrectsIfNeeded() {
 }
 
 function recordAutocorrectUndoAdaptive(rawOriginal, rawReplaced) {
+  if (!bgStoreOriginalWords) return { suppressedNow: false, undoCount: 0, key: '' };
   const orig = String(rawOriginal || '').trim().toLowerCase();
   const repl = String(rawReplaced || '').trim().toLowerCase();
   if (!orig || !repl || orig === repl) {
@@ -249,7 +260,7 @@ function recordAutocorrectUndoAdaptive(rawOriginal, rawReplaced) {
   return { suppressedNow, undoCount: nextCount, key: pairKey };
 }
 
-function addSuppressedAutocorrect(rawOriginal, rawReplaced, mode, source) {
+function addSuppressedAutocorrect(rawOriginal, rawReplaced, mode, source, deferPersist = false) {
   const orig = String(rawOriginal || '').trim().toLowerCase();
   const repl = String(rawReplaced || '').trim().toLowerCase();
   if (!orig) return null;
@@ -280,11 +291,11 @@ function addSuppressedAutocorrect(rawOriginal, rawReplaced, mode, source) {
   trimSuppressedAutocorrectsIfNeeded();
   rebuildSuppressedAutocorrectsCache();
   invalidateQueryCache();
-  persistSuppressedAutocorrects();
+  if (!deferPersist) persistSuppressedAutocorrects();
   return { key, entry: suppressedAutocorrects[key] };
 }
 
-function removeSuppressedAutocorrect(rawKey, rawOriginal) {
+function removeSuppressedAutocorrect(rawKey, rawOriginal, deferPersist = false) {
   let removed = false;
   const targetKey = typeof rawKey === 'string' ? rawKey.trim().toLowerCase() : '';
   if (targetKey && Object.prototype.hasOwnProperty.call(suppressedAutocorrects, targetKey)) {
@@ -304,7 +315,7 @@ function removeSuppressedAutocorrect(rawKey, rawOriginal) {
   if (removed) {
     rebuildSuppressedAutocorrectsCache();
     invalidateQueryCache();
-    persistSuppressedAutocorrects();
+    if (!deferPersist) persistSuppressedAutocorrects();
   }
   return removed;
 }
@@ -370,6 +381,7 @@ function schedulePersistDismissals() {
 }
 
 function recordSuggestionDismissal(rawPrefix, rawWord) {
+  if (!bgStoreOriginalWords) return { recorded: false, count: 0, key: '' };
   const rawLower = String(rawPrefix || '').trim().toLowerCase();
   const prefixNorm = normalizeForSearch(rawLower);
   const wordLower = String(rawWord || '').trim().toLowerCase();
@@ -465,6 +477,7 @@ function loadUserData() {
       {
         ...DEFAULT_SETTINGS,
         uiStyleVersion: 0,
+        storeOriginalWords: true,
         userDict: {},
         ignoredWords: {},
         userBoosts: {},
@@ -480,6 +493,7 @@ function loadUserData() {
       },
       (items) => {
         bgSettings = SETTINGS_MOD.mergeSettings(items);
+        bgStoreOriginalWords = items.storeOriginalWords !== false;
         if ((Number(items && items.uiStyleVersion) || 0) < 2) {
           const stylePatch = { uiStyleVersion: 2 };
           if (!items || !items.popupLayout || items.popupLayout === 'vertical') {
@@ -605,6 +619,85 @@ function schedulePersistTrigrams() {
   }, 250);
 }
 
+// Drain prior writes before mutating a category. Dedicated verified writes are
+// used by explicit profile operations; automatic debounced updates retain their
+// existing asynchronous behaviour.
+async function waitForProfileStorageWrites() {
+  while (pendingStorageWrites.size) {
+    await Promise.allSettled([...pendingStorageWrites]);
+  }
+}
+
+function readProfileStorage(keys) {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local ||
+      typeof chrome.storage.local.get !== 'function') {
+    return Promise.reject(new Error('Profile storage unavailable'));
+  }
+  return new Promise((resolve, reject) => {
+    const fail = () => reject(new Error('Profile storage read failed'));
+    try {
+      const ret = chrome.storage.local.get(keys, (items) => {
+        if (chrome.runtime.lastError) fail();
+        else resolve(items);
+      });
+      if (ret && typeof ret.then === 'function') ret.then(resolve, fail);
+    } catch (_) {
+      fail();
+    }
+  });
+}
+
+function equivalentProfileValue(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' ||
+      Array.isArray(a) !== Array.isArray(b)) return false;
+  const keysA = Object.keys(a).sort();
+  const keysB = Object.keys(b).sort();
+  return keysA.length === keysB.length && keysA.every((k, i) =>
+    k === keysB[i] && equivalentProfileValue(a[k], b[k]));
+}
+
+async function verifyProfileStoragePatch(patch, verifyNoOtherKeys = false) {
+  // Object defaults allow older browser-compatible test doubles to exercise the
+  // same readback path, and a missing key must not pass as an empty collection.
+  const defaults = Object.fromEntries(Object.keys(patch).map((key) => [key, null]));
+  const actual = await readProfileStorage(verifyNoOtherKeys ? null : defaults);
+  for (const key of Object.keys(patch)) {
+    if (!Object.prototype.hasOwnProperty.call(actual || {}, key) ||
+        !equivalentProfileValue(actual[key], patch[key])) {
+      throw new Error('Profile storage verification failed: ' + key);
+    }
+  }
+  if (verifyNoOtherKeys && Object.keys(actual).some((k) =>
+      !Object.prototype.hasOwnProperty.call(patch, k))) {
+    throw new Error('Profile reset verification failed: unexpected storage key');
+  }
+}
+
+async function persistVerifiedProfilePatch(patch, expectedEpoch = storageResetEpoch) {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local ||
+      typeof chrome.storage.local.set !== 'function') throw new Error('Profile storage unavailable');
+  const result = await storageLocalSetAsync(patch, expectedEpoch);
+  if (result && result.skipped) throw new Error('Profile storage write superseded');
+  await verifyProfileStoragePatch(patch);
+}
+
+// A category deletion must invalidate matching historical rollback mutations,
+// but should keep rollback support for unaffected categories and action ids.
+function forgetLearningMutations(matches) {
+  for (const entry of learningActionLedger.values()) {
+    entry.mutations = (entry.mutations || []).filter((mutation) => !matches(mutation));
+  }
+}
+
+function isDictionaryLearningMutation(mutation) {
+  return mutation && ['userDict_inc', 'userDict_add', 'unknown_inc'].includes(mutation.kind);
+}
+
+function isNgramLearningMutation(mutation) {
+  return mutation && (mutation.kind === 'bigram' || mutation.kind === 'trigram');
+}
+
 function buildFullResetPayload() {
   const freshSettings = SETTINGS_MOD.mergeSettings({});
   const emptyStats = createEmptyTypingStats();
@@ -614,6 +707,7 @@ function buildFullResetPayload() {
     payload: {
       ...freshSettings,
       uiStyleVersion: 2,
+      storeOriginalWords: true,
       userDict: {},
       ignoredWords: {},
       suppressedAutocorrects: {},
@@ -642,33 +736,9 @@ function buildFullResetPayload() {
   };
 }
 
-async function performFullReset() {
-  const resetEpoch = ++storageResetEpoch;
-  cancelAllPendingPersistTimers();
+let profileResetInProgress = false;
 
-  const inflight = [...pendingStorageWrites, ...pendingIdbWrites];
-  if (inflight.length > 0) {
-    await Promise.allSettled(inflight);
-  }
-  cancelAllPendingPersistTimers();
-
-  const { freshSettings, payload } = buildFullResetPayload();
-
-  pendingSelfTypingStatsWrites += 1;
-  pendingSelfUsageMetricsWrites += 1;
-  try {
-    await storageLocalClearAsync();
-    await storageLocalSetAsync(payload, resetEpoch);
-  } finally {
-    pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
-    pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
-  }
-
-  const idbResult = await clearIndexSnapshotsIDB();
-  if (idbResult && idbResult.ok === false) {
-    throw new Error(idbResult.error || 'Failed to clear IndexedDB cache');
-  }
-
+function resetProfileMemory(freshSettings) {
   userDict = Object.create(null);
   ignoredWords = Object.create(null);
   suppressedAutocorrects = Object.create(null);
@@ -695,6 +765,19 @@ async function performFullReset() {
   e2eLatencySumMs = 0;
   e2eLatencyCount = 0;
   bgSettings = freshSettings;
+  bgStoreOriginalWords = true;
+  // Clear the old index's query-derived caches before dropping its reference.
+  clearAllQueryContextCaches();
+  // Do not write a new snapshot merely because settings reverted to defaults.
+  // The next normal request can lazily build a static index for those languages.
+  if (activeLanguageIds.join(',') !== freshSettings.enabledLanguages.join(',')) {
+    indexGeneration += 1;
+    if (activeBuildingIndex) activeBuildingIndex._cancelled = true;
+    if (searchIndex) searchIndex._cancelled = true;
+    indexPromise = null;
+    indexPromiseLangKey = '';
+    searchIndex = null;
+  }
   activeLanguageIds = freshSettings.enabledLanguages.slice();
 
   rebuildPersonalKeyDiscounts({ resetVersion: true });
@@ -703,8 +786,47 @@ async function performFullReset() {
   rebuildIgnoredWordsCache();
   rebuildSuppressedAutocorrectsCache();
   rebuildSuggestionDismissalsCache();
-  invalidateQueryCache();
-
-  return { ok: true, settings: freshSettings, idbCleared: Boolean(idbResult && idbResult.cleared) };
+  clearAllQueryContextCaches();
+  queryCache.resetStats();
 }
 
+async function performFullReset() {
+  const resetEpoch = ++storageResetEpoch;
+  cancelAllPendingPersistTimers();
+
+  const inflight = [...pendingStorageWrites, ...pendingIdbWrites];
+  if (inflight.length > 0) await Promise.allSettled(inflight);
+  cancelAllPendingPersistTimers();
+
+  const { freshSettings, payload } = buildFullResetPayload();
+  if (!chrome.storage || !chrome.storage.local ||
+      typeof chrome.storage.local.clear !== 'function' ||
+      typeof chrome.storage.local.set !== 'function') throw new Error('Profile storage unavailable');
+
+  pendingSelfTypingStatsWrites += 1;
+  pendingSelfUsageMetricsWrites += 1;
+  profileResetInProgress = true;
+  try {
+    await storageLocalClearAsync();
+    resetProfileMemory(freshSettings);
+    let storageError;
+    try {
+      await storageLocalSetAsync(payload, resetEpoch);
+      await verifyProfileStoragePatch(payload, true);
+    } catch (err) {
+      // The old profile has already been cleared. Keep memory empty even if
+      // repopulating default settings fails, and still attempt to clear IDB.
+      storageError = err;
+    }
+    const idbResult = await clearIndexSnapshotsIDB();
+    if (storageError) throw storageError;
+    if (idbResult && idbResult.ok === false) {
+      throw new Error(idbResult.error || 'Failed to clear IndexedDB cache');
+    }
+    return { ok: true, settings: freshSettings, idbCleared: Boolean(idbResult && idbResult.cleared) };
+  } finally {
+    pendingSelfTypingStatsWrites = Math.max(0, pendingSelfTypingStatsWrites - 1);
+    pendingSelfUsageMetricsWrites = Math.max(0, pendingSelfUsageMetricsWrites - 1);
+    profileResetInProgress = false;
+  }
+}

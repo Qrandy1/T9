@@ -347,14 +347,19 @@ function storageLocalClearAsync() {
 }
 
 function getIncognitoScopeKey(sender) {
-  if (sender && sender.tab && typeof sender.tab.id === 'number') {
+  if (sender && sender.tab && Number.isInteger(sender.tab.id) && sender.tab.id >= 0) {
     return `tab:${sender.tab.id}`;
   }
-  return 'incognito:session';
+  // An unscoped private message cannot be tied to a tab-close event.
+  // Never keep a session-wide fallback containing user words.
+  return null;
 }
 
 function clearIncognitoScope(scopeKey) {
   if (!scopeKey) return;
+  incognitoIgnoredByScope.get(scopeKey)?.clear();
+  incognitoSuppressedWordsByScope.get(scopeKey)?.clear();
+  incognitoSuppressedPairsByScope.get(scopeKey)?.clear();
   incognitoIgnoredByScope.delete(scopeKey);
   incognitoSuppressedWordsByScope.delete(scopeKey);
   incognitoSuppressedPairsByScope.delete(scopeKey);
@@ -366,6 +371,7 @@ function addIncognitoIgnoredWord(sender, rawWord) {
     return { added: false, reason: 'invalid' };
   }
   const scopeKey = getIncognitoScopeKey(sender);
+  if (!scopeKey) return { added: false, reason: 'incognito_scope_unavailable', persisted: false };
   let set = incognitoIgnoredByScope.get(scopeKey);
   if (!set) {
     set = new Set();
@@ -381,6 +387,7 @@ function addIncognitoSuppressedAutocorrect(sender, rawOriginal, rawReplaced, mod
   const repl = String(rawReplaced || '').trim().toLowerCase();
   if (!orig) return null;
   const scopeKey = getIncognitoScopeKey(sender);
+  if (!scopeKey) return null;
   const usePair = mode === 'pair' && repl && repl !== '*' && repl !== orig;
   if (usePair) {
     let pairs = incognitoSuppressedPairsByScope.get(scopeKey);
@@ -402,18 +409,12 @@ function addIncognitoSuppressedAutocorrect(sender, rawOriginal, rawReplaced, mod
 }
 
 function getIncognitoOverrides(sender) {
-  if (!sender || !sender.tab || sender.tab.incognito !== true) return null;
+  if (!isIncognitoSender(sender)) return null;
   const scopeKey = getIncognitoScopeKey(sender);
   const ignoredSet = incognitoIgnoredByScope.get(scopeKey) || null;
   const suppressedWordsSet = incognitoSuppressedWordsByScope.get(scopeKey) || null;
   const suppressedPairsSet = incognitoSuppressedPairsByScope.get(scopeKey) || null;
-  if (
-    (!ignoredSet || ignoredSet.size === 0) &&
-    (!suppressedWordsSet || suppressedWordsSet.size === 0) &&
-    (!suppressedPairsSet || suppressedPairsSet.size === 0)
-  ) {
-    return null;
-  }
+  // An empty override set is still a private request, not the normal context.
   return { ignoredSet, suppressedWordsSet, suppressedPairsSet };
 }
 
@@ -425,24 +426,72 @@ function getEffectiveIgnoredWordsSet(overrides) {
   return merged;
 }
 
-function runWithIncognitoOverrides(overrides, fn) {
-  if (!overrides) return fn();
-  const prev = activeIncognitoOverrides;
-  activeIncognitoOverrides = overrides;
-  try {
-    return fn();
-  } finally {
-    activeIncognitoOverrides = prev;
+// Query-context state (including negative lexical lookups) is potentially
+// personal even if it is derived from static dictionaries. Do not retain it in
+// the normal model/index. Shared immutable language resources remain intact.
+function clearAllQueryContextCaches() {
+  invalidateQueryCache();
+  ENGINE.clearQueryScratch();
+  searchIndex?._ruNormIdxCache?.clear();
+  ruMorph?._analysisCache?.clear();
+  ruMorph?._slotCache?.clear();
+  ruMorph?._semRowCache?.clear();
+  semanticEmbeddings?._rowCache?.clear();
+  if (semanticEmbeddings) semanticEmbeddings._domainProfiles = null;
+  if (neuralLm) {
+    ENGINE.clearNeuralContextCache(neuralLm);
+    for (const array of Object.values(neuralLm.scratch || {})) array.fill(0);
   }
 }
 
-const NOOP_QUERY_CACHE = {
-  get: () => undefined,
-  set: () => {},
-  clear: () => {},
-  deleteWhere: () => {},
-  getStats: () => ({ size: 0, capacity: 0, hits: 0, misses: 0, hitRate: 0 })
-};
+function runWithIncognitoOverrides(sender, index, fn) {
+  // Resolve sets at execution time, after all asynchronous readiness work. A
+  // tab closed during ensureReady() must not keep an old set alive.
+  const overrides = getIncognitoOverrides(sender);
+  if (!overrides && bgStoreOriginalWords) return fn();
+  const prev = activeIncognitoOverrides;
+  const restore = [];
+  function replace(object, key, value) {
+    if (!object) return;
+    const hadKey = Object.prototype.hasOwnProperty.call(object, key);
+    const old = object[key];
+    restore.push(() => {
+      if (hadKey) object[key] = old;
+      else delete object[key];
+    });
+    object[key] = value;
+  }
+  let scratch = null;
+  activeIncognitoOverrides = overrides;
+  try {
+    // All callers perform synchronous ranking/transliteration inside this
+    // callback. No await can expose the swapped objects to another request.
+    // Private/no-store requests have no shared query or neural KV/context-cache hits.
+    replace(neuralLm, 'ctxCache', null);
+    replace(neuralLm, 'kvCache', null);
+    if (neuralLm && neuralLm.scratch) {
+      // Separate work arrays also prevent residual activation data in normal RAM.
+      scratch = Object.fromEntries(Object.entries(neuralLm.scratch).map(
+        ([key, array]) => [key, new array.constructor(array.length)]
+      ));
+      replace(neuralLm, 'scratch', scratch);
+    }
+    for (const key of ['_analysisCache', '_slotCache', '_semRowCache']) {
+      replace(ruMorph, key, new Map());
+    }
+    replace(ruMorph, '_semRowCacheEmb', null);
+    replace(semanticEmbeddings, '_rowCache', new Map());
+    replace(semanticEmbeddings, '_domainProfiles', null);
+    replace(index, '_ruNormIdxCache', new Map());
+    if (searchIndex !== index) replace(searchIndex, '_ruNormIdxCache', new Map());
+    return fn();
+  } finally {
+    if (scratch) for (const array of Object.values(scratch)) array.fill(0);
+    ENGINE.clearQueryScratch();
+    for (let i = restore.length - 1; i >= 0; i -= 1) restore[i]();
+    activeIncognitoOverrides = prev;
+  }
+}
 
 function rebuildIgnoredWordsCache() {
   const nextSet = new Set();
@@ -478,7 +527,7 @@ function getEngineContext(nowMs, overrides) {
   let effectiveIgnored = ignoredWordsSet;
   let effectiveSupWords = suppressedAutocorrectWords;
   let effectiveSupPairs = suppressedAutocorrectPairs;
-  let effectiveCache = queryCache;
+  let effectiveCache = bgStoreOriginalWords ? queryCache : null;
 
   if (ov) {
     if (ov.ignoredSet && ov.ignoredSet.size > 0) {
@@ -493,7 +542,7 @@ function getEngineContext(nowMs, overrides) {
       effectiveSupPairs = new Set(suppressedAutocorrectPairs);
       for (const p of ov.suppressedPairsSet) effectiveSupPairs.add(p);
     }
-    effectiveCache = NOOP_QUERY_CACHE;
+    effectiveCache = null;
   }
 
   return {

@@ -3,6 +3,7 @@
 const { installMockPrivateDisplay, visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 const { loadSourcesAndCheck, tick, waitUntil, clone } = require('./helpers/mock_env');
@@ -524,10 +525,10 @@ async function run() {
     return {
       runtime: {
         lastError: null,
-        getURL: (r) => path.join(ROOT, r),
+        getURL: (r) => r === '' ? EXTENSION_BASE : path.join(ROOT, r),
         onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
         onInstalled: { addListener() {} },
-        sendMessage(msg, cb) {
+        sendMessage(msg, cb, senderOverride) {
           return new Promise((resolve) => {
             let settled = false;
             const finish = (resp) => {
@@ -547,7 +548,7 @@ async function run() {
               }
             };
             for (const fn of bgMessageListeners) {
-              fn(msg, {}, finish);
+              fn(msg, senderOverride || {}, finish);
             }
           });
         }
@@ -724,7 +725,7 @@ async function run() {
   );
 
   // Warm up engine dictionaries cleanly before assertions.
-  await ctObj.chrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  await ctObj.chrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   const ta = doc.createElement('textarea');
   doc.body.appendChild(ta);
   ta.focus();

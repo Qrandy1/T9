@@ -52,6 +52,7 @@ const CATEGORY_ORDER = [
 ];
 
 function createRuntimeEnv(mode) {
+  const mockExtensionBase = 'chrome-extension://benchmark-test-id/';
   const storageData = {
     enabled: true,
     autocorrectTypos: true,
@@ -75,7 +76,7 @@ function createRuntimeEnv(mode) {
   const chrome = {
     runtime: {
       lastError: null,
-      getURL: (rel) => path.join(ROOT, rel),
+      getURL: (rel) => rel === '' ? mockExtensionBase : path.join(ROOT, rel),
       onMessage: { addListener: (fn) => listeners.push(fn) },
       onInstalled: { addListener() {} }
     },
@@ -140,7 +141,9 @@ function createRuntimeEnv(mode) {
       };
       let handled = false;
       for (const fn of listeners) {
-        if (fn(msg, {}, finish) === true) handled = true;
+        // The benchmark warm-up mirrors a direct options-page diagnostic request.
+        const sender = msg.type === 'T9_STATS' ? { url: mockExtensionBase + 'options.html' } : {};
+        if (fn(msg, sender, finish) === true) handled = true;
       }
       if (!handled && !done) reject(new Error('Unhandled message ' + msg.type));
     });

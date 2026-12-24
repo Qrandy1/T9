@@ -351,7 +351,8 @@ function fixSelectedText(index, rawText, opts = {}) {
   return { fixedText: parts.join(''), changedCount };
 }
 
-function addWordToUserDict(rawWord, source, allowDigits, mutations) {
+function addWordToUserDict(rawWord, source, allowDigits, mutations, deferPersist = false) {
+  if (!bgStoreOriginalWords && source !== 'manual') return { added: false, reason: 'word_storage_disabled' };
   const word = String(rawWord || '').trim().toLowerCase();
   if (!isLearnableWord(word, allowDigits)) {
     return { added: false, reason: 'invalid' };
@@ -386,16 +387,16 @@ function addWordToUserDict(rawWord, source, allowDigits, mutations) {
 
   if (hadUnknown) {
     delete unknownCounts[word];
-    schedulePersistUnknown();
+    if (!deferPersist) schedulePersistUnknown();
   }
 
   rebuildUserDictCache();
   invalidateQueryCache();
-  persistUserDictImmediate();
+  if (!deferPersist) persistUserDictImmediate();
   return { added: true, alreadyExisted: Boolean(existing), word };
 }
 
-function addIgnoredWord(rawWord) {
+function addIgnoredWord(rawWord, deferPersist = false) {
   const word = String(rawWord || '').trim().toLowerCase();
   if (!word || /\s/.test(word)) {
     return { added: false, reason: 'invalid' };
@@ -454,14 +455,14 @@ function addIgnoredWord(rawWord) {
   }
 
   invalidateQueryCache();
-  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+  if (!deferPersist && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     storageLocalSetAsync(storagePatch, storageResetEpoch).catch(() => {});
   }
-  return { added: true, alreadyExisted: existed, word };
+  return { added: true, alreadyExisted: existed, word, ...(deferPersist ? { storagePatch } : {}) };
 }
 
 function recordSelectionBoost(rawWord, mutations) {
-  if (!bgSettings.learningEnabled) return false;
+  if (!bgSettings.learningEnabled || !bgStoreOriginalWords) return false;
   const word = String(rawWord || '').trim().toLowerCase();
   if (!isLearnableWord(word, !bgSettings.ignoreWordsWithDigits) || isIgnoredWord(word)) return false;
 
@@ -514,6 +515,7 @@ function markActionCancelled(actionId) {
 }
 
 function storeLearningAction(actionId, mutations) {
+  if (!bgStoreOriginalWords) return;
   const id = actionId ? String(actionId) : '';
   if (!id) return;
   learningActionLedger.set(id, {
@@ -527,6 +529,7 @@ function storeLearningAction(actionId, mutations) {
 }
 
 function rollbackLearningAction(actionId) {
+  if (!bgStoreOriginalWords) return { found: false, rolledBack: false, revertedCount: 0 };
   const id = actionId ? String(actionId) : '';
   if (!id) return { found: false, rolledBack: false, revertedCount: 0 };
   markActionCancelled(id);
@@ -739,6 +742,7 @@ function rollbackSingleTokenLearning(word, prev, prev2) {
 }
 
 function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
+  if (!bgStoreOriginalWords) return;
   const tokens = String(rawWord || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return;
 
@@ -754,7 +758,7 @@ function rollbackSelectionLearning(rawWord, rawPrev, rawPrev2) {
 }
 
 function recordBigramPair(rawPrev, rawNext, mutations) {
-  if (!bgSettings.learningEnabled) return false;
+  if (!bgSettings.learningEnabled || !bgStoreOriginalWords) return false;
   const prev = String(rawPrev || '').trim().toLowerCase();
   const next = String(rawNext || '').trim().toLowerCase();
   const allowDigits = !bgSettings.ignoreWordsWithDigits;
@@ -820,7 +824,7 @@ function recordBigramPair(rawPrev, rawNext, mutations) {
 }
 
 function recordTrigramTriple(rawPrev2, rawPrev1, rawNext, mutations) {
-  if (!bgSettings.learningEnabled) return false;
+  if (!bgSettings.learningEnabled || !bgStoreOriginalWords) return false;
   const prev2 = String(rawPrev2 || '').trim().toLowerCase();
   const prev1 = String(rawPrev1 || '').trim().toLowerCase();
   const next = String(rawNext || '').trim().toLowerCase();
@@ -890,6 +894,7 @@ function recordTrigramTriple(rawPrev2, rawPrev1, rawNext, mutations) {
 }
 
 function handleCommittedWord(index, rawWord, rawPrevWord, skipBoostAndBigram, options = {}) {
+  if (!bgStoreOriginalWords) return { learned: false, skipped: 'word_storage_disabled' };
   const actionId = options && options.actionId ? String(options.actionId) : '';
   if (actionId) {
     if (cancelledActionIds.has(actionId)) return { learned: false, cancelled: true };
@@ -2544,7 +2549,7 @@ if (chrome.runtime.onInstalled && typeof chrome.runtime.onInstalled.addListener 
 
 if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChanged.addListener === 'function') {
   chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== 'local') return;
+    if (areaName !== 'local' || profileResetInProgress) return;
 
     const settingsPatch = {};
     let hasSettingChange = false;
@@ -2558,6 +2563,18 @@ if (chrome.storage && chrome.storage.onChanged && typeof chrome.storage.onChange
     if (hasSettingChange) {
       bgSettings = SETTINGS_MOD.mergeSettings({ ...bgSettings, ...settingsPatch });
       invalidateQueryCache();
+    }
+
+    if (changes.storeOriginalWords) {
+      bgStoreOriginalWords = changes.storeOriginalWords.newValue !== false;
+      if (!bgStoreOriginalWords) {
+        // Do not retain obsolete undo text / arbitrary action IDs after opt-out.
+        learningActionLedger.clear();
+        cancelledActionIds.clear();
+        undoneActionIds.clear();
+        recentAutocorrectMetricMap.clear();
+        clearAllQueryContextCaches();
+      }
     }
 
     if (changes.userDict) {

@@ -3,6 +3,7 @@
 const { visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI, asAdminChrome } = require('./helpers/mock_sender');
 const vm = require('vm');
 const zlib = require('zlib');
 const assert = require('assert');
@@ -84,10 +85,10 @@ function createBgEnv(sharedStorage, sharedIDB, fetchCounter, customFetchOverride
   const makeChrome = (isBg) => ({
     runtime: {
       lastError: null,
-      getURL: (r) => path.join(ROOT, r),
+      getURL: (r) => r === '' ? EXTENSION_BASE : path.join(ROOT, r),
       onMessage: { addListener: (fn) => { if (isBg) bgMessageListeners.push(fn); } },
       onInstalled: { addListener() {} },
-      sendMessage(msg, cb) {
+      sendMessage(msg, cb, senderOverride) {
         return new Promise((resolve) => {
           let settled = false;
           const finish = (resp) => {
@@ -97,7 +98,7 @@ function createBgEnv(sharedStorage, sharedIDB, fetchCounter, customFetchOverride
             if (typeof cb === 'function') cb(out);
             resolve(out);
           };
-          for (const fn of bgMessageListeners) fn(msg, {}, finish);
+          for (const fn of bgMessageListeners) fn(msg, senderOverride || {}, finish);
         });
       }
     },
@@ -378,7 +379,7 @@ async function runTests() {
   const sharedIDB = createMockIndexedDB();
   const fc1 = { count: 0, neuralGzCount: 0 };
   const bg1 = createBgEnv(sharedStorage, sharedIDB, fc1);
-  const st1 = await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  const st1 = await bg1.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   assert.strictEqual(st1.ok, true);
   assert.strictEqual(st1.neuralVocabSize, model.vocabSize);
   assert.strictEqual(st1.neuralDim, model.dim);
@@ -389,7 +390,7 @@ async function runTests() {
 
   const fc2 = { count: 0, neuralGzCount: 0 };
   const bg2 = createBgEnv(sharedStorage, sharedIDB, fc2);
-  const st2 = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const st2 = await bg2.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(st2.ok, true);
   assert.strictEqual(st2.neuralVocabSize, model.vocabSize);
   assert.strictEqual(st2.neuralLayers, 4);
@@ -400,7 +401,7 @@ async function runTests() {
   console.log(`✓ IndexedDB snapshot caching verified (wakeup=${st2.neuralLoadMs.toFixed(1)} ms, gzFetch=${fc2.neuralGzCount})`);
 
   // 4. Unconditional priority of userDict, userTrigrams & Session Vocabulary
-  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_USER_DICT_ADD', word: 'отбивочка' });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_USER_DICT_ADD', word: 'отбивочка' }, undefined, ADMIN_UI);
   const qUser = await bg2.clientChrome.runtime.sendMessage({
     type: 'T9_QUERY',
     prefix: 'отб',
@@ -523,7 +524,7 @@ async function runTests() {
     { count: 0, neuralGzCount: 0 },
     (p) => (String(p).endsWith('neural_lm.bin.gz') ? Promise.resolve({ ok: false, status: 404 }) : null)
   );
-  const stMissing = await missingBg.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stMissing = await missingBg.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(stMissing.ok, true);
   assert.strictEqual(stMissing.neuralVocabSize, 0);
   const qMissing = await missingBg.clientChrome.runtime.sendMessage({
@@ -549,7 +550,7 @@ async function runTests() {
       });
     }
   );
-  const stCorrupt = await corruptBg.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stCorrupt = await corruptBg.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(stCorrupt.ok, true);
   assert.strictEqual(stCorrupt.neuralVocabSize, 0);
   console.log('✓ Graceful degradation verified on missing and corrupted neural_lm.bin.gz');
@@ -608,7 +609,7 @@ async function runTests() {
     navigator: { userAgent: 'Chrome/130' },
     window: { location: { href: 'chrome-extension://id/options.html', protocol: 'chrome-extension:', hostname: 'id' }, innerWidth: 1200, innerHeight: 800, scrollX: 0, scrollY: 0, getSelection: () => optDoc.getSelection(), getComputedStyle: () => ({}), addEventListener() {}, matchMedia: () => ({ matches: false }) },
     document: optDoc,
-    chrome: bg2.clientChrome
+    chrome: asAdminChrome(bg2.clientChrome)
   });
   optCtx.globalThis = optCtx;
   vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + optionsSrc, optCtx);
@@ -772,14 +773,14 @@ async function runTests() {
   const ghostHarness = createRuntimeHarness(ROOT, {
     initialStorage: { ...sharedStorage, popupLayout: 'ghost', ghostCompose: true, insertSpaceAfterAccept: true, learningEnabled: false }
   });
-  await ghostHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  await ghostHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   const ghostCfg1 = await ghostHarness.clientChrome.storage.local.get(['popupLayout', 'ghostCompose', 'insertSpaceAfterAccept', 'learningEnabled']);
   assert.strictEqual(ghostCfg1.popupLayout, 'ghost', 'ghostHarness must apply popupLayout=ghost');
   assert.strictEqual(ghostCfg1.ghostCompose, true, 'ghostHarness must apply ghostCompose=true');
   assert.strictEqual(ghostCfg1.insertSpaceAfterAccept, true, 'ghostHarness must apply insertSpaceAfterAccept=true');
   assert.strictEqual(ghostCfg1.learningEnabled, false, 'ghostHarness must apply learningEnabled=false');
 
-  const stBeforeGhost1 = await ghostHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stBeforeGhost1 = await ghostHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   const gTa = ghostHarness.doc.createElement('textarea');
   ghostHarness.doc.body.appendChild(gTa);
   gTa.focus();
@@ -795,7 +796,7 @@ async function runTests() {
   gTa.dispatchEvent(new MockEvent('keydown', { key: 'ArrowRight', ctrlKey: true, cancelable: true, bubbles: true }));
   await ghostHarness.flush(40);
   assert.strictEqual(gTa.value, `schedule a ${firstComposeWord} `, `Ctrl+ArrowRight must accept only word 1 + space, got "${gTa.value}"`);
-  const stAfterGhost1 = await ghostHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS' });
+  const stAfterGhost1 = await ghostHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS' }, undefined, ADMIN_UI);
   assert.strictEqual(
     stAfterGhost1.boostCount,
     stBeforeGhost1.boostCount,
@@ -810,7 +811,7 @@ async function runTests() {
   const noComposeHarness = createRuntimeHarness(ROOT, {
     initialStorage: { ...sharedStorage, popupLayout: 'ghost', ghostCompose: false, insertSpaceAfterAccept: true, learningEnabled: false }
   });
-  await noComposeHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  await noComposeHarness.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   const ncCfg = await noComposeHarness.clientChrome.storage.local.get(['ghostCompose']);
   assert.strictEqual(ncCfg.ghostCompose, false, 'noComposeHarness must apply ghostCompose=false');
   const ncTa = noComposeHarness.doc.createElement('textarea');
@@ -829,7 +830,7 @@ async function runTests() {
   const ghostHarness2 = createRuntimeHarness(ROOT, {
     initialStorage: { ...sharedStorage, popupLayout: 'ghost', ghostCompose: true, insertSpaceAfterAccept: true, learningEnabled: false }
   });
-  await ghostHarness2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true });
+  await ghostHarness2.clientChrome.runtime.sendMessage({ type: 'T9_STATS', waitSymSpell: true }, undefined, ADMIN_UI);
   const ghostCfg2 = await ghostHarness2.clientChrome.storage.local.get(['popupLayout', 'ghostCompose', 'learningEnabled']);
   assert.strictEqual(ghostCfg2.popupLayout, 'ghost');
   assert.strictEqual(ghostCfg2.ghostCompose, true);
@@ -916,7 +917,7 @@ async function runTests() {
   assert(sessIdx !== -1, `Expected Session Vocab declension "Константина" in T9_NEXT_WORD, got ${JSON.stringify(nSess.suggestions)}`);
   assert.strictEqual(nSess.suggestionSources[sessIdx], 'session', 'Expected source tag "session"');
 
-  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_USER_DICT_ADD', word: 'промптинг' });
+  await bg2.clientChrome.runtime.sendMessage({ type: 'T9_USER_DICT_ADD', word: 'промптинг' }, undefined, ADMIN_UI);
   const nUd = await bg2.clientChrome.runtime.sendMessage({
     type: 'T9_NEXT_WORD',
     prev2Word: 'нужно',

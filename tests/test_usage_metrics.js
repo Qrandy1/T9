@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { EXTENSION_BASE, ADMIN_UI, asAdminChrome, fixtureSenderForDirectTest } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 const {
@@ -43,7 +44,7 @@ function createIncognitoCapableBg(rootDir) {
     return {
       runtime: {
         lastError: null,
-        getURL: (rel) => path.join(rootDir, rel),
+        getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(rootDir, rel),
         onMessage: {
           addListener: (fn) => {
             if (isBg) bgMessageListeners.push(fn);
@@ -99,6 +100,16 @@ function createIncognitoCapableBg(rootDir) {
             if (typeof cb === 'function') cb();
             return Promise.resolve();
           },
+          clear(cb) {
+            const changes = {};
+            for (const k of Object.keys(storageData)) {
+              changes[k] = { oldValue: clone(storageData[k]), newValue: undefined };
+              delete storageData[k];
+            }
+            for (const fn of [...storageListeners]) fn(clone(changes), 'local');
+            if (typeof cb === 'function') cb();
+            return Promise.resolve();
+          },
           getBytesInUse(_k, cb) {
             cb(Buffer.byteLength(JSON.stringify(storageData), 'utf8'));
           }
@@ -143,7 +154,7 @@ function createIncognitoCapableBg(rootDir) {
     bgCtx,
     normalClient,
     incognitoClient,
-    send: (msg) => normalClient.runtime.sendMessage(msg),
+    send: (msg) => normalClient.runtime.sendMessage(msg, undefined, fixtureSenderForDirectTest(msg, { tab: { incognito: false } })),
     sendIncognito: (msg) => incognitoClient.runtime.sendMessage(msg)
   };
 }
@@ -355,7 +366,7 @@ async function runTests() {
     navigator: { userAgent: 'Chrome/130' },
     window: { location: { href: 'chrome-extension://id/options.html', protocol: 'chrome-extension:', hostname: 'id' }, innerWidth: 1200, innerHeight: 800, scrollX: 0, scrollY: 0, getSelection: () => optDoc.getSelection(), getComputedStyle: () => ({}), addEventListener() {}, matchMedia: () => ({ matches: false }) },
     document: optDoc,
-    chrome: env.normalClient
+    chrome: asAdminChrome(env.normalClient)
   });
   optCtx.globalThis = optCtx;
   vm.runInContext(env.sources['languages.js'] + '\n' + env.sources['settings.js'] + '\n' + env.sources['options.js'], optCtx);
@@ -407,7 +418,12 @@ async function runTests() {
   const btnRefreshDiag = optDoc.getElementById('btn-refresh-diag');
   assert(btnRefreshDiag, 'options.html must have #btn-refresh-diag');
   btnRefreshDiag.click();
-  await waitUntil(() => optDoc.getElementById('diag-usage').textContent.includes('20.0% (1/5)'), 800);
+  // The previous phase also had 20.0% (1/5). Wait for the newly rendered
+  // separate counters rather than accepting stale diagnostics from that phase.
+  await waitUntil(() =>
+    optDoc.getElementById('diag-usage').textContent.includes('20.0% (1/5)') &&
+    optDoc.getElementById('diag-usage-sub').textContent.includes('сниппеты 0/495') &&
+    optDoc.getElementById('diag-usage-sub').textContent.includes('пунктуация 1/3'), 800);
   const ctrlDiag = optDoc.getElementById('diag-usage').textContent;
   const ctrlDiagSub = optDoc.getElementById('diag-usage-sub').textContent;
   assert(ctrlDiag.includes('Revert BS: 20.0% (1/5)'), `Control UI must show 20.0% (1/5), got "${ctrlDiag}"`);

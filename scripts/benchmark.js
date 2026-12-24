@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const v8 = require('v8');
 const vm = require('vm');
+const { EXTENSION_BASE, ADMIN_UI } = require('../tests/helpers/mock_sender');
 
 function triggerBenchmarkGC() {
   try {
@@ -232,7 +233,7 @@ function createRuntimeEnv() {
   const chrome = {
     runtime: {
       lastError: null,
-      getURL: (rel) => path.join(ROOT, rel),
+      getURL: (rel) => rel === '' ? EXTENSION_BASE : path.join(ROOT, rel),
       onMessage: { addListener: (fn) => listeners.push(fn) },
       onInstalled: { addListener() {} }
     },
@@ -286,7 +287,7 @@ function createRuntimeEnv() {
   }
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'background.js'), 'utf8'), ctx, { filename: 'background.js' });
 
-  function send(msg) {
+  function send(msg, sender = {}) {
     return new Promise((resolve, reject) => {
       let done = false;
       const finish = (resp) => {
@@ -296,7 +297,7 @@ function createRuntimeEnv() {
       };
       let handled = false;
       for (const fn of listeners) {
-        if (fn(msg, {}, finish) === true) handled = true;
+        if (fn(msg, sender, finish) === true) handled = true;
       }
       if (!handled && !done) reject(new Error('Unhandled message ' + msg.type));
     });
@@ -424,7 +425,7 @@ function measureContentInitBudget() {
 
 async function runBenchmark() {
   const { send } = createRuntimeEnv();
-  const stats = await send({ type: 'T9_STATS', waitSymSpell: true });
+  const stats = await send({ type: 'T9_STATS', waitSymSpell: true }, ADMIN_UI);
   console.log(
     `\n[Benchmark] Словари загружены: ${stats.totalWords} слов (RU: ${stats.ruWords}, EN: ${stats.enWords}), базовый старт: ${stats.loadTimeMs.toFixed(1)} мс, SymSpell: CPU ${(stats.symSpellCpuMs || stats.symSpellTimeMs || 0).toFixed(1)} мс / wall ${(stats.symSpellWallMs || 0).toFixed(1)} мс, ключей d<=2: ${stats.del1Keys}`
   );
@@ -615,7 +616,7 @@ async function runBenchmark() {
     }
   }
 
-  const afterStats = await send({ type: 'T9_STATS' });
+  const afterStats = await send({ type: 'T9_STATS' }, ADMIN_UI);
   triggerBenchmarkGC();
   const mem = process.memoryUsage();
   const heapMb = mem.heapUsed / 1048576;

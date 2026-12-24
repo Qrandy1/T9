@@ -1,6 +1,7 @@
 const { visualText } = require('./helpers/mock_private_display');
 const fs = require('fs');
 const path = require('path');
+const { asAdminChrome } = require('./helpers/mock_sender');
 const vm = require('vm');
 const assert = require('assert');
 const {
@@ -434,7 +435,7 @@ async function run() {
     Event: MockEvent,
     CustomEvent: MockEvent,
     KeyboardEvent: MockEvent,
-    chrome: clientChrome
+    chrome: asAdminChrome(clientChrome)
   });
   optCtx.globalThis = optCtx;
   vm.runInContext(sources['languages.js'] + '\n' + sources['settings.js'] + '\n' + sources['options.js'], optCtx);
