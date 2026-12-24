@@ -1,0 +1,29 @@
+{
+  "assumption": "10M accepted lexical train tokens total (5M RU + 5M EN) with the same chunks/lexical ratio as the synthetic full-60k bridge (17724/420000); NOT a real G2 measurement. Run g4_eta.py on the real bridge for exact ETA.",
+  "chunks_assumed": 422000,
+  "eta": {
+    "checkpoint_s": 154.4633,
+    "estimated_loss_bearing_targets": 39724056,
+    "eta_hours": 0.4199,
+    "eta_seconds": 1511.602,
+    "export_s": 1.1825,
+    "nominal_tokens_total": 54001664,
+    "note": "best checkpoint saves counted worst-case at every validation event; preparation/adapter/Drive time separate",
+    "setup_s": 8.8978,
+    "step_loss_bearing_targets_per_s": 32181.4,
+    "training_steps_s": 1234.38,
+    "validation_event_effective_s": 3.756,
+    "validation_s": 112.6786
+  },
+  "schedule": {
+    "best_checkpoint_saves_worst_case": 30,
+    "evaluation_events": 30,
+    "last_checkpoint_saves": 69,
+    "ordinary_steps": 5602,
+    "qat_steps": 990
+  },
+  "schema": "t9.g4-eta-illustrative-5m.v1",
+  "steps_per_epoch": 1648,
+  "timings_source": "measurements/g4_gtx1650_timings.json",
+  "total_steps": 6592
+}

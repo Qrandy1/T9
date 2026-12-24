@@ -1,0 +1,954 @@
+{
+  "adapter": {
+    "b128_amp": {
+      "seconds": 15.9153,
+      "summary": {
+        "bridge_receipt_sha256": "cb44f62b31cf8ece024897bd4fe733b2546f61d865457693e1d934e6739595f8",
+        "corpus_identity_sha256": "ef51c04283e1a719e595aa79ebd4be01e341929f8693ad5fd8c413a726a3d949",
+        "en_count": 21995,
+        "profile": "pilot_5m",
+        "ru_count": 38000,
+        "status": "g4-adapter-complete",
+        "train": {
+          "bos_tokens": 42769,
+          "encoded_tokens": 462769,
+          "families": 2505,
+          "lexical_tokens": {
+            "en": 210000,
+            "ru": 210000,
+            "total": 420000
+          },
+          "records": 10016,
+          "runs": 42769,
+          "unk_tokens": 0
+        },
+        "validation": {
+          "bos_tokens": 16363,
+          "encoded_tokens": 176363,
+          "families": 952,
+          "lexical_tokens": {
+            "en": 80000,
+            "ru": 80000,
+            "total": 160000
+          },
+          "records": 3806,
+          "runs": 16363,
+          "unk_tokens": 100
+        },
+        "vocab_size": 60000
+      }
+    },
+    "b256_fp32": {
+      "seconds": 14.6909,
+      "summary": {
+        "bridge_receipt_sha256": "3fcfe45942bcd219a75b2eb0ed5e01fee60dbda7e8e0efcf47ac9bac23816dee",
+        "corpus_identity_sha256": "ec628379d808814dd15d7ce33345b9aa9fd7fe94ddf03de071d7d92d39047abf",
+        "en_count": 21995,
+        "profile": "pilot_5m_gtx1650_fp32",
+        "ru_count": 38000,
+        "status": "g4-adapter-complete",
+        "train": {
+          "bos_tokens": 42769,
+          "encoded_tokens": 462769,
+          "families": 2505,
+          "lexical_tokens": {
+            "en": 210000,
+            "ru": 210000,
+            "total": 420000
+          },
+          "records": 10016,
+          "runs": 42769,
+          "unk_tokens": 0
+        },
+        "validation": {
+          "bos_tokens": 16363,
+          "encoded_tokens": 176363,
+          "families": 952,
+          "lexical_tokens": {
+            "en": 80000,
+            "ru": 80000,
+            "total": 160000
+          },
+          "records": 3806,
+          "runs": 16363,
+          "unk_tokens": 100
+        },
+        "vocab_size": 60000
+      }
+    }
+  },
+  "all_checks_pass": true,
+  "authorization_binding": {
+    "amp": false,
+    "amp_flip_changes_identity_sha256": true,
+    "amp_flip_changes_training_config_sha256": true,
+    "authorization_probe_amp_flip_rejected": true,
+    "authorization_probe_loaded": true,
+    "batch_size": 256,
+    "config_sha256": "1e227332be2e1c1a160485916c652ccb221ecc10d3f83b524e595f1f8d2a8e01",
+    "legacy_amp_profile": "pilot_5m",
+    "legacy_amp_training_config_sha256": "bb4bcab449c5bb9e8db94bb8aea56be5ebccc1503c4de90d6c86be7b0c8f69c9",
+    "profile": "pilot_5m_gtx1650_fp32",
+    "resolve_amp_enabled_amp_cuda": true,
+    "resolve_amp_enabled_fp32_cuda": false,
+    "synthetic_real_labeled_probe_only": true,
+    "training_config_sha256": "8ebde51d653bba1e80b5ac9d9bb0717c22c418dfa715a294ac552e8ef8ba0eab"
+  },
+  "base_commit": "c7f5d058fe914a9bf552a91d7bdcae68a171ee0e",
+  "branch": "research/deepseek-g4-native-gpu-smoke",
+  "checks": {
+    "amp_profile_legacy_default_enabled": true,
+    "authorization_binding_probe": true,
+    "batch_sizes_selected": true,
+    "ema_configured_0999": true,
+    "export_only_identity": true,
+    "export_only_model_matches_resume": true,
+    "fp32_profile_amp_disabled": true,
+    "full_vocab_60000": true,
+    "js_parity_all_ok": true,
+    "qat_steps_observed": true,
+    "resume_continued": true,
+    "schedule_simulation_matches_actual_short_run": true
+  },
+  "comparison": {
+    "b256_fp32_vs_b128_amp": {
+      "loss_bearing_fraction_amp": 0.735124,
+      "loss_bearing_fraction_fp32": 0.735608,
+      "loss_bearing_targets_per_s_steady_ratio": 1.8948,
+      "nominal_tokens_per_s_steady_ratio": 1.8929,
+      "peak_allocated_mb_amp": 484.14,
+      "peak_allocated_mb_fp32": 925.45,
+      "peak_reserved_mb_amp": 706.0,
+      "peak_reserved_mb_fp32": 1436.0,
+      "peak_rss_mb_amp": 1740.1,
+      "peak_rss_mb_fp32": 1746.2,
+      "step_time_ratio_ordinary_steady": 1.1746
+    }
+  },
+  "created_utc": "2026-12-24T20:13:27Z",
+  "environment": {
+    "cpu_count": 8,
+    "cuda_version": "13.0",
+    "device": "NVIDIA GeForce GTX 1650",
+    "device_properties": {
+      "major": 7,
+      "minor": 5,
+      "total_memory": 4294639616
+    },
+    "nvidia_smi_start": "NVIDIA GeForce GTX 1650, 621.24, 4096, 1605, 2331, 32",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
+    "python": "3.14.3",
+    "torch": "2.14.1+cu130"
+  },
+  "g2": {
+    "files": {
+      "process_receipt.json": {
+        "bytes": 1607,
+        "sha256": "81a0d4352c41a2cb02541943507f14a37108d5941a106e04b7e3382277de8be1"
+      },
+      "train.jsonl": {
+        "bytes": 16659713,
+        "sha256": "3557fe8a3f6c63632d57803a5b2429f36007116b528632c62a4ab6027e243bd6"
+      },
+      "validation.jsonl": {
+        "bytes": 6424014,
+        "sha256": "a983a73774082a3f2b03111fccc2e2826e1395577f2e6ff6347226db9bc906cf"
+      }
+    },
+    "generation_seconds": 2.385,
+    "oov_per_lang": 50,
+    "output_dir": "C:\\Users\\Aynar\\AppData\\Local\\Temp\\opencode\\t9-g4-gtx1650-yssi6d0c\\g2",
+    "seed": 20261224,
+    "train": {
+      "groups": 2505,
+      "lexical_tokens": {
+        "en": 210000,
+        "ru": 210000,
+        "total": 420000
+      },
+      "records": 10016
+    },
+    "train_rows_with_runs": {
+      "train": 10016,
+      "validation": 3806
+    },
+    "validation": {
+      "groups": 952,
+      "lexical_tokens": {
+        "en": 80000,
+        "ru": 80000,
+        "total": 160000
+      },
+      "records": 3806
+    },
+    "vocab_target": {
+      "en": 21995,
+      "ru": 38000,
+      "special": 5,
+      "total": 60000
+    }
+  },
+  "limitations": [
+    "Synthetic invented full-60k G2 only; no real corpus, old weights, legacy cache or resume of old checkpoints.",
+    "GTX 1650 4GB is shared with desktop apps; peak VRAM/RSS are process measurements; timing has normal run-to-run noise.",
+    "Validation uses production evaluate_model (hardcoded AMP eval in scripts/train_neural_lm.py); training precision is fp32 for selected profile.",
+    "Checkpoint save time is local temp SSD; Google Drive/Colab may be slower.",
+    "Preparation/corpus adapter time is separate; real G2 5M pilot must rerun g4_eta.py on the real bridge for exact schedule/ETA."
+  ],
+  "old_weights_used": false,
+  "parity": {
+    "b128_amp_fresh": {
+      "candidates_checked": 8,
+      "dim": 128,
+      "elapsed_s": 2.216003,
+      "en_count": 21995,
+      "ffn_dim": 512,
+      "max_abs_diff": 0.008334,
+      "model": "neural_lm.bin.gz",
+      "model_sha256": "bd49400ae0c0cb9915be7469e5b47cb2c2f3503afff9a2e97e779f09888125cb",
+      "num_heads": 4,
+      "num_layers": 4,
+      "per_probe": [
+        {
+          "candidates": 4,
+          "ctx_len": 6,
+          "lang": "ru",
+          "max_abs_diff": 0.005779,
+          "topic_count": 3
+        },
+        {
+          "candidates": 4,
+          "ctx_len": 6,
+          "lang": "en",
+          "max_abs_diff": 0.008334,
+          "topic_count": 3
+        }
+      ],
+      "probes": 2,
+      "ru_count": 38000,
+      "special_count": 5,
+      "status": "t9nl-js-parity-ok",
+      "tolerance": 0.25,
+      "topic_hidden_dim": 128,
+      "vocab_size": 60000
+    },
+    "b256_fp32_export_only": {
+      "candidates_checked": 8,
+      "dim": 128,
+      "elapsed_s": 2.290799,
+      "en_count": 21995,
+      "ffn_dim": 512,
+      "max_abs_diff": 0.006345,
+      "model": "neural_lm.bin.gz",
+      "model_sha256": "f292e7836564acef19cd717d3a7643ce860c69f91ef00206a95bc19e5e1d3987",
+      "num_heads": 4,
+      "num_layers": 4,
+      "per_probe": [
+        {
+          "candidates": 4,
+          "ctx_len": 6,
+          "lang": "ru",
+          "max_abs_diff": 0.003028,
+          "topic_count": 3
+        },
+        {
+          "candidates": 4,
+          "ctx_len": 6,
+          "lang": "en",
+          "max_abs_diff": 0.006345,
+          "topic_count": 3
+        }
+      ],
+      "probes": 2,
+      "ru_count": 38000,
+      "special_count": 5,
+      "status": "t9nl-js-parity-ok",
+      "tolerance": 0.25,
+      "topic_hidden_dim": 128,
+      "vocab_size": 60000
+    },
+    "b256_fp32_fresh": {
+      "candidates_checked": 8,
+      "dim": 128,
+      "elapsed_s": 1.548986,
+      "en_count": 21995,
+      "ffn_dim": 512,
+      "max_abs_diff": 0.005352,
+      "model": "neural_lm.bin.gz",
+      "model_sha256": "3f61c4eb585f51fde61026ce056ecedd1bc401bd60cb40dfd4b540b2ba727269",
+      "num_heads": 4,
+      "num_layers": 4,
+      "per_probe": [
+        {
+          "candidates": 4,
+          "ctx_len": 6,
+          "lang": "ru",
+          "max_abs_diff": 0.005305,
+          "topic_count": 3
+        },
+        {
+          "candidates": 4,
+          "ctx_len": 6,
+          "lang": "en",
+          "max_abs_diff": 0.005352,
+          "topic_count": 3
+        }
+      ],
+      "probes": 2,
+      "ru_count": 38000,
+      "special_count": 5,
+      "status": "t9nl-js-parity-ok",
+      "tolerance": 0.25,
+      "topic_hidden_dim": 128,
+      "vocab_size": 60000
+    },
+    "b256_fp32_resume": {
+      "candidates_checked": 8,
+      "dim": 128,
+      "elapsed_s": 1.341206,
+      "en_count": 21995,
+      "ffn_dim": 512,
+      "max_abs_diff": 0.006345,
+      "model": "neural_lm.bin.gz",
+      "model_sha256": "f292e7836564acef19cd717d3a7643ce860c69f91ef00206a95bc19e5e1d3987",
+      "num_heads": 4,
+      "num_layers": 4,
+      "per_probe": [
+        {
+          "candidates": 4,
+          "ctx_len": 6,
+          "lang": "ru",
+          "max_abs_diff": 0.003028,
+          "topic_count": 3
+        },
+        {
+          "candidates": 4,
+          "ctx_len": 6,
+          "lang": "en",
+          "max_abs_diff": 0.006345,
+          "topic_count": 3
+        }
+      ],
+      "probes": 2,
+      "ru_count": 38000,
+      "special_count": 5,
+      "status": "t9nl-js-parity-ok",
+      "tolerance": 0.25,
+      "topic_hidden_dim": 128,
+      "vocab_size": 60000
+    }
+  },
+  "profiles": {
+    "b128_amp_fresh": {
+      "amp_enabled": true,
+      "cuda_max_memory_allocated_bytes_receipt": 507660288,
+      "environment_receipt": {
+        "amp_enabled": true,
+        "cuda_available": true,
+        "cuda_version": "13.0",
+        "device": "cuda",
+        "platform": "Windows-11-10.0.26300-SP0",
+        "precision": "amp_fp16",
+        "python": "3.14.3",
+        "torch": "2.14.1+cu130"
+      },
+      "epoch": 1,
+      "first_step_seconds": 1.1931660000700504,
+      "global_step": 30,
+      "identity_sha256": "cdd75e62163ab85e8a9238e1fc72f63f45a64ea63b778689a9b437afb68be655",
+      "label": "b128_amp_fresh",
+      "last_logged_eta_seconds": 0.0,
+      "last_step_seconds": 0.16947850002907217,
+      "mean_step_seconds": 0.20654588334728033,
+      "metrics": {
+        "checkpoint": {
+          "count": 2,
+          "max_seconds": 1.786007,
+          "mean_seconds": 1.306834,
+          "min_seconds": 0.827661,
+          "total_seconds": 2.613668
+        },
+        "export_total_s": 1.828988,
+        "first_step_kind": "ordinary",
+        "first_step_loss_bearing_targets": 3010,
+        "loss_bearing_fraction": 0.735124,
+        "loss_bearing_targets_per_s_steady": 17453.2,
+        "loss_bearing_targets_per_s_step_only_raw": 14578.2,
+        "loss_bearing_targets_per_s_wall": 8261.9,
+        "nominal_tokens_per_s_steady": 23741.6,
+        "nominal_tokens_per_s_step_only_raw": 19830.9,
+        "nominal_tokens_per_step": 4096,
+        "ordinary_mean_receipt_s": 0.212499,
+        "ordinary_steady_s": 0.169861,
+        "ordinary_steps": 24,
+        "ordinary_total_s": 5.099965,
+        "qat_mean_s": 0.182735,
+        "qat_steady_s": 0.182735,
+        "qat_steps": 6,
+        "qat_total_s": 1.096412,
+        "setup_estimate_s": 4.477985,
+        "steady_loss_bearing_targets_used": 87322,
+        "steady_nominal_tokens_used": 118784,
+        "steady_steps_used": 29,
+        "steady_time_s": 5.003211,
+        "step_time_total_s": 6.196377,
+        "steps_measured": 30,
+        "total_loss_bearing_targets": 90332,
+        "total_nominal_tokens": 122880,
+        "training_wall_s": 10.933625,
+        "validation": {
+          "count": 1,
+          "max_seconds": 2.110773,
+          "mean_seconds": 2.110773,
+          "min_seconds": 2.110773,
+          "total_seconds": 2.110773
+        }
+      },
+      "mode": "train",
+      "model_bytes": 8737513,
+      "model_parameters": 8629472,
+      "model_sha256": "bd49400ae0c0cb9915be7469e5b47cb2c2f3503afff9a2e97e779f09888125cb",
+      "parity_probes": 2,
+      "peak_rss_bytes_receipt": 1824628736,
+      "precision": "amp_fp16",
+      "profile": "pilot_5m",
+      "resumed_from_checkpoint": null,
+      "status": "training-export-complete",
+      "step_in_epoch": 30,
+      "total_training_seconds": 10.933625099947676,
+      "training_config": {
+        "batch_size": 128,
+        "ema_decay": 0.999,
+        "epochs": 4,
+        "eval_every_steps": 250,
+        "eval_validation_max_steps": 16,
+        "grad_accum_steps": 1,
+        "grad_clip_norm": 1.5,
+        "k_global": 2048,
+        "lr": 0.003,
+        "max_steps": 0,
+        "qat_start_fraction": 0.85,
+        "save_every_steps": 100,
+        "seed": 42,
+        "topic_keep_prob": 0.55,
+        "topic_mode": "causal_left",
+        "warmup_fraction": 0.04,
+        "warmup_steps_min": 100,
+        "weight_decay": 0.015
+      },
+      "validation_last": {
+        "chosen": "ema",
+        "step": 30,
+        "val_causal_topic_only": true,
+        "val_global": 9.165037035942078,
+        "val_p2_exact_top1": 30.696064819611664,
+        "val_p2_fallback_ratio": 0.0,
+        "val_p2_fallback_top1": 0.0,
+        "val_p2_top1": 30.696064819611664,
+        "val_prefix": 3.8892416954040527,
+        "validation_seconds": 2.110773
+      },
+      "worker": {
+        "checkpoint_saves": [
+          {
+            "bytes": 138162027,
+            "name": "best_clean_v2.pt",
+            "seconds": 0.827489
+          },
+          {
+            "bytes": 138162027,
+            "name": "last_clean_v2.pt",
+            "seconds": 1.785855
+          }
+        ],
+        "cuda_version": "13.0",
+        "device_name": "NVIDIA GeForce GTX 1650",
+        "export_times_s": [
+          1.828988
+        ],
+        "mem_after": {
+          "free": 2687238144,
+          "total": 4294639616
+        },
+        "mem_before": {
+          "free": 3456892928,
+          "total": 4294639616
+        },
+        "nvidia_smi_after": "NVIDIA GeForce GTX 1650, 621.24, 4096, 2408, 1528, 16",
+        "nvidia_smi_before": "NVIDIA GeForce GTX 1650, 621.24, 4096, 1670, 2266, 15",
+        "peak_allocated_bytes": 507660288,
+        "peak_reserved_bytes": 740294656,
+        "rss_before_bytes": 657928192,
+        "rss_peak_after_bytes": 1895710720,
+        "torch": "2.14.1+cu130",
+        "wall_inside_train_seconds": 17.240598
+      }
+    },
+    "b256_fp32_export_only": {
+      "amp_enabled": false,
+      "cuda_max_memory_allocated_bytes_receipt": null,
+      "environment_receipt": {
+        "amp_enabled": false,
+        "cuda_available": true,
+        "cuda_version": "13.0",
+        "device": "cuda",
+        "platform": "Windows-11-10.0.26300-SP0",
+        "precision": "fp32",
+        "python": "3.14.3",
+        "torch": "2.14.1+cu130"
+      },
+      "epoch": 1,
+      "first_step_seconds": null,
+      "global_step": 45,
+      "identity_sha256": "251cacca4113afdd80ad57c976901e8330535c997f154aafb34d03297b844cb6",
+      "label": "b256_fp32_export_only",
+      "last_logged_eta_seconds": null,
+      "last_step_seconds": null,
+      "mean_step_seconds": null,
+      "mode": "export-only",
+      "model_bytes": 8746436,
+      "model_parameters": null,
+      "model_sha256": "f292e7836564acef19cd717d3a7643ce860c69f91ef00206a95bc19e5e1d3987",
+      "parity_probes": 2,
+      "peak_rss_bytes_receipt": null,
+      "precision": "fp32",
+      "profile": "pilot_5m_gtx1650_fp32",
+      "resumed_from_checkpoint": "last_clean_v2.pt",
+      "status": "training-export-complete",
+      "step_in_epoch": 45,
+      "total_training_seconds": null,
+      "training_config": {
+        "amp": false,
+        "batch_size": 256,
+        "ema_decay": 0.999,
+        "epochs": 4,
+        "eval_every_steps": 250,
+        "eval_validation_max_steps": 16,
+        "grad_accum_steps": 1,
+        "grad_clip_norm": 1.5,
+        "k_global": 2048,
+        "lr": 0.003,
+        "max_steps": 0,
+        "qat_start_fraction": 0.85,
+        "save_every_steps": 100,
+        "seed": 42,
+        "topic_keep_prob": 0.55,
+        "topic_mode": "causal_left",
+        "warmup_fraction": 0.04,
+        "warmup_steps_min": 100,
+        "weight_decay": 0.015
+      },
+      "validation_last": null,
+      "worker": {
+        "checkpoint_saves": [],
+        "cuda_version": "13.0",
+        "device_name": "NVIDIA GeForce GTX 1650",
+        "export_times_s": [
+          9.609098
+        ],
+        "mem_after": {
+          "free": 3207331840,
+          "total": 4294639616
+        },
+        "mem_before": {
+          "free": 3456892928,
+          "total": 4294639616
+        },
+        "nvidia_smi_after": "NVIDIA GeForce GTX 1650, 621.24, 4096, 1727, 2209, 32",
+        "nvidia_smi_before": "NVIDIA GeForce GTX 1650, 621.24, 4096, 1685, 2251, 18",
+        "peak_allocated_bytes": 220146176,
+        "peak_reserved_bytes": 232783872,
+        "rss_before_bytes": 657801216,
+        "rss_peak_after_bytes": 1273954304,
+        "torch": "2.14.1+cu130",
+        "wall_inside_train_seconds": 14.322014
+      }
+    },
+    "b256_fp32_fresh": {
+      "amp_enabled": false,
+      "cuda_max_memory_allocated_bytes_receipt": 970409472,
+      "environment_receipt": {
+        "amp_enabled": false,
+        "cuda_available": true,
+        "cuda_version": "13.0",
+        "device": "cuda",
+        "platform": "Windows-11-10.0.26300-SP0",
+        "precision": "fp32",
+        "python": "3.14.3",
+        "torch": "2.14.1+cu130"
+      },
+      "epoch": 1,
+      "first_step_seconds": 1.8346940000774339,
+      "global_step": 30,
+      "identity_sha256": "251cacca4113afdd80ad57c976901e8330535c997f154aafb34d03297b844cb6",
+      "label": "b256_fp32_fresh",
+      "last_logged_eta_seconds": 0.0,
+      "last_step_seconds": 0.11347800004296005,
+      "mean_step_seconds": 0.2373639466629053,
+      "metrics": {
+        "checkpoint": {
+          "count": 2,
+          "max_seconds": 1.825942,
+          "mean_seconds": 1.388801,
+          "min_seconds": 0.951661,
+          "total_seconds": 2.777603
+        },
+        "export_total_s": 1.182534,
+        "first_step_kind": "ordinary",
+        "first_step_loss_bearing_targets": 5963,
+        "loss_bearing_fraction": 0.735608,
+        "loss_bearing_targets_per_s_steady": 33070.9,
+        "loss_bearing_targets_per_s_step_only_raw": 25387.6,
+        "loss_bearing_targets_per_s_wall": 13216.4,
+        "nominal_tokens_per_s_steady": 44941.0,
+        "nominal_tokens_per_s_step_only_raw": 34512.4,
+        "nominal_tokens_per_step": 8192,
+        "ordinary_mean_receipt_s": 0.267645,
+        "ordinary_steady_s": 0.199512,
+        "ordinary_steps": 24,
+        "ordinary_total_s": 6.423471,
+        "qat_mean_s": 0.116241,
+        "qat_steady_s": 0.116241,
+        "qat_steps": 6,
+        "qat_total_s": 0.697447,
+        "setup_estimate_s": 8.897821,
+        "steady_loss_bearing_targets_used": 174820,
+        "steady_nominal_tokens_used": 237568,
+        "steady_steps_used": 29,
+        "steady_time_s": 5.286224,
+        "step_time_total_s": 7.120918,
+        "steps_measured": 30,
+        "total_loss_bearing_targets": 180783,
+        "total_nominal_tokens": 245760,
+        "training_wall_s": 13.678682,
+        "validation": {
+          "count": 1,
+          "max_seconds": 3.755953,
+          "mean_seconds": 3.755953,
+          "min_seconds": 3.755953,
+          "total_seconds": 3.755953
+        }
+      },
+      "mode": "train",
+      "model_bytes": 8740078,
+      "model_parameters": 8629472,
+      "model_sha256": "3f61c4eb585f51fde61026ce056ecedd1bc401bd60cb40dfd4b540b2ba727269",
+      "parity_probes": 2,
+      "peak_rss_bytes_receipt": 1831022592,
+      "precision": "fp32",
+      "profile": "pilot_5m_gtx1650_fp32",
+      "resumed_from_checkpoint": null,
+      "status": "training-export-complete",
+      "step_in_epoch": 30,
+      "total_training_seconds": 13.678681600023992,
+      "training_config": {
+        "amp": false,
+        "batch_size": 256,
+        "ema_decay": 0.999,
+        "epochs": 4,
+        "eval_every_steps": 250,
+        "eval_validation_max_steps": 16,
+        "grad_accum_steps": 1,
+        "grad_clip_norm": 1.5,
+        "k_global": 2048,
+        "lr": 0.003,
+        "max_steps": 0,
+        "qat_start_fraction": 0.85,
+        "save_every_steps": 100,
+        "seed": 42,
+        "topic_keep_prob": 0.55,
+        "topic_mode": "causal_left",
+        "warmup_fraction": 0.04,
+        "warmup_steps_min": 100,
+        "weight_decay": 0.015
+      },
+      "validation_last": {
+        "chosen": "raw",
+        "step": 30,
+        "val_causal_topic_only": true,
+        "val_global": 9.140297770500183,
+        "val_p2_exact_top1": 30.663767215491355,
+        "val_p2_fallback_ratio": 0.0,
+        "val_p2_fallback_top1": 0.0,
+        "val_p2_top1": 30.663767215491355,
+        "val_prefix": 3.910696431994438,
+        "validation_seconds": 3.755953
+      },
+      "worker": {
+        "checkpoint_saves": [
+          {
+            "bytes": 138161899,
+            "name": "best_clean_v2.pt",
+            "seconds": 0.949737
+          },
+          {
+            "bytes": 138161899,
+            "name": "last_clean_v2.pt",
+            "seconds": 1.825669
+          }
+        ],
+        "cuda_version": "13.0",
+        "device_name": "NVIDIA GeForce GTX 1650",
+        "export_times_s": [
+          1.182534
+        ],
+        "mem_after": {
+          "free": 1921777664,
+          "total": 4294639616
+        },
+        "mem_before": {
+          "free": 3456892928,
+          "total": 4294639616
+        },
+        "nvidia_smi_after": "NVIDIA GeForce GTX 1650, 621.24, 4096, 3134, 802, 15",
+        "nvidia_smi_before": "NVIDIA GeForce GTX 1650, 621.24, 4096, 1604, 2332, 13",
+        "peak_allocated_bytes": 970409472,
+        "peak_reserved_bytes": 1505755136,
+        "rss_before_bytes": 657670144,
+        "rss_peak_after_bytes": 1901817856,
+        "torch": "2.14.1+cu130",
+        "wall_inside_train_seconds": 23.759037
+      }
+    },
+    "b256_fp32_resume": {
+      "amp_enabled": false,
+      "cuda_max_memory_allocated_bytes_receipt": 1049960960,
+      "environment_receipt": {
+        "amp_enabled": false,
+        "cuda_available": true,
+        "cuda_version": "13.0",
+        "device": "cuda",
+        "platform": "Windows-11-10.0.26300-SP0",
+        "precision": "fp32",
+        "python": "3.14.3",
+        "torch": "2.14.1+cu130"
+      },
+      "epoch": 1,
+      "first_step_seconds": 1.2859386999625713,
+      "global_step": 45,
+      "identity_sha256": "251cacca4113afdd80ad57c976901e8330535c997f154aafb34d03297b844cb6",
+      "label": "b256_fp32_resume",
+      "last_logged_eta_seconds": 0.0,
+      "last_step_seconds": 0.11661380005534738,
+      "mean_step_seconds": 0.21613201333675533,
+      "metrics": {
+        "checkpoint": {
+          "count": 2,
+          "max_seconds": 2.09975,
+          "mean_seconds": 1.49302,
+          "min_seconds": 0.886291,
+          "total_seconds": 2.98604
+        },
+        "export_total_s": 1.504208,
+        "first_step_kind": "qat",
+        "first_step_loss_bearing_targets": 6086,
+        "loss_bearing_fraction": 0.734814,
+        "loss_bearing_targets_per_s_steady": 43050.2,
+        "loss_bearing_targets_per_s_step_only_raw": 27851.5,
+        "loss_bearing_targets_per_s_wall": 8888.1,
+        "nominal_tokens_per_s_steady": 58632.7,
+        "nominal_tokens_per_s_step_only_raw": 37902.8,
+        "nominal_tokens_per_step": 8192,
+        "ordinary_mean_receipt_s": null,
+        "ordinary_steady_s": null,
+        "ordinary_steps": 0,
+        "ordinary_total_s": 0.0,
+        "qat_mean_s": 0.216132,
+        "qat_steady_s": 0.216132,
+        "qat_steps": 15,
+        "qat_total_s": 3.24198,
+        "setup_estimate_s": 5.791451,
+        "steady_loss_bearing_targets_used": 84208,
+        "steady_nominal_tokens_used": 114688,
+        "steady_steps_used": 14,
+        "steady_time_s": 1.956041,
+        "step_time_total_s": 3.24198,
+        "steps_measured": 15,
+        "total_loss_bearing_targets": 90294,
+        "total_nominal_tokens": 122880,
+        "training_wall_s": 10.159033,
+        "validation": {
+          "count": 1,
+          "max_seconds": 3.91546,
+          "mean_seconds": 3.91546,
+          "min_seconds": 3.91546,
+          "total_seconds": 3.91546
+        }
+      },
+      "mode": "train",
+      "model_bytes": 8746436,
+      "model_parameters": 8629472,
+      "model_sha256": "f292e7836564acef19cd717d3a7643ce860c69f91ef00206a95bc19e5e1d3987",
+      "parity_probes": 2,
+      "peak_rss_bytes_receipt": 1958326272,
+      "precision": "fp32",
+      "profile": "pilot_5m_gtx1650_fp32",
+      "resumed_from_checkpoint": "last_clean_v2.pt",
+      "status": "training-export-complete",
+      "step_in_epoch": 45,
+      "total_training_seconds": 10.159032800002024,
+      "training_config": {
+        "amp": false,
+        "batch_size": 256,
+        "ema_decay": 0.999,
+        "epochs": 4,
+        "eval_every_steps": 250,
+        "eval_validation_max_steps": 16,
+        "grad_accum_steps": 1,
+        "grad_clip_norm": 1.5,
+        "k_global": 2048,
+        "lr": 0.003,
+        "max_steps": 0,
+        "qat_start_fraction": 0.85,
+        "save_every_steps": 100,
+        "seed": 42,
+        "topic_keep_prob": 0.55,
+        "topic_mode": "causal_left",
+        "warmup_fraction": 0.04,
+        "warmup_steps_min": 100,
+        "weight_decay": 0.015
+      },
+      "validation_last": {
+        "chosen": "raw",
+        "step": 45,
+        "val_causal_topic_only": true,
+        "val_global": 9.067665874958038,
+        "val_p2_exact_top1": 30.852231541886713,
+        "val_p2_fallback_ratio": 0.0,
+        "val_p2_fallback_top1": 0.0,
+        "val_p2_top1": 30.852231541886713,
+        "val_prefix": 3.945794939994812,
+        "validation_seconds": 3.91546
+      },
+      "worker": {
+        "checkpoint_saves": [
+          {
+            "bytes": 138162667,
+            "name": "best_clean_v2.pt",
+            "seconds": 0.884316
+          },
+          {
+            "bytes": 138162667,
+            "name": "last_clean_v2.pt",
+            "seconds": 2.099463
+          }
+        ],
+        "cuda_version": "13.0",
+        "device_name": "NVIDIA GeForce GTX 1650",
+        "export_times_s": [
+          1.504208
+        ],
+        "mem_after": {
+          "free": 1894514688,
+          "total": 4294639616
+        },
+        "mem_before": {
+          "free": 3456892928,
+          "total": 4294639616
+        },
+        "nvidia_smi_after": "NVIDIA GeForce GTX 1650, 621.24, 4096, 3116, 820, 23",
+        "nvidia_smi_before": "NVIDIA GeForce GTX 1650, 621.24, 4096, 1670, 2266, 26",
+        "peak_allocated_bytes": 1049960960,
+        "peak_reserved_bytes": 1533018112,
+        "rss_before_bytes": 658403328,
+        "rss_peak_after_bytes": 2029932544,
+        "torch": "2.14.1+cu130",
+        "wall_inside_train_seconds": 17.454692
+      }
+    }
+  },
+  "quality_claim": false,
+  "real_corpus_used": false,
+  "schedule_eta": {
+    "naive_trainer_eta_note": "g4-step eta_seconds is remaining_steps*mean_step and is not used here; schedule tool includes eval/checkpoint/QAT phase/first-step/setup/export",
+    "short_run_eta_s": {
+      "checkpoint_s": 2.7754,
+      "estimated_loss_bearing_targets": 180783,
+      "eta_hours": 0.0066,
+      "eta_seconds": 23.733,
+      "export_s": 1.1825,
+      "nominal_tokens_total": 245760,
+      "note": "best checkpoint saves counted worst-case at every validation event; preparation/adapter/Drive time separate",
+      "setup_s": 8.8978,
+      "step_loss_bearing_targets_per_s": 25387.6,
+      "training_steps_s": 7.1209,
+      "validation_event_effective_s": 3.756,
+      "validation_s": 3.756
+    },
+    "short_run_schedule_check": {
+      "best_checkpoint_saves_actual": 1,
+      "best_checkpoint_saves_worst_expected": 1,
+      "evaluation_events_actual": 1,
+      "evaluation_events_expected": 1,
+      "last_checkpoint_saves_actual": 1,
+      "last_checkpoint_saves_expected": 1,
+      "matches": true,
+      "ordinary_steps_actual": 24,
+      "ordinary_steps_expected": 24,
+      "qat_steps_actual": 6,
+      "qat_steps_expected": 6,
+      "total_steps_actual": 30,
+      "total_steps_expected": 30
+    },
+    "synthetic_full_bridge_eta": {
+      "checkpoint_s": 15.7027,
+      "estimated_loss_bearing_targets": 1663204,
+      "eta_hours": 0.0271,
+      "eta_seconds": 97.683,
+      "export_s": 1.1825,
+      "nominal_tokens_total": 2260992,
+      "note": "best checkpoint saves counted worst-case at every validation event; preparation/adapter/Drive time separate",
+      "setup_s": 8.8978,
+      "step_loss_bearing_targets_per_s": 31310.4,
+      "training_steps_s": 53.1198,
+      "validation_event_effective_s": 3.756,
+      "validation_s": 18.7798
+    },
+    "synthetic_full_bridge_schedule": {
+      "batch_size": 256,
+      "best_checkpoint_saves_worst_case": 5,
+      "config_sha256": "1e227332be2e1c1a160485916c652ccb221ecc10d3f83b524e595f1f8d2a8e01",
+      "epochs": 4,
+      "eval_every_steps": 250,
+      "eval_validation_max_steps": 16,
+      "evaluation_events": 5,
+      "grad_accum_steps": 1,
+      "last_checkpoint_saves": 6,
+      "nominal_tokens_total": 2260992,
+      "num_train_chunks": 17724,
+      "num_validation_chunks": 6760,
+      "ordinary_steps": 233,
+      "profile": "pilot_5m_gtx1650_fp32",
+      "qat_start_step": 234,
+      "qat_steps": 43,
+      "save_every_steps": 100,
+      "seq_len": 32,
+      "steps_per_epoch": 69,
+      "total_steps": 276,
+      "validation_batches_per_event": 16
+    },
+    "timings": {
+      "batch_size": 256,
+      "best_checkpoint_s": 0.949737,
+      "export_s": 1.182534,
+      "first_step_kind": "ordinary",
+      "first_step_s": 1.8346940000774339,
+      "last_checkpoint_s": 1.825669,
+      "loss_bearing_fraction": 0.735608,
+      "note": "fresh G4 B256 fp32 30-step synthetic full-60k bridge; steady excludes first-step startup",
+      "ordinary_step_steady_s": 0.199512,
+      "precision": "fp32",
+      "qat_step_steady_s": 0.116241,
+      "setup_s": 8.897821,
+      "source_profile": "pilot_5m_gtx1650_fp32",
+      "validation_batches": 16,
+      "validation_event_s": 3.755953
+    }
+  },
+  "schema": "t9.g4-native-gtx1650-smoke.v1",
+  "synthetic_only": true,
+  "total_script_seconds": 152.473,
+  "work_dir": "C:\\Users\\Aynar\\AppData\\Local\\Temp\\opencode\\t9-g4-gtx1650-yssi6d0c",
+  "work_dir_cleaned": true
+}

@@ -1,0 +1,319 @@
+diff --git a/research/training/README.md b/research/training/README.md
+index 35a0986..aff01d1 100644
+--- a/research/training/README.md
++++ b/research/training/README.md
+@@ -9,12 +9,13 @@ Production (`build.js`, `src/`, root bundles, `data/`) не изменялся.
+ 
+ 1. **`g2_to_v2_adapter.py`** — отдельный воспроизводимый адаптер `G2 → native training inputs для Neural V2`.
+ 2. **`train_clean_v2.py`** — отдельный тренер без legacy-датасетов/сетевых загрузок/старого кэша, с идентичностью чекпоинта, resume-only-по-совпадению и обязательной отдельной owner authorization для реального G2 (`real-unpc-large-pilot`).
+-3. **`configs/pilot_5m.json`** — первый пилот: 5 000 000 RU + 5 000 000 EN train-токенов (hard cap каждого 5 000 000), vocab caps 38 000 RU / 21 995 EN.
+-4. **`configs/scale.json`** — масштабируемый профиль: весь train-сплит G2, без лимита токенов, те же безопасные пределы словаря и архитектура.
+-5. **`configs/smoke.json`** + **`run_cpu_smoke.py`** — короткий синтетический CPU smoke: настоящие несколько optimizer-step, экспорт T9NL v1, парсинг production JS-парсером, parity.
+-6. **`colab_train_clean_v2.ipynb`** — Colab-ноутбук, который не скачивает корпуса и работает только с явно указанным проверенным G2-каталогом.
+-7. **`check_t9nl_parity.js`** — независимая проверка экспортированных байтов существующим `engine.js`/`parseNeuralLmBuffer` и сверка логитов с Python-эталоном.
+-8. **`test_g4_training_bridge.py`** — 11 минимальных тестов: только выдуманные синтетические G2-данные, включая отказ реального train/resume/export без approval и при изменении корпуса/конфига.
++3. **`configs/pilot_5m.json`** — первый пилот: 5 000 000 RU + 5 000 000 EN train-токенов (hard cap каждого 5 000 000), vocab caps 38 000 RU / 21 995 EN; legacy AMP fp16 на CUDA.
++4. **`configs/pilot_5m_gtx1650_fp32.json`** — отдельный профиль для GTX 1650 4 ГБ: те же 5M+5M caps и T9NL v1, `batch_size=256`, явный `"amp": false` (FP32), EMA 0.999, QAT на последних 15%, тот же adapter config.
++5. **`configs/scale.json`** — масштабируемый профиль: весь train-сплит G2, без лимита токенов, те же безопасные пределы словаря и архитектура.
++6. **`configs/smoke.json`** + **`run_cpu_smoke.py`** — короткий синтетический CPU smoke: настоящие несколько optimizer-step, экспорт T9NL v1, парсинг production JS-парсером, parity.
++7. **`colab_train_clean_v2.ipynb`** — Colab-ноутбук, который не скачивает корпуса и работает только с явно указанным проверенным G2-каталогом.
++8. **`check_t9nl_parity.js`** — независимая проверка экспортированных байтов существующим `engine.js`/`parseNeuralLmBuffer` и сверка логитов с Python-эталоном.
++9. **`test_g4_training_bridge.py`** — 12 минимальных тестов: только выдуманные синтетические G2-данные, включая отказ реального train/resume/export без approval и при изменении корпуса/конфига, а также проверку optional `training.amp` и его привязки к authorization/identity.
+ 
+ ## Контракт входа G2
+ 
+@@ -47,6 +48,7 @@ process_receipt.json
+ - Owner authorization — canonical JSON вне Git checkout, с точными полями:
+   `schema_version=1`, `authorization_kind="owner-model-training-authorization"`, `decision="owner-approved-clean-neural-v2-training"`, `scope=["model_training"]`, `model_training_allowed=true`, `production_replacement_allowed=false`, `distribution_allowed=false`, `dataset_distribution_allowed=false`, `weights_distribution_allowed=false`, `approved_at_utc` в формате `YYYY-MM-DDTHH:MM:SSZ`, `profile`, `bridge_receipt_sha256`, `g2_receipt_sha256`, `g2_manifest_sha256`, `g2_scope_sha256`, `g2_pilot_admission_sha256`, `corpus_identity_sha256`, `vocab_order_sha256`, `config_sha256`, `architecture_sha256`, `training_config_sha256`, `sources_sha256`, `source_identities` (`[{"source_id": ..., "revision": ...}]` в отсортированном порядке), `g2_train_sha256`, `g2_validation_sha256`.
+ - Эти значения вычисляются из точного `bridge_receipt.json`, `config/config_sha256`, `sources` и версии `G4_BRIDGE_VERSION`; при изменении корпуса, bridge receipt, конфига, архитектуры, training-параметров или списка источников старая авторизация перестаёт подходить.
++- `training_config_sha256` включает опциональное поле `training.amp` и `training.batch_size`; поэтому authorization, `identity_sha256` чекпоинта и `config_sha256` bridge автоматически связывают выбранный профиль `pilot_5m_gtx1650_fp32` (B256, `amp=false`) с точными байтами конфига. Старые профили без поля `amp` сохраняют прежний CUDA AMP-режим и прежние hashes.
+ - `bridge_receipt_sha256`, `config_sha256` и остальные поля проверяются по значению; разрешение `production_replacement` и `distribution` явно запрещены и не принимаются.
+ - В Colab-ноутбуке есть отдельная ячейка ввода `OWNER_AUTHORIZATION_PATH` / `OWNER_AUTHORIZATION_SHA256` и проверки до запуска обучения; для synthetic она печатает, что approval не требуется.
+ 
+@@ -73,6 +75,8 @@ python -B research/training/g2_to_v2_adapter.py \
+ 
+ Для масштабируемого варианта замените конфиг на `research/training/configs/scale.json`.
+ 
++Для GTX 1650 4 ГБ используйте отдельный профиль `research/training/configs/pilot_5m_gtx1650_fp32.json` на **всех** трёх шагах (adapter → train → resume/export-only): профиль задаёт `batch_size=256`, `"amp": false` (FP32 без autocast/GradScaler), EMA 0.999 и QAT на последних 15% шагов. Смешивать bridge одного профиля с конфигом другого нельзя: `profile`, `config_sha256`, `training_config_sha256` и `identity_sha256` проверяются. Минимальные изменения: в `g4_config.py` разрешено только опциональное boolean `training.amp` (отсутствие = legacy AMP на CUDA; `false` = FP32); в `train_clean_v2.py` `resolve_amp_enabled()` управляет `GradScaler`/`autocast`, а backward исправлен на `scaler.scale(loss / grad_accum).backward()` (в исходном c7f5d05 AMP-путь падал на `scaler.unscale_`). `evaluate_model` остаётся production-функцией и на CUDA по-прежнему использует свой AMP-eval.
++
+ ### 2. Обучение (GPU/Colab)
+ 
+ Реальный `real-unpc-large-pilot` bridge требует approval (см. раздел выше); для synthetic его не передавайте.
+diff --git a/research/training/configs/pilot_5m_gtx1650_fp32.json b/research/training/configs/pilot_5m_gtx1650_fp32.json
+new file mode 100644
+index 0000000..cfb4306
+--- /dev/null
++++ b/research/training/configs/pilot_5m_gtx1650_fp32.json
+@@ -0,0 +1,71 @@
++{
++  "schema_version": 1,
++  "profile": "pilot_5m_gtx1650_fp32",
++  "description": "Первый чистый пилот Neural V2 на GTX 1650 4 ГБ: те же 5 млн RU + 5 млн EN train-токенов и T9NL v1, B256, FP32 (AMP off), EMA 0.999, QAT на последних 15% шагов.",
++  "adapter": {
++    "allowed_g2_modes": [
++      "real-unpc-large-pilot",
++      "synthetic-unpc-large-pilot"
++    ],
++    "allowed_g2_policy_versions": [
++      "g2-native-large-domain-v1"
++    ],
++    "train_token_target_per_language": {
++      "ru": 5000000,
++      "en": 5000000
++    },
++    "train_token_hard_cap_per_language": {
++      "ru": 5000000,
++      "en": 5000000
++    },
++    "vocab_caps": {
++      "ru": 38000,
++      "en": 21995
++    },
++    "require_dev_clean": true,
++    "forbid_closed_sets": true,
++    "max_g2_receipt_bytes": 16777216
++  },
++  "architecture": {
++    "format": "T9NL",
++    "format_version": 1,
++    "dim": 128,
++    "ffn_dim": 512,
++    "num_layers": 4,
++    "num_heads": 4,
++    "topic_hidden_dim": 128,
++    "max_attn_window": 9,
++    "seq_len": 32,
++    "rope_base": 1000.0,
++    "special_tokens": [
++      "<pad>",
++      "<unk>",
++      "<bos>",
++      "<comma>",
++      "<num>"
++    ],
++    "ru_vocab_cap": 38000,
++    "en_vocab_cap": 21995
++  },
++  "training": {
++    "epochs": 4,
++    "batch_size": 256,
++    "amp": false,
++    "grad_accum_steps": 1,
++    "lr": 0.003,
++    "weight_decay": 0.015,
++    "ema_decay": 0.999,
++    "k_global": 2048,
++    "warmup_fraction": 0.04,
++    "warmup_steps_min": 100,
++    "qat_start_fraction": 0.85,
++    "grad_clip_norm": 1.5,
++    "eval_every_steps": 250,
++    "save_every_steps": 100,
++    "eval_validation_max_steps": 16,
++    "topic_keep_prob": 0.55,
++    "topic_mode": "causal_left",
++    "seed": 42,
++    "max_steps": 0
++  }
++}
+diff --git a/research/training/g4_config.py b/research/training/g4_config.py
+index a6de2de..38c3e03 100644
+--- a/research/training/g4_config.py
++++ b/research/training/g4_config.py
+@@ -181,15 +181,28 @@ def validate_config(obj):
+           and 1024 <= adapter["max_g2_receipt_bytes"] <= 32 * 1024 * 1024,
+           "config.adapter.max_g2_receipt_bytes invalid")
+ 
+-    training = exact_fields(
+-        obj["training"],
+-        ("epochs", "batch_size", "grad_accum_steps", "lr", "weight_decay",
+-         "ema_decay", "k_global", "warmup_fraction", "warmup_steps_min",
+-         "qat_start_fraction", "grad_clip_norm", "eval_every_steps",
+-         "save_every_steps", "eval_validation_max_steps", "topic_keep_prob",
+-         "topic_mode", "seed", "max_steps"),
+-        "config.training",
++    required_training_fields = (
++        "epochs", "batch_size", "grad_accum_steps", "lr", "weight_decay",
++        "ema_decay", "k_global", "warmup_fraction", "warmup_steps_min",
++        "qat_start_fraction", "grad_clip_norm", "eval_every_steps",
++        "save_every_steps", "eval_validation_max_steps", "topic_keep_prob",
++        "topic_mode", "seed", "max_steps",
+     )
++    training = obj["training"]
++    check(
++        type(training) is dict
++        and set(required_training_fields) <= set(training)
++        and set(training) <= set(required_training_fields) | {"amp"},
++        "config.training: unexpected or missing fields",
++    )
++    # Optional explicit precision switch. Absence keeps the legacy CUDA AMP
++    # behavior (T4/pilot profiles); the GTX 1650 profile sets amp=false (fp32).
++    # The value is part of training_config_sha256 / config_sha256 and therefore
++    # is cryptographically bound to adapter receipts, owner authorization and
++    # checkpoint identity without extending the authorization schema.
++    if "amp" in training:
++        check(type(training["amp"]) is bool,
++              "config.training.amp must be a boolean (true=AMP fp16, false=fp32)")
+     check(type(training["epochs"]) is int and 1 <= training["epochs"] <= 100,
+           "config.training.epochs invalid")
+     check(type(training["batch_size"]) is int and 1 <= training["batch_size"] <= 4096,
+diff --git a/research/training/test_g4_training_bridge.py b/research/training/test_g4_training_bridge.py
+index 990723a..4c97741 100644
+--- a/research/training/test_g4_training_bridge.py
++++ b/research/training/test_g4_training_bridge.py
+@@ -32,6 +32,7 @@ RU_RE = __import__("re").compile(adapter.RU_WORD)
+ EN_RE = __import__("re").compile(adapter.EN_WORD)
+ SMOKE_CONFIG = HERE / "configs" / "smoke.json"
+ PILOT_CONFIG = HERE / "configs" / "pilot_5m.json"
++GTX1650_CONFIG = HERE / "configs" / "pilot_5m_gtx1650_fp32.json"
+ SCALE_CONFIG = HERE / "configs" / "scale.json"
+ 
+ 
+@@ -137,6 +138,54 @@ class G4BridgeTests(unittest.TestCase):
+         self.assertEqual(pilot["adapter"]["vocab_caps"],
+                          {"ru": TARGET_RU_VOCAB, "en": TARGET_EN_VOCAB})
+ 
++    def test_gtx1650_fp32_profile_and_optional_amp_binding(self):
++        cfg, _ = adapter.load_config(GTX1650_CONFIG)
++        pilot, _ = adapter.load_config(PILOT_CONFIG)
++        self.assertEqual(cfg["profile"], "pilot_5m_gtx1650_fp32")
++        self.assertEqual(cfg["training"]["batch_size"], 256)
++        self.assertIs(cfg["training"]["amp"], False)
++        self.assertEqual(cfg["adapter"], pilot["adapter"])
++        self.assertEqual(cfg["architecture"], pilot["architecture"])
++        self.assertNotIn("amp", pilot["training"])
++        self.assertTrue(trainer.resolve_amp_enabled(pilot["training"], "cuda"))
++        self.assertFalse(trainer.resolve_amp_enabled(cfg["training"], "cuda"))
++        self.assertFalse(trainer.resolve_amp_enabled(cfg["training"], "cpu"))
++        self.assertTrue(trainer.resolve_amp_enabled({**pilot["training"], "amp": True}, "cuda"))
++
++        bad = json.loads(GTX1650_CONFIG.read_text(encoding="utf-8"))
++        bad["training"]["amp"] = "false"
++        bad_path = self.root / "bad_amp_config.json"
++        bad_path.write_bytes(canonical_bytes(bad))
++        with self.assertRaises(G4Error):
++            adapter.load_config(bad_path)
++        bad["training"]["amp"] = False
++        bad["training"]["unexpected_extra"] = 1
++        bad_path.write_bytes(canonical_bytes(bad))
++        with self.assertRaises(G4Error):
++            adapter.load_config(bad_path)
++
++        # The explicit profile is a first-class adapter/bridge config and its
++        # amp/batch settings are covered by config_sha256,
++        # training_config_sha256, identity_sha256 and owner authorization.
++        bridge = self._fresh_dir("bridge_gtx1650_profile")
++        adapter.adapt(self.g2, bridge, GTX1650_CONFIG, verbose=False)
++        br = trainer.load_bridge(bridge, GTX1650_CONFIG)
++        self.assertIs(br["cfg"]["training"]["amp"], False)
++        bindings = trainer.owner_authorization_bindings(br)
++        self.assertEqual(bindings["profile"], "pilot_5m_gtx1650_fp32")
++        auth_path, auth_pin, _ = self._write_owner_authorization("auth_gtx1650.json", br)
++        self.assertEqual(
++            trainer.load_owner_authorization(auth_path, auth_pin, br)["sha256"], auth_pin
++        )
++        changed = copy.deepcopy(br)
++        changed["cfg"]["training"]["amp"] = True
++        changed_bindings = trainer.owner_authorization_bindings(changed)
++        self.assertNotEqual(bindings["training_config_sha256"],
++                            changed_bindings["training_config_sha256"])
++        self.assertNotEqual(trainer.expected_identity(br), trainer.expected_identity(changed))
++        with self.assertRaisesRegex(G4Error, "binding mismatch: training_config_sha256"):
++            trainer.load_owner_authorization(auth_path, auth_pin, changed)
++
+     def test_adapter_is_reproducible_and_validation_never_builds_vocab(self):
+         out2 = self._fresh_dir("bridge_repro")
+         adapter.adapt(self.g2, out2, SMOKE_CONFIG, verbose=False)
+diff --git a/research/training/train_clean_v2.py b/research/training/train_clean_v2.py
+index 173f112..2d45c0d 100644
+--- a/research/training/train_clean_v2.py
++++ b/research/training/train_clean_v2.py
+@@ -98,6 +98,14 @@ OWNER_AUTH_FIELDS = {
+ UTC_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z")
+ 
+ 
++def resolve_amp_enabled(training_cfg, device_type):
++    """Optional training.amp: absent = legacy AMP-on behavior; false = fp32.
++
++    FP16 autocast/GradScaler are only active on CUDA; CPU always runs fp32.
++    """
++    return bool(training_cfg.get("amp", True)) and device_type == "cuda"
++
++
+ def _timing_stats(values):
+     if not values:
+         return {
+@@ -569,6 +577,8 @@ def _finish_export(out, model, br, identity, metrics, *, is_real=False, owner_au
+             "cuda_available": bool(torch.cuda.is_available()),
+             "cuda_version": torch.version.cuda,
+             "device": str(metrics.get("device", "")),
++            "amp_enabled": bool(metrics.get("amp_enabled", False)),
++            "precision": metrics.get("precision", "fp32"),
+         },
+         "gates": {
+             "real_corpora_downloaded_by_tool": False,
+@@ -627,6 +637,9 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
+     else:
+         raise G4Error("device must be auto, cpu or cuda")
+ 
++    use_amp = resolve_amp_enabled(tr, device.type)
++    precision_name = "amp_fp16" if use_amp else "fp32"
++
+     if resume or export_only:
+         check(out.is_dir() and not out.is_symlink(), "output directory must exist for --resume/--export-only")
+     else:
+@@ -675,7 +688,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
+         ],
+         lr=tr["lr"], betas=(0.9, 0.98), eps=1e-8,
+     )
+-    scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda"))
++    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+     ckpt_dir = out / "checkpoints"
+     last_path = ckpt_dir / LAST_CKPT
+     best_path = ckpt_dir / BEST_CKPT
+@@ -731,6 +744,8 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
+             "epoch": epoch,
+             "step_in_epoch": step_in_epoch,
+             "device": str(device),
++            "amp_enabled": bool(use_amp),
++            "precision": precision_name,
+         }
+         receipt = _finish_export(
+             out, model, br, identity, metrics, is_real=is_real, owner_auth=owner_auth
+@@ -839,6 +854,8 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
+             "en_count": br["en_count"],
+             "params": params_count,
+             "device": str(device),
++            "amp_enabled": bool(use_amp),
++            "precision": precision_name,
+             "total_steps": total_steps,
+             "steps_per_epoch": steps_per_epoch,
+             "batch_size": batch_size,
+@@ -963,8 +980,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
+                 t = torch.from_numpy(t_np).to(device, non_blocking=True)
+                 tm = torch.from_numpy(tm_np).to(device, non_blocking=True)
+                 attn_mask = mask_full if (next_step % 4 != 0) else short_masks[(next_step // 4) % len(short_masks)]
+-                with torch.amp.autocast("cuda", dtype=torch.float16,
+-                                         enabled=(device.type == "cuda")):
++                with torch.amp.autocast("cuda", dtype=torch.float16, enabled=use_amp):
+                     q = model.forward_queries(x, t, tm, cos, sin, attn_mask)
+                     q_flat = q.reshape(-1, model.dim)
+                     y_flat = y.reshape(-1)
+@@ -974,7 +990,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
+                         p1_gpu, p2_gpu, p3_gpu, p4_gpu,
+                         k_global=int(tr["k_global"]),
+                     )
+-                (loss / grad_accum).backward()
++                scaler.scale(loss / grad_accum).backward()
+                 loss_sum += float(loss.item())
+                 lg_sum += float(lg.item())
+                 lp_sum += float(lp.item())
+@@ -1104,6 +1120,8 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
+         ),
+         "validation_last": last_val,
+         "device": str(device),
++        "amp_enabled": bool(use_amp),
++        "precision": precision_name,
+         "model_parameters": params_count,
+     }
+     receipt = _finish_export(

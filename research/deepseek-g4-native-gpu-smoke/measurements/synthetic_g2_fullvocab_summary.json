@@ -1,0 +1,48 @@
+{
+  "files": {
+    "process_receipt.json": {
+      "bytes": 1607,
+      "sha256": "81a0d4352c41a2cb02541943507f14a37108d5941a106e04b7e3382277de8be1"
+    },
+    "train.jsonl": {
+      "bytes": 16659713,
+      "sha256": "3557fe8a3f6c63632d57803a5b2429f36007116b528632c62a4ab6027e243bd6"
+    },
+    "validation.jsonl": {
+      "bytes": 6424014,
+      "sha256": "a983a73774082a3f2b03111fccc2e2826e1395577f2e6ff6347226db9bc906cf"
+    }
+  },
+  "generation_seconds": 2.385,
+  "oov_per_lang": 50,
+  "output_dir": "C:\\Users\\Aynar\\AppData\\Local\\Temp\\opencode\\t9-g4-gtx1650-yssi6d0c\\g2",
+  "seed": 20261224,
+  "train": {
+    "groups": 2505,
+    "lexical_tokens": {
+      "en": 210000,
+      "ru": 210000,
+      "total": 420000
+    },
+    "records": 10016
+  },
+  "train_rows_with_runs": {
+    "train": 10016,
+    "validation": 3806
+  },
+  "validation": {
+    "groups": 952,
+    "lexical_tokens": {
+      "en": 80000,
+      "ru": 80000,
+      "total": 160000
+    },
+    "records": 3806
+  },
+  "vocab_target": {
+    "en": 21995,
+    "ru": 38000,
+    "special": 5,
+    "total": 60000
+  }
+}
