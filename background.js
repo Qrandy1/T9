@@ -3230,78 +3230,93 @@ function recordE2ELatency(ms) {
   }
 }
 
-function loadUserData() {
-  if (userDataReadyPromise) {
-    return userDataReadyPromise;
+// Object defaults let us distinguish a missing setting from a truncated
+// response. Keep absent modern keys out of mergeSettings so aliases still work.
+async function readMigrationSettings(extra = {}) {
+  const keys = [...SETTINGS_MOD.SETTING_KEYS, 'autoYo', 'acceptWithTab', 'acceptWithEnter', 'acceptWithDigits'];
+  const request = { ...Object.fromEntries(keys.map(key => [key, null])), ...extra };
+  const items = await readProfileStorage(request);
+  if (!items || Object.keys(request).some(key => !Object.prototype.hasOwnProperty.call(items, key))) {
+    throw new Error('Incomplete profile read');
   }
+  for (const key of keys) {
+    if (items[key] === null) delete items[key];
+  }
+  return items;
+}
 
-  userDataReadyPromise = new Promise((resolve) => {
-    if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) {
-      resolve();
-      return;
+async function migrateInstalledSettings() {
+  const epoch = storageResetEpoch;
+  const items = await readMigrationSettings();
+  const merged = SETTINGS_MOD.mergeSettings(items);
+  const patch = {};
+  for (const key of SETTINGS_MOD.SETTING_KEYS) {
+    if (!equivalentProfileValue(items[key], merged[key])) patch[key] = merged[key];
+  }
+  if (Object.keys(patch).length) await persistVerifiedProfilePatch(patch, epoch);
+}
+
+function loadUserData() {
+  if (userDataReadyPromise) return userDataReadyPromise;
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return Promise.resolve();
+
+  const epoch = storageResetEpoch;
+  userDataReadyPromise = readMigrationSettings({
+    uiStyleVersion: 0,
+    storeOriginalWords: true,
+    userDict: {},
+    ignoredWords: {},
+    userBoosts: {},
+    userBoostTimestamps: {},
+    userBigrams: [],
+    userTrigrams: [],
+    unknownCounts: {},
+    autocorrectLog: [],
+    suppressedAutocorrects: {},
+    suggestionDismissals: {},
+    typingStats: {},
+    usageMetrics: {}
+  }).then((items) => {
+    bgSettings = SETTINGS_MOD.mergeSettings(items);
+    bgStoreOriginalWords = items.storeOriginalWords !== false;
+    if ((Number(items.uiStyleVersion) || 0) < 2) {
+      // Preserve explicit layouts. The marker is safe to retry on next startup.
+      const stylePatch = { uiStyleVersion: 2 };
+      if (!items.popupLayout) stylePatch.popupLayout = bgSettings.popupLayout;
+      storageLocalSetAsync(stylePatch, epoch).catch(() => {});
     }
-
-    chrome.storage.local.get(
-      {
-        ...DEFAULT_SETTINGS,
-        uiStyleVersion: 0,
-        storeOriginalWords: true,
-        userDict: {},
-        ignoredWords: {},
-        userBoosts: {},
-        userBoostTimestamps: {},
-        userBigrams: [],
-        userTrigrams: [],
-        unknownCounts: {},
-        autocorrectLog: [],
-        suppressedAutocorrects: {},
-        suggestionDismissals: {},
-        typingStats: {},
-        usageMetrics: {}
-      },
-      (items) => {
-        bgSettings = SETTINGS_MOD.mergeSettings(items);
-        bgStoreOriginalWords = items.storeOriginalWords !== false;
-        if ((Number(items && items.uiStyleVersion) || 0) < 2) {
-          const stylePatch = { uiStyleVersion: 2 };
-          if (!items || !items.popupLayout || items.popupLayout === 'vertical') {
-            bgSettings.popupLayout = 'ghost';
-            stylePatch.popupLayout = 'ghost';
-          }
-          chrome.storage.local.set(stylePatch);
-        }
-        activeLanguageIds = bgSettings.enabledLanguages.slice();
-        if (items && typeof items.userDict === 'object' && !Array.isArray(items.userDict)) {
-          userDict = { ...items.userDict };
-        }
-        if (items && typeof items.ignoredWords === 'object' && !Array.isArray(items.ignoredWords)) {
-          ignoredWords = { ...items.ignoredWords };
-        }
-        if (items && typeof items.userBoosts === 'object' && !Array.isArray(items.userBoosts)) {
-          userBoosts = { ...items.userBoosts };
-        }
-        if (items && typeof items.userBoostTimestamps === 'object' && !Array.isArray(items.userBoostTimestamps)) {
-          userBoostTimestamps = { ...items.userBoostTimestamps };
-        }
-        if (items && typeof items.unknownCounts === 'object' && !Array.isArray(items.unknownCounts)) {
-          unknownCounts = { ...items.unknownCounts };
-        }
-        autocorrectLog = normalizeAutocorrectLogList(items ? items.autocorrectLog : []);
-        suppressedAutocorrects = normalizeSuppressedAutocorrects(items ? items.suppressedAutocorrects : {});
-        suggestionDismissals = normalizeSuggestionDismissals(items ? items.suggestionDismissals : {});
-        typingStats = normalizeTypingStats(items ? items.typingStats : {});
-        usageMetrics = normalizeUsageMetrics(items ? items.usageMetrics : {});
-        rebuildPersonalKeyDiscounts();
-        rebuildUserDictCache();
-        rebuildUserBoostsCache();
-        rebuildIgnoredWordsCache();
-        rebuildSuppressedAutocorrectsCache();
-        rebuildSuggestionDismissalsCache();
-        rebuildBigramCache(items ? items.userBigrams : []);
-        rebuildTrigramCache(items ? items.userTrigrams : []);
-        resolve();
-      }
-    );
+    activeLanguageIds = bgSettings.enabledLanguages.slice();
+    if (items && typeof items.userDict === 'object' && !Array.isArray(items.userDict)) {
+      userDict = { ...items.userDict };
+    }
+    if (items && typeof items.ignoredWords === 'object' && !Array.isArray(items.ignoredWords)) {
+      ignoredWords = { ...items.ignoredWords };
+    }
+    if (items && typeof items.userBoosts === 'object' && !Array.isArray(items.userBoosts)) {
+      userBoosts = { ...items.userBoosts };
+    }
+    if (items && typeof items.userBoostTimestamps === 'object' && !Array.isArray(items.userBoostTimestamps)) {
+      userBoostTimestamps = { ...items.userBoostTimestamps };
+    }
+    if (items && typeof items.unknownCounts === 'object' && !Array.isArray(items.unknownCounts)) {
+      unknownCounts = { ...items.unknownCounts };
+    }
+    autocorrectLog = normalizeAutocorrectLogList(items ? items.autocorrectLog : []);
+    suppressedAutocorrects = normalizeSuppressedAutocorrects(items ? items.suppressedAutocorrects : {});
+    suggestionDismissals = normalizeSuggestionDismissals(items ? items.suggestionDismissals : {});
+    typingStats = normalizeTypingStats(items ? items.typingStats : {});
+    usageMetrics = normalizeUsageMetrics(items ? items.usageMetrics : {});
+    rebuildPersonalKeyDiscounts();
+    rebuildUserDictCache();
+    rebuildUserBoostsCache();
+    rebuildIgnoredWordsCache();
+    rebuildSuppressedAutocorrectsCache();
+    rebuildSuggestionDismissalsCache();
+    rebuildBigramCache(items ? items.userBigrams : []);
+    rebuildTrigramCache(items ? items.userTrigrams : []);
+  }).catch((err) => {
+    userDataReadyPromise = null;
+    throw err;
   });
 
   return userDataReadyPromise;
@@ -7049,12 +7064,10 @@ function queryNextWordSuggestions(rawPrevWord, requestedLimit, rawPrev2Word, raw
 
 if (chrome.runtime.onInstalled && typeof chrome.runtime.onInstalled.addListener === 'function') {
   chrome.runtime.onInstalled.addListener(() => {
-    if (chrome.storage && chrome.storage.local) {
-      chrome.storage.local.get(null, (items) => {
-        const merged = SETTINGS_MOD.mergeSettings(items || {});
-        chrome.storage.local.set(merged);
-      });
-    }
+    // Never fall back to writing defaults after a failed read.
+    migrateInstalledSettings().catch(() => {
+      console.warn('T9: settings migration incomplete');
+    });
   });
 }
 

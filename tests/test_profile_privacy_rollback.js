@@ -38,6 +38,7 @@ function createFakeIndexedDB(state) {
             const tx = { oncomplete: null, onerror: null, onabort: null, error: null };
             tx.objectStore = () => ({
               get(k) {
+                if (state.idbReads) state.idbReads.push(k);
                 const r = { result: storeMap.has(k) ? storeMap.get(k) : undefined, onsuccess: null, onerror: null };
                 setTimeout(() => { if (typeof r.onsuccess === 'function') r.onsuccess(); }, 0);
                 return r;
@@ -83,6 +84,7 @@ function createProfileEnv(sources, initialStorage = {}, opts = {}) {
   const storageData = clone(initialStorage);
   const storageListeners = [];
   const bgMessageListeners = [];
+  const installListeners = [];
   const tabRemovedListeners = [];
   const faultState = {
     failSetMessage: null,
@@ -108,7 +110,7 @@ function createProfileEnv(sources, initialStorage = {}, opts = {}) {
           if (isBg) bgMessageListeners.push(fn);
         }
       },
-      onInstalled: { addListener() {} },
+      onInstalled: { addListener(fn) { if (isBg) installListeners.push(fn); } },
       sendMessage(msg, cb, senderOverride) {
         return new Promise((resolve, reject) => {
           let settled = false;
@@ -243,6 +245,11 @@ function createProfileEnv(sources, initialStorage = {}, opts = {}) {
     bgCtx,
     makeChrome,
     optionsClient,
+    async install(details = { reason: 'update', previousVersion: '0.9.9' }) {
+      assert.strictEqual(installListeners.length, 1);
+      await installListeners[0](details);
+      await tick(0);
+    },
     emitTabRemoved: (tabId) => {
       for (const fn of tabRemovedListeners) fn(tabId);
     },
@@ -1000,7 +1007,9 @@ async function runTests() {
   console.log('\nALL PROFILE, PRIVACY & ROLLBACK (STAGE 16.6.1) TESTS PASSED!');
 }
 
-runTests().catch((err) => {
+module.exports = { createProfileEnv, loadSources, mountOptionsPage };
+
+if (require.main === module) runTests().catch((err) => {
   console.error('PROFILE PRIVACY ROLLBACK TEST FAILED:', err);
   process.exit(1);
 });
