@@ -74,6 +74,11 @@ class VerifiedStarter(unittest.TestCase):
         self.g2['sources'][0]['train']=copy.deepcopy(self.g2['sources'][0]['train']);self.g2['sources'][0]['train']['records']+=1;self.pin();self.blocked('actual G2 source')
     def test_non_native_pilot_requires_separate_admission_pin(self):
         self.g2['mode']=self.g3['mode']='real-unpc-large-pilot';self.g2['pilot_admission_sha256']='a'*64;self.pin();self.blocked('unsupported/unpinned')
+    def test_prior_combined_mode_requires_matching_admission_pin_synthetic_fixture(self):
+        # Emulated receipt mode only; no real corpus or actual admission claimed.
+        self.g2['mode']=self.g3['mode']='real-tatoeba-common-voice-diagnostic';self.g2['pilot_admission_sha256']='a'*64;self.pin()
+        with self.assertRaisesRegex(ValueError,'unsupported/unpinned'):self.invoke(pilot_admission_sha256='b'*64)
+        result=self.invoke('local-fixture',pilot_admission_sha256='a'*64);self.assertEqual(result['pilotAdmissionSha256'],'a'*64);self.assertEqual(result['legalReleaseAuthority'],'NONE')
     def test_no_training_rights_claim(self):
         self.g3['training_allowed']=True;self.write_g3();self.blocked('complete diagnostic G3')
     def test_fs_symlink_not_read(self):
