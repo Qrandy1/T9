@@ -65,8 +65,8 @@ async function observeIncognito({ worker, bcdp, incogTarget, sendIncog, sendToSe
     })()`);
   } catch (error) { result.pageError = errorKind(error); }
   try {
-    result.originalInspector = { labels: Object.keys(await readRendererLabels()).filter(k => k !== '__announcement').length };
-  } catch (error) { result.originalInspector = { error: errorKind(error) }; }
+    result.currentInspector = { labels: Object.keys(await readRendererLabels()).filter(k => k !== '__announcement').length };
+  } catch (error) { result.currentInspector = { error: errorKind(error) }; }
   try {
     const { frameTree } = await sendIncog('Page.getFrameTree');
     const walk = tree => [tree.frame, ...(tree.childFrames || []).flatMap(walk)];

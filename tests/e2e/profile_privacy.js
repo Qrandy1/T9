@@ -684,26 +684,37 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
       await sendIncog('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode });
     };
     const readRendererLabels = async () => {
+      const expectedURL = 'chrome-extension://' + session.extId + '/privacy-display.html';
       const {frameTree} = await sendIncog('Page.getFrameTree');
-      const walk = tree => [tree.frame, ...(tree.childFrames || []).flatMap(walk)];
-      const renderer = walk(frameTree).find(frame => /^(?:chrome|moz)-extension:\/\/[^/]+\/privacy-display\.html(?:[?#]|$)/.test(frame.url));
-      if (!renderer) return {};
-      const expr = `({...Object.fromEntries(Array.from(document.querySelectorAll('.t9-private-text[data-t9-private-slot]')).map(el=>[el.getAttribute('data-t9-private-slot'),el.textContent || ''])),__announcement:document.getElementById('t9-private-announcement')?.textContent || ''})`;
-      // CDP runs this in the extension frame, never in the hostile page world.
-      try {
-        const {executionContextId} = await sendIncog('Page.createIsolatedWorld', {frameId: renderer.id, worldName: 'T9 test inspector'});
-        const res = await sendIncog('Runtime.evaluate', {expression: expr, contextId: executionContextId, returnByValue: true});
-        if (res.exceptionDetails) throw Error('renderer evaluation failed');
-        return res.result.value || {};
-      } catch (_) {
-        // Chromium may place the extension HTML in a separate process (OOPIF).
-        const attach = await bcdp.send('Target.attachToTarget', {targetId: renderer.id, flatten: false});
+      const parentFrameId = frameTree.frame.id;
+      // The response must come from the exact extension view, not a document
+      // navigated after discovery. Return labels only to this trusted inspector.
+      const expr = `(() => location.href !== ${JSON.stringify(expectedURL)} ? null :
+        ({...Object.fromEntries(Array.from(document.querySelectorAll('.t9-private-text[data-t9-private-slot]')).map(el=>[el.getAttribute('data-t9-private-slot'),el.textContent || ''])),__announcement:document.getElementById('t9-private-announcement')?.textContent || ''}))()`;
+      const local = (frameTree.childFrames || []).map(x => x.frame)
+        .filter(frame => frame.url === expectedURL);
+      // A same-process direct child may be accessible via Page.getFrameTree.
+      if (local.length === 1) {
         try {
-          const res = await sendToSession(attach.sessionId, 'Runtime.evaluate', {expression: expr, returnByValue: true});
-          if (res.exceptionDetails) throw Error('renderer OOPIF evaluation failed');
-          return res.result.value || {};
-        } finally { await bcdp.send('Target.detachFromTarget', {sessionId: attach.sessionId}).catch(()=>{}); }
+          const {executionContextId} = await sendIncog('Page.createIsolatedWorld', {frameId: local[0].id, worldName: 'T9 test inspector'});
+          const res = await sendIncog('Runtime.evaluate', {expression: expr, contextId: executionContextId, returnByValue: true});
+          if (!res.exceptionDetails && res.result.value) return res.result.value;
+        } catch (_) { /* A cross-process frame requires its own target session. */ }
       }
+      // Chromium 161 on Windows omits this OOPIF from Page.getFrameTree.
+      // Resolve the direct child from the target list, proving its parent and
+      // incognito context; never attach to an arbitrary extension target.
+      const {targetInfos} = await bcdp.send('Target.getTargets');
+      const target = require('./incognito_renderer_target').selectOwnedRendererTarget(targetInfos, {
+        expectedURL, parentFrameId, browserContextId: incogTarget.browserContextId
+      });
+      if (!target) return {};
+      const attach = await bcdp.send('Target.attachToTarget', {targetId: target.targetId, flatten: false});
+      try {
+        const res = await sendToSession(attach.sessionId, 'Runtime.evaluate', {expression: expr, returnByValue: true});
+        if (res.exceptionDetails) throw Error('renderer OOPIF evaluation failed');
+        return res.result.value || {};
+      } finally { await bcdp.send('Target.detachFromTarget', {sessionId: attach.sessionId}).catch(()=>{}); }
     };
     const getIncogPopup = async () => {
       const ui = await evalIncog(`(() => {
@@ -760,10 +771,10 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
       6000,
       'C3b incognito popup for прогр'
     ).catch(async error => {
-      await cro02Observe('original-inspector-timeout');
+      await cro02Observe('current-inspector-timeout');
       throw error;
     });
-    if (cro02) await cro02Observe('original-inspector-pass');
+    if (cro02) await cro02Observe('current-inspector-pass');
     const ignoredWordInIncog = incogUi1.items[0].toLowerCase();
 
     const clickedIgnore = await clickIncog('.t9-item-ignore');
