@@ -131,15 +131,16 @@ async function run(baseUrl, mode) {
 
 async function main(){
   const {server,baseUrl}=await startStaticServer();
-  const results={};
+  const results={original:[],matched:[]};
   try{
-    for(const mode of ['original','matched']){
-      try{await run(baseUrl,mode);results[mode]='PASS';}
-      catch(e){results[mode]='FAIL';console.error('[CRO01-RESULT]',mode,e.stack);}
+    for(let i=0;i<5;i++) for(const mode of ['original','matched']){
+      console.log('[CRO01-START]',i,mode);
+      try{await run(baseUrl,mode);results[mode].push('PASS');}
+      catch(e){results[mode].push('FAIL');console.error('[CRO01-RESULT]',i,mode,e.stack);}
     }
   }finally{server.close();}
   console.log('[CRO01-TOTAL]',JSON.stringify(results));
-  assert.equal(results.matched,'PASS');
+  assert.deepEqual(results.matched,Array(5).fill('PASS'));
   // Original results are diagnostic; separate untouched frames-only
   // command still fails if any original strict assertion fails.
 }

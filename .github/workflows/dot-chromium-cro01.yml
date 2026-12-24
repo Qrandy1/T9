@@ -40,11 +40,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $browser = node -p "require('playwright').chromium.executablePath()"
           Write-Host "Chromium: $((Get-Item -LiteralPath $browser).VersionInfo.ProductVersion)"
-      - name: Original strict frames-only assertions
+      - name: Original strict frames-only assertions (8 fresh profiles)
         id: original
         timeout-minutes: 5
         shell: pwsh
-        run: node tests/e2e/run_e2e.js --frames-only
+        run: |
+          $failed = 0
+          foreach ($n in 1..8) {
+            Write-Host "[CRO01-BASELINE-START] $n"
+            node tests/e2e/run_e2e.js --frames-only
+            $code = $LASTEXITCODE
+            Write-Host "[CRO01-BASELINE-RESULT] $n $code"
+            if ($code -ne 0) { $failed++ }
+          }
+          if ($failed -ne 0) { exit 1 }
       - name: Trace natural and acknowledged private display paths
         if: always() && steps.prepare.outcome == 'success'
         timeout-minutes: 6
