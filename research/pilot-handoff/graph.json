@@ -1,0 +1,112 @@
+{
+  "revisions": {
+    "dot3": "e09831da49949813331419d277b4441695ffeec3",
+    "bridge": "f1097f5fbb4480aab87ddbefb8bafa559aadaa98",
+    "vo": "12e363179192b9dedc6a466e0a6efcc785ed799d",
+    "dictionary": "01d08747c8e35773733216f6d53120091b0f005c",
+    "morphology": "7ec4994bb756019f3516fb402a4271e85e400a9c",
+    "stage": "4dde88e04c5bb96fc1ec63686fbb4e52708f0624"
+  },
+  "requires": {
+    "mix": [
+      "manifest",
+      "reviewed_code",
+      "unpc_completion",
+      "prior_consents",
+      "license_evidence"
+    ],
+    "native_g2": [
+      "mix"
+    ],
+    "g2": [
+      "native_g2",
+      "admission"
+    ],
+    "dictionary": [
+      "g2",
+      "lexical_pins"
+    ],
+    "morphology": [
+      "dictionary",
+      "morphology_pins"
+    ],
+    "g3": [
+      "native_g2"
+    ],
+    "vo": [
+      "g2",
+      "pos_dependency"
+    ],
+    "starters": [
+      "native_g2",
+      "g3"
+    ],
+    "bridge": [
+      "g2",
+      "fp32_config"
+    ],
+    "training": [
+      "bridge"
+    ],
+    "weights": [
+      "training",
+      "checkpoint",
+      "vocab",
+      "g3"
+    ],
+    "stage": [
+      "dictionary",
+      "morphology",
+      "ngram_choice",
+      "starters",
+      "weights",
+      "modern",
+      "slang",
+      "lineage_plan",
+      "base_commit_tree"
+    ]
+  },
+  "one_of": {
+    "ngram_choice": [
+      "g3",
+      "vo"
+    ]
+  },
+  "resources": {
+    "dictionary": [
+      "ru_dict.txt.gz",
+      "en_dict.txt.gz"
+    ],
+    "morphology": [
+      "ru_morph.bin.gz"
+    ],
+    "ngram_choice": [
+      "ngrams.bin.gz"
+    ],
+    "starters": [
+      "bigrams.json",
+      "starter_trigrams.json"
+    ],
+    "weights": [
+      "neural_lm.bin.gz"
+    ],
+    "modern": [
+      "modern_dict.json"
+    ],
+    "slang": [
+      "slang_dict.json"
+    ]
+  },
+  "scopes": {
+    "mix": "private mixed pre-split diagnostic",
+    "dictionary": "private-train-only-dictionary-diagnostic",
+    "morphology": "private-clean-ru-morphology-diagnostic",
+    "vo": "ru_pos_vo_train_only",
+    "training": "model_training"
+  },
+  "blocked": {
+    "bridge": "mixed scope denies G4: separate admission required before bridge",
+    "starters": "4dde88e PILOT_MODES excludes mixed",
+    "stage": "4dde88e curator receipt schemas incompatible with train-only dictionary and morphology. Require reviewed adapters, all 9 dispositions and separate actual-model-export-v1 evidence"
+  }
+}

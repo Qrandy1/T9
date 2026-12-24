@@ -1,0 +1,95 @@
+{
+  "config_sha256": "2add3659867b743517f8c3312d02515b44e9ad18b5e6712694e49ad884ea82e6",
+  "profile": "mixed_pilot_balanced_gtx1650_fp32",
+  "training": {
+    "epochs": 4,
+    "batch_size": 256,
+    "amp": false,
+    "grad_accum_steps": 1,
+    "lr": 0.003,
+    "weight_decay": 0.015,
+    "ema_decay": 0.999,
+    "k_global": 2048,
+    "warmup_fraction": 0.04,
+    "warmup_steps_min": 100,
+    "qat_start_fraction": 0.85,
+    "grad_clip_norm": 1.5,
+    "eval_every_steps": 250,
+    "save_every_steps": 100,
+    "eval_validation_max_steps": 16,
+    "topic_keep_prob": 0.55,
+    "topic_mode": "causal_left",
+    "seed": 42,
+    "max_steps": 0
+  },
+  "architecture": {
+    "format": "T9NL",
+    "format_version": 1,
+    "dim": 128,
+    "ffn_dim": 512,
+    "num_layers": 4,
+    "num_heads": 4,
+    "topic_hidden_dim": 128,
+    "max_attn_window": 9,
+    "seq_len": 32,
+    "rope_base": 1000.0,
+    "special_tokens": [
+      "<pad>",
+      "<unk>",
+      "<bos>",
+      "<comma>",
+      "<num>"
+    ],
+    "ru_vocab_cap": 38000,
+    "en_vocab_cap": 21995
+  },
+  "morphology": {
+    "builder": "bfd46b974043ef69a45ca451bdadf04b85928ceb6ad311ebecd40b96591dbbbe",
+    "pymorphy": "0254317c02ce3ea17e080b7fc9d675e44662b3a5296bae68605b7a41d25b36c3",
+    "dict_wheel": "718bac64c73c10c16073a199402657283d9b64c04188b694f6d3e9b0d85440f4",
+    "dawg": "4fab6fc097bd176cd783cd8421b757348ea5a460789e53b0f6bb64831380bab5",
+    "setuptools": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2"
+  },
+  "lexical": {
+    "us": "4ff7e0b6d86763e1e042ffd746e94cdf4432618702deac303a1669e2a838db04",
+    "gb": "82b22843c9958a1efac291e0ea7dbef22ce227dd4e5ca0fd84043cbc62e0a4f1",
+    "dictionary_wheel": "718bac64c73c10c16073a199402657283d9b64c04188b694f6d3e9b0d85440f4",
+    "reader_wheel": "4fab6fc097bd176cd783cd8421b757348ea5a460789e53b0f6bb64831380bab5"
+  },
+  "frequency_policy": {
+    "reference_tokens": 100000000,
+    "minimum_denominator": 1000000,
+    "ru_cap": 450000,
+    "en_cap": 120000,
+    "membership_only": true,
+    "yo_policy": "canonical_if_present"
+  },
+  "mix": {
+    "attributed_receipt_sha256": "bb05c3bf76e54388ef990fa5b8d1a5b44f78541d843890f48a4b815b4ce0d26d",
+    "oasst_receipt_sha256": "6ffdfa67e044ee33513ce459df6d79a04d4e3366276c1226bdd7b0390730b50b",
+    "oasst_owner_scope_sha256": "61fae5907c67b288a945562ad5ff27084d669332cef71ab1480b19f929b1a937",
+    "primary_license_evidence": {
+      "tatoeba-terms.html": {
+        "bytes": 88405,
+        "sha256": "58a0cd9fc83cec5bce76a6a5cd62e433ac005dde290eaf457ccdf6f80d9466ac"
+      },
+      "tatoeba-downloads.html": {
+        "bytes": 316939,
+        "sha256": "5684b088fc7f4713beb4b9f52285c412ceb66b95f9faedf2b8b7638cbf8b0624"
+      },
+      "oasst2-publisher-readme.md": {
+        "bytes": 10606,
+        "sha256": "52bd472cf3cae04a4b21ecd5316f929741c47d991d4763b041c3a94de072dc31"
+      }
+    },
+    "config": {
+      "train_cap_per_language": 5000000,
+      "source_selection": "all_admitted_preloss_pre_split_rows",
+      "quota_policy": "whole_train_component_scarce_conversation_language_first_then_other_conversation_rank_no_reassignment",
+      "seed": 202601,
+      "validation_percent": 25,
+      "posting_limit": 16384,
+      "max_g2_db_bytes": 34359738368
+    }
+  }
+}
