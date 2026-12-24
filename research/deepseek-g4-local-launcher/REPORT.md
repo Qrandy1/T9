@@ -1,5 +1,14 @@
 # Отчёт: локальный Windows launcher для G4 mixed pilot на GTX 1650
 
+> **Обновление v2 (parity remediation):** launcher проверяет раздельные nested-поля
+> `quantized_python_vs_js` (1e-4) и `fp32_to_quantized_fidelity` (0.25, FP32 reference
+> preserved); плоский `max_abs_diff` отвергается. Добавлена команда `export-only`:
+> стандартный `train_clean_v2.py --export-only` из точного pinned best checkpoint в
+> новый приватный output без retrain и без изменения original output; исправленный
+> `final_manifest.json` связывает original training receipt/metrics и новый
+> export receipt/probe/parity. Регрессионные проверки: `test_parity_v2_validation.py`.
+
+
 **Ветка:** `research/deepseek-g4-local-launcher` от `8e25ce2f0478de786bc4afeddeb99b8afb13ee49`.
 **Дата:** 24.12.2026 UTC.
 **Границы:** production-код, `data/`, старые веса/чекпоинты, `work`/`main` и ветка Savant не изменялись. Реальные корпуса не скачивались и не читались; реальное обучение не запускалось. Launcher и синтетические проверки написаны только в `research/deepseek-g4-local-launcher/` + запись в `PLAN.md`.

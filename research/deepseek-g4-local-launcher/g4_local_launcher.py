@@ -34,7 +34,7 @@ import sys
 import threading
 import time
 
-VERSION = "g4-local-launcher-v1"
+VERSION = "g4-local-launcher-v2"
 HERE = Path(__file__).resolve().parent
 DEFAULT_PROFILE = "mixed_pilot_balanced_gtx1650_fp32"
 DEFAULT_CONFIG_REL = "research/training/configs/mixed_pilot_balanced_gtx1650_fp32.json"
@@ -46,6 +46,8 @@ FORBIDDEN_MARKERS = (
     "neural_cache", "neural_corpora",
 )
 REAL_MODES = ("mixed-approved-clean-corpus-v1", "real-unpc-large-pilot")
+PARITY_QUANTIZED_TO_JS_TOLERANCE = 1e-4
+PARITY_FP32_TO_QUANTIZED_TOLERANCE = 0.25
 
 
 class LauncherError(RuntimeError):
@@ -937,7 +939,60 @@ def verify_output_receipt(output_dir, config_sha, bridge_info, identity, expecte
         check(gates.get("owner_model_training_authorization_required") is True
               and gates.get("owner_model_training_authorization_verified") is True,
               "real/mixed receipt does not show verified owner authorization")
+    if "parity_reference" in receipt:
+        pr = receipt.get("parity_reference") or {}
+        check(pr.get("reference_schema_version") == 2
+              and pr.get("fp32_reference_preserved") is True
+              and pr.get("quantized_model_sha256") == mo.get("sha256")
+              and pr.get("fp32_to_quantized_pass") is True
+              and float(pr.get("fp32_to_quantized_tolerance")) == PARITY_FP32_TO_QUANTIZED_TOLERANCE
+              and float(pr.get("fp32_to_quantized_max_abs_diff", 1.0)) <= PARITY_FP32_TO_QUANTIZED_TOLERANCE,
+              "receipt parity_reference v2 missing/invalid or FP32->quantized fidelity failed")
     return receipt, rp
+
+
+def verify_parity_result(parity, receipt):
+    """Validate the v2 nested parity result; legacy flat max_abs_diff is refused."""
+    check(isinstance(parity, dict), "parity result must be a JSON object")
+    check("max_abs_diff" not in parity,
+          "legacy flat parity max_abs_diff is absent in v2; nested result required")
+    check(parity.get("status") == "t9nl-js-parity-ok", "JS parity status is not ok")
+    check(parity.get("model_sha256") == receipt["model_output"]["sha256"],
+          "JS parity model_sha256 differs from training receipt")
+    q2j = parity.get("quantized_python_vs_js")
+    f2q = parity.get("fp32_to_quantized_fidelity")
+    check(isinstance(q2j, dict) and isinstance(f2q, dict),
+          "nested parity fields quantized_python_vs_js / fp32_to_quantized_fidelity missing")
+    for name, block, tol in (
+        ("quantized_python_vs_js", q2j, PARITY_QUANTIZED_TO_JS_TOLERANCE),
+        ("fp32_to_quantized_fidelity", f2q, PARITY_FP32_TO_QUANTIZED_TOLERANCE),
+    ):
+        check(block.get("pass") is True, f"{name}.pass is not true")
+        check(float(block.get("tolerance")) == tol,
+              f"{name}.tolerance changed: {block.get('tolerance')} != {tol}")
+        check("max_abs_diff" in block, f"{name}.max_abs_diff missing")
+        diff = float(block.get("max_abs_diff"))
+        check(diff >= 0.0 and diff <= tol,
+              f"{name}.max_abs_diff {diff} exceeds tolerance {tol}")
+    check(f2q.get("fp32_reference_preserved") is True,
+          "fp32_to_quantized_fidelity.fp32_reference_preserved is not true")
+    return parity
+
+
+def parity_manifest_block(parity, state_dir):
+    return {
+        "status": parity["status"],
+        "vocab_size": parity["vocab_size"],
+        "ru_count": parity["ru_count"],
+        "en_count": parity["en_count"],
+        "probes": parity["probes"],
+        "candidates_checked": parity["candidates_checked"],
+        "quantized_python_vs_js": parity["quantized_python_vs_js"],
+        "fp32_to_quantized_fidelity": parity["fp32_to_quantized_fidelity"],
+        "per_probe": parity.get("per_probe"),
+        "file": "parity_result.json",
+        "sha256": sha256_file(state_dir / "parity_result.json"),
+    }
 
 
 def run_parity(repo, python, node, output_dir, receipt, state_dir, progress):
@@ -960,15 +1015,14 @@ def run_parity(repo, python, node, output_dir, receipt, state_dir, progress):
         parity = json.loads(cp.stdout)
     except Exception as exc:
         raise LauncherError("cannot parse JS parity JSON output") from exc
-    check(parity.get("status") == "t9nl-js-parity-ok", "JS parity status is not ok")
-    check(parity.get("model_sha256") == receipt["model_output"]["sha256"],
-          "JS parity model_sha256 differs from training receipt")
-    check(float(parity.get("max_abs_diff", 1.0)) <= float(parity.get("tolerance", 0.25)),
-          "JS parity max_abs_diff exceeds tolerance")
+    verify_parity_result(parity, receipt)
     (state_dir / "parity_result.json").write_text(
         json.dumps(parity, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    q2j = parity["quantized_python_vs_js"]
+    f2q = parity["fp32_to_quantized_fidelity"]
     progress.log("parity", f"t9nl-js-parity-ok probes={parity.get('probes')} "
-                           f"max_abs_diff={parity.get('max_abs_diff')} tolerance={parity.get('tolerance')}")
+                           f"quantized_python_vs_js={q2j['max_abs_diff']}/{q2j['tolerance']} "
+                           f"fp32_to_quantized_fidelity={f2q['max_abs_diff']}/{f2q['tolerance']}")
     return parity
 
 
@@ -976,7 +1030,7 @@ def write_final_manifest(output_dir, state_dir, ctx, receipt, parity, attempts):
     model_out = receipt["model_output"]
     ckpts = ctx["checkpoints"]
     final = {
-        "manifest_version": 1,
+        "manifest_version": 2,
         "launcher_version": VERSION,
         "created_utc": utc_now(),
         "status": "launcher_complete",
@@ -1007,6 +1061,7 @@ def write_final_manifest(output_dir, state_dir, ctx, receipt, parity, attempts):
             "precision": receipt.get("precision"),
             "amp_enabled": receipt.get("amp_enabled"),
             "training_metrics": receipt.get("training_metrics"),
+            "parity_reference": receipt.get("parity_reference"),
             "owner_model_training_authorization_verified":
                 bool((receipt.get("owner_model_training_authorization") or {}).get("verified")),
         },
@@ -1019,17 +1074,7 @@ def write_final_manifest(output_dir, state_dir, ctx, receipt, parity, attempts):
             "parity_file": model_out["parity_file"],
             "parity_sha256": model_out["parity_sha256"],
         },
-        "parity": {
-            "status": parity["status"],
-            "vocab_size": parity["vocab_size"],
-            "ru_count": parity["ru_count"],
-            "en_count": parity["en_count"],
-            "probes": parity["probes"],
-            "candidates_checked": parity["candidates_checked"],
-            "max_abs_diff": parity["max_abs_diff"],
-            "tolerance": parity["tolerance"],
-            "sha256": sha256_file(state_dir / "parity_result.json"),
-        },
+        "parity": parity_manifest_block(parity, state_dir),
         "checkpoints": ckpts,
         "attempts": attempts,
         "preflight": ctx["preflight"],
@@ -1065,9 +1110,334 @@ def manifest_pins(obj):
     }
 
 
+def _optional_outside_file(repo, path_value, role):
+    if not path_value:
+        return None
+    p = canonical_outside_repo(repo, path_value, role)
+    check(p.is_file(), f"{role} not found: {p}")
+    return {"path": str(p), "bytes": p.stat().st_size, "sha256": sha256_file(p)}
+
+
+def run_export_only_remediation(args, repo, cfg_path, cfg_rel, config_sha, commit, cfg,
+                                bridge_dir, bridge_info, auth_info, identity, schedule,
+                                initial_eta, preflight, output_dir, state_dir, progress,
+                                env, trainer, pins):
+    """Standard trainer --export-only from a verified prior best checkpoint.
+
+    No retrain, no mutation of prior output: the original 2040-step receipt,
+    probe hash and metrics are preserved and bound in the corrected manifest.
+    """
+    check(bool(args.prior_output_dir), "export-only requires --prior-output-dir")
+    prior_out = canonical_outside_repo(repo, args.prior_output_dir, "prior output dir")
+    check(prior_out.is_dir(), f"prior output dir not found: {prior_out}")
+    check(prior_out.resolve() != output_dir.resolve(),
+          "export-only output must be a new directory, not the prior output")
+    check(not output_dir.exists(),
+          "export-only requires a new --output-dir path (prior output is never touched)")
+    check(not prior_out.is_relative_to(output_dir) and not output_dir.is_relative_to(prior_out),
+          "export-only output and prior output must be disjoint")
+    prior_receipt, prior_receipt_path = verify_output_receipt(
+        prior_out, config_sha, bridge_info, identity, cfg["profile"]
+    )
+    prior_receipt_sha = sha256_file(prior_receipt_path)
+    pin = args.prior_training_receipt_sha256
+    check(bool(HEX64_RE.fullmatch(pin or "")),
+          "--export-only requires --prior-training-receipt-sha256 (64-hex)")
+    check(prior_receipt_sha == pin,
+          f"original training receipt SHA mismatch: actual={prior_receipt_sha}, pinned={pin}")
+    prior_metrics = prior_receipt.get("training_metrics") or {}
+    check(prior_metrics.get("mode") == "train"
+          and int(prior_metrics.get("global_step") or 0) > 0,
+          "prior receipt is not a completed training receipt with original training metrics")
+    prior_mo = prior_receipt["model_output"]
+    prior_model_sha = prior_mo["sha256"]
+    check(bool(HEX64_RE.fullmatch(args.prior_model_sha256 or "")),
+          "--export-only requires --prior-model-sha256 (64-hex)")
+    check(prior_model_sha == args.prior_model_sha256,
+          f"prior exported model SHA mismatch: actual={prior_model_sha}, pinned={args.prior_model_sha256}")
+    check(sha256_file(prior_out / prior_mo["file"]) == prior_model_sha,
+          "prior exported model file differs from its receipt")
+    prior_probe_path = prior_out / prior_mo["parity_file"]
+    prior_probe_sha = prior_mo["parity_sha256"]
+    check(sha256_file(prior_probe_path) == prior_probe_sha,
+          "prior probe file differs from original training receipt")
+    prior_probe = read_json(prior_probe_path)
+    prior_probe_schema = prior_probe.get("schema_version")
+
+    best_path = prior_out / "checkpoints" / "best_clean_v2.pt"
+    check(best_path.is_file(), f"prior best checkpoint not found: {best_path}")
+    best_sha = sha256_file(best_path)
+    if args.prior_checkpoint_sha256:
+        check(bool(HEX64_RE.fullmatch(args.prior_checkpoint_sha256)),
+              "--prior-checkpoint-sha256 must be 64-hex")
+        check(best_sha == args.prior_checkpoint_sha256,
+              f"prior best checkpoint SHA mismatch: actual={best_sha}, pinned={args.prior_checkpoint_sha256}")
+    payload = validate_existing_checkpoint(trainer, best_path, bridge_info["br"], identity)
+    checkpoint_summary = {
+        k: payload.get(k)
+        for k in ("checkpoint_family", "checkpoint_schema_version", "bridge_version",
+                  "epoch", "step_in_epoch", "global_step", "qat_active",
+                  "best_val_p2", "identity_sha256")
+    }
+    last_path = prior_out / "checkpoints" / "last_clean_v2.pt"
+    original_last = None
+    if last_path.is_file():
+        original_last = {"path": str(last_path), "bytes": last_path.stat().st_size,
+                         "sha256": sha256_file(last_path)}
+    prior_parity_log = _optional_outside_file(repo, args.prior_parity_log, "prior parity log")
+    prior_diag_zip = _optional_outside_file(repo, args.prior_diagnostic_zip, "prior diagnostic zip")
+
+    # Prepare new private output: copy only the exact best checkpoint and preserve
+    # the original training receipt byte-for-byte under a distinct filename.
+    output_dir.mkdir(parents=True, exist_ok=False)
+    (output_dir / "checkpoints").mkdir()
+    dst_ckpt = output_dir / "checkpoints" / "best_clean_v2.pt"
+    shutil.copy2(best_path, dst_ckpt)
+    check(sha256_file(dst_ckpt) == best_sha,
+          "copied best checkpoint SHA differs from source")
+    orig_receipt_copy = output_dir / "original_training_receipt.json"
+    shutil.copy2(prior_receipt_path, orig_receipt_copy)
+    check(sha256_file(orig_receipt_copy) == prior_receipt_sha,
+          "copied original training receipt SHA differs from source")
+    progress.log("export-only", f"copied verified best checkpoint sha256={best_sha[:12]}...; "
+                                f"original training receipt preserved sha256={prior_receipt_sha[:12]}...")
+
+    trainer_py = repo / "research" / "training" / "train_clean_v2.py"
+    cmd = [
+        args.python, "-B", str(trainer_py),
+        "--bridge-dir", str(bridge_dir),
+        "--output-dir", str(output_dir),
+        "--config", str(cfg_path),
+        "--device", "cuda",
+        "--export-only",
+        "--owner-authorization", str(auth_info["path"]),
+        "--owner-authorization-sha256", str(auth_info["sha256"]),
+    ]
+    progress.log("export-only", "starting standard trainer --export-only (no retrain)")
+    t0 = time.perf_counter()
+    cp = subprocess.run(cmd, cwd=str(repo), env=env, capture_output=True, text=True,
+                        encoding="utf-8", errors="replace")
+    export_seconds = round(time.perf_counter() - t0, 3)
+    (state_dir / "export_only.log").write_text(
+        "$ " + " ".join(cmd) + f"\n[exit={cp.returncode}, seconds={export_seconds}]\n"
+        + cp.stdout + ("\n--- stderr ---\n" + cp.stderr if cp.stderr else ""),
+        encoding="utf-8",
+    )
+    progress.log("export-only", f"trainer export-only finished in {export_seconds:.2f}s exit={cp.returncode}")
+    if cp.returncode != 0:
+        tail = (cp.stderr or cp.stdout or "").strip().splitlines()[-4:]
+        raise LauncherError("trainer export-only failed: "
+                            + " | ".join(t.strip()[:240] for t in tail))
+    export_receipt, export_receipt_path = verify_output_receipt(
+        output_dir, config_sha, bridge_info, identity, cfg["profile"]
+    )
+    check((export_receipt.get("training_metrics") or {}).get("mode") == "export-only",
+          "new receipt is not export-only mode")
+    pr = export_receipt.get("parity_reference")
+    check(isinstance(pr, dict)
+          and pr.get("reference_schema_version") == 2
+          and pr.get("fp32_reference_preserved") is True
+          and pr.get("quantized_model_sha256") == export_receipt["model_output"]["sha256"]
+          and pr.get("fp32_to_quantized_pass") is True
+          and float(pr.get("fp32_to_quantized_tolerance")) == PARITY_FP32_TO_QUANTIZED_TOLERANCE
+          and float(pr.get("fp32_to_quantized_max_abs_diff", 1.0)) <= PARITY_FP32_TO_QUANTIZED_TOLERANCE,
+          "new export receipt parity_reference v2 invalid or fidelity gate failed")
+    probe_path = output_dir / export_receipt["model_output"]["parity_file"]
+    probe = read_json(probe_path)
+    check(probe.get("schema_version") == 2, "new parity probe is not schema_version 2")
+    f2q = probe.get("fp32_to_quantized") or {}
+    check(f2q.get("fp32_to_quantized_pass") is True
+          and float(f2q.get("fp32_to_quantized_tolerance")) == PARITY_FP32_TO_QUANTIZED_TOLERANCE
+          and float(f2q.get("fp32_to_quantized_max_abs_diff", 1.0)) <= PARITY_FP32_TO_QUANTIZED_TOLERANCE,
+          "new parity probe fp32_to_quantized fidelity gate missing/failed")
+    for prb in probe.get("probes") or []:
+        check("topic_ids" in prb, "probe v2 missing topic_ids")
+        for cand in prb.get("cands") or []:
+            check("fp32_logit" in cand and "quantized_logit" in cand,
+                  "probe v2 candidate missing fp32_logit/quantized_logit")
+    export_receipt_sha = sha256_file(export_receipt_path)
+    export_probe_sha = sha256_file(probe_path)
+    new_model_sha = export_receipt["model_output"]["sha256"]
+    model_matches_original = new_model_sha == prior_model_sha
+    progress.log("export-only",
+                 f"model_sha256={new_model_sha} matches_original={model_matches_original} "
+                 f"original_model_sha256={prior_model_sha}")
+    node = shutil.which("node") or "node"
+    parity = run_parity(repo, args.python, node, output_dir, export_receipt, state_dir, progress)
+    copied_checkpoint = validate_existing_checkpoint(trainer, dst_ckpt, bridge_info["br"], identity)
+    check(sha256_file(dst_ckpt) == best_sha, "copied best checkpoint changed during export-only")
+
+    original_training_receipt_block = {
+        "file": "original_training_receipt.json",
+        "source_path": str(prior_receipt_path),
+        "sha256": prior_receipt_sha,
+        "status": prior_receipt["status"],
+        "profile": prior_receipt["profile"],
+        "g2_mode": prior_receipt.get("g2_mode"),
+        "precision": prior_receipt.get("precision"),
+        "amp_enabled": prior_receipt.get("amp_enabled"),
+        "model_output": prior_receipt["model_output"],
+        "training_metrics": prior_metrics,
+        "owner_model_training_authorization_verified":
+            bool((prior_receipt.get("owner_model_training_authorization") or {}).get("verified")),
+    }
+    export_only_receipt_block = {
+        "file": "training_receipt.json",
+        "sha256": export_receipt_sha,
+        "status": export_receipt["status"],
+        "profile": export_receipt["profile"],
+        "g2_mode": export_receipt.get("g2_mode"),
+        "precision": export_receipt.get("precision"),
+        "amp_enabled": export_receipt.get("amp_enabled"),
+        "mode": (export_receipt.get("training_metrics") or {}).get("mode"),
+        "resumed_from_checkpoint":
+            (export_receipt.get("training_metrics") or {}).get("resumed_from_checkpoint"),
+        "training_metrics": export_receipt.get("training_metrics"),
+        "parity_reference": pr,
+        "owner_model_training_authorization_verified":
+            bool((export_receipt.get("owner_model_training_authorization") or {}).get("verified")),
+    }
+    final = {
+        "manifest_version": 2,
+        "launcher_version": VERSION,
+        "created_utc": utc_now(),
+        "status": "launcher_complete",
+        "mode": "export-only_parity_remediation",
+        "no_retrain": True,
+        "original_output_preserved": True,
+        "g2_mode": bridge_info.get("g2_mode"),
+        "quality_claim": False,
+        "production_replacement_allowed": False,
+        "distribution_allowed": False,
+        "exact_checks": {
+            "checkout_commit": commit,
+            "config_relpath": cfg_rel,
+            "config_sha256": config_sha,
+            "profile": cfg["profile"],
+            "bridge_receipt_sha256": bridge_info["receipt_sha256"],
+            "bridge_files": bridge_info["files"],
+            "owner_authorization_sha256": auth_info["sha256"],
+            "identity_sha256": identity,
+            "output_dir": str(output_dir),
+            "prior_output_dir": str(prior_out),
+        },
+        "original_training_receipt": original_training_receipt_block,
+        "export_only_receipt": export_only_receipt_block,
+        "original_training_metrics": prior_metrics,
+        "model_output": {
+            "file": export_receipt["model_output"]["file"],
+            "bytes": export_receipt["model_output"]["bytes"],
+            "sha256": new_model_sha,
+            "manifest_file": export_receipt["model_output"]["manifest_file"],
+            "manifest_sha256": export_receipt["model_output"]["manifest_sha256"],
+            "parity_file": export_receipt["model_output"]["parity_file"],
+            "parity_sha256": export_probe_sha,
+            "probe_schema_version": probe.get("schema_version"),
+            "original_training_model_sha256": prior_model_sha,
+            "model_sha256_matches_original_training_export": model_matches_original,
+        },
+        "checkpoint_identity": {
+            "identity_sha256": identity,
+            "checkpoint_identity_verified": True,
+            "source_best_checkpoint": {
+                "path": str(best_path),
+                "bytes": best_path.stat().st_size,
+                "sha256": best_sha,
+                "validated_payload": checkpoint_summary,
+            },
+            "copied_best_checkpoint": {
+                "path": str(dst_ckpt),
+                "bytes": dst_ckpt.stat().st_size,
+                "sha256": sha256_file(dst_ckpt),
+                "validated_payload_identity_sha256": copied_checkpoint.get("identity_sha256"),
+            },
+            "source_last_checkpoint_not_copied": original_last,
+        },
+        "checkpoints": {
+            "best_clean_v2.pt": {"bytes": dst_ckpt.stat().st_size, "sha256": sha256_file(dst_ckpt)}
+        },
+        "parity": parity_manifest_block(parity, state_dir),
+        "parity_history": {
+            "original_status": "PARITY_FAIL_NO_GO",
+            "original_probe_schema_version": prior_probe_schema,
+            "original_probe_sha256": prior_probe_sha,
+            "original_parity_failure_log": prior_parity_log,
+            "original_diagnostic_zip": prior_diag_zip,
+            "note": "Historical failure evidence is preserved; this export-only remediation uses "
+                    "probe v2 with JS-compatible topic filtering and the unchanged 0.25 fidelity gate "
+                    "plus the separate 1e-4 quantized-Python<->JS numerical gate.",
+        },
+        "export_only": {
+            "seconds": export_seconds,
+            "trainer_exit_code": cp.returncode,
+            "stdout_sha256": sha256_bytes(cp.stdout.encode("utf-8")),
+            "stderr_sha256": sha256_bytes(cp.stderr.encode("utf-8")),
+        },
+        "schedule": schedule,
+        "initial_eta": initial_eta,
+        "timings": {
+            "receipt_metrics": export_receipt.get("training_metrics", {}),
+            "original_training_metrics": prior_metrics,
+            "launcher_initial_eta": initial_eta,
+            "launcher_schedule": schedule,
+            "export_only_seconds": export_seconds,
+        },
+        "preflight": preflight,
+        "notes": [
+            "No retraining was performed: standard train_clean_v2.py --export-only was run from the exact "
+            "saved best checkpoint with the same bridge/config/owner authorization.",
+            "Original 2040-step training receipt, probe, metrics and prior evidence were not modified; "
+            "the original receipt is preserved byte-for-byte as original_training_receipt.json.",
+            "Owner authorization was verified against exact bridge/config/profile; launcher never creates or edits it.",
+            "Both parity branches are checked strictly: quantized Python<->JS <= 1e-4 and FP32->quantized <= 0.25.",
+            "No production replacement, publication or distribution is allowed.",
+        ],
+    }
+    atomic_write_json(state_dir / "final_manifest.json", final)
+    atomic_write_json(output_dir / "local_launch_manifest.json", final)
+    state = {
+        "status": "complete",
+        "mode": "export-only_parity_remediation",
+        "updated_utc": utc_now(),
+        "pins": pins,
+        "original_training_receipt_sha256": prior_receipt_sha,
+        "export_only_receipt_sha256": export_receipt_sha,
+        "original_checkpoint_sha256": best_sha,
+        "identity_sha256": identity,
+        "parity_status": parity["status"],
+        "final_manifest_sha256": sha256_file(state_dir / "final_manifest.json"),
+        "preflight": preflight,
+    }
+    atomic_write_json(state_dir / "launch_state.json", state)
+    progress.log("done", f"export-only complete; model={new_model_sha[:16]}... "
+                         f"manifest={state_dir / 'final_manifest.json'}")
+    print(json.dumps({
+        "status": "launcher_complete",
+        "mode": "export-only_parity_remediation",
+        "profile": cfg["profile"],
+        "output_dir": str(output_dir),
+        "identity_sha256": identity,
+        "model_sha256": new_model_sha,
+        "original_model_sha256": prior_model_sha,
+        "model_sha256_matches_original_training_export": model_matches_original,
+        "original_training_receipt_sha256": prior_receipt_sha,
+        "export_only_receipt_sha256": export_receipt_sha,
+        "checkpoint_sha256": best_sha,
+        "parity": {
+            "status": parity["status"],
+            "quantized_python_vs_js": parity["quantized_python_vs_js"],
+            "fp32_to_quantized_fidelity": parity["fp32_to_quantized_fidelity"],
+        },
+        "manifest_sha256": sha256_file(state_dir / "final_manifest.json"),
+        "export_only_seconds": export_seconds,
+    }, ensure_ascii=False, indent=2, sort_keys=True))
+    progress.close()
+    return 0
+
+
 def make_parser():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("command", choices=("bridge", "preflight", "run"))
+    ap.add_argument("command", choices=("bridge", "preflight", "run", "export-only"))
     ap.add_argument("--repo", default=str(HERE.parents[1]))
     ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--torch-site", default="")
@@ -1090,6 +1460,18 @@ def make_parser():
     ap.add_argument("--min-free-ram-mb", type=float, default=1024.0)
     ap.add_argument("--recommended-free-ram-mb", type=float, default=4096.0)
     ap.add_argument("--min-free-disk-mb", type=float, default=2048.0)
+    ap.add_argument("--prior-output-dir", default="",
+                    help="export-only: original training output (read-only provenance)")
+    ap.add_argument("--prior-training-receipt-sha256", default="",
+                    help="export-only: pinned SHA-256 of original training_receipt.json")
+    ap.add_argument("--prior-model-sha256", default="",
+                    help="export-only: pinned SHA-256 of the original exported model")
+    ap.add_argument("--prior-checkpoint-sha256", default="",
+                    help="export-only: pinned SHA-256 of source best_clean_v2.pt")
+    ap.add_argument("--prior-parity-log", default="",
+                    help="export-only: optional historical parity failure log to bind in manifest")
+    ap.add_argument("--prior-diagnostic-zip", default="",
+                    help="export-only: optional historical diagnostic ZIP to bind in manifest")
     return ap
 
 
@@ -1136,7 +1518,7 @@ def main_impl(args):
             create_parent=False,
         )
     else:
-        check(bool(args.output_dir), "run/preflight requires --output-dir")
+        check(bool(args.output_dir), "run/preflight/export-only requires --output-dir")
         output_dir = canonical_outside_repo(repo, args.output_dir, "output dir", create_parent=True)
         state_dir = canonical_outside_repo(
             repo, state_dir_arg or (str(output_dir) + ".launcher"), "state dir",
@@ -1144,6 +1526,10 @@ def main_impl(args):
         )
     if args.command == "bridge" and state_dir.exists() and not state_dir.is_dir():
         raise LauncherError("state dir exists and is not a directory")
+    if args.command == "export-only":
+        check(not (state_dir / "launch_state.json").exists()
+              and not (state_dir / "final_manifest.json").exists(),
+              "export-only requires a fresh state directory")
     state_dir.mkdir(parents=True, exist_ok=True)
     progress = Progress(state_dir)
     progress.log("start", f"command={args.command} version={VERSION} commit={commit[:12]} "
@@ -1218,6 +1604,8 @@ def main_impl(args):
     # If bridge is missing, prepare it first and stop for authorization.
     if not bridge_dir.exists():
         check(bool(args.g2_dir), "bridge dir missing and --g2-dir not provided")
+        if args.command == "export-only":
+            raise LauncherError("export-only requires an existing verified bridge")
         if args.command == "preflight":
             raise LauncherError("bridge missing; run 'bridge' command first")
         g2_dir = canonical_outside_repo(repo, args.g2_dir, "G2 dir")
@@ -1275,6 +1663,17 @@ def main_impl(args):
         "identity_sha256": identity,
         "output_dir": expected_out,
     }
+    if args.command == "export-only":
+        preflight = preflight_system(repo, torch, g4_config, cfg, args, output_dir)
+        progress.log("preflight", f"gpu={preflight['gpu_name']} free_vram={preflight['effective_free_vram_mb']}MiB "
+                                  f"free_ram={preflight['ram_available_mb']}MiB free_disk={preflight['disk_free_mb_output_drive']}MiB")
+        if preflight.get("ram_warning"):
+            progress.log("preflight", "WARNING: " + str(preflight["ram_warning"]))
+        return run_export_only_remediation(
+            args, repo, cfg_path, cfg_rel, config_sha, commit, cfg,
+            bridge_dir, bridge_info, auth_info, identity, schedule, initial_eta,
+            preflight, output_dir, state_dir, progress, env, trainer, pins,
+        )
     if existing_state:
         old_pins = existing_state.get("pins") or {}
         for k in ("checkout_commit", "config_sha256", "bridge_receipt_sha256",
@@ -1440,7 +1839,11 @@ def main_impl(args):
         "identity_sha256": identity,
         "model_sha256": receipt["model_output"]["sha256"],
         "manifest_sha256": sha256_file(state_dir / "final_manifest.json"),
-        "parity_max_abs_diff": parity["max_abs_diff"],
+        "parity": {
+            "status": parity["status"],
+            "quantized_python_vs_js": parity["quantized_python_vs_js"],
+            "fp32_to_quantized_fidelity": parity["fp32_to_quantized_fidelity"],
+        },
         "output": str(output_dir),
     }, ensure_ascii=False, indent=2, sort_keys=True))
     progress.close()

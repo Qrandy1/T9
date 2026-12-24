@@ -1,5 +1,15 @@
 # G4 local Windows launcher (`research/deepseek-g4-local-launcher`)
 
+> **v2 parity update:** `run_parity` now requires the nested v2 result fields
+> `quantized_python_vs_js` (strict tolerance `1e-4`) and
+> `fp32_to_quantized_fidelity` (strict tolerance `0.25`, FP32 reference preserved).
+> Legacy flat `max_abs_diff` results are refused. The `export-only` command
+> re-exports from a pinned saved `best_clean_v2.pt` via standard
+> `train_clean_v2.py --export-only` into a new private output (no retrain,
+> original output untouched) and writes a corrected manifest binding both the
+> original training receipt/metrics and the new export receipt/probe/parity.
+> See `--help` and `test_parity_v2_validation.py`.
+
 Ветка `research/deepseek-g4-local-launcher` от `8e25ce2f0478de786bc4afeddeb99b8afb13ee49`. Файлы Savant (`research/training/` и его ветка) не изменялись. Launcher запускает **уже согласованный** профиль `mixed_pilot_balanced_gtx1650_fp32.json` из точного checkout свежего mixed G4 (проверено на commit `f1097f5fbb4480aab87ddbefb8bafa559aadaa98`, config SHA `2add3659867b743517f8c3312d02515b44e9ad18b5e6712694e49ad884ea82e6`).
 
 ## Файлы
