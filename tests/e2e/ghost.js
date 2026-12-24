@@ -71,6 +71,7 @@ async function geometry(page, baseUrl, kind, shadow) {
       return {mode:popup.dataset.ghostMode, dx:w.left - x, dy:(w.top + w.bottom) / 2 - y,
         width:w.width, overflow:el.scrollHeight - el.clientHeight};
     });
+    if (process.env.T9_CRO03_DIAGNOSTIC === '1') await require('./cro03_geometry_diagnostic').diagnose(page,editor,label,stage,info);
     assert.ok(info && info.mode === 'inline' && info.width > 0 && info.overflow > 100 &&
       Math.abs(info.dx) < 3 && Math.abs(info.dy) < 3, label + ' ' + stage + ' ' + JSON.stringify(info));
   }
