@@ -10,7 +10,7 @@ const ROOT = process.argv[2] || path.resolve(__dirname, '..');
 
 // 1. Verify hygiene, manifest strict_min_version, .gz assets, legacy cleanup & build
 const fxManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
-assert.strictEqual(fxManifest.browser_specific_settings.gecko.strict_min_version, '113.0');
+assert.strictEqual(fxManifest.browser_specific_settings.gecko.strict_min_version, '153.9.0');
 assert(fs.existsSync(path.join(ROOT, '.gitignore')));
 const gitignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
 assert(gitignore.includes('temp/'));
@@ -52,7 +52,7 @@ assert(!fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'node_modules')), 'node_
 assert(!fs.existsSync(path.join(ROOT, 'dist', 'firefox', 'tests')), 'tests/ must not be packaged in dist/firefox');
 assert(!fs.existsSync(path.join(ROOT, 'dist', 'chrome', 'tests')), 'tests/ must not be packaged in dist/chrome');
 fs.rmSync(path.join(ROOT, 'dist'), { recursive: true, force: true });
-console.log('✓ Hygiene, manifest strict_min_version=113.0, .gz assets and build output verified');
+console.log('✓ Hygiene, manifest strict_min_version=153.9.0, .gz assets and build output verified');
 
 const sources = {};
 for (const f of ['languages.js', 'settings.js', 'engine.js', 'emoji.js', 'background.js', 'content.js']) {
