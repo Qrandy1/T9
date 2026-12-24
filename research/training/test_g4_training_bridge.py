@@ -176,6 +176,30 @@ class G4BridgeTests(unittest.TestCase):
         (dst / "bridge_receipt.json").write_bytes(canonical_bytes(rec))
         return dst
 
+    def _rewrite_mixed_g2(self, name, mutate):
+        dst = self._fresh_dir(name)
+        shutil.copytree(self.mixed_g2, dst)
+        rec = json.loads((dst / "process_receipt.json").read_text(encoding="utf-8"))
+        train_rows = _read_rows(dst / "train.jsonl")
+        val_rows = _read_rows(dst / "validation.jsonl")
+        mutate(rec, train_rows, val_rows)
+        for split, rows in (("train", train_rows), ("validation", val_rows)):
+            body = b"".join(canonical_bytes(r) for r in rows)
+            (dst / (split + ".jsonl")).write_bytes(body)
+            rec[f"{split}_sha256"] = hashlib.sha256(body).hexdigest()
+            rec[f"{split}_bytes"] = len(body)
+            rec["counts"][split]["records"] = len(rows)
+            rec["counts"][split]["groups"] = len({r["family_id"] for r in rows})
+            rec["counts"][split]["lexical_tokens"] = _count_scripts(rows)
+            for src in rec["sources"]:
+                key = (src["source_id"], src["revision"])
+                srows = [r for r in rows if (r["source_id"], r["revision"]) == key]
+                src[split]["records"] = len(srows)
+                src[split]["groups"] = len({r["family_id"] for r in srows})
+                src[split]["lexical_tokens"] = _count_scripts(srows)
+        (dst / "process_receipt.json").write_bytes(canonical_bytes(rec))
+        return dst, rec
+
     def _write_owner_authorization(self, name, br, overrides=None):
         bindings = trainer.owner_authorization_bindings(br)
         auth = {
@@ -367,12 +391,79 @@ class G4BridgeTests(unittest.TestCase):
         self.assertEqual(br["vocab"]["built_from"], "selected_train_split_only")
         self.assertFalse(br["train"]["selection"]["source_quotas_applied"])
         self.assertEqual(br["train"]["selection"]["excluded_families"], 0)
+        self.assertEqual(br["family_reconciliation"]["train_global_groups"],
+                         br["train"]["families"])
+        self.assertEqual(
+            br["family_reconciliation"]["train_source_group_sum"],
+            sum(src["train_groups"] for src in br["sources"]),
+        )
         # Existing UNPC/prior-combined mode is not reinterpreted as mixed.
         self.assertEqual(self.bridge_receipt["input"]["g2_mode"],
                          "synthetic-unpc-large-pilot")
         self.assertEqual(self.bridge_receipt["input"]["g2_contract_version"],
                          "t9-large-pilot-g2-v1")
         self.assertFalse(self.bridge_receipt["gates"]["mixed_corpus_contract"])
+
+    def test_mixed_mode_accepts_oasst2_40hex_revision_preserving_artifact_sha(self):
+        old_rec = json.loads((self.mixed_g2 / "process_receipt.json").read_text(encoding="utf-8"))
+        target = next(s for s in old_rec["sources"]
+                      if s["source_id"] == large_pilot.SYN_UN_SOURCE)
+        original_revision = target["revision"]
+        original_artifacts = list(target["artifact_sha256"])
+        oasst_rev = "179dd21fc55192153d94adb0e0ce8f69e222bf75"
+        self.assertEqual(len(oasst_rev), 40)
+
+        def mutate(rec, train_rows, val_rows):
+            src = next(s for s in rec["sources"]
+                       if s["source_id"] == target["source_id"]
+                       and s["revision"] == original_revision)
+            src["source_family"] = "oasst2"
+            src["revision"] = oasst_rev
+            for row in train_rows + val_rows:
+                if row["source_id"] == target["source_id"] and row["revision"] == original_revision:
+                    row["revision"] = oasst_rev
+
+        dst, _ = self._rewrite_mixed_g2("mixed_oasst2_revision", mutate)
+        out = self._fresh_dir("mixed_oasst2_bridge")
+        br = adapter.adapt(dst, out, MIXED_PILOT_CONFIG, verbose=False)
+        oasst = [s for s in br["sources"] if s["source_family"] == "oasst2"]
+        self.assertEqual(len(oasst), 1)
+        self.assertEqual(oasst[0]["revision"], oasst_rev)
+        self.assertEqual(len(oasst[0]["revision"]), 40)
+        self.assertEqual(oasst[0]["artifact_sha256"], sorted(original_artifacts))
+        self.assertNotIn(oasst[0]["revision"], oasst[0]["artifact_sha256"])
+        self.assertTrue(all(len(x) == 64 for x in oasst[0]["artifact_sha256"]))
+
+    def test_mixed_mode_per_source_family_counts_allow_cross_source_families(self):
+        def mutate(rec, train_rows, val_rows):
+            a = next(r for r in train_rows if r["source_id"] == large_pilot.SYN_CV)
+            b = next(r for r in train_rows if r["source_id"] == large_pilot.SYN_UN_SOURCE)
+            self.assertNotEqual(a["family_id"], b["family_id"])
+            b["family_id"] = a["family_id"]
+
+        dst, rec = self._rewrite_mixed_g2("mixed_shared_family", mutate)
+        out = self._fresh_dir("mixed_shared_family_bridge")
+        br = adapter.adapt(dst, out, MIXED_PILOT_CONFIG, verbose=False)
+        reconcile = br["family_reconciliation"]
+        self.assertEqual(reconcile["train_global_groups"],
+                         br["input"]["g2_counts"]["train"]["groups"])
+        self.assertEqual(reconcile["train_source_group_sum"],
+                         sum(s["train_groups"] for s in br["sources"]))
+        self.assertGreater(reconcile["train_source_group_sum"],
+                           reconcile["train_global_groups"])
+        self.assertEqual(reconcile["validation_source_group_sum"],
+                         sum(s["validation_groups"] for s in br["sources"]))
+        # Global dedup may already join families across sources; per-source sums
+        # are intentionally not required to be additive to global groups.
+        self.assertGreaterEqual(reconcile["validation_source_group_sum"],
+                                reconcile["validation_global_groups"])
+        for src in br["sources"]:
+            original = next(x for x in rec["sources"]
+                             if (x["source_id"], x["revision"])
+                             == (src["source_id"], src["revision"]))
+            self.assertEqual(src["train_groups"], original["train"]["groups"])
+            self.assertEqual(src["validation_groups"], original["validation"]["groups"])
+            self.assertTrue(src["source_sha256"])
 
     def test_mixed_mode_deterministic_family_selection(self):
         cfg = json.loads(MIXED_PILOT_CONFIG.read_text(encoding="utf-8"))

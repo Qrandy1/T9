@@ -81,8 +81,8 @@ PARITY_FILE = "parity_probe.json"
 BRIDGE_RECEIPT_FIELDS = {
     "schema_version", "stage", "bridge_version", "status", "profile",
     "config_sha256", "adapter_config", "architecture", "input", "sources",
-    "vocab", "train", "validation", "g2_train_full", "dev_decontamination",
-    "gates", "outputs", "corpus_identity_sha256",
+    "vocab", "train", "validation", "g2_train_full", "family_reconciliation",
+    "dev_decontamination", "gates", "outputs", "corpus_identity_sha256",
 }
 
 OWNER_AUTH_SCHEMA_VERSION = 1

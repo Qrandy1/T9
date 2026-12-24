@@ -72,6 +72,7 @@ MAX_G2_LINE_BYTES = 1_048_576
 MAX_TOKEN_CHARS = 28
 RU_RE = re.compile(RU_WORD + r"\Z")
 EN_RE = re.compile(EN_WORD + r"\Z")
+GIT_REV_RE = re.compile(r"[0-9a-f]{40}\Z")
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}\Z")
 
 G2_RECEIPT_FIELDS = {
@@ -177,6 +178,15 @@ def _is_nonzero_sha(value):
     return is_hex64(value) and value != "0" * 64
 
 
+def _is_nonzero_git_revision(value):
+    return isinstance(value, str) and GIT_REV_RE.fullmatch(value) is not None \
+        and value != "0" * 40
+
+
+def _is_source_revision(value):
+    return _is_nonzero_sha(value) or _is_nonzero_git_revision(value)
+
+
 def _validate_counts_pair(rec, sources, label):
     for split in ("train", "validation"):
         records = sum(s[split]["records"] for s in sources)
@@ -248,8 +258,8 @@ def _validate_mixed_receipt(rec, raw, cfg):
         check(isinstance(src["source_id"], str) and src["source_id"]
               and bool(ID_RE.fullmatch(src["source_id"])),
               "mixed G2 source_id invalid")
-        check(_is_nonzero_sha(src["revision"]),
-              "mixed G2 source revision invalid")
+        check(_is_source_revision(src["revision"]),
+              "mixed G2 source revision must be a 40-hex Git revision or 64-hex SHA-256")
         check(src["source_family"] in MIXED_SOURCE_FAMILY_SET,
               "mixed G2 source_family is not in the documented taxonomy")
         check(_is_nonzero_sha(src["admission_receipt_sha256"]),
@@ -269,6 +279,7 @@ def _validate_mixed_receipt(rec, raw, cfg):
             "artifact_sha256": set(src["artifact_sha256"]),
             "admission_receipt_sha256": src["admission_receipt_sha256"],
             "license_evidence_sha256": src["license_evidence_sha256"],
+            "allow_git_revision": True,
         }
         families_seen.add(src["source_family"])
     check(len(families_seen) >= 2,
@@ -339,6 +350,7 @@ def validate_g2_receipt(raw, cfg):
             "artifact_sha256": None,
             "admission_receipt_sha256": None,
             "license_evidence_sha256": None,
+            "allow_git_revision": False,
         }
 
     _validate_counts_pair(rec, sources, "")
@@ -364,9 +376,13 @@ def _validate_row(row, split, source_index):
     source_key = (row.get("source_id"), row.get("revision"))
     source_info = source_index.get(source_key)
     check(isinstance(row.get("source_id"), str) and row["source_id"]
-          and _is_nonzero_sha(row.get("revision"))
           and source_info is not None,
           "G2 row unknown source/revision")
+    if source_info.get("allow_git_revision"):
+        check(_is_source_revision(row.get("revision")),
+              "G2 row source revision must be a 40-hex Git revision or 64-hex SHA-256")
+    else:
+        check(_is_nonzero_sha(row.get("revision")), "G2 row invalid source revision")
     check(_is_nonzero_sha(row.get("source_sha256")), "G2 row invalid source_sha256")
     if source_info.get("artifact_sha256") is not None:
         check(row["source_sha256"] in source_info["artifact_sha256"],
@@ -419,6 +435,7 @@ def _scan_split(
             lambda: {"records": 0, "lexical_tokens": {"ru": 0, "en": 0, "total": 0}}
         ),
         "source_shas": collections.defaultdict(set),
+        "source_families": collections.defaultdict(set),
         "family_tokens": collections.defaultdict(
             lambda: {"records": 0, "lexical_tokens": {"ru": 0, "en": 0, "total": 0}}
         ),
@@ -454,6 +471,7 @@ def _scan_split(
             stats["declared_families"].add(row["declared_family_id"])
             stats["source_doc_keys"].add((row["source_id"], row["doc_id"]))
             stats["source_shas"][(row["source_id"], row["revision"])].add(row["source_sha256"])
+            stats["source_families"][(row["source_id"], row["revision"])].add(row["family_id"])
             stats["runs"] += len(runs)
 
             row_lang_counts = {"ru": 0, "en": 0}
@@ -585,6 +603,7 @@ def _count_selected_train(path, rec, source_index, selected_families):
         lambda: {"records": 0, "lexical_tokens": {"ru": 0, "en": 0, "total": 0}}
     )
     source_shas = collections.defaultdict(set)
+    source_families = collections.defaultdict(set)
     with native_intake.safe_input(path) as stream:
         while True:
             raw = stream.readline(MAX_G2_LINE_BYTES + 1)
@@ -606,6 +625,7 @@ def _count_selected_train(path, rec, source_index, selected_families):
             runs_count += len(runs)
             key = (row["source_id"], row["revision"])
             source_shas[key].add(row["source_sha256"])
+            source_families[key].add(row["family_id"])
             lc = {"ru": 0, "en": 0}
             for tok in tokens:
                 lang = _token_lang(tok)
@@ -631,6 +651,7 @@ def _count_selected_train(path, rec, source_index, selected_families):
         "en_counts": en_counts,
         "sources": dict(sources),
         "source_shas": source_shas,
+        "source_families": source_families,
     }
 
 
@@ -746,8 +767,12 @@ def _verify_full_source_counts(rec, train_stats, validation_stats):
             and (tr or {"lexical_tokens": {"ru": 0, "en": 0, "total": 0}})["lexical_tokens"]
             == src["train"]["lexical_tokens"]
             and (va or {"lexical_tokens": {"ru": 0, "en": 0, "total": 0}})["lexical_tokens"]
-            == src["validation"]["lexical_tokens"],
-            "G2 actual per-source rows disagree with receipt",
+            == src["validation"]["lexical_tokens"]
+            and len(train_stats["source_families"].get(key, set()))
+            == src["train"]["groups"]
+            and len(validation_stats["source_families"].get(key, set()))
+            == src["validation"]["groups"],
+            "G2 actual per-source rows/family counts disagree with receipt",
         )
 
 
@@ -763,11 +788,15 @@ def _source_receipts(rec, train_stats, validation_stats, source_index):
         tr_tokens = (tr or {"lexical_tokens": {"ru": 0, "en": 0, "total": 0}})["lexical_tokens"]
         va_records = (va or {"records": 0})["records"]
         va_tokens = (va or {"lexical_tokens": {"ru": 0, "en": 0, "total": 0}})["lexical_tokens"]
+        tr_groups = len(train_stats["source_families"].get(key, set()))
+        va_groups = len(validation_stats["source_families"].get(key, set()))
         check(tr_records <= src["train"]["records"]
               and va_records == src["validation"]["records"]
               and all(tr_tokens[k] <= src["train"]["lexical_tokens"][k] for k in ("ru", "en", "total"))
-              and va_tokens == src["validation"]["lexical_tokens"],
-              "G2 actual per-source rows disagree with receipt")
+              and va_tokens == src["validation"]["lexical_tokens"]
+              and tr_groups <= src["train"]["groups"]
+              and va_groups == src["validation"]["groups"],
+              "G2 actual per-source rows/family counts disagree with receipt")
         artifact_shas = info.get("artifact_sha256")
         out.append({
             "source_id": src["source_id"],
@@ -777,8 +806,10 @@ def _source_receipts(rec, train_stats, validation_stats, source_index):
             "license_evidence_sha256": info.get("license_evidence_sha256"),
             "artifact_sha256": sorted(artifact_shas) if artifact_shas is not None else None,
             "train_records": tr_records,
+            "train_groups": tr_groups,
             "train_lexical_tokens": tr_tokens,
             "validation_records": va_records,
+            "validation_groups": va_groups,
             "validation_lexical_tokens": va_tokens,
             "source_sha256": sorted(
                 set(train_stats["source_shas"].get(key, set()))
@@ -885,6 +916,7 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
                 "en_counts": selected_count["en_counts"],
                 "sources": selected_count["sources"],
                 "source_shas": selected_count["source_shas"],
+                "source_families": selected_count["source_families"],
                 "families": set(selected_families),
                 "family_tokens": {
                     k: v for k, v in train_stats["family_tokens"].items()
@@ -1085,6 +1117,22 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
                         "role": "eval_only_never_vocab_or_freq",
                     },
                     "g2_train_full": g2_train_full_out,
+                    "family_reconciliation": {
+                        "train_source_group_sum": sum(
+                            len(train_effective["source_families"].get(
+                                (s["source_id"], s["revision"]), set()))
+                            for s in rec["sources"]
+                        ),
+                        "train_global_groups": len(train_effective["families"]),
+                        "validation_source_group_sum": sum(
+                            len(validation_stats["source_families"].get(
+                                (s["source_id"], s["revision"]), set()))
+                            for s in rec["sources"]
+                        ),
+                        "validation_global_groups": len(validation_stats["families"]),
+                        "note": "per-source groups count distinct global family_id per source; "
+                                "families may span sources, so sums can exceed global groups",
+                    },
                     "dev_decontamination": {
                         "method": "train_neural_lm.load_benchmark_decontam_sets",
                         "filter_hash": filter_hash,

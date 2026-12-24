@@ -84,11 +84,11 @@ mode = "mixed-approved-clean-corpus-v1"
 ```json
 {
   "source_id": "<id источника>",
-  "revision": "<64 lowercase hex, точная ревизия источника>",
+  "revision": "<40 или 64 lowercase hex: точная ревизия источника как есть>",
   "source_family": "unpc",
   "admission_receipt_sha256": "<sha256 отдельного admission receipt источника>",
   "license_evidence_sha256": "<sha256 license evidence источника>",
-  "artifact_sha256": ["<sha256 допущенного artifact того же источника>"],
+  "artifact_sha256": ["<64-hex sha256 допущенного artifact того же источника>"],
   "train": {
     "records": 0,
     "groups": 0,
@@ -105,10 +105,12 @@ mode = "mixed-approved-clean-corpus-v1"
 - `source_family` берётся только из таксономии:
   `tatoeba_cc0`, `tatoeba_attributed_originals`, `common_voice_ru`, `oasst2`, `unpc`.
   Наличие строки в таксономии **не означает разрешение**; каждый источник должен иметь собственный `admission_receipt_sha256` и `license_evidence_sha256`, а итоговое обучение дополнительно требует owner authorization.
+- `revision` — точная ревизия источника **без подмены и без дополнения нулями**: допускаются 40-hex Git revision (например, фактическая ревизия OASST2 `179dd21fc55192153d94adb0e0ce8f69e222bf75`) или 64-hex SHA-256. Исходная строка `revision` сохраняется в `sources` и в `bridge_receipt.json` как есть. Для OASST2 нельзя заменять её на SHA-256 артефакта или придумывать другую ревизию.
+- `artifact_sha256` — непустой уникальный список **64-hex SHA-256** допущенных артефактов источника; `source_sha256` любого документа этого источника обязан входить в этот список. Git revision (40 hex) никогда не подставляется вместо artifact SHA-256.
 - `(source_id, revision)` должны быть уникальны. В `sources` должно быть минимум два разных `source_family`, иначе режим не считается смешанным и G4 отказывает.
-- `artifact_sha256` — непустой уникальный список SHA-256 артефактов источника; `source_sha256` любого документа этого источника обязан входить в этот список.
-- Суммы `train`/`validation` по всем sources обязаны совпадать с `counts`.
-- Фактическое соотношение источников G4 не задаёт и не переписывает: оно берётся из G2 и фиксируется в `bridge_receipt.json` (`sources` с семействами, admission/license/artifact hashes и train/validation counts). Квот по источникам G4 не вводит.
+- `groups` в каждом `sources[].train` / `sources[].validation` — число различных **глобальных** `family_id`, которые встречаются в keep-строках данного источника в этом сплите. При глобальном dedup одна семья может объединять документы нескольких источников: тогда она считается один раз в каждом затронутом источнике. Поэтому `sum(sources[].train.groups)` может быть больше `counts.train.groups`; оба значения проверяются отдельно, и оба должны быть точными.
+- Суммы `train`/`validation` по всем sources обязаны совпадать с `counts` по records и lexical_tokens; `counts.<split>.records` совпадает с числом строк, `counts.<split>.groups` — с числом различных глобальных `family_id` в строках сплита.
+- Фактическое соотношение источников G4 не задаёт и не переписывает: оно берётся из G2 и фиксируется в `bridge_receipt.json` (`sources` с семействами, admission/license/artifact hashes, train/validation counts и per-source `train_groups`/`validation_groups`). Квот по источникам G4 не вводит.
 
 ## 3. Формат строк `train.jsonl` / `validation.jsonl`
 
@@ -117,7 +119,7 @@ mode = "mixed-approved-clean-corpus-v1"
 ```json
 {
   "source_id": "<из sources>",
-  "revision": "<из sources>",
+  "revision": "<точно совпадает с revision выбранного источника: 40 или 64 lowercase hex>",
   "doc_id": "<стабильный id документа>",
   "declared_family_id": "<объявленное семейство>",
   "family_id": "<компонента family после dedup>",
@@ -134,6 +136,7 @@ mode = "mixed-approved-clean-corpus-v1"
 - Токены: `[а-я]+(?:-[а-я]+)*` или `[a-z]+(?:[-'][a-z]+)*`, длина `1..28`, уже NFC/lowercase/ё→е (как после `process.normalize`).
 - `token_runs` — непустой список непустых списков; развёртка обязана точно совпасть с `tokens`. Границы run сохраняются: G4 вставляет `<bos>` перед каждым run.
 - `doc_id`, `declared_family_id`, `family_id` удовлетворяют `[A-Za-z0-9][A-Za-z0-9._:-]{0,255}`.
+- `revision` строки обязан быть одним из `(source_id, revision)` из `sources`, а `source_sha256` — входить в `artifact_sha256` этого источника; исходная `revision` (включая 40-hex OASST2) не меняется.
 - `train` и `validation` должны быть разделены по `family_id`, `declared_family_id`, `(source_id, doc_id)` и хэшу точной последовательности токенов.
 - G4 не допускает совпадений 5-грамм и точных коротких примеров с DEV/holdout. Закрытый `RELEASE_TEST` не читается.
 - Валидация используется только для оценки/аудита и **никогда** для построения vocab или частот; vocab и частоты строятся только по выбранным train-документам.
@@ -152,6 +155,7 @@ python -B research/training/g2_to_v2_adapter.py \
 - Проверяет receipt/файлы/строки/источники/DEV-деконтаминацию.
 - Строит vocab только по train (сначала RU ID, затем EN ID; `special_count=5`), с ограничениями caps профиля (`38000` RU / `21995` EN).
 - Для профилей с `train_selection_policy="deterministic_whole_family"` при превышении лимита языков отбирает целые `family_id` в порядке SHA-256(`"t9-g4-train-select-v1\0<seed>\0<family>"`), без квот по источникам. Отброшенные семейства не переносятся в validation. В receipt пишется `train.selection` (`source_quotas_applied: false`).
+- В `bridge_receipt.json` сохраняет исходные `source_id`, `revision` (включая 40-hex Git revision), `source_family`, `admission_receipt_sha256`, `license_evidence_sha256`, `artifact_sha256`, `source_sha256` и per-source `train_groups`/`validation_groups`. В `family_reconciliation` отдельно фиксируются сумма per-source groups и число глобальных семейств: при пересечении семейств между источниками сумма может быть больше глобального значения.
 - Пишет вне Git: `vocab.json`, `train.npz`, `validation.npz`, `bridge_receipt.json`.
 
 ## 5. Обязательные проверки G2 перед передачей
