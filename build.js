@@ -118,11 +118,13 @@ function renderBundle(outFile) {
   const source = chunks.join('\n') + '\n';
   if (outFile !== 'content.js') return header + '\n' + source;
 
-  // This script is parsed in every matching frame. Preserve names and syntax
-  // for diagnostics, with line breaks for readable browser stack traces.
+  // This script is parsed in every matching frame. Compact syntax without
+  // mangling identifiers; keep line breaks and readable sources for diagnostics.
   const {code} = require('esbuild').transformSync(source, {
     sourcefile: outFile,
     minifyWhitespace: true,
+    minifySyntax: true,
+    minifyIdentifiers: false,
     treeShaking: false,
     charset: 'utf8',
     legalComments: 'inline',

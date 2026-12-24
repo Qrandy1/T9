@@ -47,7 +47,13 @@ const S = schemaCtx.T9_SETTINGS;
 const SETTING_KEYS = [...S.SETTING_KEYS];
 
 // Strip fallback DEFAULT_SETTINGS definitions in content.js/background.js before auditing real usage
-const ctRuntimeOnly = sources['content.js'].replace(/\bconst\s+DEFAULT_SETTINGS\s*=[^;]*?\}\s*;/, '');
+// esbuild syntax compaction can merge preceding const declarations.
+// Match only the exact DEFAULT_SETTINGS conditional initializer, not
+// adjacent declarations or actual runtime uses.
+const fallbackDefinition = /(?:\bconst\s+|,)\s*DEFAULT_SETTINGS\s*=\s*SETTINGS_MOD\s*\?\s*SETTINGS_MOD\.DEFAULT_SETTINGS\s*:\s*\{[^;]*?\}\s*;/g;
+const fallbackMatches = [...sources['content.js'].matchAll(fallbackDefinition)];
+assert.equal(fallbackMatches.length, 1, 'Exactly one DEFAULT_SETTINGS fallback must be identified');
+const ctRuntimeOnly = sources['content.js'].replace(fallbackDefinition, '');
 assert.notEqual(ctRuntimeOnly.length, sources['content.js'].length, 'DEFAULT_SETTINGS fallback must be excluded from usage checks');
 const bgRuntimeOnly = sources['background.js'] + '\n' + sources['engine.js'];
 const unusedInRuntime = [];
