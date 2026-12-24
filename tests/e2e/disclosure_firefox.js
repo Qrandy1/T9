@@ -10,7 +10,9 @@ const assert = require('node:assert/strict');
 async function launch(profile) {
   const child = spawn(process.env.T9_FIREFOX_ESR_PATH || firefox.executablePath(),
     ['-headless','-no-remote','-profile',profile,'--remote-debugging-port=0','about:blank'],
-    {stdio:['ignore','ignore','pipe']});
+    // Firefox 162 requires explicit driver access to the disposable
+    // moz-extension options tab. Never use a user's browser profile.
+    {env:{...process.env,MOZ_REMOTE_ALLOW_SYSTEM_ACCESS:'1'},stdio:['ignore','ignore','pipe']});
   let ws, serial = 0;
   const exited = once(child, 'exit');
   async function send(method, params = {}) {

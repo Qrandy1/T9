@@ -10,9 +10,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
-const net = require('node:net');
 const { once } = require('node:events');
-const { firefox, chromium } = require('playwright');
+const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..');
 const MARKER = 'zzprivacycanaryexample';
@@ -205,30 +204,6 @@ async function serverFixture() {
     }, close() { server.close(); server6?.close(); } };
 }
 
-async function launchFirefox(dir, profile) {
-  const listener = net.createServer().listen(0, '127.0.0.1');
-  await once(listener, 'listening');
-  const port = listener.address().port; await new Promise(resolve => listener.close(resolve));
-  const context = await firefox.launchPersistentContext(profile, { args: ['--remote-debugging-port=' + port] });
-  const ws = new WebSocket('ws://127.0.0.1:' + port + '/session');
-  try {
-    await once(ws, 'open');
-    async function send(id, method, params) {
-      ws.send(JSON.stringify({id, method, params}));
-      for (;;) {
-        const [message] = await once(ws, 'message', { signal: AbortSignal.timeout(15000) });
-        const reply = JSON.parse(message.data);
-        if (reply.id !== id) continue;
-        assert.equal(reply.type, 'success', message.data); return reply;
-      }
-    }
-    await send(1, 'session.new', {capabilities:{}});
-    await send(2, 'webExtension.install', {extensionData:{type:'path',path:dir}});
-    return context;
-  } catch (e) { await context.close(); throw e; }
-  finally { ws.close(); }
-}
-
 async function launchChromium(dir, profile) {
   return chromium.launchPersistentContext(profile, { headless: false,
     args: ['--headless=new', '--disable-extensions-except=' + dir, '--load-extension=' + dir,
@@ -405,8 +380,8 @@ async function main() {
         else throw Error('Unsupported test command');}catch(e){error=String(e)}
         await fetch(controlBase+'/control-result',{method:'POST',body:JSON.stringify({id:cmd.id,ok:!error,value,error})});}}
         catch(_){} await new Promise(resolve=>setTimeout(resolve,150));}})();\n`);
-    context = browserName === 'firefox' ? await launchFirefox(dir,profile) : await launchChromium(dir,profile);
-    await require('./consent_fixture').consent(context, context.serviceWorkers()[0]);
+    context = browserName === 'firefox' ? await require('./firefox').launchFirefox(dir,{profile,fresh:baseline}) : await launchChromium(dir,profile);
+    if (browserName === 'chrome' && !baseline) await require('./consent_fixture').consent(context, context.serviceWorkers()[0]);
     await context.addInitScript(installHostProbe,{marker:MARKER,tail:TAIL,hostId:HOST_ID});
     const seeded = await Promise.race([server.seed, new Promise((_,reject)=>setTimeout(()=>reject(Error('Synthetic seed timed out')),45000).unref())]);
     assert(seeded.ok && seeded.suggestions.includes(MARKER), `Engine marker precondition failed: ${JSON.stringify(seeded)}`);

@@ -15,6 +15,7 @@ async function launchFirefox(path, {fresh = false, profile = ''} = {}) {
   const {port} = listener.address();
   listener.close();
   const context = await firefox.launchPersistentContext(profile, {
+    env: {...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS:'1'},
     args: ['--remote-debugging-port=' + port]
   });
   try {
@@ -26,11 +27,39 @@ async function launchFirefox(path, {fresh = false, profile = ''} = {}) {
         const [message] = await once(ws, 'message', {signal: AbortSignal.timeout(15000)});
         const reply = JSON.parse(message.data);
         if (reply.type !== 'success') throw new Error(message.data);
+        return reply.result;
       }
       await send(1, 'session.new', {capabilities: {}});
       await send(2, 'webExtension.install', {extensionData: {type: 'path', path}});
+      if (!fresh) {
+        // Juggler may omit extension tabs from context.pages(). Use the
+        // install session to operate the actual extension UI instead.
+        let id = 2, clicked = false;
+        for (let attempt=0; attempt<150; attempt++) {
+          await new Promise(resolve=>setTimeout(resolve,100));
+          const {contexts} = await send(++id,'browsingContext.getTree',{});
+          const tab = contexts.find(p=>/^moz-extension:.*\/options\.html#disclosure$/.test(p.url));
+          if (!tab) continue;
+          const target = {context:tab.context};
+          const result = await send(++id,'script.evaluate',{target,awaitPromise:true,expression:clicked
+            ? `browser.runtime.sendMessage({type:'T9_DISCLOSURE_STATE'}).then(s=>
+                s.mode==='personal' && s.active && s.page && s.privateWindows)`
+            : `(()=>{
+                if(!document.querySelector('#disclosure-basic:enabled')) return false;
+                document.querySelector('#disclosure-context').click();
+                document.querySelector('#disclosure-incognito').click();
+                document.querySelector('#disclosure-personal').click();
+                return true;
+              })()`});
+          if (result.exceptionDetails) throw Error(result.exceptionDetails.text);
+          if (!result.result.value) continue;
+          if (!clicked) { clicked=true; continue; }
+          await send(++id,'browsingContext.close',target);
+          return context;
+        }
+        throw Error('Firefox disclosure not confirmed');
+      }
     } finally { ws.close(); }
-    if (!fresh) await require('./consent_fixture').consent(context);
     return context;
   } catch (error) {
     await context.close();

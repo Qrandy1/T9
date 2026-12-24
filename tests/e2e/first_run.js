@@ -23,7 +23,18 @@ function probe() {
   const send = chrome.runtime.sendMessage.bind(chrome.runtime);
   chrome.runtime.sendMessage = (m,...args) => {
     if (m.type !== 'T9_DISCLOSURE_STATE') data.editorMessages++;
-    if (m.type === 'T9_QUERY') data.queries++;
+    if (m.type === 'T9_QUERY') {
+      data.queries++;
+      if (data.delay === '1') {
+        return send(m, result => {
+          if (result?.ok) data.held = '1';
+          document.addEventListener('release-response', () => {
+            data.released = '1';
+            args[0](result);
+          }, {once:true});
+        });
+      }
+    }
     return send(m,...args);
   };
   send({type:'T9_DISCLOSURE_CHOOSE',mode:'personal',page:true,privateWindows:true,expected:''},
@@ -215,9 +226,18 @@ async function run() {
     await exercise(two,'zzpersonalword ');
     await until(async()=>!!(await read(ui)).userDict?.zzpersonalword,'real learning');
     await exercise(one,'прог');
-    console.log('Second tab before withdrawal',await evaluate(other,()=>document.getElementById('disclosure-status').textContent));
+    await evaluate(one,()=>{document.documentElement.dataset.delay='1';});
+    await exercise(one,'zzpers');
+    await until(()=>evaluate(one,()=>document.documentElement.dataset.held==='1'),'held query');
     await choose(other,'later');
     await wait(450);
+    await evaluate(one,()=>{
+      document.documentElement.dataset.delay='0';
+      document.dispatchEvent(new Event('release-response'));
+    });
+    await wait(300);
+    assert(await evaluate(one,()=>document.documentElement.dataset.released==='1' &&
+      !document.getElementById('ru-t9-extension-host')?.shadowRoot?.querySelector('.is-open')));
     await negative(one);
     await negative(two);
     assert((await read(ui)).userDict.zzpersonalword);
@@ -251,12 +271,12 @@ async function run() {
     await driver.close();
     // Firefox BiDi forbids direct navigation to extension URLs. Open
     // options from the test copy itself only on this second installation.
-    fs.appendFileSync(path.join(dir,'background.js'),"\nchrome.runtime.onInstalled.addListener(()=>chrome.tabs.create({url:chrome.runtime.getURL('options.html')}));");
+    if (firefox) fs.appendFileSync(path.join(dir,'background.js'),"\nchrome.runtime.onInstalled.addListener(()=>chrome.tabs.create({url:chrome.runtime.getURL('options.html')}));");
     driver=await launch(profile,dir);
     const restarted=await openEditor();
     await exercise(restarted,'прог');
     await until(async()=> (await counts(restarted))[2]>0,'authorized after browser restart');
-    const options=(await until(async()=> (await driver.pages()).find(p=>p.url.endsWith('/options.html')), 'restart options')).context;
+    const options=firefox ? (await until(async()=> (await driver.pages()).find(p=>p.url.endsWith('/options.html')), 'restart options')).context : await driver.open(first.url.split('#')[0]);
     assert.equal((await state(options)).expected,persisted);
     console.log('PASS same profile browser restart');
   } finally {

@@ -454,6 +454,11 @@ async function testC2BackupTwoCleanProfilesAndRestart({ baseUrl, chromeExtDir, h
     assert.ok(stBAfterRestart.userDict && stBAfterRestart.userDict.myword42, 'C2 Profile B restart: myword42 persisted');
     assert.equal(stBAfterRestart.userBoostTimestamps.sandwich, boostTsA, 'C2 Profile B restart: boostTs persisted');
 
+    // Import and restart cannot authorize Profile B. Check its closed
+    // state, then exercise the live-suggestion contract after a real choice.
+    const receipt = await getStorage(sessB.serviceWorker, ['privacyDisclosureCommit']);
+    assert(!receipt.privacyDisclosureCommit);
+    await require('./consent_fixture').consent(sessB.context, sessB.serviceWorker);
     // Verify live suggestion for imported myword42 after restart
     const pageB = await sessB.context.newPage();
     await pageB.goto(`${baseUrl}/textarea.html`, { waitUntil: 'domcontentloaded' });

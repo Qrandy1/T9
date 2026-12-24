@@ -132,9 +132,17 @@ async function firefoxProfile(baseUrl, privateMode, tmp, run) {
     }
     const session = await send('session.new',{capabilities:{}});
     console.log('Firefox',session.capabilities.browserVersion,{privateMode});
+    const {context} = (await send('browsingContext.getTree',{})).contexts[0];
     await send('webExtension.install',{extensionData:{type:'path',path:dir}});
     const tree = () => send('browsingContext.getTree',{});
-    const {context} = (await tree()).contexts[0];
+    if (!privateMode) {
+      // Avoid navigating while the install UI is taking focus.
+      for (let n=0;n<100;n++) {
+        const tab=(await tree()).contexts.find(t=>t.url.endsWith('/options.html#disclosure'));
+        if (tab) { await send('browsingContext.close',{context:tab.context}); break; }
+        await wait(100);
+      }
+    }
     async function evaluate(expression, id=context) {
       const reply = await send('script.evaluate',{target:{context:id},expression:'JSON.stringify('+expression+')',awaitPromise:true});
       assert(!reply.exceptionDetails,reply.exceptionDetails?.text);
