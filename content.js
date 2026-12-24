@@ -2445,13 +2445,15 @@ isSnippet:Boolean(isSnippet),start:wordInfo.start,endWithTrigger:wordInfo.start+
 {logId,actionId,snippetMetricId,reason:effectiveReason,kind:"contenteditable",el:target.el,originalWord:wordInfo.prefix,replacedWord:replacement,
 prevWord:wordInfo.prevWord||null,triggerChar,isSnippet:Boolean(isSnippet)}}function applyAutocorrectNow(target,wordInfo,replacement,triggerChar,isSnippet,reason){
 latestRequestId+=1;if(reason!=="layout")layoutEpoch+=1;latestAutocorrectRequestId+=1;pendingAutoTrigger=null;lastAcceptedSuggestion=null;ignoreScrollUntil=
-performance.now()+80;const textWithTrigger=replacement+triggerChar;if(target.kind==="input"){if(!replaceInputFieldText(target.el,textWithTrigger,
-wordInfo.start,wordInfo.end))return false}else{if(!replaceContentEditableText(target.el,wordInfo.wordRange,textWithTrigger))return false}if(isSnippet){
-excludeSpeedEdit(target,countChars(textWithTrigger)-countChars(wordInfo.prefix))}else{const manual=countChars(triggerChar);recordSpeed(target,
-manual,manual+countChars(replacement)-countChars(wordInfo.prefix))}if(!isSnippet&&!isSensitiveField(target.el)){recordSessionTopicWord(replacement,
-target)}const canTrack=Boolean(target&&target.el&&!isSensitiveField(target.el));const logId=!isSnippet&&canTrack?`ac-${Date.now()}-${++autocorrectLogSeq}`:
-null;const actionId=logId||(!isSnippet?`ac-${Date.now()}-${++autocorrectLogSeq}`:null);if(!isSnippet&&settings.learningEnabled){sendBackgroundMessage(
-{type:"T9_COMMIT_WORD",actionId,word:replacement,prevWord:wordInfo.prevWord||null,prev2Word:wordInfo.prev2Word||null,learningEnabled:settings.
+performance.now()+80;const textWithTrigger=replacement+triggerChar;if(target.kind==="input"){const{el}=target,{start,end}=wordInfo,v=el.value;
+if(!replaceInputFieldText(el,textWithTrigger,start,end)){lastAutocorrect=null;hidePopup(true);if(el.value===v){try{el.setSelectionRange(end,
+end)}catch{}return false}const at=el.selectionStart;return!!triggerChar&&at===el.selectionEnd&&at>start&&el.value.startsWith(v.slice(0,start))&&
+el.value.slice(at-triggerChar.length)===triggerChar+v.slice(end)}}else{if(!replaceContentEditableText(target.el,wordInfo.wordRange,textWithTrigger))
+return false}if(isSnippet){excludeSpeedEdit(target,countChars(textWithTrigger)-countChars(wordInfo.prefix))}else{const manual=countChars(triggerChar);
+recordSpeed(target,manual,manual+countChars(replacement)-countChars(wordInfo.prefix))}if(!isSnippet&&!isSensitiveField(target.el)){recordSessionTopicWord(
+replacement,target)}const canTrack=Boolean(target&&target.el&&!isSensitiveField(target.el));const logId=!isSnippet&&canTrack?`ac-${Date.now()}\
+-${++autocorrectLogSeq}`:null;const actionId=logId||(!isSnippet?`ac-${Date.now()}-${++autocorrectLogSeq}`:null);if(!isSnippet&&settings.learningEnabled){
+sendBackgroundMessage({type:"T9_COMMIT_WORD",actionId,word:replacement,prevWord:wordInfo.prevWord||null,prev2Word:wordInfo.prev2Word||null,learningEnabled:settings.
 learningEnabled,autoLearnThreshold:settings.autoLearnThreshold},()=>{})}debugLog(isSnippet?"Раскрыт сниппет":"Автозамена");
 recordLastAutocorrect(target,wordInfo,replacement,triggerChar,isSnippet,reason,{logId,actionId});dismissedSignature=null;undoneSignature=null;
 hidePopup(true);showAutocorrectToast(target,wordInfo.prefix,replacement,isSnippet);if(!isSnippet&&triggerChar===" "&&settings.showSuggestions&&

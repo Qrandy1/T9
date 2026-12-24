@@ -148,7 +148,22 @@
     const textWithTrigger = replacement + triggerChar;
 
     if (target.kind === 'input') {
-      if (!replaceInputFieldText(target.el, textWithTrigger, wordInfo.start, wordInfo.end)) return false;
+      const {el} = target, {start, end} = wordInfo, v = el.value;
+      if (!replaceInputFieldText(el, textWithTrigger, start, end)) {
+        lastAutocorrect = null;
+        hidePopup(true);
+        if (el.value === v) {
+          try { el.setSelectionRange(end, end); } catch {}
+          return false;
+        }
+        // A formatter may retain the trigger without an exact correction.
+        // Consume only a proven delimiter in the original edit span; do not
+        // claim an exact correction in learning, undo history or metrics.
+        const at = el.selectionStart;
+        return !!triggerChar && at === el.selectionEnd && at > start &&
+          el.value.startsWith(v.slice(0, start)) &&
+          el.value.slice(at - triggerChar.length) === triggerChar + v.slice(end);
+      }
     } else {
       if (!replaceContentEditableText(target.el, wordInfo.wordRange, textWithTrigger)) return false;
     }
