@@ -1,0 +1,307 @@
+{
+  "device": "cuda",
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "checks": {
+    "loss_fp32": {
+      "device": "cuda",
+      "amp": false,
+      "loss_ref": {
+        "total": 7.711487770080566,
+        "global": 11.091181755065918,
+        "prefix": 3.5807507038116455
+      },
+      "loss_lean": {
+        "total": 7.711488723754883,
+        "global": 11.09118366241455,
+        "prefix": 3.5807507038116455
+      },
+      "loss_diff": {
+        "total": {
+          "abs": 9.5367431640625e-07,
+          "rel": 1.2366930284274916e-07
+        },
+        "global": {
+          "abs": 1.9073486328125e-06,
+          "rel": 1.7196982926921334e-07
+        },
+        "prefix": {
+          "abs": 0.0,
+          "rel": 0.0
+        }
+      },
+      "grad_diff": {
+        "q": {
+          "max_abs": 2.3283064365386963e-10,
+          "rel_max": 1.6591402534303556e-07,
+          "rel_l2": 6.525590281632103e-08,
+          "cosine": 1.0,
+          "allclose_1e-4": true,
+          "allclose_1e-3": true
+        },
+        "emb": {
+          "max_abs": 9.313225746154785e-10,
+          "rel_max": 9.893976151559885e-08,
+          "rel_l2": 5.997759843471624e-08,
+          "cosine": 1.0,
+          "allclose_1e-4": true,
+          "allclose_1e-3": true
+        },
+        "vocab_bias": {
+          "max_abs": 4.656612873077393e-10,
+          "rel_max": 1.0141253462984527e-07,
+          "rel_l2": 5.805116510519541e-08,
+          "cosine": 1.0000001192092896,
+          "allclose_1e-4": true,
+          "allclose_1e-3": true
+        }
+      },
+      "pass": true
+    },
+    "loss_amp_fp16": {
+      "device": "cuda",
+      "amp": true,
+      "loss_ref": {
+        "total": 7.711499214172363,
+        "global": 11.091195106506348,
+        "prefix": 3.5807602405548096
+      },
+      "loss_lean": {
+        "total": 7.7114996910095215,
+        "global": 11.091196060180664,
+        "prefix": 3.5807602405548096
+      },
+      "loss_diff": {
+        "total": {
+          "abs": 4.76837158203125e-07,
+          "rel": 6.183455965693197e-08
+        },
+        "global": {
+          "abs": 9.5367431640625e-07,
+          "rel": 8.598481112705365e-08
+        },
+        "prefix": {
+          "abs": 0.0,
+          "rel": 0.0
+        }
+      },
+      "grad_diff": {
+        "q": {
+          "max_abs": 2.384185791015625e-07,
+          "rel_max": 0.00016983695652173913,
+          "rel_l2": 6.069539814112488e-06,
+          "cosine": 1.0,
+          "allclose_1e-4": true,
+          "allclose_1e-3": true
+        },
+        "emb": {
+          "max_abs": 1.1920928955078125e-07,
+          "rel_max": 1.2672343876723439e-05,
+          "rel_l2": 2.056770011705308e-06,
+          "cosine": 0.9999999403953552,
+          "allclose_1e-4": true,
+          "allclose_1e-3": true
+        },
+        "vocab_bias": {
+          "max_abs": 4.656612873077393e-10,
+          "rel_max": 1.0141238036254724e-07,
+          "rel_l2": 5.855951071639555e-08,
+          "cosine": 1.0,
+          "allclose_1e-4": true,
+          "allclose_1e-3": true
+        }
+      },
+      "pass": true
+    },
+    "optimizer_step_fp32": {
+      "device": "cuda",
+      "amp": false,
+      "qat": false,
+      "steps": 2,
+      "batch_size": 8,
+      "losses": [
+        {
+          "step": 1,
+          "ref": [
+            7.691244125366211,
+            11.070696830749512,
+            3.5608022212982178
+          ],
+          "lean": [
+            7.691244125366211,
+            11.070695877075195,
+            3.5608022212982178
+          ]
+        },
+        {
+          "step": 2,
+          "ref": [
+            6.4059367179870605,
+            9.761631965637207,
+            2.3045310974121094
+          ],
+          "lean": [
+            6.405937194824219,
+            9.761632919311523,
+            2.3045310974121094
+          ]
+        }
+      ],
+      "params_total": 56,
+      "params_changed": 56,
+      "all_params_finite": true,
+      "max_param_abs_diff": 3.372877836227417e-05,
+      "max_ema_abs_diff": 3.219395875930786e-05,
+      "max_optimizer_exp_avg_diff": 8.242204785346985e-08,
+      "worst_param": "layers.1.w2.weight",
+      "tolerance": 5e-05,
+      "pass": true
+    },
+    "optimizer_step_amp": {
+      "device": "cuda",
+      "amp": true,
+      "qat": false,
+      "steps": 2,
+      "batch_size": 8,
+      "losses": [
+        {
+          "step": 1,
+          "ref": [
+            7.6935811042785645,
+            11.072563171386719,
+            3.563713788986206
+          ],
+          "lean": [
+            7.693581581115723,
+            11.072564125061035,
+            3.563713788986206
+          ]
+        },
+        {
+          "step": 2,
+          "ref": [
+            6.403745651245117,
+            9.7596435546875,
+            2.3020920753479004
+          ],
+          "lean": [
+            6.403752326965332,
+            9.759645462036133,
+            2.302104949951172
+          ]
+        }
+      ],
+      "params_total": 56,
+      "params_changed": 56,
+      "all_params_finite": true,
+      "max_param_abs_diff": 0.005959738045930862,
+      "max_ema_abs_diff": 0.005688458681106567,
+      "max_optimizer_exp_avg_diff": 3.280583769083023e-05,
+      "worst_param": "w_in.weight",
+      "tolerance": 0.02,
+      "pass": true
+    },
+    "optimizer_step_amp_qat": {
+      "device": "cuda",
+      "amp": true,
+      "qat": true,
+      "steps": 1,
+      "batch_size": 8,
+      "losses": [
+        {
+          "step": 1,
+          "ref": [
+            7.694585800170898,
+            11.073546409606934,
+            3.564744472503662
+          ],
+          "lean": [
+            7.69458532333374,
+            11.073545455932617,
+            3.564744472503662
+          ]
+        }
+      ],
+      "params_total": 56,
+      "params_changed": 56,
+      "all_params_finite": true,
+      "max_param_abs_diff": 0.005861761048436165,
+      "max_ema_abs_diff": 0.004795987159013748,
+      "max_optimizer_exp_avg_diff": 6.103888154029846e-06,
+      "worst_param": "emb.weight",
+      "tolerance": 0.02,
+      "pass": true
+    },
+    "prefetch_equivalence": {
+      "device": "cpu",
+      "batches": 6,
+      "n_batches_match": true,
+      "checks": [
+        {
+          "batch": 0,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        },
+        {
+          "batch": 1,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        },
+        {
+          "batch": 2,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        },
+        {
+          "batch": 3,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        },
+        {
+          "batch": 4,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        },
+        {
+          "batch": 5,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        }
+      ],
+      "pass": true
+    }
+  },
+  "all_pass": true,
+  "elapsed_s": 12.831
+}

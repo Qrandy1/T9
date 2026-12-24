@@ -1,0 +1,97 @@
+{
+  "schema": "t9.v2-loader-bench.v1",
+  "created_utc": "2026-12-24T19:48:20Z",
+  "device": "cuda",
+  "torch": "2.14.1+cu130",
+  "cpu_batch_ms": {
+    "64": {
+      "sequential_batch_ms": 0.54,
+      "sequential_median_ms": 0.542,
+      "iter_prefetched_avg_ms": 2.036,
+      "nominal_tokens_per_s_builder": 3775811.2,
+      "dataloader_workers2_ms": 0.604,
+      "dataloader_workers2_median_ms": 0.533
+    },
+    "128": {
+      "sequential_batch_ms": 2.008,
+      "sequential_median_ms": 1.981,
+      "iter_prefetched_avg_ms": 2.855,
+      "nominal_tokens_per_s_builder": 2068060.2,
+      "dataloader_workers2_ms": 2.707,
+      "dataloader_workers2_median_ms": 1.09
+    },
+    "256": {
+      "sequential_batch_ms": 2.383,
+      "sequential_median_ms": 2.177,
+      "iter_prefetched_avg_ms": 4.687,
+      "nominal_tokens_per_s_builder": 3763495.2,
+      "dataloader_workers2_ms": 2.872,
+      "dataloader_workers2_median_ms": 0.474
+    },
+    "512": {
+      "sequential_batch_ms": 8.681,
+      "sequential_median_ms": 8.897,
+      "iter_prefetched_avg_ms": 8.557,
+      "nominal_tokens_per_s_builder": 1841467.9,
+      "dataloader_workers2_ms": 5.085,
+      "dataloader_workers2_median_ms": 0.639
+    }
+  },
+  "h2d": {
+    "64": {
+      "pageable_h2d_ms": 0.1349,
+      "pinned_async_h2d_ms": 0.053,
+      "bytes_per_batch": 36928
+    },
+    "128": {
+      "pageable_h2d_ms": 0.0937,
+      "pinned_async_h2d_ms": 0.0484,
+      "bytes_per_batch": 73856
+    },
+    "256": {
+      "pageable_h2d_ms": 0.1305,
+      "pinned_async_h2d_ms": 0.0536,
+      "bytes_per_batch": 147712
+    },
+    "512": {
+      "pageable_h2d_ms": 0.1569,
+      "pinned_async_h2d_ms": 0.0727,
+      "bytes_per_batch": 295424
+    }
+  },
+  "gpu_e2e": {
+    "baseline_pageable": {
+      "batch_size": 256,
+      "amp": false,
+      "steps": 8,
+      "warmup": 2,
+      "batch_wait_ms_mean": 0.0426,
+      "wall_ms_per_step_mean": 112.711,
+      "nominal_tokens_per_s": 72681.3,
+      "valid_targets_per_s": 63099.3,
+      "peak_allocated_mb": 889.53,
+      "peak_reserved_mb": 1332.0,
+      "loss_last": 86.63795
+    },
+    "pinned_prefetch": {
+      "batch_size": 256,
+      "amp": false,
+      "steps": 8,
+      "warmup": 2,
+      "batch_wait_ms_mean": 0.2733,
+      "wall_ms_per_step_mean": 115.534,
+      "nominal_tokens_per_s": 70905.7,
+      "valid_targets_per_s": 61557.8,
+      "peak_allocated_mb": 889.53,
+      "peak_reserved_mb": 1336.0,
+      "loss_last": 86.63795
+    }
+  },
+  "corpus": {
+    "tokens": 560131,
+    "docs": 2500,
+    "chunks": 18305,
+    "ram_only": true
+  },
+  "elapsed_s": 51.71
+}

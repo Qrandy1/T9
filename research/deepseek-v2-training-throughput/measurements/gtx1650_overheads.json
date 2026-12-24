@@ -1,0 +1,45 @@
+{
+  "schema": "t9.v2-overheads.v1",
+  "device": "cuda",
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "gpu": "NVIDIA GeForce GTX 1650",
+  "validation": {
+    "batches": 48,
+    "batch_size": 256,
+    "k_global_eval": 1024,
+    "eval_one_model_s": 4.3151,
+    "ema_swap_in_s": 0.0024,
+    "ema_restore_s": 0.0009,
+    "production_eval_event_raw_plus_ema_s": 8.6336,
+    "summary": {
+      "val_global": 11.078003168106079,
+      "val_prefix": 161.94767832756042,
+      "val_p2_top1": 7.724542329919607,
+      "val_p2_exact_top1": 7.724542329919607,
+      "val_p2_fallback_top1": 0.0,
+      "val_p2_fallback_ratio": 0.0,
+      "val_causal_topic_only": true
+    },
+    "contains_fixed_val_batches_generation": false,
+    "note": "fixed_val_batches pre-built; production additionally runs raw+EMA per event"
+  },
+  "checkpoint": {
+    "last_ckpt_bytes": 138159339,
+    "last_ckpt_mb": 131.76,
+    "last_save_s": 0.8064,
+    "last_load_cpu_s": 0.0641,
+    "best_model_bytes": 34535535,
+    "best_model_mb": 32.94,
+    "best_save_s": 0.1795,
+    "temp_fs": "local_windows_temp",
+    "note": "Colab Google Drive writes are usually slower; measure on first T4 smoke"
+  },
+  "export": {
+    "export_s": 0.5488,
+    "gzip_bytes_synthetic_words": 8567532,
+    "gzip_mb_synthetic_words": 8.17,
+    "note": "synthetic word strings compress differently from the real 60k vocabulary; time is representative of quantization/gzip work, size is not a release-size claim"
+  },
+  "temp_cleaned": true
+}

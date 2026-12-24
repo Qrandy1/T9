@@ -1,0 +1,36 @@
+{
+  "schema": "t9.v2-t4-status.v1",
+  "status": "pending_first_colab_smoke",
+  "measured": false,
+  "reason": "No T4 access was used in this task; only local GTX1650 4GB was measured. Recipe/notebook prepared without launching in the user's Colab account.",
+  "recipe": [
+    "colab_t4_v2_bench.ipynb",
+    "COLAB_T4_RECIPE.md"
+  ],
+  "contract": {
+    "synthetic_only": true,
+    "no_real_corpus": true,
+    "no_old_weights": true,
+    "no_resume": true,
+    "vocab_size": 60000,
+    "dim": 128,
+    "ffn_dim": 512,
+    "num_layers": 4,
+    "num_heads": 4,
+    "topic_hidden_dim": 128,
+    "seq_len": 32,
+    "k_global": 2048,
+    "qat": "separate sweep",
+    "ema_decay": 0.999
+  },
+  "pending_measurements": [
+    "t4_verify.json",
+    "t4_bench.json",
+    "t4_loader.json",
+    "t4_loader_qat.json",
+    "t4_overheads.json",
+    "t4_rates.json",
+    "t4_best_normal.json"
+  ],
+  "notes": "Do not fill with guessed T4 numbers; first Colab smoke should record actual T4 token/s, peak VRAM, validation/export/checkpoint overhead."
+}

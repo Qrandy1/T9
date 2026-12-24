@@ -1,0 +1,177 @@
+{
+  "device": "cpu",
+  "torch": "2.16.0+cpu",
+  "cuda": null,
+  "gpu": null,
+  "checks": {
+    "loss_fp32": {
+      "device": "cpu",
+      "amp": false,
+      "loss_ref": {
+        "total": 7.712745666503906,
+        "global": 11.090848922729492,
+        "prefix": 3.5839524269104004
+      },
+      "loss_lean": {
+        "total": 7.712745666503906,
+        "global": 11.090848922729492,
+        "prefix": 3.5839524269104004
+      },
+      "loss_diff": {
+        "total": {
+          "abs": 0.0,
+          "rel": 0.0
+        },
+        "global": {
+          "abs": 0.0,
+          "rel": 0.0
+        },
+        "prefix": {
+          "abs": 0.0,
+          "rel": 0.0
+        }
+      },
+      "grad_diff": {
+        "q": {
+          "max_abs": 2.3283064365386963e-10,
+          "rel_max": 1.602890974160997e-07,
+          "rel_l2": 6.874309659614162e-08,
+          "cosine": 1.0000001192092896,
+          "allclose_1e-4": true,
+          "allclose_1e-3": true
+        },
+        "emb": {
+          "max_abs": 9.313225746154785e-10,
+          "rel_max": 9.90225092026569e-08,
+          "rel_l2": 6.422531935154586e-08,
+          "cosine": 1.0,
+          "allclose_1e-4": true,
+          "allclose_1e-3": true
+        },
+        "vocab_bias": {
+          "max_abs": 4.656612873077393e-10,
+          "rel_max": 1.0141710115443086e-07,
+          "rel_l2": 6.200806359976684e-08,
+          "cosine": 1.0,
+          "allclose_1e-4": true,
+          "allclose_1e-3": true
+        }
+      },
+      "pass": true
+    },
+    "optimizer_step_fp32": {
+      "device": "cpu",
+      "amp": false,
+      "qat": false,
+      "steps": 2,
+      "batch_size": 8,
+      "losses": [
+        {
+          "step": 1,
+          "ref": [
+            7.696771621704102,
+            11.068591117858887,
+            3.5756583213806152
+          ],
+          "lean": [
+            7.696770668029785,
+            11.06859016418457,
+            3.5756583213806152
+          ]
+        },
+        {
+          "step": 2,
+          "ref": [
+            6.397326946258545,
+            9.756011009216309,
+            2.2922685146331787
+          ],
+          "lean": [
+            6.397327899932861,
+            9.756012916564941,
+            2.2922685146331787
+          ]
+        }
+      ],
+      "params_total": 56,
+      "params_changed": 56,
+      "all_params_finite": true,
+      "max_param_abs_diff": 3.994256258010864e-05,
+      "max_ema_abs_diff": 3.812462091445923e-05,
+      "max_optimizer_exp_avg_diff": 4.7031790018081665e-08,
+      "worst_param": "layers.3.w2.weight",
+      "tolerance": 5e-05,
+      "pass": true
+    },
+    "prefetch_equivalence": {
+      "device": "cpu",
+      "batches": 6,
+      "n_batches_match": true,
+      "checks": [
+        {
+          "batch": 0,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        },
+        {
+          "batch": 1,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        },
+        {
+          "batch": 2,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        },
+        {
+          "batch": 3,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        },
+        {
+          "batch": 4,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        },
+        {
+          "batch": 5,
+          "bit_equal": true,
+          "dtypes": [
+            "torch.int64",
+            "torch.int64",
+            "torch.int64",
+            "torch.bool"
+          ]
+        }
+      ],
+      "pass": true
+    }
+  },
+  "all_pass": true,
+  "elapsed_s": 19.821
+}
