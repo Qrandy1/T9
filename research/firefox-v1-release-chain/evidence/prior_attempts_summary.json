@@ -1,0 +1,133 @@
+{
+  "scope": "prior driver/fixture calibration attempts, not release functional gates",
+  "diagnosis": "All previous HTML fixtures set spellcheck=false; runtime src/content/02_dom_and_tokens.js:116 explicitly excludes this ordinary textarea from editor processing. Native BiDi cannot activate privileged extension tabs. Revised harness uses real DOM button handlers for options and genuine ordinary textarea; separate spellcheck=false fixture remains negative control.",
+  "attempts": [
+    {
+      "file": "first-attempt.json",
+      "note": "BiDi privileged browsingContext.activate rejected; no supported physical pointer input on options; sensitive field not recognized by harness.",
+      "results": [
+        {
+          "name": "fresh 1.0.0 disclosure pending",
+          "status": "PASS"
+        },
+        {
+          "name": "no correction before consent",
+          "status": "PASS",
+          "value": "првиет "
+        },
+        {
+          "name": "last scenario",
+          "status": "FAIL",
+          "error": "Native Firefox BiDi unsupported operation: The command does not support browsing contexts in privileged scope (browsingContext.activate)."
+        }
+      ],
+      "runtimeUnchanged": true,
+      "browserVersions": [
+        "162.0.1"
+      ]
+    },
+    {
+      "file": "second-attempt.json",
+      "note": "Real options DOM clicks accepted, cold correction timeout; sensitive field fixture still invalid for ordinary workflow.",
+      "results": [
+        {
+          "name": "fresh 1.0.0 disclosure pending",
+          "status": "PASS"
+        },
+        {
+          "name": "no correction before consent",
+          "status": "PASS",
+          "value": "првиет "
+        },
+        {
+          "name": "explicit Not now leaves typing unchanged",
+          "status": "PASS",
+          "value": "првиет "
+        },
+        {
+          "name": "basic consent active, automatic word storage off",
+          "status": "PASS"
+        },
+        {
+          "name": "last scenario",
+          "status": "FAIL",
+          "error": "Error: Timed out live autocorrection last=false"
+        }
+      ],
+      "runtimeUnchanged": true,
+      "browserVersions": [
+        "162.0.1"
+      ]
+    },
+    {
+      "file": "protected-field-attempt.json",
+      "note": "Read-only readiness verified, both corrected-input and Ghost negative; old/update/reset passed. Sensitive field exclusion diagnosed from accepted runtime.",
+      "results": [
+        {
+          "name": "fresh 1.0.0 disclosure pending",
+          "status": "PASS"
+        },
+        {
+          "name": "no correction before consent",
+          "status": "PASS",
+          "value": "првиет "
+        },
+        {
+          "name": "explicit Not now leaves typing unchanged",
+          "status": "PASS",
+          "value": "првиет "
+        },
+        {
+          "name": "basic consent active, automatic word storage off",
+          "status": "PASS"
+        },
+        {
+          "name": "normal dictionary/SymSpell readiness",
+          "status": "PASS",
+          "ruWords": 451518,
+          "enWords": 120318
+        },
+        {
+          "name": "ordinary private-renderer Ghost and Tab accept",
+          "status": "FAIL",
+          "error": "Error: Timed out Ghost renderer прогр last=false"
+        },
+        {
+          "name": "ordinary mid-sentence autocorrection after consent",
+          "status": "FAIL",
+          "error": "Error: Timed out live mid-sentence autocorrection last=false final editor={\"value\":\"это првиет \",\"start\":11,\"end\":11}"
+        },
+        {
+          "name": "old 0.9.9 actual consent and manually added synthetic word",
+          "status": "PASS"
+        },
+        {
+          "name": "native same-ID 0.9.9 to 1.0.0 temporary update",
+          "status": "PASS",
+          "mode": "personal",
+          "wordPresent": true
+        },
+        {
+          "name": "confirmed full reset clears dictionary/history and revokes consent",
+          "status": "PASS",
+          "mode": "pending",
+          "active": false,
+          "wordCount": 0,
+          "storeOriginalWords": false
+        },
+        {
+          "name": "typing unchanged after reset",
+          "status": "PASS",
+          "value": "првиет ",
+          "start": 7,
+          "end": 7
+        }
+      ],
+      "runtimeUnchanged": true,
+      "browserVersions": [
+        "162.0.1",
+        "162.0.1"
+      ]
+    }
+  ]
+}

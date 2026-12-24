@@ -1,0 +1,51 @@
+Excluded due to sealed/research dependencies (not run): test_stage16_7_metrics_and_protocol.js, test_relevance_and_perf.js, test_autocorrect_safety_i.js
+Running static check + 43 test suites (parallel, workers=2)...
+[PASS] build.js check (576 ms)
+[PASS] test_v098_context.js (26092 ms)
+[PASS] test_semantic_embeddings.js (27630 ms)
+[PASS] test_usage_metrics.js (17923 ms)
+[FAIL] test_v10_ios_engine.js (118 ms) [exit 1]
+[PASS] test_ru_morphology.js (19480 ms) [known failures: 2]
+[PASS] test_neural_reranker.js (46594 ms) [known failures: 1]
+[PASS] test_v097_polish.js (11740 ms)
+[PASS] test_mobile_t9_ux.js (15014 ms)
+[PASS] test_personal_heatmap_engine.js (10829 ms)
+[PASS] test_stress_and_join_dedup.js (11920 ms)
+[PASS] test_autocorrect_v2_content.js (12447 ms)
+[PASS] test_settings_full.js (6250 ms)
+[PASS] test_calc_translit_stats.js (7019 ms)
+[PASS] test_regressions_and_popup.js (10629 ms)
+[PASS] test_mobile_t9_sprint.js (13140 ms)
+[PASS] test_phase2_edit_selection_editors.js (8134 ms)
+[PASS] test_editor_ux_hardening.js (8391 ms)
+[PASS] test_slang_and_live_speech.js (5766 ms)
+[PASS] test_adaptive_and_history.js (11048 ms)
+[PASS] test_autocorrect_v2_engine.js (3147 ms)
+[PASS] test_profile_privacy_rollback.js (52133 ms)
+[PASS] test_acknowledged_private_text.js (105 ms)
+[PASS] test_stage17_5_punctuation_control.js (53050 ms)
+[PASS] test_background_cleanup.js (5763 ms)
+[PASS] test_background_data_minimization.js (15210 ms)
+[PASS] test_cancelled_ce_fallback.js (188 ms)
+[PASS] test_content_bundle_budget.js (106 ms)
+[PASS] test_content_privacy_context.js (3164 ms)
+[PASS] test_background_private_isolation.js (21639 ms)
+[PASS] test_first_run_consent.js (806 ms)
+[PASS] test_formatted_input_contract.js (564 ms)
+[PASS] test_ghost_display.js (4299 ms)
+[PASS] test_content_privacy_host.js (13275 ms)
+[PASS] test_ghost_geometry_oracle.js (161 ms)
+[PASS] test_incognito_renderer_target.js (111 ms)
+[PASS] test_release_package.js (5346 ms)
+[PASS] test_release_preflight.js (2002 ms)
+[PASS] test_release_provenance.js (146 ms)
+[PASS] test_protected_renderer_fail_closed.js (13132 ms)
+[PASS] test_speed_documents.js (9145 ms)
+[PASS] test_training_ngram_manifest.js (1242 ms)
+[PASS] test_stage20_profile_migration.js (10304 ms)
+[PASS] test_typing_speed.js (14927 ms)
+FAILED: 1/43 test suites (test_v10_ios_engine.js) in 255.37 s
+Initial failure: test_v10_ios_engine.js expected superseded ESR 113.0, actual approved 153.9.0.
+Targeted test after changing only expected exact floor and matching log label: exit 0.
+No known failure or quality thresholds changed. Existing 3 known-failure records were observed.
+Selected suites: 43 of 46; 42 passed initial, 1 corrected test passed targeted repeat.

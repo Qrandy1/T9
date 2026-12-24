@@ -1,0 +1,2 @@
+Firefox packaging tests: Ran 16 tests in 14.433s / OK
+Generic archive rehearsal: Ran 18 tests in 2.175s / OK

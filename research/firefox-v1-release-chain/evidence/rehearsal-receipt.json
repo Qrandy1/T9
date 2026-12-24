@@ -1,0 +1,425 @@
+{
+  "archives": {
+    "firefox": {
+      "bytes": 14791623,
+      "entries": {
+        "background.js": {
+          "bytes": 358527,
+          "sha256": "8769e45c88019e9777e85ddf346a407b6c0e3b9fe4f76d4629b50c98c11bfd2d"
+        },
+        "content.js": {
+          "bytes": 320898,
+          "sha256": "12bda6c9d51c1b2331d96a3e2bd26b6a769924c5888f7d16de7891d2bcee7289"
+        },
+        "data/bigrams.json": {
+          "bytes": 111676,
+          "sha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73"
+        },
+        "data/en_dict.txt.gz": {
+          "bytes": 586336,
+          "sha256": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8"
+        },
+        "data/modern_dict.json": {
+          "bytes": 91870,
+          "sha256": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe"
+        },
+        "data/neural_lm.bin.gz": {
+          "bytes": 8602853,
+          "sha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068"
+        },
+        "data/ngrams.bin.gz": {
+          "bytes": 832874,
+          "sha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0"
+        },
+        "data/ru_dict.txt.gz": {
+          "bytes": 2330470,
+          "sha256": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db"
+        },
+        "data/ru_morph.bin.gz": {
+          "bytes": 235656,
+          "sha256": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5"
+        },
+        "data/slang_dict.json": {
+          "bytes": 161621,
+          "sha256": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87"
+        },
+        "data/starter_trigrams.json": {
+          "bytes": 20354,
+          "sha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9"
+        },
+        "emoji.js": {
+          "bytes": 7197,
+          "sha256": "e79f887ab5c8cd549b5b0742c8dadf4dcf76476f1ebfe5d8a30da90d6932bb88"
+        },
+        "engine.js": {
+          "bytes": 770265,
+          "sha256": "15e5e5b46091c0d904f8eead0bda9305329f12bd12e0fa0e7d21853210e9d80c"
+        },
+        "icons/icon-128.png": {
+          "bytes": 4657,
+          "sha256": "48b6566b0395f43be7a13a9cb305f1316d3d8a68b0d2080ca859cb3fa9a9e0e2"
+        },
+        "icons/icon-48.png": {
+          "bytes": 1920,
+          "sha256": "59ea745c9e83b6151699ea39efaeb708396d058eced9d558211cec1192ec9609"
+        },
+        "languages.js": {
+          "bytes": 9180,
+          "sha256": "6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94"
+        },
+        "manifest.json": {
+          "bytes": 1305,
+          "sha256": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c"
+        },
+        "options.css": {
+          "bytes": 27309,
+          "sha256": "aea748ea8ed082d6704b849c8b098f2da0eed11d0b1f0e09b36557a768b3c734"
+        },
+        "options.html": {
+          "bytes": 76780,
+          "sha256": "0480e1a56a1844fd1b1a5e578520a9058ba12cd94cd7e60fc9fc04b705c4549e"
+        },
+        "options.js": {
+          "bytes": 180187,
+          "sha256": "adf306a32a5bfdfa6741ca9817c50aa18cbb9cf7c9df8c08dcb1df2465ecb153"
+        },
+        "popup.css": {
+          "bytes": 7345,
+          "sha256": "f1151a632de4031808cd235727a604152a697233b3ab21fce2abdb14ed7b4c5f"
+        },
+        "popup.html": {
+          "bytes": 4268,
+          "sha256": "080bc114c6d092fc76a90df404a12e62e777ac4b75f1ef65f1be9b59e2c202ad"
+        },
+        "popup.js": {
+          "bytes": 15540,
+          "sha256": "194c67c4c668d2ea281a9a34053873cb483bfe158d197d27c61ec52540b334e3"
+        },
+        "privacy-display.html": {
+          "bytes": 1098,
+          "sha256": "b55182cefae55286b16f71f7c8bc38720450a9ad2343ea57055b2665b6d6fa8e"
+        },
+        "privacy-display.js": {
+          "bytes": 3724,
+          "sha256": "ae885070e418122144da746d10739bf92a35265fc755a9b2961810e7e89f2a9a"
+        },
+        "settings.js": {
+          "bytes": 24935,
+          "sha256": "0d9a009aaaed45e535cd7bd9fa4855f4406ebf6ec2ae12df0382e658c227dee3"
+        }
+      },
+      "file": "t9-1.0.0-firefox-UNSIGNED-NO_GO_REHEARSAL_ONLY.xpi",
+      "sha256": "acf6f263a950e68f4c7987348b5c0918fe97c0163085835be1a5ab50261ca560"
+    },
+    "source": {
+      "bytes": 14948663,
+      "entries": {
+        "README.md": {
+          "bytes": 2106,
+          "sha256": "07848fec2afd6f94d29504490156b188f236261b2ccc57e68a1ef93d9af3ba8f"
+        },
+        "build.js": {
+          "bytes": 8038,
+          "sha256": "88fbef5b20c07852af75873d0d07dadd695ffbc1704befb9b6e67697250c640d"
+        },
+        "data/bigrams.json": {
+          "bytes": 111676,
+          "sha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73"
+        },
+        "data/en_dict.txt.gz": {
+          "bytes": 586336,
+          "sha256": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8"
+        },
+        "data/modern_dict.json": {
+          "bytes": 91870,
+          "sha256": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe"
+        },
+        "data/neural_lm.bin.gz": {
+          "bytes": 8602853,
+          "sha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068"
+        },
+        "data/ngrams.bin.gz": {
+          "bytes": 832874,
+          "sha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0"
+        },
+        "data/ru_dict.txt.gz": {
+          "bytes": 2330470,
+          "sha256": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db"
+        },
+        "data/ru_morph.bin.gz": {
+          "bytes": 235656,
+          "sha256": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5"
+        },
+        "data/slang_dict.json": {
+          "bytes": 161621,
+          "sha256": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87"
+        },
+        "data/starter_trigrams.json": {
+          "bytes": 20354,
+          "sha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9"
+        },
+        "emoji.js": {
+          "bytes": 7197,
+          "sha256": "e79f887ab5c8cd549b5b0742c8dadf4dcf76476f1ebfe5d8a30da90d6932bb88"
+        },
+        "icons/icon-128.png": {
+          "bytes": 4657,
+          "sha256": "48b6566b0395f43be7a13a9cb305f1316d3d8a68b0d2080ca859cb3fa9a9e0e2"
+        },
+        "icons/icon-48.png": {
+          "bytes": 1920,
+          "sha256": "59ea745c9e83b6151699ea39efaeb708396d058eced9d558211cec1192ec9609"
+        },
+        "languages.js": {
+          "bytes": 9180,
+          "sha256": "6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94"
+        },
+        "manifest.chrome.json": {
+          "bytes": 1138,
+          "sha256": "9bef3d3be88abea721e663ea102955825ac886e6173011e09bb4b2522b031316"
+        },
+        "manifest.json": {
+          "bytes": 1305,
+          "sha256": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c"
+        },
+        "options.css": {
+          "bytes": 27309,
+          "sha256": "aea748ea8ed082d6704b849c8b098f2da0eed11d0b1f0e09b36557a768b3c734"
+        },
+        "options.html": {
+          "bytes": 76780,
+          "sha256": "0480e1a56a1844fd1b1a5e578520a9058ba12cd94cd7e60fc9fc04b705c4549e"
+        },
+        "package-lock.json": {
+          "bytes": 29958,
+          "sha256": "d0a6df22ff033602c544dc009695d3241a958536be5c6d05fb8268ab6b685f29"
+        },
+        "package.json": {
+          "bytes": 1486,
+          "sha256": "f8cdf20e8f08049bea0bfa939c4c6849d8546a7d55b8071d9216676dff41161c"
+        },
+        "popup.css": {
+          "bytes": 7345,
+          "sha256": "f1151a632de4031808cd235727a604152a697233b3ab21fce2abdb14ed7b4c5f"
+        },
+        "popup.html": {
+          "bytes": 4268,
+          "sha256": "080bc114c6d092fc76a90df404a12e62e777ac4b75f1ef65f1be9b59e2c202ad"
+        },
+        "popup.js": {
+          "bytes": 15540,
+          "sha256": "194c67c4c668d2ea281a9a34053873cb483bfe158d197d27c61ec52540b334e3"
+        },
+        "privacy-display.html": {
+          "bytes": 1098,
+          "sha256": "b55182cefae55286b16f71f7c8bc38720450a9ad2343ea57055b2665b6d6fa8e"
+        },
+        "privacy-display.js": {
+          "bytes": 3724,
+          "sha256": "ae885070e418122144da746d10739bf92a35265fc755a9b2961810e7e89f2a9a"
+        },
+        "scripts/check_release_package.js": {
+          "bytes": 12453,
+          "sha256": "69c8a500daf9640c4ae80e2b52574b4c7b3b8f4c5a5eeea318b03df16e6b1914"
+        },
+        "scripts/check_release_preflight.js": {
+          "bytes": 5830,
+          "sha256": "dcddc0d91b4031bfec776edd19c63614fd0c686bd4c8cf5117ed559e5e2423cb"
+        },
+        "settings.js": {
+          "bytes": 24935,
+          "sha256": "0d9a009aaaed45e535cd7bd9fa4855f4406ebf6ec2ae12df0382e658c227dee3"
+        },
+        "src/background/01_state_and_caches.js": {
+          "bytes": 27636,
+          "sha256": "a4a39a33ab5802a9f0f433725cc6700c7d07ed616c4772b30d85a9b977bdcd12"
+        },
+        "src/background/02_typing_stats.js": {
+          "bytes": 43964,
+          "sha256": "efeb32213cae5c9fe04d02fe4410dfe19bb9dbbadcfe552d0b6d6a2996abda64"
+        },
+        "src/background/03_adaptive_and_storage.js": {
+          "bytes": 32762,
+          "sha256": "8781aff62a6c6ad4ea4e82f980b297f84c57d9475d5c11bca82a7a225e1cf4a8"
+        },
+        "src/background/04_dictionaries_and_idb.js": {
+          "bytes": 31278,
+          "sha256": "b1e48add42cb9b5721630639e298e99e7d4b6be9b6c0ce83b86e0aae49066aaa"
+        },
+        "src/background/05_queries_and_learning.js": {
+          "bytes": 117523,
+          "sha256": "072b8e5dce03252eb0a6149cb4a3f6ddf12b7e827f7477982fd627502e305b99"
+        },
+        "src/background/05b_disclosure.js": {
+          "bytes": 5443,
+          "sha256": "b5e0a4c7d493cf2f49cf14230673e25986e03a096cce9c4d06588b903d168b81"
+        },
+        "src/background/06_message_handlers.js": {
+          "bytes": 60849,
+          "sha256": "54b406c4539d2282ffcde417c0180290ee7993e3cf55e6978dc0b60236ffa5b8"
+        },
+        "src/content/01_config_and_state.js": {
+          "bytes": 40521,
+          "sha256": "1fa58082e6a3eec13d677a1d42ba3e31a1d30c570af3502ade8fca48582171f4"
+        },
+        "src/content/02_dom_and_tokens.js": {
+          "bytes": 37394,
+          "sha256": "3819748c94d9d0f9c6853ec6f4b87f0925b5748524fd1b60a94f5e8eda236ea2"
+        },
+        "src/content/03_inline_calc.js": {
+          "bytes": 19227,
+          "sha256": "9c0399ce5b848eda7b6eda86e8bead9a8bfb060b793d93f74792d3a8259e46ec"
+        },
+        "src/content/04_caret_and_editing.js": {
+          "bytes": 35711,
+          "sha256": "7a6fc58e81dd1a084950d5c700bb0a5a66a2deb2d89c0575b644f1b40f4677cc"
+        },
+        "src/content/05_popup_ui.js": {
+          "bytes": 93016,
+          "sha256": "92490d565b0f98a35a0f487c3797999df19a6d91510126c354fc217028a875d4"
+        },
+        "src/content/06_selection_toolbar.js": {
+          "bytes": 31119,
+          "sha256": "cdf6f91a772110847d507b4ae39718c3a790732fd89d7006eda08bfa7f399169"
+        },
+        "src/content/06b_typing_speed.js": {
+          "bytes": 16922,
+          "sha256": "fbcd751fc5e8101661762909a30c8d91d78484375018e56eac64f645246f54e0"
+        },
+        "src/content/07_suggestions_and_actions.js": {
+          "bytes": 55958,
+          "sha256": "f6a34d47262ea38ee495e7ee13b168a0aa3c061e119cc703bb64b01cb0c06d9c"
+        },
+        "src/content/08_autocorrect_and_events.js": {
+          "bytes": 81715,
+          "sha256": "f668d44cb99f69d69d4e468bc219bb370b977e654ae430c0af5f16a056e8b4ee"
+        },
+        "src/engine/01_constants_and_utils.js": {
+          "bytes": 13779,
+          "sha256": "90f98bb43321b3d511f07454599313388717f5cb5f5669c203a222175dc9536b"
+        },
+        "src/engine/01b_weights.js": {
+          "bytes": 92281,
+          "sha256": "d9ab5d7061657da3230c68ad47c3aa29abaca6f02b69c7c104128ed647896b50"
+        },
+        "src/engine/02_index_and_symspell.js": {
+          "bytes": 28177,
+          "sha256": "8d00a21108486a4637d0f346cbb306087e49a91042473e50db50e90ae01dd759"
+        },
+        "src/engine/03_cache_and_distance.js": {
+          "bytes": 21420,
+          "sha256": "c38d16b5ed6a9fac0ce01f8b16d481a2cca63eccf08325720a89ac7562b4283c"
+        },
+        "src/engine/04_grammar_and_phrases.js": {
+          "bytes": 113974,
+          "sha256": "ba9eed3541d46c05899bc3d7b3b2382cb4384cc75c80b1363bcc94f3700723a3"
+        },
+        "src/engine/04b_ru_morphology.js": {
+          "bytes": 121483,
+          "sha256": "b3da6fe831c8150485bd5b86f93773b537907f09b614475a7736eaed1ec88353"
+        },
+        "src/engine/04c_neural_reranker.js": {
+          "bytes": 60492,
+          "sha256": "102f02c6adfadaa439675e08faf7c1436bee6568d27c9b925bb3fbb3a1d9e566"
+        },
+        "src/engine/04d_scoring_pipeline.js": {
+          "bytes": 2468,
+          "sha256": "06de51d79ae0816905980ba7b989a0ed8b021fd7cd1fdf12a7fe30d7a4777291"
+        },
+        "src/engine/04e_binary_ngrams.js": {
+          "bytes": 16732,
+          "sha256": "3da5acaa751f6661cb0fa7543e392c29c368f0a634a052e6b003a1affbde79ef"
+        },
+        "src/engine/05_prefix_and_fuzzy.js": {
+          "bytes": 111328,
+          "sha256": "a4d9fe85bbdbdc2cfe0e5c90c2850e46fea33d4cdffa2133864e5fe71b1c29c5"
+        },
+        "src/engine/05b_fuzzy_layout.js": {
+          "bytes": 101857,
+          "sha256": "dfb3cd5a1f41638847cf2f609a363bd16dd4cbec95349a01dda8327b33ac0407"
+        },
+        "src/engine/06_query_and_autocorrect.js": {
+          "bytes": 65117,
+          "sha256": "f4713bbb87d4380024e9f829fcb9405e4ae7be9e230bed037c65c8add6a65962"
+        },
+        "src/engine/07_translit_and_exports.js": {
+          "bytes": 21065,
+          "sha256": "4415be04891311c41b88cea892e11d820dab7731d1eeb6e1d29baca361c7970d"
+        },
+        "src/options/01_dom_and_state.js": {
+          "bytes": 17361,
+          "sha256": "905426bf4b82a7f56dd6da3af16a430ab0be667c41050612dbb65e424cc32b04"
+        },
+        "src/options/01b_disclosure.js": {
+          "bytes": 7357,
+          "sha256": "d166533814ff101701eb16a4f2896607e3eb5ae3205dc20134949d52f86636fe"
+        },
+        "src/options/02_render_settings_and_lists.js": {
+          "bytes": 37265,
+          "sha256": "860a22abaccbeb69427a49dab64ef0487d0bd0c61b6b5156e54407703cd4be96"
+        },
+        "src/options/03_diagnostics_and_stats.js": {
+          "bytes": 32149,
+          "sha256": "3a7b7d6cb60aadbaaed5bb66918c07c9ffc178f5f597682a194d0c18a3154f6c"
+        },
+        "src/options/04_backup_and_init.js": {
+          "bytes": 29403,
+          "sha256": "8b17d2b848da243986c885253d7ac3bf9609bed02908ee24cc293ba00f79c222"
+        },
+        "src/options/05_event_bindings.js": {
+          "bytes": 56557,
+          "sha256": "27d0d4a44f7788feafbd0efc9a0f57cc11e88fe8890355f141c9593641ccd58e"
+        },
+        "src/shared/01_contextual_punctuation.js": {
+          "bytes": 38971,
+          "sha256": "4c865d36a188087a8e8914d52b6a94a8fe7369918384c8d9590078d3209db103"
+        }
+      },
+      "file": "t9-1.0.0-amo-source-NO_GO_REHEARSAL_ONLY.zip",
+      "sha256": "8e25cc40245cb64c602d586fa9682e66dc2eee5fdb66660c0f9a640351d4a2c5"
+    }
+  },
+  "checkout": {
+    "commit": "890536f00c56d31750eea18056355b0efb2a267a",
+    "tree": "25ef6b5920bfb85564b2997a690bb88e4671091a"
+  },
+  "manifest": {
+    "declaration": null,
+    "id": "ru-t9@dev.local",
+    "manifestSha256": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+    "minimum": "153.9.0",
+    "permissions": [
+      "storage",
+      "activeTab"
+    ],
+    "version": "1.0.0"
+  },
+  "ownerApprovalSha256": null,
+  "packagingInputsSha256": {
+    "docs/AMO_FIREFOX_SOURCE_BUILD.md": "0c7ef9c12b109bc2c1119db47fe97c63a5d5af2cc6e51ea6955459a6a8fd9a43",
+    "docs/RELEASE_PROVENANCE_LOCK.json": "841dc05677eba6444fce09b320a0aaaf203da08c7eb09ae6918f2b517f8bbbf8",
+    "scripts/check_release_provenance.js": "4b6ea48adf165955fc8ab6f1a798c7a05832431c5df40f64a3d8c4ac88c3f5fd",
+    "scripts/prepare_firefox_release.py": "b0d18437d7d7961326c495e6662b3e94fa14d9b012c7be05fb3df9f94cf5940c",
+    "scripts/prepare_release_rehearsal.py": "460edf0c87a85d3f4e54031c10b10fa56f6d39775ef7965e94bb4ff15cd6f2b3"
+  },
+  "rightsGate": {
+    "inventoryExit": 0,
+    "status": "RIGHTS_NO_GO_REHEARSAL_ONLY",
+    "strictExit": 1
+  },
+  "schemaVersion": 1,
+  "status": "NO_GO_REHEARSAL_ONLY",
+  "target": "firefox",
+  "toolchain": {
+    "esbuildLocked": "0.25.12",
+    "machine": "x86_64",
+    "node": "v24.24.0",
+    "npm": "11.21.3",
+    "python": "3.12.16",
+    "system": "Linux"
+  },
+  "unsigned": true,
+  "uploaded": false,
+  "verifiedIndependentSourceRebuild": true,
+  "version": "1.0.0"
+}

@@ -1,5 +1,7 @@
 # T9 v1.0 — Firefox-first release preparation
 
+> Историческая отдельная подготовка на 975700c. Текущая объединённая версия, новые package / consent smoke и минимальные оставшиеся ворота приведены в [Firefox v1.0 release chain](FIREFOX_V1_RELEASE_CHAIN.md).
+
 24.12.2026 • base `integration/dot-a2-migration-candidate@975700cb65f792a47106016727084beac2589749` • branch `feature/dot-firefox-v1-release-prep`.
 
 **Decision: NO-GO for submission.** Firefox Desktop / AMO is the sole first-public-release target. Chrome/CWS deferred; its version field stays consistent because the approved version patch and repository preflight require it. No network re-audit, Chromium browser audit, signed AMO install, store account, publication or merge. No consent/E4/data branch merged; no algorithms, settings/backup schema, dependency versions or model/dictionary data changed. Only AMO documents from [accepted kit `bc1738d`](https://github.com/Qrandy1/T9/tree/bc1738dd4eae811bf64cb1803811f8b17bce7d05/docs/store-submission-kit) were adapted.
