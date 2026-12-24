@@ -621,6 +621,62 @@ def cap_train_groups(db, cap):
     db.commit()
 
 
+def cap_train_domains(db, cap, domain_caps, source_domains):
+    """Deterministic whole-family budget across all sources, with domain ceilings.
+
+    Only kept normalized members contribute lexical spend. Family components may
+    contain duplicate/version/translation links across domains; exclude the
+    entire train component if ANY affected domain or overall cap is exceeded.
+    Validation assignment is never revisited. Uses bounded per-component state.
+    """
+    cap = count(cap, "global train quota", 1)
+    if type(domain_caps) is not dict or not domain_caps or type(source_domains) is not dict:
+        raise ValueError("invalid domain quota policy")
+    for key, budget in domain_caps.items():
+        identifier(key, "domain name")
+        count(budget, "domain train quota", 1, cap)
+    if sum(domain_caps.values()) > cap:
+        raise ValueError("sum of domain ceilings exceeds global cap")
+    if set(source_domains.values()) != set(domain_caps) or set(source_domains) != {
+            r[0] for r in db.execute("SELECT DISTINCT source_id FROM docs")}:
+        raise ValueError("domain policy must cover all normalized sources exactly")
+    spend = {domain: [0, 0] for domain in domain_caps}
+    selected = [0, 0]
+    db.execute("CREATE TEMP TABLE quota_excluded(root INTEGER PRIMARY KEY)")
+    component = None
+    pending = {}
+    def decide(root):
+        if root is None:
+            return
+        total = [sum(x[j] for x in pending.values()) for j in (0,1)]
+        exceeds = any(selected[j] + total[j] > cap for j in (0,1)) or any(
+            spend[domain][j] + amount[j] > domain_caps[domain]
+            for domain, amount in pending.items() for j in (0,1))
+        if exceeds:
+            db.execute("INSERT INTO quota_excluded VALUES(?)", (root,))
+        else:
+            for j in (0,1):
+                selected[j] += total[j]
+            for domain, amount in pending.items():
+                for j in (0,1):
+                    spend[domain][j] += amount[j]
+    for root, source, ru, en in db.execute(
+            "SELECT g.root,d.source_id,SUM(d.ru_count),SUM(d.en_count) FROM groups g "
+            "JOIN docs d ON d.family_root=g.root WHERE g.split='train' AND d.keep=1 "
+            "GROUP BY g.root,d.source_id ORDER BY g.rank,g.component,g.root,d.source_id"):
+        if component != root:
+            decide(component)
+            component, pending = root, {}
+        value = pending.setdefault(source_domains[source], [0, 0])
+        value[0] += ru
+        value[1] += en
+    decide(component)
+    db.execute("UPDATE groups SET split='quota_excluded' WHERE root IN (SELECT root FROM quota_excluded)")
+    db.commit()
+    return {domain: {"ru": amounts[0], "en": amounts[1], "total": sum(amounts)}
+            for domain, amounts in sorted(spend.items())}
+
+
 def collect_split_stats(db, totals, source_stats, min_lang_tokens, cap=None):
     if cap is not None:
         for stat in (totals, *source_stats.values()):
@@ -731,8 +787,13 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
                 work = near_join(db, fam, dup, posting_limit)
                 groups, val_groups = finish_groups(db, fam, dup, seed, validation_percent)
                 cap = None if pilot is None else pilot.quota
+                domain_caps = getattr(pilot, "domain_caps", None)
+                domain_spend = None
                 if cap is not None:
-                    cap_train_groups(db, cap)
+                    if domain_caps is None:
+                        cap_train_groups(db, cap)
+                    else:
+                        domain_spend = cap_train_domains(db, cap, domain_caps, pilot.source_domains)
                 collect_split_stats(db, totals, source_stats, min_lang_tokens, cap)
                 if cap is not None and any(totals["train"]["lexical_tokens"][l] > cap for l in ("ru", "en")):
                     raise RuntimeError("train quota exceeded")
@@ -779,6 +840,12 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
                     receipt["config"]["blocked_dev_exact_sha256"] = sorted(pilot.dev_exact)
                     receipt["policy"]["quota"] = "deterministic_whole_train_component_no_reassignment"
                     receipt["pilot_admission_sha256"] = pilot.admission_sha256
+                    if domain_spend is not None:
+                        receipt["config"]["domain_caps"] = domain_caps
+                        receipt["config"]["source_domains"] = pilot.source_domains
+                        receipt["policy"]["version"] = "g2-native-large-domain-v1"
+                        receipt["policy"]["quota"] = "whole_train_component_global_and_domain_caps_no_reassignment"
+                        receipt["domain_train_lexical_tokens"] = domain_spend
                 body = newline(receipt)
                 if len(body) > MAX_RECEIPT_BYTES:
                     raise ValueError("G2 receipt exceeds metadata bound")
