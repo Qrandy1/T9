@@ -26,6 +26,7 @@ sys.dont_write_bytecode = True
 from prepare_release_rehearsal import GENERATED, RUNTIME, exact_tree, entries, git_output, sha
 from prepare_firefox_release import SOURCE_FILES, committed, require_identity, materialize, validate_manifest
 import stage_mixed_lineage as mixed_lineage
+import stage_g4_parity_repair as parity_repair
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCES = tuple(sorted(p for p in RUNTIME if p.startswith('data/')))
@@ -134,6 +135,7 @@ LINEAGE_TYPES={
     'train-only-morphology-v1':{'data/ru_morph.bin.gz'},
     'post-g2-vo-v1':{'data/ngrams.bin.gz'},
     'g4-training-export-v1':{'data/neural_lm.bin.gz'},
+    'g4-parity-repair-v2':{'data/neural_lm.bin.gz'},
     'actual-model-export-v1':{'data/neural_lm.bin.gz'},
     'verified-lexical-json-v1':{'data/modern_dict.json','data/slang_dict.json'},
 }
@@ -145,6 +147,7 @@ EVIDENCE_ROLES={
     'train-only-dictionary-v1': {'g2','scope'},
     'train-only-morphology-v1': {'scope'},
     'g4-training-export-v1': {'g2','config','vocab','manifest','parity'},
+    'g4-parity-repair-v2': parity_repair.ENRICHED|parity_repair.NATIVE,
     'post-g2-vo-v1': {'g2','postG2','scope'},
     'verified-starter-v1': {'g2','review','admission'},
     'verified-lexical-json-v1': {'g2','modernCompiler','modernScope'},
@@ -207,7 +210,7 @@ def lineage_output(rel,lineage,receipt):
         return mixed_lineage.morph_receipt(receipt)
     if kind=='post-g2-vo-v1':
         return mixed_lineage.vo_receipt(receipt)
-    if kind=='g4-training-export-v1':
+    if kind in ('g4-training-export-v1','g4-parity-repair-v2'):
         return mixed_lineage.g4_receipt(receipt)
     if kind=='curator-dictionary-v1':
         if receipt.get('status')!='research_only' or not isinstance(receipt.get('inputs'),dict) or set(receipt['inputs'])!=({'us','gb','counts','builder'} if rel.endswith('en_dict.txt.gz') else {'dictionary_wheel','reader_wheel','frequencies','builder'}) or not all(_hash(v) for v in receipt['inputs'].values()):
@@ -271,6 +274,7 @@ def _verify_lineage(plan,blobs,base):
             mixed_lineage.morph_evidence(r,ev,eraws,dr[1],sha(dr[2]),blobs[rel])
         elif kind=='post-g2-vo-v1':g=mixed_lineage.vo_evidence(r,raw,ev,eraws)
         elif kind=='g4-training-export-v1':g=mixed_lineage.g4_evidence(r,ev,eraws,blobs[rel])
+        elif kind=='g4-parity-repair-v2':g=parity_repair.verify(r,ev,eraws,blobs[rel])
         elif kind=='verified-starter-v1' and r.get('g3Required') is False:
             g=mixed_lineage.starter_evidence(r,ev,eraws)
             other=validated.get('data/starter_trigrams.json' if rel.endswith('bigrams.json') else 'data/bigrams.json')
@@ -290,7 +294,7 @@ def _verify_lineage(plan,blobs,base):
             if rel in ('data/ru_dict.txt.gz','data/en_dict.txt.gz') and kind!='train-only-dictionary-v1':raise ValueError('mixed dictionary replacement requires actual train-only lineage')
             if rel=='data/ru_morph.bin.gz' and kind!='train-only-morphology-v1':raise ValueError('mixed morphology replacement requires linked train-only lineage')
             if rel=='data/ngrams.bin.gz' and kind!='post-g2-vo-v1':raise ValueError('mixed T9NG replacement requires actual selected VO profile')
-            if rel=='data/neural_lm.bin.gz' and kind!='g4-training-export-v1':raise ValueError('mixed T9NL replacement requires actual G4 export receipt')
+            if rel=='data/neural_lm.bin.gz' and kind not in ('g4-training-export-v1','g4-parity-repair-v2'):raise ValueError('mixed T9NL replacement requires actual G4 export receipt')
             if rel in ('data/bigrams.json','data/starter_trigrams.json') and (kind!='verified-starter-v1' or r.get('g3Required') is not False):raise ValueError('mixed starters require direct G2 receipt')
             if rel=='data/modern_dict.json' and not ev:raise ValueError('mixed modern requires actual direct train-only compiler evidence')
 
@@ -519,6 +523,9 @@ def stage(source: Path, input_dir: Path, manifest_file: Path, manifest_sha256: s
     verify_member_tree(input_dir,members,manifest_file,mode)
     blobs=read_verified_members(input_dir,members)
     verify_lineage(plan,blobs,base)
+    modelrow=plan['data/neural_lm.bin.gz']
+    if modelrow['disposition']=='replace-local-test-only' and modelrow.get('lineage',{}).get('receiptType')!='g4-parity-repair-v2':
+        raise ValueError('actual model staging requires separate passing G4 parity repair; original receipt remains preflight only')
     for rel,row in plan.items():
         if 'source' in row and row_for(original[rel]) == row_for(blobs[row['source']]):
             raise ValueError('replacement bytes equal pinned base; no implicit relabeling')
@@ -550,6 +557,7 @@ def stage(source: Path, input_dir: Path, manifest_file: Path, manifest_sha256: s
         checked=strict_json(run(root,'node','-e',VALIDATE_RUNTIME))
         if set(checked)!=set(RESOURCES):
             raise ValueError('runtime parser evidence incomplete')
+        model_parity_replay=None
         for rel,row in plan.items():
             lineage=row.get('lineage',{})
             if row['disposition']!='replace-local-test-only' or lineage.get('kind')!='receipt-bound':continue
@@ -561,7 +569,20 @@ def stage(source: Path, input_dir: Path, manifest_file: Path, manifest_sha256: s
             if typ=='post-g2-vo-v1':
                 n=receipt.get('t9ng',{});fields={'vocab_size':'vocabSize','bi_keys':'biKeyCount','bi_entries':'biEntryCount','tri_keys':'triKeyCount','tri_entries':'triEntryCount','vo_keys':'voKeyCount','vo_entries':'voEntryCount','raw_bytes':'decodedBytes'}
                 if any(type(n.get(name)) is not int or n[name]!=observed.get(key) for name,key in fields.items()):raise ValueError('actual T9NG parser count differs from selected VO profile')
-            if typ=='g4-training-export-v1':
+            if typ=='g4-parity-repair-v2':
+                # Independently evaluate actual candidate bytes using the exact
+                # public Savant checker, never substitute a supplied PASS label.
+                checker=committed(source,base,(parity_repair.CHECKER_PATH,))[parity_repair.CHECKER_PATH]
+                if sha(checker)!=parity_repair.CHECKER_SHA:raise ValueError('pinned parity checker source mismatch')
+                checkpath=complete/'check-g4-parity.js';checkpath.write_bytes(checker)
+                proofpath=complete/'corrected-parity.json';proofpath.write_bytes(blobs[lineage['evidence']['correctedParity']['path']])
+                actual_raw=run(root,'node',str(checkpath),str(root/rel),str(proofpath),str(root))
+                actual=strict_json(actual_raw)
+                ev={k:strict_json(blobs[v['path']]) for k,v in lineage['evidence'].items()}
+                rows=parity_repair.probe_pairs(ev['parity'],ev['correctedParity'],ev['vocab'],'correctedReceipt' in ev)
+                parity_repair.check_js(actual,ev['correctedParity'],rows,receipt['model_output']['sha256'],receipt['architecture'])
+                model_parity_replay={'reportSha256':sha(actual_raw),'checkerSha256':parity_repair.CHECKER_SHA,'quantizedPythonVsJs':actual['quantized_python_vs_js'],'fp32ToQuantizedFidelity':actual['fp32_to_quantized_fidelity'],'probes':actual['probes'],'candidatesChecked':actual['candidates_checked']}
+                checkpath.unlink();proofpath.unlink()
                 v=receipt['adapter_receipt']['vocab']
                 if observed.get('vocabSize')!=v['vocab_size'] or observed.get('ruCount')!=v['ru_count'] or observed.get('enCount')!=v['en_count']:raise ValueError('actual model parser count differs from exporter')
 
@@ -583,6 +604,7 @@ def stage(source: Path, input_dir: Path, manifest_file: Path, manifest_sha256: s
                 'fingerprintBefore':baseline['digest'],'fingerprintAfter':new['digest'],
                 'changedSource':sorted(replacement_rows),'changedRuntime':changed_runtime,
                 'runtimeFiles':len(runtime),'resources':{rel:{**{k:v for k,v in row.items() if k!='source'},'parser':checked[rel]} for rel,row in sorted(plan.items())}}
+        if model_parity_replay is not None:report['modelParityReplay']=model_parity_replay
         (complete/'STAGE.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n',encoding='utf-8')
         # Refuse even a newly appeared target; never overwrite existing files.
         output.mkdir(mode=0o700)
