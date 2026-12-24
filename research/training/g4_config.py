@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-BRIDGE_VERSION = "g4-clean-v2-bridge-v3"
+BRIDGE_VERSION = "g4-clean-v2-bridge-v4"
 ADAPTER_SCHEMA_VERSION = 1
 CHECKPOINT_FAMILY = "t9-clean-v2-g4"
 CHECKPOINT_SCHEMA_VERSION = 1

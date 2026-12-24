@@ -669,6 +669,7 @@ def _encode_split(path, *, split, rec, source_index, ru_to_id, en_to_id,
     tokens_out = []
     doc_starts = [0]
     doc_langs = []
+    doc_meta = []
     id_counts = collections.Counter()
     with native_intake.safe_input(path) as stream:
         while True:
@@ -688,6 +689,13 @@ def _encode_split(path, *, split, rec, source_index, ru_to_id, en_to_id,
             if family_filter is not None and row["family_id"] not in family_filter:
                 continue
             emitted += 1
+            doc_start = len(tokens_out)
+            doc_unk = 0
+            doc_lc = {"ru": 0, "en": 0, "total": 0}
+            for tok in tokens:
+                lang = _token_lang(tok)
+                doc_lc[lang] += 1
+                doc_lc["total"] += 1
             for run in runs:
                 tokens_out.append(TOKEN_BOS)
                 bos += 1
@@ -700,10 +708,27 @@ def _encode_split(path, *, split, rec, source_index, ru_to_id, en_to_id,
                     if tid is None:
                         tid = TOKEN_UNK
                         unk += 1
+                        doc_unk += 1
                     tokens_out.append(tid)
                     id_counts[tid] += 1
+            seg = np.asarray(tokens_out[doc_start:], dtype=np.int32)
             doc_starts.append(len(tokens_out))
             doc_langs.append(0 if row["lang"] == "ru" else 1)
+            doc_meta.append({
+                "source_id": row["source_id"],
+                "revision": row["revision"],
+                "source_sha256": row["source_sha256"],
+                "doc_id": row["doc_id"],
+                "family_id": row["family_id"],
+                "declared_family_id": row["declared_family_id"],
+                "lang": row["lang"],
+                "runs": len(runs),
+                "lexical_tokens": doc_lc,
+                "encoded_tokens": len(seg),
+                "unk_tokens": doc_unk,
+                "raw_sequence_sha256": sha256_bytes(json_bytes(tokens)),
+                "encoded_sequence_sha256": hashlib.sha256(seg.tobytes()).hexdigest(),
+            })
     check(rows == expected_records, "G2 row count differs from receipt")
     check(total_bytes == expected_bytes and h.hexdigest() == expected_sha,
           "G2 split hash changed before encoding")
@@ -716,12 +741,118 @@ def _encode_split(path, *, split, rec, source_index, ru_to_id, en_to_id,
         "tokens": tokens_arr,
         "doc_starts": starts_arr,
         "doc_langs": langs_arr,
+        "docs": doc_meta,
         "records": emitted,
         "scanned_records": rows,
         "encoded_tokens": int(len(tokens_arr)),
         "unk_tokens": unk,
         "bos_tokens": bos,
         "id_counts": id_counts,
+    }
+
+
+def _subset_encoded(encoded, keep_indices):
+    if len(keep_indices) == len(encoded["docs"]):
+        return encoded
+    keep_indices = list(keep_indices)
+    parts = []
+    doc_starts = [0]
+    doc_langs = []
+    id_counts = collections.Counter()
+    unk = bos = 0
+    for idx in keep_indices:
+        a = int(encoded["doc_starts"][idx])
+        b = int(encoded["doc_starts"][idx + 1])
+        seg = encoded["tokens"][a:b]
+        parts.append(seg)
+        doc_starts.append(doc_starts[-1] + len(seg))
+        doc_langs.append(int(encoded["doc_langs"][idx]))
+        doc = encoded["docs"][idx]
+        unk += doc["unk_tokens"]
+        bos += doc["runs"]
+        for tid in seg:
+            id_counts[int(tid)] += 1
+    tokens_arr = np.concatenate(parts) if parts else np.zeros(0, dtype=np.int32)
+    return {
+        **encoded,
+        "tokens": tokens_arr,
+        "doc_starts": np.asarray(doc_starts, dtype=np.int64),
+        "doc_langs": np.asarray(doc_langs, dtype=np.uint8),
+        "docs": [encoded["docs"][i] for i in keep_indices],
+        "records": len(keep_indices),
+        "encoded_tokens": int(len(tokens_arr)),
+        "unk_tokens": int(unk),
+        "bos_tokens": int(bos),
+        "id_counts": id_counts,
+    }
+
+
+def _filter_validation_oov_collisions(train_enc, validation_enc):
+    """Exclude validation docs only when an encoded collision with train is OOV-induced.
+
+    A validation document is excluded iff:
+      * its encoded token sequence hash collides with a train encoded doc;
+      * it contains at least one <unk> token (train-only vocab OOV mapping);
+      * its raw token sequence hash differs from every train raw sequence.
+
+    Non-UNK collisions, raw/lexical overlaps or family/source-document leaks are
+    fatal and are never excluded here.
+    """
+    train_encoded = {doc["encoded_sequence_sha256"] for doc in train_enc["docs"]}
+    train_raw = {doc["raw_sequence_sha256"] for doc in train_enc["docs"]}
+    keep = []
+    excluded = []
+    for idx, doc in enumerate(validation_enc["docs"]):
+        if doc["encoded_sequence_sha256"] not in train_encoded:
+            keep.append(idx)
+            continue
+        if doc["unk_tokens"] <= 0:
+            raise G4Error(
+                "train/validation encoded document collision without <unk>; "
+                "refusing as real leakage"
+            )
+        if doc["raw_sequence_sha256"] in train_raw:
+            raise G4Error(
+                "train/validation raw document collision; refusing as lexical leakage"
+            )
+        excluded.append(idx)
+    filtered = _subset_encoded(validation_enc, keep)
+    check(filtered["records"] > 0 and filtered["encoded_tokens"] > 0,
+          "validation is empty after OOV collision exclusions")
+    return filtered, excluded
+
+
+def _stats_from_encoded_docs(base_stats, encoded):
+    docs = encoded["docs"]
+    sources = collections.defaultdict(
+        lambda: {"records": 0, "lexical_tokens": {"ru": 0, "en": 0, "total": 0}}
+    )
+    source_shas = collections.defaultdict(set)
+    source_families = collections.defaultdict(set)
+    families = set()
+    lexical = {"ru": 0, "en": 0, "total": 0}
+    runs = 0
+    for doc in docs:
+        key = (doc["source_id"], doc["revision"])
+        src = sources[key]
+        src["records"] += 1
+        for k in ("ru", "en", "total"):
+            src["lexical_tokens"][k] += doc["lexical_tokens"][k]
+            lexical[k] += doc["lexical_tokens"][k]
+        source_shas[key].add(doc["source_sha256"])
+        source_families[key].add(doc["family_id"])
+        families.add(doc["family_id"])
+        runs += doc["runs"]
+    return {
+        **base_stats,
+        "records": len(docs),
+        "runs": runs,
+        "lexical_tokens": lexical,
+        "families": families,
+        "sources": dict(sources),
+        "source_shas": source_shas,
+        "source_families": source_families,
+        "encoded_tokens": encoded["encoded_tokens"],
     }
 
 
@@ -783,7 +914,9 @@ def _source_receipts(rec, train_stats, validation_stats, source_index):
         info = source_index.get(key, {})
         tr = train_stats["sources"].get(key)
         va = validation_stats["sources"].get(key)
-        check(tr is not None or va is not None, "G2 source has no output rows")
+        check(tr is not None or va is not None
+              or src["train"]["records"] > 0 or src["validation"]["records"] > 0,
+              "G2 source has no output rows")
         tr_records = (tr or {"records": 0})["records"]
         tr_tokens = (tr or {"lexical_tokens": {"ru": 0, "en": 0, "total": 0}})["lexical_tokens"]
         va_records = (va or {"records": 0})["records"]
@@ -791,11 +924,12 @@ def _source_receipts(rec, train_stats, validation_stats, source_index):
         tr_groups = len(train_stats["source_families"].get(key, set()))
         va_groups = len(validation_stats["source_families"].get(key, set()))
         check(tr_records <= src["train"]["records"]
-              and va_records == src["validation"]["records"]
+              and va_records <= src["validation"]["records"]
               and all(tr_tokens[k] <= src["train"]["lexical_tokens"][k] for k in ("ru", "en", "total"))
-              and va_tokens == src["validation"]["lexical_tokens"]
+              and all(va_tokens[k] <= src["validation"]["lexical_tokens"][k]
+                      for k in ("ru", "en", "total"))
               and tr_groups <= src["train"]["groups"]
-              and va_groups == src["validation"]["groups"],
+              and va_groups <= src["validation"]["groups"],
               "G2 actual per-source rows/family counts disagree with receipt")
         artifact_shas = info.get("artifact_sha256")
         out.append({
@@ -805,6 +939,12 @@ def _source_receipts(rec, train_stats, validation_stats, source_index):
             "admission_receipt_sha256": info.get("admission_receipt_sha256"),
             "license_evidence_sha256": info.get("license_evidence_sha256"),
             "artifact_sha256": sorted(artifact_shas) if artifact_shas is not None else None,
+            "g2_train_records": src["train"]["records"],
+            "g2_train_groups": src["train"]["groups"],
+            "g2_train_lexical_tokens": src["train"]["lexical_tokens"],
+            "g2_validation_records": src["validation"]["records"],
+            "g2_validation_groups": src["validation"]["groups"],
+            "g2_validation_lexical_tokens": src["validation"]["lexical_tokens"],
             "train_records": tr_records,
             "train_groups": tr_groups,
             "train_lexical_tokens": tr_tokens,
@@ -959,20 +1099,67 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
         g2_dir / "train.jsonl", split="train", rec=rec, source_index=source_index,
         ru_to_id=ru_to_id, en_to_id=en_to_id, family_filter=selected_families,
     )
-    validation_enc = _encode_split(
+    validation_enc_full = _encode_split(
         g2_dir / "validation.jsonl", split="validation", rec=rec, source_index=source_index,
         ru_to_id=ru_to_id, en_to_id=en_to_id,
     )
     check(train_enc["records"] == train_effective["records"]
           and sum(train_enc["id_counts"].values()) == train_effective["encoded_tokens"],
           "encoded train differs from selected train stats")
-    check(validation_enc["records"] == validation_stats["records"],
+    check(validation_enc_full["records"] == validation_stats["records"],
           "encoded validation differs from scanned validation stats")
+
+    validation_before_out = _split_summary(validation_stats, validation_enc_full)
+    validation_enc, excluded_indices = _filter_validation_oov_collisions(
+        train_enc, validation_enc_full
+    )
+    validation_effective = _stats_from_encoded_docs(validation_stats, validation_enc)
+    validation_out = _split_summary(validation_effective, validation_enc)
+    excluded_docs = [validation_enc_full["docs"][i] for i in excluded_indices]
+    excluded_lexical = {"ru": 0, "en": 0, "total": 0}
+    excluded_encoded = 0
+    excluded_unk = 0
+    excluded_by_lang = {
+        "ru": {"records": 0, "lexical_tokens": 0},
+        "en": {"records": 0, "lexical_tokens": 0},
+    }
+    excluded_sources = collections.defaultdict(
+        lambda: {"records": 0, "unk_tokens": 0,
+                  "lexical_tokens": {"ru": 0, "en": 0, "total": 0}}
+    )
+    fingerprints = []
+    for doc in excluded_docs:
+        for k in ("ru", "en", "total"):
+            excluded_lexical[k] += doc["lexical_tokens"][k]
+        excluded_encoded += doc["encoded_tokens"]
+        excluded_unk += doc["unk_tokens"]
+        excluded_by_lang[doc["lang"]]["records"] += 1
+        excluded_by_lang[doc["lang"]]["lexical_tokens"] += doc["lexical_tokens"]["total"]
+        key = (doc["source_id"], doc["revision"])
+        src = excluded_sources[key]
+        src["records"] += 1
+        src["unk_tokens"] += doc["unk_tokens"]
+        for k in ("ru", "en", "total"):
+            src["lexical_tokens"][k] += doc["lexical_tokens"][k]
+        fingerprints.append({
+            "source_id": doc["source_id"],
+            "revision": doc["revision"],
+            "doc_id": doc["doc_id"],
+            "lang": doc["lang"],
+            "family_id": doc["family_id"],
+            "raw_sequence_sha256": doc["raw_sequence_sha256"],
+            "encoded_sequence_sha256": doc["encoded_sequence_sha256"],
+        })
+    fingerprints.sort(key=lambda item: canonical_bytes(item))
+    exclusion_set_hash = sha256_bytes(canonical_bytes(fingerprints))
+    check(validation_out["records"] == validation_before_out["records"] - len(excluded_docs)
+          and validation_out["lexical_tokens"]["total"]
+          == validation_before_out["lexical_tokens"]["total"] - excluded_lexical["total"],
+          "validation exclusion accounting mismatch")
 
     for key in ("ru_counts", "en_counts"):
         train_stats.pop(key, None)
     train_out = _split_summary(train_effective, train_enc)
-    validation_out = _split_summary(validation_stats, validation_enc)
     g2_train_full_out = {
         "records": train_stats["records"],
         "runs": train_stats["runs"],
@@ -1058,6 +1245,8 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
                     "g2_admission_receipt_sha256": g2_admission,
                     "g2_train_sha256": rec["train_sha256"],
                     "g2_validation_sha256": rec["validation_sha256"],
+                    "validation_exclusion_set_sha256": exclusion_set_hash,
+                    "validation_output_records": validation_out["records"],
                     "vocab_order_sha256": vocab_order_sha,
                     "adapter_config": cfg["adapter"],
                     "architecture": cfg["architecture"],
@@ -1090,7 +1279,7 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
                         "g2_counts": rec["counts"],
                     },
                     "sources": _source_receipts(
-                        rec, train_effective, validation_stats, source_index
+                        rec, train_effective, validation_effective, source_index
                     ),
                     "vocab": {
                         "special_count": SPECIAL_COUNT,
@@ -1114,9 +1303,41 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
                     },
                     "validation": {
                         **validation_out,
+                        "excluded_oov_collisions": len(excluded_docs),
                         "role": "eval_only_never_vocab_or_freq",
                     },
                     "g2_train_full": g2_train_full_out,
+                    "validation_exclusions": {
+                        "applied": bool(excluded_docs),
+                        "reason": ("oov_to_unk_encoded_document_collision_with_train"
+                                   if excluded_docs else None),
+                        "rule": "exclude validation row only when its encoded token sequence "
+                                "collides with a train encoded sequence, the row contains <unk> "
+                                "from train-only OOV mapping, and its raw token sequence differs "
+                                "from every train raw sequence; non-UNK encoded collisions and "
+                                "lexical/family/source-doc leakage remain fatal",
+                        "g2_receipt_sha256": receipt_sha,
+                        "g2_validation_sha256": rec["validation_sha256"],
+                        "g2_validation_bytes": rec["validation_bytes"],
+                        "before": validation_before_out,
+                        "after": validation_out,
+                        "excluded_records": len(excluded_docs),
+                        "excluded_encoded_tokens": excluded_encoded,
+                        "excluded_lexical_tokens": excluded_lexical,
+                        "excluded_unk_tokens": excluded_unk,
+                        "excluded_by_lang": excluded_by_lang,
+                        "excluded_by_source": [
+                            {
+                                "source_id": key[0],
+                                "revision": key[1],
+                                **excluded_sources[key],
+                            }
+                            for key in sorted(excluded_sources)
+                        ],
+                        "exclusion_set_sha256": exclusion_set_hash,
+                        "train_changed": False,
+                        "vocab_changed": False,
+                    },
                     "family_reconciliation": {
                         "train_source_group_sum": sum(
                             len(train_effective["source_families"].get(
@@ -1125,11 +1346,11 @@ def adapt(g2_dir, output_dir, config_path, *, verbose=True):
                         ),
                         "train_global_groups": len(train_effective["families"]),
                         "validation_source_group_sum": sum(
-                            len(validation_stats["source_families"].get(
+                            len(validation_effective["source_families"].get(
                                 (s["source_id"], s["revision"]), set()))
                             for s in rec["sources"]
                         ),
-                        "validation_global_groups": len(validation_stats["families"]),
+                        "validation_global_groups": len(validation_effective["families"]),
                         "note": "per-source groups count distinct global family_id per source; "
                                 "families may span sources, so sums can exceed global groups",
                     },

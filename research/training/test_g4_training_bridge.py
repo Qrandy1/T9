@@ -654,6 +654,153 @@ class G4BridgeTests(unittest.TestCase):
                          self.mixed_g2_receipt["admission_receipt_sha256"])
         self.assertEqual(loaded["authorization"]["scope"], ["model_training"])
 
+    def _tiny_mixed_config(self):
+        cfg = json.loads(MIXED_PILOT_CONFIG.read_text(encoding="utf-8"))
+        cfg["adapter"]["vocab_caps"] = {"ru": 512, "en": 512}
+        cfg["architecture"]["ru_vocab_cap"] = 512
+        cfg["architecture"]["en_vocab_cap"] = 512
+        path = self.root / "tiny_mixed_vocab_config.json"
+        path.write_bytes(canonical_bytes(cfg))
+        return path
+
+    def test_adapter_excludes_only_confirmed_oov_validation_collision(self):
+        tiny_cfg = self._tiny_mixed_config()
+        baseline_out = self._fresh_dir("mixed_tiny_baseline")
+        baseline = adapter.adapt(self.mixed_g2, baseline_out, tiny_cfg, verbose=False)
+        train_rows = _read_rows(self.mixed_g2 / "train.jsonl")
+        val_rows = _read_rows(self.mixed_g2 / "validation.jsonl")
+        ru_counts = {}
+        en_counts = {}
+        for row in train_rows:
+            for tok in row["tokens"]:
+                bucket = ru_counts if RU_RE.fullmatch(tok) else en_counts
+                bucket[tok] = bucket.get(tok, 0) + 1
+        ru_vocab = [w for w, _ in sorted(ru_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:512]]
+        en_vocab = [w for w, _ in sorted(en_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:512]]
+        vocab_set = set(ru_vocab) | set(en_vocab)
+        all_train_tokens = {t for r in train_rows for t in r["tokens"]}
+        chosen = None
+        for row in train_rows:
+            if len(row["token_runs"]) != 1:
+                continue
+            for i, tok in enumerate(row["tokens"]):
+                if tok not in vocab_set:
+                    chosen = (row, i)
+                    break
+            if chosen:
+                break
+        self.assertIsNotNone(chosen, "fixture must contain a train OOV token under 512 caps")
+        train_row, oov_pos = chosen
+        is_ru = bool(RU_RE.fullmatch(train_row["tokens"][oov_pos]))
+        replacement = "щщщ" if is_ru else "zzz"
+        while replacement in all_train_tokens or replacement in vocab_set:
+            replacement += "щ" if is_ru else "z"
+        self.assertLessEqual(len(replacement), 28)
+
+        new_tokens = list(train_row["tokens"])
+        new_tokens[oov_pos] = replacement
+        template_val = val_rows[0]
+        new_val_row = {
+            "source_id": template_val["source_id"],
+            "revision": template_val["revision"],
+            "doc_id": "oov_collision_doc_test_0001",
+            "declared_family_id": "oov_collision_family_test_0001",
+            "family_id": "oov_collision_family_test_0001",
+            "lang": train_row["lang"],
+            "source_sha256": template_val["source_sha256"],
+            "tokens": new_tokens,
+            "token_runs": [new_tokens],
+            "split": "validation",
+        }
+        self.assertNotIn(new_val_row["family_id"],
+                         {r["family_id"] for r in train_rows + val_rows})
+
+        def mutate(rec, trows, vrows):
+            vrows.append(new_val_row)
+
+        dst, _ = self._rewrite_mixed_g2("mixed_oov_collision", mutate)
+        out = self._fresh_dir("mixed_oov_collision_bridge")
+        br = adapter.adapt(dst, out, tiny_cfg, verbose=False)
+        base_excl = baseline["validation_exclusions"]["excluded_records"]
+        excl = br["validation_exclusions"]
+        self.assertTrue(excl["applied"])
+        self.assertEqual(excl["reason"], "oov_to_unk_encoded_document_collision_with_train")
+        self.assertEqual(excl["excluded_records"], base_excl + 1)
+        self.assertEqual(excl["before"]["records"] - excl["after"]["records"],
+                         excl["excluded_records"])
+        self.assertEqual(excl["before"]["lexical_tokens"]["total"]
+                         - excl["after"]["lexical_tokens"]["total"],
+                         excl["excluded_lexical_tokens"]["total"])
+        self.assertEqual(excl["g2_receipt_sha256"],
+                         br["input"]["g2_receipt_sha256"])
+        self.assertEqual(excl["g2_validation_sha256"],
+                         br["input"]["g2_validation_sha256"])
+        self.assertEqual(excl["excluded_by_lang"][train_row["lang"]]["records"], 1)
+        self.assertFalse(excl["train_changed"])
+        self.assertFalse(excl["vocab_changed"])
+        # Train bytes and vocabulary are untouched by validation-only exclusion.
+        for name in ("vocab.json", "train.npz"):
+            self.assertEqual((out / name).read_bytes(),
+                             (baseline_out / name).read_bytes(), name)
+        self.assertEqual(br["train"], baseline["train"])
+        self.assertEqual(br["vocab"], baseline["vocab"])
+        # The strict load_bridge overlap check now passes on the filtered bridge.
+        loaded = trainer.load_bridge(out, tiny_cfg)
+        self.assertEqual(loaded["receipt"]["validation"]["records"],
+                         excl["after"]["records"])
+        self.assertIn("exclusion_set_sha256",
+                      loaded["receipt"]["validation_exclusions"])
+
+    def test_non_oov_encoded_collision_and_raw_collision_remain_fatal(self):
+        base = {
+            "docs": [{
+                "encoded_sequence_sha256": "a" * 64,
+                "raw_sequence_sha256": "b" * 64,
+                "unk_tokens": 0,
+                "doc_id": "train-doc",
+            }]
+        }
+        val_no_unk = {
+            "docs": [{
+                "encoded_sequence_sha256": "a" * 64,
+                "raw_sequence_sha256": "c" * 64,
+                "unk_tokens": 0,
+                "doc_id": "val-doc",
+            }]
+        }
+        with self.assertRaisesRegex(G4Error, "collision without <unk>"):
+            adapter._filter_validation_oov_collisions(base, val_no_unk)
+        val_raw_collision = {
+            "docs": [{
+                "encoded_sequence_sha256": "a" * 64,
+                "raw_sequence_sha256": "b" * 64,
+                "unk_tokens": 1,
+                "doc_id": "val-doc",
+            }]
+        }
+        with self.assertRaisesRegex(G4Error, "raw document collision"):
+            adapter._filter_validation_oov_collisions(base, val_raw_collision)
+
+    def test_family_and_raw_exact_leakage_remain_fatal(self):
+        train_row = _read_rows(self.mixed_g2 / "train.jsonl")[0]
+
+        def mutate_family(rec, trows, vrows):
+            vrows[0]["family_id"] = trows[0]["family_id"]
+
+        bad_family, _ = self._rewrite_mixed_g2("mixed_family_leak", mutate_family)
+        with self.assertRaisesRegex(G4Error, "leakage detected in families"):
+            adapter.adapt(bad_family, self._fresh_dir("out_family_leak"),
+                           MIXED_PILOT_CONFIG, verbose=False)
+
+        def mutate_exact(rec, trows, vrows):
+            vrows[0]["tokens"] = list(train_row["tokens"])
+            vrows[0]["token_runs"] = [list(train_row["tokens"])]
+
+        bad_exact, _ = self._rewrite_mixed_g2("mixed_exact_leak", mutate_exact)
+        with self.assertRaisesRegex(G4Error, "leakage detected in exact_hashes"):
+            adapter.adapt(bad_exact, self._fresh_dir("out_exact_leak"),
+                           MIXED_PILOT_CONFIG, verbose=False)
+
     def test_trainer_rejects_old_checkpoint_and_foreign_identity(self):
         # An old-style checkpoint from the legacy trainer must never be resumed.
         out = self._fresh_dir("resume_old")

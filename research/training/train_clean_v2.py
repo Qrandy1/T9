@@ -81,8 +81,9 @@ PARITY_FILE = "parity_probe.json"
 BRIDGE_RECEIPT_FIELDS = {
     "schema_version", "stage", "bridge_version", "status", "profile",
     "config_sha256", "adapter_config", "architecture", "input", "sources",
-    "vocab", "train", "validation", "g2_train_full", "family_reconciliation",
-    "dev_decontamination", "gates", "outputs", "corpus_identity_sha256",
+    "vocab", "train", "validation", "g2_train_full", "validation_exclusions",
+    "family_reconciliation", "dev_decontamination", "gates", "outputs",
+    "corpus_identity_sha256",
 }
 
 OWNER_AUTH_SCHEMA_VERSION = 1
@@ -97,7 +98,8 @@ OWNER_AUTH_FIELDS = {
     "bridge_receipt_sha256", "g2_receipt_sha256", "g2_contract_version",
     "g2_manifest_sha256", "g2_scope_sha256", "g2_pilot_admission_sha256",
     "g2_admission_receipt_sha256", "corpus_identity_sha256",
-    "vocab_order_sha256", "config_sha256", "architecture_sha256",
+    "validation_exclusions_sha256", "vocab_order_sha256", "config_sha256",
+    "architecture_sha256",
     "training_config_sha256", "sources_sha256", "source_identities",
     "g2_train_sha256", "g2_validation_sha256",
 }
@@ -155,6 +157,8 @@ def owner_authorization_bindings(br):
         "g2_pilot_admission_sha256": inp["g2_pilot_admission_sha256"],
         "g2_admission_receipt_sha256": inp["g2_admission_receipt_sha256"],
         "corpus_identity_sha256": rec["corpus_identity_sha256"],
+        "validation_exclusions_sha256":
+            rec["validation_exclusions"]["exclusion_set_sha256"],
         "vocab_order_sha256": br["vocab_order_sha"],
         "config_sha256": br["config_sha"],
         "architecture_sha256": sha256_bytes(canonical_bytes(cfg["architecture"])),
@@ -291,6 +295,10 @@ def load_bridge(bridge_dir, config_path):
     check(receipt["profile"] == cfg["profile"]
           and receipt["config_sha256"] == config_sha,
           "G4 bridge receipt was made with a different config/profile")
+    check(type(receipt["validation_exclusions"]) is dict
+          and type(receipt["validation_exclusions"].get("applied")) is bool
+          and is_hex64(receipt["validation_exclusions"].get("exclusion_set_sha256")),
+          "G4 bridge receipt validation_exclusions missing/invalid")
     check(receipt["adapter_config"] == cfg["adapter"]
           and receipt["architecture"] == cfg["architecture"],
           "G4 bridge receipt config differs from adapter/trainer config")

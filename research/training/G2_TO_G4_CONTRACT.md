@@ -156,6 +156,7 @@ python -B research/training/g2_to_v2_adapter.py \
 - Строит vocab только по train (сначала RU ID, затем EN ID; `special_count=5`), с ограничениями caps профиля (`38000` RU / `21995` EN).
 - Для профилей с `train_selection_policy="deterministic_whole_family"` при превышении лимита языков отбирает целые `family_id` в порядке SHA-256(`"t9-g4-train-select-v1\0<seed>\0<family>"`), без квот по источникам. Отброшенные семейства не переносятся в validation. В receipt пишется `train.selection` (`source_quotas_applied: false`).
 - В `bridge_receipt.json` сохраняет исходные `source_id`, `revision` (включая 40-hex Git revision), `source_family`, `admission_receipt_sha256`, `license_evidence_sha256`, `artifact_sha256`, `source_sha256` и per-source `train_groups`/`validation_groups`. В `family_reconciliation` отдельно фиксируются сумма per-source groups и число глобальных семейств: при пересечении семейств между источниками сумма может быть больше глобального значения.
+- После формирования train-only vocab и кодирования проверяет пересечение encoded-последовательностей train↔validation. Если validation-документ содержит `<unk>` (OOV→`<unk>`), его raw-последовательность не совпадает ни с одним train raw, но encoded hash совпадает с train — такой документ детерминированно исключается **только из validation**. В `validation_exclusions` пишутся причина, `before`/`after` по records/lexical/encoded/unk, исключения по языкам и источникам, `exclusion_set_sha256`, SHA исходного G2 receipt и validation-файла. Train и vocab при этом не меняются. Encoded-совпадения **без** `<unk>`, raw/lexical collisions и family/source-doc leakage остаются fatal (G4 отказывает).
 - Пишет вне Git: `vocab.json`, `train.npz`, `validation.npz`, `bridge_receipt.json`.
 
 ## 5. Обязательные проверки G2 перед передачей
@@ -163,7 +164,7 @@ python -B research/training/g2_to_v2_adapter.py \
 1. `python -B research/clean-corpus-native/...` (ваш G2 run) завершён и выдал точный G2-каталог.
 2. Каждый источник имеет отдельный admission receipt/license evidence и точную ревизию; все документы ссылаются на admitted artifact.
 3. Никаких `release_test`, старых кэшей, старых train/validation и старых весов в каталоге нет.
-4. Для фактического обучения G4 дополнительно потребуется owner authorization JSON с внешне закреплённым SHA-256, привязанная к точному bridge receipt/config/G2 receipt/sources и разрешающая только `model_training` (production replacement и distribution должны быть `false`).
+4. Для фактического обучения G4 дополнительно потребуется owner authorization JSON с внешне закреплённым SHA-256, привязанная к точному bridge receipt/config/G2 receipt/sources и `validation_exclusions_sha256` (хешу множества исключённых validation-документов), разрешающая только `model_training` (production replacement и distribution должны быть `false`).
 
 ## 6. Что проверяет G4 при отказе
 
@@ -173,5 +174,6 @@ python -B research/training/g2_to_v2_adapter.py \
 - `< 2` источников или `< 2` разных семейств;
 - пересечения train/validation по family/declared family/doc/exact tokens;
 - 5-граммовые или точные короткие пересечения с DEV/holdout;
-- переданный approval, не совпадающий с exact bridge receipt/config/G2/sources, с неверным SHA, scope escalation или разрешением production replacement/distribution;
+- encoded-совпадение train/validation без `<unk>` или raw/lexical/family/source-doc пересечение (OOV-induced validation-совпадения с `<unk>` исключаются из validation с полным receipt);
+- переданный approval, не совпадающий с exact bridge receipt/config/G2/sources/`validation_exclusions_sha256`, с неверным SHA, scope escalation или разрешением production replacement/distribution;
 - любой путь внутри Git checkout или alias-путь.
