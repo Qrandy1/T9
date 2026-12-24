@@ -230,4 +230,4 @@ async function ghostCases(baseUrl, {context, serviceWorker, firefoxDir}) {
   finally { await serviceWorker.evaluate(() => performFullReset()); }
 }
 
-module.exports = {ghostCases};
+module.exports = {ghostCases, geometry, layoutBurst, readPlainEditor};

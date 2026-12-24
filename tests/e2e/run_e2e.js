@@ -553,7 +553,8 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+module.exports = {startStaticServer, readEditorState, waitForVisibleT9Ui};
+if (require.main === module) main().catch((err) => {
   console.error('E2E FAILED:', err);
   process.exitCode = 1;
 });

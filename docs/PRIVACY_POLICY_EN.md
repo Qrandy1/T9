@@ -1,6 +1,6 @@
 # RU/EN T9 Autocomplete Privacy Policy — draft (EN)
 
-**Not published.** Technical draft for the proposed v1.0, updated on 24 December 2026 for the 18.5-A+B candidate (`7fbb21a`) and 18.5-C1 work. Final release code, Chromium coverage, network observations and store requirements still need verification. The operator, contact, public URL and effective date are not confirmed. See [RELEASE_PRIVACY_AUDIT.md](RELEASE_PRIVACY_AUDIT.md) and [STAGE18_5_INTEGRATION_REHEARSAL.md](STAGE18_5_INTEGRATION_REHEARSAL.md). This is not a statement of legal compliance or store approval.
+**Not published.** Technical draft for the proposed v1.0, updated on 24 December 2026 for the 18.5-A+B candidate (`7fbb21a`) and 18.5-C1 work. Partial independent [C2 acceptance](STAGE18_5_C2_ACCEPTANCE.md) was run on candidate `e539b44`; Chromium coverage, comprehensive network observation, store requirements and final acceptance remain open. The operator, contact, public URL and effective date are not confirmed. See [RELEASE_PRIVACY_AUDIT.md](RELEASE_PRIVACY_AUDIT.md) and [STAGE18_5_INTEGRATION_REHEARSAL.md](STAGE18_5_INTEGRATION_REHEARSAL.md). This is not a statement of legal compliance or store approval.
 
 - Extension operator/developer: **[confirmed name or legal entity]**
 - Privacy contact: **[public support email or contact form URL]**
@@ -40,7 +40,7 @@ The extension does not implement separate encryption of its profile records or e
 
 No mechanism for sending typed text, personalization records or diagnostic metrics to an external extension server was identified in the inspected code. A suggestion or correction accepted by the user becomes part of the content being edited on the website; subsequent handling of that content is governed by the website. Websites and the browser may have their own network operations, policies and permissions.
 
-In the 18.5-A candidate, unaccepted personal suggestions are displayed in an extension-origin iframe, rather than as plaintext in the page-readable overlay. A synthetic Firefox probe verified that the page could not read the marker, a forged channel was rejected, and the renderer cleared on blur or sensitive-field focus. Chromium and full acceptance remain open; this is not a guarantee against all side channels, screenshots or browser compromise. Accepted text becomes part of the website's content. Exports and clipboard actions are separate explicit actions, not automatic sends to the developer.
+In the 18.5-A candidate, unaccepted personal suggestions are displayed in an extension-origin iframe, rather than as plaintext in the page-readable overlay. Synthetic Firefox checks across two origins, list and Ghost modes, and a private window verified that the page could not read the unaccepted marker, a forged channel was rejected, and the renderer cleared on blur or sensitive-field focus. A separate local probe observed no external HTTP/S requests in the exercised scenarios and APIs, not a comprehensive network monitor. Chromium and full acceptance remain open; this is not a guarantee against all side channels, screenshots or browser compromise. Accepted text becomes part of the website's content. Exports and clipboard actions are separate explicit actions, not automatic sends to the developer.
 
 ## 5. Sensitive fields and private browsing
 
