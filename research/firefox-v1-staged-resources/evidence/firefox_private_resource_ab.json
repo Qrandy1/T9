@@ -1,0 +1,436 @@
+{
+  "runtime": {
+    "old": {
+      "background.js": "26ffb2943f5b08824fb7366cfe9d2c3465cf99d65bfcd252bb830864a646d072",
+      "content.js": "12bda6c9d51c1b2331d96a3e2bd26b6a769924c5888f7d16de7891d2bcee7289",
+      "data/bigrams.json": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73",
+      "data/en_dict.txt.gz": "95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+      "data/modern_dict.json": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe",
+      "data/neural_lm.bin.gz": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+      "data/ngrams.bin.gz": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+      "data/ru_dict.txt.gz": "05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db",
+      "data/ru_morph.bin.gz": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+      "data/slang_dict.json": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87",
+      "data/starter_trigrams.json": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9",
+      "emoji.js": "e79f887ab5c8cd549b5b0742c8dadf4dcf76476f1ebfe5d8a30da90d6932bb88",
+      "engine.js": "cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917",
+      "icons/icon-128.png": "48b6566b0395f43be7a13a9cb305f1316d3d8a68b0d2080ca859cb3fa9a9e0e2",
+      "icons/icon-48.png": "59ea745c9e83b6151699ea39efaeb708396d058eced9d558211cec1192ec9609",
+      "languages.js": "6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94",
+      "manifest.json": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+      "options.css": "aea748ea8ed082d6704b849c8b098f2da0eed11d0b1f0e09b36557a768b3c734",
+      "options.html": "0480e1a56a1844fd1b1a5e578520a9058ba12cd94cd7e60fc9fc04b705c4549e",
+      "options.js": "adf306a32a5bfdfa6741ca9817c50aa18cbb9cf7c9df8c08dcb1df2465ecb153",
+      "popup.css": "f1151a632de4031808cd235727a604152a697233b3ab21fce2abdb14ed7b4c5f",
+      "popup.html": "080bc114c6d092fc76a90df404a12e62e777ac4b75f1ef65f1be9b59e2c202ad",
+      "popup.js": "194c67c4c668d2ea281a9a34053873cb483bfe158d197d27c61ec52540b334e3",
+      "privacy-display.html": "b55182cefae55286b16f71f7c8bc38720450a9ad2343ea57055b2665b6d6fa8e",
+      "privacy-display.js": "ae885070e418122144da746d10739bf92a35265fc755a9b2961810e7e89f2a9a",
+      "settings.js": "0d9a009aaaed45e535cd7bd9fa4855f4406ebf6ec2ae12df0382e658c227dee3"
+    },
+    "new": {
+      "background.js": "404657da0f2e330070d89ec04b146de3e793e259860aa71c67901b02d16fd6b0",
+      "content.js": "12bda6c9d51c1b2331d96a3e2bd26b6a769924c5888f7d16de7891d2bcee7289",
+      "data/bigrams.json": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73",
+      "data/en_dict.txt.gz": "90a77343aa886d4685f1f6cdfc7ee015cf61d8635ab32544ef577b4dba72c4cd",
+      "data/modern_dict.json": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe",
+      "data/neural_lm.bin.gz": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+      "data/ngrams.bin.gz": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+      "data/ru_dict.txt.gz": "3ccf07bc19adcb407d2bf8f4c1c085a12b97a6ae923a6b4603f9e832077ce6c1",
+      "data/ru_morph.bin.gz": "c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14",
+      "data/slang_dict.json": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87",
+      "data/starter_trigrams.json": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9",
+      "emoji.js": "e79f887ab5c8cd549b5b0742c8dadf4dcf76476f1ebfe5d8a30da90d6932bb88",
+      "engine.js": "cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917",
+      "icons/icon-128.png": "48b6566b0395f43be7a13a9cb305f1316d3d8a68b0d2080ca859cb3fa9a9e0e2",
+      "icons/icon-48.png": "59ea745c9e83b6151699ea39efaeb708396d058eced9d558211cec1192ec9609",
+      "languages.js": "6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94",
+      "manifest.json": "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c",
+      "options.css": "aea748ea8ed082d6704b849c8b098f2da0eed11d0b1f0e09b36557a768b3c734",
+      "options.html": "0480e1a56a1844fd1b1a5e578520a9058ba12cd94cd7e60fc9fc04b705c4549e",
+      "options.js": "adf306a32a5bfdfa6741ca9817c50aa18cbb9cf7c9df8c08dcb1df2465ecb153",
+      "popup.css": "f1151a632de4031808cd235727a604152a697233b3ab21fce2abdb14ed7b4c5f",
+      "popup.html": "080bc114c6d092fc76a90df404a12e62e777ac4b75f1ef65f1be9b59e2c202ad",
+      "popup.js": "194c67c4c668d2ea281a9a34053873cb483bfe158d197d27c61ec52540b334e3",
+      "privacy-display.html": "b55182cefae55286b16f71f7c8bc38720450a9ad2343ea57055b2665b6d6fa8e",
+      "privacy-display.js": "ae885070e418122144da746d10739bf92a35265fc755a9b2961810e7e89f2a9a",
+      "settings.js": "0d9a009aaaed45e535cd7bd9fa4855f4406ebf6ec2ae12df0382e658c227dee3"
+    }
+  },
+  "browserVersions": [
+    "162.0.1",
+    "162.0.1"
+  ],
+  "results": [
+    {
+      "name": "package binding: exactly three data resources and generated fingerprint changed",
+      "status": "PASS",
+      "changedPackagePaths": [
+        "background.js",
+        "data/en_dict.txt.gz",
+        "data/ru_dict.txt.gz",
+        "data/ru_morph.bin.gz"
+      ],
+      "fixtureVersion": "1.0.1",
+      "baseVersion": "1.0.0",
+      "fixtureManifestSha256": "fe5255aba387aea15ea7aeac01f015b5dde15e6e7eaa1fdd9716756f2aa71c5b",
+      "logicSha256": "047563f0e9b2fb61f64218f5398ee29403514c386d7a24757b99f23d42945105"
+    },
+    {
+      "name": "old actual resource identity/cache bytes",
+      "status": "PASS",
+      "stats": {
+        "ok": true,
+        "symSpellReady": true,
+        "resourceFingerprint": "1a8bd4c23fde879f27ff53e409345aa5cc49ad2a7dfe2d49059a7dda15f837da",
+        "totalWords": 571836,
+        "ruWords": 451518,
+        "enWords": 120318,
+        "corpusBigramPairs": 130752,
+        "ruMorphNounCount": 27398,
+        "neuralVocabSize": 60000,
+        "flags": [
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "expected": {
+        "fp": "1a8bd4c23fde879f27ff53e409345aa5cc49ad2a7dfe2d49059a7dda15f837da",
+        "indexKey": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db|en=data/en_dict.txt.gz@95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+        "dictionaryHash": "b34f9fa0836f92ea75d435b7382136de5f444f3d1a203dc71244083d943650d8",
+        "counts": {
+          "ru": 451518,
+          "en": 120318
+        },
+        "total": 571836,
+        "ngramEntries": 130752,
+        "morphNouns": 27398,
+        "neuralVocab": 60000,
+        "binaries": {
+          "ngrams": {
+            "key": "ngrams:v200-1:sha256:0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+            "compressed": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+            "raw": "a7881778040d08b9bc6b6037a86cfbed7fd9573598becbd702061c134b870281"
+          },
+          "ru_morph": {
+            "key": "ru-morph:v104-1:sha256:70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+            "compressed": "70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+            "raw": "20a879c5c5b29aacb1ccc64b9c2a291a30a85b72dc347bac1ed820dc46c2f240"
+          },
+          "neural_lm": {
+            "key": "neural-lm:v200-1:sha256:9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+            "compressed": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+            "raw": "65aee10cba1cf7e9950d4a63310b4a2c09670c5e1e5ee582678313d344868eab"
+          }
+        }
+      },
+      "records": [
+        {
+          "cacheKey": "neural-lm:v200-1:sha256:9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+          "resourceCacheIdentity": "neural-lm:v200-1:sha256:9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+          "buffer": "65aee10cba1cf7e9950d4a63310b4a2c09670c5e1e5ee582678313d344868eab",
+          "dictionaryHash": null,
+          "wordCount": null
+        },
+        {
+          "cacheKey": "ngrams:v200-1:sha256:0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+          "resourceCacheIdentity": "ngrams:v200-1:sha256:0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+          "buffer": "a7881778040d08b9bc6b6037a86cfbed7fd9573598becbd702061c134b870281",
+          "dictionaryHash": null,
+          "wordCount": null
+        },
+        {
+          "cacheKey": "ru-morph:v104-1:sha256:70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+          "resourceCacheIdentity": "ru-morph:v104-1:sha256:70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+          "buffer": "20a879c5c5b29aacb1ccc64b9c2a291a30a85b72dc347bac1ed820dc46c2f240",
+          "dictionaryHash": null,
+          "wordCount": null
+        },
+        {
+          "cacheKey": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db|en=data/en_dict.txt.gz@95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+          "resourceCacheIdentity": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db|en=data/en_dict.txt.gz@95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+          "buffer": null,
+          "dictionaryHash": "b34f9fa0836f92ea75d435b7382136de5f444f3d1a203dc71244083d943650d8",
+          "wordCount": 571836
+        }
+      ]
+    },
+    {
+      "name": "old normal Ghost ru",
+      "status": "PASS",
+      "prefixLength": 5,
+      "suggestionLength": 9,
+      "acceptedLength": 10,
+      "caret": 10,
+      "renderer": true,
+      "nativeTab": true
+    },
+    {
+      "name": "old normal Ghost en",
+      "status": "PASS",
+      "prefixLength": 5,
+      "suggestionLength": 10,
+      "acceptedLength": 11,
+      "caret": 11,
+      "renderer": true,
+      "nativeTab": true
+    },
+    {
+      "name": "staged candidate upgrade actual resource identity/cache bytes",
+      "status": "PASS",
+      "stats": {
+        "ok": true,
+        "symSpellReady": true,
+        "resourceFingerprint": "5e722cf15d2052ed2d56767d241ac7084f9635fe531670704fe4f21330e38c98",
+        "totalWords": 536727,
+        "ruWords": 451397,
+        "enWords": 85330,
+        "corpusBigramPairs": 130752,
+        "ruMorphNounCount": 27399,
+        "neuralVocabSize": 60000,
+        "flags": [
+          false,
+          true,
+          false,
+          true
+        ]
+      },
+      "expected": {
+        "fp": "5e722cf15d2052ed2d56767d241ac7084f9635fe531670704fe4f21330e38c98",
+        "indexKey": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@3ccf07bc19adcb407d2bf8f4c1c085a12b97a6ae923a6b4603f9e832077ce6c1|en=data/en_dict.txt.gz@90a77343aa886d4685f1f6cdfc7ee015cf61d8635ab32544ef577b4dba72c4cd",
+        "dictionaryHash": "3f148f0b6b49b575379a10bd74ba2812ad3decece0f39f33d5cb05b92dccda96",
+        "counts": {
+          "ru": 451397,
+          "en": 85330
+        },
+        "total": 536727,
+        "ngramEntries": 130752,
+        "morphNouns": 27399,
+        "neuralVocab": 60000,
+        "binaries": {
+          "ngrams": {
+            "key": "ngrams:v200-1:sha256:0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+            "compressed": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+            "raw": "a7881778040d08b9bc6b6037a86cfbed7fd9573598becbd702061c134b870281"
+          },
+          "ru_morph": {
+            "key": "ru-morph:v104-1:sha256:c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14",
+            "compressed": "c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14",
+            "raw": "a244d1f54a4d98cfd3b60c97a883197e6b90ba83c8014fc1499f7df0aa7b357b"
+          },
+          "neural_lm": {
+            "key": "neural-lm:v200-1:sha256:9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+            "compressed": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+            "raw": "65aee10cba1cf7e9950d4a63310b4a2c09670c5e1e5ee582678313d344868eab"
+          }
+        }
+      },
+      "records": [
+        {
+          "cacheKey": "neural-lm:v200-1:sha256:9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+          "resourceCacheIdentity": "neural-lm:v200-1:sha256:9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+          "buffer": "65aee10cba1cf7e9950d4a63310b4a2c09670c5e1e5ee582678313d344868eab",
+          "dictionaryHash": null,
+          "wordCount": null
+        },
+        {
+          "cacheKey": "ngrams:v200-1:sha256:0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+          "resourceCacheIdentity": "ngrams:v200-1:sha256:0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+          "buffer": "a7881778040d08b9bc6b6037a86cfbed7fd9573598becbd702061c134b870281",
+          "dictionaryHash": null,
+          "wordCount": null
+        },
+        {
+          "cacheKey": "ru-morph:v104-1:sha256:70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+          "resourceCacheIdentity": "ru-morph:v104-1:sha256:70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+          "buffer": "20a879c5c5b29aacb1ccc64b9c2a291a30a85b72dc347bac1ed820dc46c2f240",
+          "dictionaryHash": null,
+          "wordCount": null
+        },
+        {
+          "cacheKey": "ru-morph:v104-1:sha256:c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14",
+          "resourceCacheIdentity": "ru-morph:v104-1:sha256:c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14",
+          "buffer": "a244d1f54a4d98cfd3b60c97a883197e6b90ba83c8014fc1499f7df0aa7b357b",
+          "dictionaryHash": null,
+          "wordCount": null
+        },
+        {
+          "cacheKey": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db|en=data/en_dict.txt.gz@95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+          "resourceCacheIdentity": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db|en=data/en_dict.txt.gz@95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+          "buffer": null,
+          "dictionaryHash": "b34f9fa0836f92ea75d435b7382136de5f444f3d1a203dc71244083d943650d8",
+          "wordCount": 571836
+        },
+        {
+          "cacheKey": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@3ccf07bc19adcb407d2bf8f4c1c085a12b97a6ae923a6b4603f9e832077ce6c1|en=data/en_dict.txt.gz@90a77343aa886d4685f1f6cdfc7ee015cf61d8635ab32544ef577b4dba72c4cd",
+          "resourceCacheIdentity": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@3ccf07bc19adcb407d2bf8f4c1c085a12b97a6ae923a6b4603f9e832077ce6c1|en=data/en_dict.txt.gz@90a77343aa886d4685f1f6cdfc7ee015cf61d8635ab32544ef577b4dba72c4cd",
+          "buffer": null,
+          "dictionaryHash": "3f148f0b6b49b575379a10bd74ba2812ad3decece0f39f33d5cb05b92dccda96",
+          "wordCount": 536727
+        }
+      ]
+    },
+    {
+      "name": "native same-ID upgrade preserves selected user profile and unrelated IDB exactly",
+      "status": "PASS",
+      "checkedKeys": [
+        "userDict",
+        "theme",
+        "popupLayout",
+        "enabledLanguages",
+        "privacyDisclosureDecision",
+        "privacyDisclosureCommit",
+        "storeOriginalWords",
+        "autocorrectLog",
+        "typingStats"
+      ],
+      "profileDigest": "1b07b8b61f87faa8f14fadd8b212773a0cba94f2cf3cf68368928bce2dfc8a53"
+    },
+    {
+      "name": "same staged candidate browser restart actual resource identity/cache bytes",
+      "status": "PASS",
+      "stats": {
+        "ok": true,
+        "symSpellReady": true,
+        "resourceFingerprint": "5e722cf15d2052ed2d56767d241ac7084f9635fe531670704fe4f21330e38c98",
+        "totalWords": 536727,
+        "ruWords": 451397,
+        "enWords": 85330,
+        "corpusBigramPairs": 130752,
+        "ruMorphNounCount": 27399,
+        "neuralVocabSize": 60000,
+        "flags": [
+          true,
+          true,
+          true,
+          true
+        ]
+      },
+      "expected": {
+        "fp": "5e722cf15d2052ed2d56767d241ac7084f9635fe531670704fe4f21330e38c98",
+        "indexKey": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@3ccf07bc19adcb407d2bf8f4c1c085a12b97a6ae923a6b4603f9e832077ce6c1|en=data/en_dict.txt.gz@90a77343aa886d4685f1f6cdfc7ee015cf61d8635ab32544ef577b4dba72c4cd",
+        "dictionaryHash": "3f148f0b6b49b575379a10bd74ba2812ad3decece0f39f33d5cb05b92dccda96",
+        "counts": {
+          "ru": 451397,
+          "en": 85330
+        },
+        "total": 536727,
+        "ngramEntries": 130752,
+        "morphNouns": 27399,
+        "neuralVocab": 60000,
+        "binaries": {
+          "ngrams": {
+            "key": "ngrams:v200-1:sha256:0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+            "compressed": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+            "raw": "a7881778040d08b9bc6b6037a86cfbed7fd9573598becbd702061c134b870281"
+          },
+          "ru_morph": {
+            "key": "ru-morph:v104-1:sha256:c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14",
+            "compressed": "c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14",
+            "raw": "a244d1f54a4d98cfd3b60c97a883197e6b90ba83c8014fc1499f7df0aa7b357b"
+          },
+          "neural_lm": {
+            "key": "neural-lm:v200-1:sha256:9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+            "compressed": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+            "raw": "65aee10cba1cf7e9950d4a63310b4a2c09670c5e1e5ee582678313d344868eab"
+          }
+        }
+      },
+      "records": [
+        {
+          "cacheKey": "neural-lm:v200-1:sha256:9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+          "resourceCacheIdentity": "neural-lm:v200-1:sha256:9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068",
+          "buffer": "65aee10cba1cf7e9950d4a63310b4a2c09670c5e1e5ee582678313d344868eab",
+          "dictionaryHash": null,
+          "wordCount": null
+        },
+        {
+          "cacheKey": "ngrams:v200-1:sha256:0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+          "resourceCacheIdentity": "ngrams:v200-1:sha256:0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0",
+          "buffer": "a7881778040d08b9bc6b6037a86cfbed7fd9573598becbd702061c134b870281",
+          "dictionaryHash": null,
+          "wordCount": null
+        },
+        {
+          "cacheKey": "ru-morph:v104-1:sha256:70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+          "resourceCacheIdentity": "ru-morph:v104-1:sha256:70476095eff43722081ca56afc87279cc7f4b6c18a3684b5cddcc22049f561a5",
+          "buffer": "20a879c5c5b29aacb1ccc64b9c2a291a30a85b72dc347bac1ed820dc46c2f240",
+          "dictionaryHash": null,
+          "wordCount": null
+        },
+        {
+          "cacheKey": "ru-morph:v104-1:sha256:c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14",
+          "resourceCacheIdentity": "ru-morph:v104-1:sha256:c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14",
+          "buffer": "a244d1f54a4d98cfd3b60c97a883197e6b90ba83c8014fc1499f7df0aa7b357b",
+          "dictionaryHash": null,
+          "wordCount": null
+        },
+        {
+          "cacheKey": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db|en=data/en_dict.txt.gz@95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+          "resourceCacheIdentity": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@05df75b0cabcdbfe640a62b7b581c73cd7567682e7ae6bdf7af3726b133835db|en=data/en_dict.txt.gz@95745db24efd142dc4b0acd353a3139d74795906430459f2fbe2d22efb48c8b8",
+          "buffer": null,
+          "dictionaryHash": "b34f9fa0836f92ea75d435b7382136de5f444f3d1a203dc71244083d943650d8",
+          "wordCount": 571836
+        },
+        {
+          "cacheKey": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@3ccf07bc19adcb407d2bf8f4c1c085a12b97a6ae923a6b4603f9e832077ce6c1|en=data/en_dict.txt.gz@90a77343aa886d4685f1f6cdfc7ee015cf61d8635ab32544ef577b4dba72c4cd",
+          "resourceCacheIdentity": "v100-2:sha256:5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe:6d04807540f35449744a17ff8013e3f09db69e3ae32bdf52d31ab24f5768fb94:cfb11ede84fc145ae85c674ca00bad9d326139a6708c6ead8d111a2adc934917:ru=data/ru_dict.txt.gz@3ccf07bc19adcb407d2bf8f4c1c085a12b97a6ae923a6b4603f9e832077ce6c1|en=data/en_dict.txt.gz@90a77343aa886d4685f1f6cdfc7ee015cf61d8635ab32544ef577b4dba72c4cd",
+          "buffer": null,
+          "dictionaryHash": "3f148f0b6b49b575379a10bd74ba2812ad3decece0f39f33d5cb05b92dccda96",
+          "wordCount": 536727
+        }
+      ]
+    },
+    {
+      "name": "same-fingerprint restart preserves selected profile and unrelated IDB",
+      "status": "PASS",
+      "checkedKeys": [
+        "userDict",
+        "theme",
+        "popupLayout",
+        "enabledLanguages",
+        "privacyDisclosureDecision",
+        "privacyDisclosureCommit",
+        "storeOriginalWords",
+        "autocorrectLog",
+        "typingStats"
+      ],
+      "profileDigest": "1b07b8b61f87faa8f14fadd8b212773a0cba94f2cf3cf68368928bce2dfc8a53"
+    },
+    {
+      "name": "staged normal Ghost ru",
+      "status": "PASS",
+      "prefixLength": 5,
+      "suggestionLength": 9,
+      "acceptedLength": 10,
+      "caret": 10,
+      "renderer": true,
+      "nativeTab": true
+    },
+    {
+      "name": "staged normal Ghost en",
+      "status": "PASS",
+      "prefixLength": 5,
+      "suggestionLength": 10,
+      "acceptedLength": 11,
+      "caret": 11,
+      "renderer": true,
+      "nativeTab": true
+    },
+    {
+      "name": "temporary staged fixture unchanged before/after",
+      "status": "PASS"
+    }
+  ],
+  "limitations": [
+    "Initial unconstrained attempt stopped by environment before functional checks due unexpected external Mozilla request; no success or egress claims from that attempt. This isolated repeat denies external HTTP/CONNECT/upgrade via mandatory local proxy and disables browser remote services; not a whole-network C2 claim. Private research only; not approved for release. No model training, no AMO signing or account access. Retained old N-gram and neural resources remain disputed. Browser install is temporary unsigned. One fixture-only manifest version bump, all actual resource bytes and runtime logic otherwise unchanged. Real options DOM interactions and native ordinary webpage input. Dictionary comparison exports only SHA-256 and counts; actual source words and Ghost text not exported."
+  ],
+  "externalProxyDeny": {
+    "http": 0,
+    "connect": 42,
+    "upgrade": 0
+  },
+  "runtimeUnchanged": true
+}

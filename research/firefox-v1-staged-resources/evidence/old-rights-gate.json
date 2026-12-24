@@ -1,0 +1,27 @@
+{
+  "strictExit": 1,
+  "inventoryOnlyExit": 0,
+  "checked": 12,
+  "integrityIssues": [],
+  "rightsOpen": [
+    "data/bigrams.json",
+    "data/en_dict.txt.gz",
+    "data/modern_dict.json",
+    "data/neural_lm.bin.gz",
+    "data/ngrams.bin.gz",
+    "data/ru_dict.txt.gz",
+    "data/ru_morph.bin.gz",
+    "data/slang_dict.json",
+    "data/starter_trigrams.json",
+    "emoji.js",
+    "icons/icon-128.png",
+    "icons/icon-48.png",
+    "originalCodeAndAssets",
+    "thirdPartyRightsAndLicenseScopes",
+    "actualCorpusAndModelLineage",
+    "noticesInBothPackages",
+    "releaseOwnerApproval"
+  ],
+  "status": "RIGHTS_NO_GO",
+  "privateStageStrictGate": "not run / no publisher artifact / unchanged lock"
+}

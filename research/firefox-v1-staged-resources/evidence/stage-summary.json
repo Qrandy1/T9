@@ -1,0 +1,158 @@
+{
+  "base": {
+    "commit": "22c57176f9c3b65e1ac174c8ec3542818a589a0c",
+    "tree": "b374e235a176510019dbcc72eba6ed4185dd21ca"
+  },
+  "changedRuntime": [
+    "background.js",
+    "data/en_dict.txt.gz",
+    "data/ru_dict.txt.gz",
+    "data/ru_morph.bin.gz"
+  ],
+  "changedSource": [
+    "data/en_dict.txt.gz",
+    "data/ru_dict.txt.gz",
+    "data/ru_morph.bin.gz"
+  ],
+  "fingerprintAfter": "5e722cf15d2052ed2d56767d241ac7084f9635fe531670704fe4f21330e38c98",
+  "fingerprintBefore": "1a8bd4c23fde879f27ff53e409345aa5cc49ad2a7dfe2d49059a7dda15f837da",
+  "manifestKind": "private-research-archive",
+  "manifestSha256": "7cf4817c17762de6b65af5aec7a28c484cb02b2da02ce3189cf28beec7dfdf0b",
+  "notReleaseApproval": true,
+  "oldRuntimeMatchesPrivateStageBaseline": true,
+  "privateInputArchiveVerification": {
+    "allMemberHashesVerified": true,
+    "bytes": 3041976,
+    "manifestMembersVerified": 6,
+    "privateBytesCopiedIntoGit": false,
+    "rawManifestCopied": false,
+    "sha256": "b83250580a8682f349c5a4aa623c3cd6dc94e32d5c83c8db0cd5ac86d4602c1e",
+    "zipEntries": 7
+  },
+  "publishedEquivalentCommit": "6d49500340810ac4bb67ea22c14ad1283bce9b62",
+  "resources": {
+    "data/bigrams.json": {
+      "bytes": 111676,
+      "disposition": "retain-unreviewed-ab-only",
+      "parser": {
+        "decodedBytes": 111676,
+        "format": "T9_JSON",
+        "topLevelKeys": 1019
+      },
+      "rights": "UNREVIEWED",
+      "sha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73"
+    },
+    "data/en_dict.txt.gz": {
+      "bytes": 445738,
+      "disposition": "replace-local-test-only",
+      "parser": {
+        "decodedBytes": 1090105,
+        "format": "T9_DICTIONARY_TEXT",
+        "wordRows": 85077
+      },
+      "rights": "PRIVATE_RESEARCH_NOT_APPROVED_FOR_RELEASE",
+      "sha256": "90a77343aa886d4685f1f6cdfc7ee015cf61d8635ab32544ef577b4dba72c4cd"
+    },
+    "data/modern_dict.json": {
+      "bytes": 91870,
+      "disposition": "retain-unreviewed-ab-only",
+      "parser": {
+        "decodedBytes": 91870,
+        "format": "T9_JSON",
+        "topLevelKeys": 2
+      },
+      "rights": "UNREVIEWED",
+      "sha256": "5d761f39667fb486d5558d6b8849ca6c88743af06a195705b2a4312742b6bfbe"
+    },
+    "data/neural_lm.bin.gz": {
+      "bytes": 8602853,
+      "disposition": "retain-disputed-ab-only",
+      "parser": {
+        "decodedBytes": 9798884,
+        "dim": 128,
+        "enCount": 21995,
+        "format": "T9NL",
+        "numLayers": 4,
+        "ruCount": 38000,
+        "version": 1,
+        "vocabSize": 60000
+      },
+      "rights": "DISPUTED",
+      "sha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068"
+    },
+    "data/ngrams.bin.gz": {
+      "bytes": 832874,
+      "disposition": "retain-disputed-ab-only",
+      "parser": {
+        "biEntryCount": 130752,
+        "biKeyCount": 20079,
+        "decodedBytes": 1463344,
+        "format": "T9NG",
+        "triEntryCount": 115159,
+        "triKeyCount": 34422,
+        "version": 2,
+        "voEntryCount": 16202,
+        "voKeyCount": 2582,
+        "vocabSize": 31328
+      },
+      "rights": "DISPUTED",
+      "sha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0"
+    },
+    "data/ru_dict.txt.gz": {
+      "bytes": 2357352,
+      "disposition": "replace-local-test-only",
+      "parser": {
+        "decodedBytes": 10268492,
+        "format": "T9_DICTIONARY_TEXT",
+        "wordRows": 450000
+      },
+      "rights": "PRIVATE_RESEARCH_NOT_APPROVED_FOR_RELEASE",
+      "sha256": "3ccf07bc19adcb407d2bf8f4c1c085a12b97a6ae923a6b4603f9e832077ce6c1"
+    },
+    "data/ru_morph.bin.gz": {
+      "bytes": 234790,
+      "disposition": "replace-local-test-only",
+      "parser": {
+        "adjLemmaCount": 10000,
+        "decodedBytes": 985965,
+        "exactVerbCount": 4312,
+        "format": "T9RM",
+        "nounLemmaCount": 27399,
+        "nounParadigmCount": 365,
+        "verbStemCount": 4193,
+        "version": 1
+      },
+      "rights": "PRIVATE_RESEARCH_NOT_APPROVED_FOR_RELEASE",
+      "sha256": "c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14"
+    },
+    "data/slang_dict.json": {
+      "bytes": 161621,
+      "disposition": "retain-unreviewed-ab-only",
+      "parser": {
+        "decodedBytes": 161621,
+        "format": "T9_JSON",
+        "topLevelKeys": 2
+      },
+      "rights": "UNREVIEWED",
+      "sha256": "c7572369cc10daed2612cd92e6a8584d0a4b66c00442c5fed91ba46497ab3b87"
+    },
+    "data/starter_trigrams.json": {
+      "bytes": 20354,
+      "disposition": "retain-unreviewed-ab-only",
+      "parser": {
+        "decodedBytes": 20354,
+        "format": "T9_JSON",
+        "topLevelKeys": 223
+      },
+      "rights": "UNREVIEWED",
+      "sha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9"
+    }
+  },
+  "runtimeFiles": 26,
+  "runtimeInventorySha256": {
+    "after": "d0699281c3cf6d9953b369948b0e438027304acfb3fcd6f3bd63373087dee934",
+    "before": "5d5622049d68cf1618af67d921158ce63a471dcf1852926cfcbefc5bb70f4cd4"
+  },
+  "status": "NO_GO_LOCAL_RESOURCE_STAGING_ONLY",
+  "strictPublisherGate": "UNCHANGED_NOT_RUN_ON_PRIVATE_STAGE"
+}

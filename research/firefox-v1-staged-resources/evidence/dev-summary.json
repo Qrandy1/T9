@@ -1,0 +1,88 @@
+{
+  "correction": {
+    "aggregateLines": [
+      "Точность на опечатках : 112/112 (100.0%) [цель = 112/112]",
+      "Контекст-префикс (v98): 5/5",
+      "Ложные срабатывания  : слова 0/40 (0.0%), пары 0/16, предложения 0/53 слов [цель = 0]",
+      "Сбои API (ok !== true): 0 [цель = 0]",
+      "Производительность   : cold avg 2.621 мс, warm LRU avg 0.098 мс, SymSpell CPU 1505.7 мс (wall 1552.4 мс), delKeys=519356, corpusTriKeys=34422, corpusVoKeys=2582, heap=57.2 МБ, cacheHitRate=33.6% (552/1500)",
+      "Размер content.js    : 313.4 КБ (320898 Б) [порог <= 320.0 КБ] OK",
+      "Content init/фрейм   : 1.048 мс (tiny iframe 0.123 мс, skipped=true, lazy=true) [порог <= 3.0 мс] OK",
+      "Фоновый heap (bg)    : 57.2 МБ [порог <= 85.0 МБ] OK"
+    ],
+    "exit": 0
+  },
+  "correction_hard": {
+    "aggregateLines": [
+      "Точность на сложных опечатках : 121/121 (100.0%) [цель = 121/121]",
+      "Ложные срабатывания (слова/конт): 0/184 (0.0%) [цель = 0.0%]",
+      "Персональная модель (adj+_omit) : 2/2",
+      "Сбои API (ok !== true)          : 0 [цель = 0]"
+    ],
+    "exit": 0
+  },
+  "historicalComparator": {
+    "autocorrectBasic": 112,
+    "autocorrectHard": 121,
+    "ksrTop1Pct": 30.9,
+    "ksrTop3Pct": 38.9,
+    "predictMirrorTop1Pct": 87.3,
+    "predictMrr": 0.858,
+    "predictOverallTop1Pct": 80.9,
+    "realisticKsrTop1Pct": 43.6,
+    "realisticKsrTop3Pct": 52.8,
+    "source": "docs/FIREFOX_RU_MORPHOLOGY_PILOT.md"
+  },
+  "ksr": {
+    "aggregateLines": [
+      "[KSR Benchmark | DEV] Слов: 536727, нейро: 60000 слов (dim=128), предложений: 93",
+      "[DEV MIRROR] Top-1 28.4% -> 34.7%, Top-3 37.2% -> 42.1%",
+      "Прирост KSR (одинаковый контекст): Top-1 +7.8 п.п. (30.9%), Top-3 +6.0 п.п. (38.9%), queries=2743, avg=3.209 мс/шаг, apiErr=0, textMismatch=0",
+      "Режим реального ввода (Ghost Compose + Ctrl+→ + autoSpace + punct): Top-1 43.6%, Top-3 52.8% (raw=5423, composeFull=29, composeWord=105, autoSpace=594, smartPunct=63, acFixes=2)"
+    ],
+    "exit": 0
+  },
+  "morphology": {
+    "aggregateLines": [
+      "✓ Binary format verified (229.3 KB gz, 962.9 KB raw, nouns=27399, adjs=10000, verbStems=4193)",
+      "✓ IndexedDB cold-start cache verified (27399 nouns, 0 .gz fetches)",
+      "✓ inferRuTargetSlot unit tests passed (incl. subject slots)",
+      "✓ inflectRuToSlot unit tests passed",
+      "✓ inflectRuAdjToSlot unit tests passed",
+      "✓ Subject-predicate agreement unit tests passed",
+      "✓ Morph performance verified: 0.0076 ms/op (< 0.05 ms)",
+      "✓ E2E T9_QUERY inflection tests checked (21/23 strict pass, 2 known failures)",
+      "✓ E2E T9_NEXT_WORD inflection tests passed",
+      "✓ Contextual RU morph case autocorrect passed (9 positive, 19 negative anti-FP)",
+      "✓ Graceful degradation verified on missing and corrupted ru_morph.bin.gz",
+      "ALL RU MORPHOLOGY TESTS PASSED!"
+    ],
+    "exit": 0
+  },
+  "predict": {
+    "aggregateLines": [
+      "[Predict Benchmark | DEV] Слов: 536727, векторов: 59995 (RU: 38000, EN: 21995), нейро: 60000 слов (RU: 38000, EN: 21995, dim=128), кейсов: 215",
+      "[DEV MIRROR] Top-1 45.3% -> 87.3% (42.0 п.п.), MRR 0.540 -> 0.915",
+      "[DEV OVERALL] Top-1 42.8% -> 80.9%, MRR 0.511 -> 0.858, Mirror Top-1 87.3% (base 45.3%)",
+      "Прирост семантики+нейро: Top-1 +38.1 п.п., Top-3 +32.1 п.п., Top-5 +28.4 п.п., MRR +0.347, avg=8.907 мс (p50=6.476, p95=25.223)",
+      "Срезы D2: Dedup (205 уник.): Top-1 80.0%, MRR 0.852 | Primary-only Top-1: 74.4% | Ghost Compose: triggered=48/215, first-token Top-1=80.9%, full-phrase Top-1=65.6% | API errors=0",
+      "Анти-регрессия neutral_control: MRR 0.986 -> 0.986 (+0.000)"
+    ],
+    "exit": 1,
+    "remainingFailure": "Actual single-run overall latency 8.907ms exceeds unchanged 5.0ms threshold. Quality matches prior comparator; no rerun."
+  },
+  "robustness": {
+    "exit": 0,
+    "status": "PASS",
+    "suite": "test_ru_lexicon_robustness.js"
+  },
+  "scope": {
+    "changedRuntimeFalse": true,
+    "dataset": "DEV inline only; no RELEASE_TEST, holdout, external data",
+    "knownMorphologyFailuresRetained": 2,
+    "once": true,
+    "privateStageFingerprint": "5e722cf15d2052ed2d56767d241ac7084f9635fe531670704fe4f21330e38c98",
+    "rawLogsPublished": false,
+    "runtimeFilesCheckedBeforeAfter": 26
+  }
+}
