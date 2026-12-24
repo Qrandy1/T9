@@ -891,7 +891,7 @@
         const payload = {
           format: 'ru-en-t9-backup',
           schemaVersion: BACKUP_SCHEMA_VERSION,
-          appVersion: '0.9.9',
+          appVersion: '1.0.0',
           exportedAt: new Date().toISOString(),
           data: exportData
         };
