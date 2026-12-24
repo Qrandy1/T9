@@ -119,7 +119,7 @@ def identifier(value, what):
 
 def validate_receipt(receipt):
     """Validate structure/lineage and construct small source inventory."""
-    from intake import SPECS, FIXTURE_LICENSE
+    from intake import ALL_SPECS, FIXTURE_LICENSE, PUBLISHER_SOURCE
     fields(receipt, RECEIPT_FIELDS, "G1 receipt")
     if type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1 or \
             receipt["stage"] != "G1" or receipt["mode"] != "synthetic":
@@ -145,7 +145,7 @@ def validate_receipt(receipt):
             raise ValueError("G1 revision is not its snapshot digest")
         if digest(entry["license_sha256"], "license") != hexdigest(FIXTURE_LICENSE):
             raise ValueError("not the native synthetic license fixture")
-        spec = SPECS.get(key[0])
+        spec = ALL_SPECS.get(key[0])
         if spec is None or entry["adapter"] != spec[0]:
             raise ValueError("unknown synthetic G1 source or adapter")
         roles = {}
@@ -161,7 +161,8 @@ def validate_receipt(receipt):
         if set(roles) != set(spec[2]):
             raise ValueError("G1 artifact roles disagree with synthetic adapter")
         # Bind inherited source hash to the exact artifact role for this language.
-        if set(roles) == {"ru_cc0", "en_cc0", "sentences_base"}:
+        if set(roles) in ({"ru_cc0", "en_cc0", "sentences_base"},
+                          {"ru_cc0", "en_cc0", "ru_base", "en_base"}):
             permitted = {"ru": roles["ru_cc0"], "en": roles["en_cc0"]}
         elif set(roles) == {"parallel_tsv"}:
             permitted = dict.fromkeys(("ru", "en"), roles["parallel_tsv"])
@@ -180,6 +181,8 @@ def validate_receipt(receipt):
                 sum(entry["rejections"].values()) != entry["rejected_records"]:
             raise ValueError("inconsistent G1 source exclusions")
         index[key] = (permitted, entry["accepted_records"])
+    if any(key[0] == PUBLISHER_SOURCE for key in index) and len(index) != 1:
+        raise ValueError("publisher fixture receipt must contain only one source revision")
     if any(totals[k] != receipt[k] for k in ("input_records", "accepted_records", "rejected_records")):
         raise ValueError("G1 inventory totals disagree")
     return index
@@ -395,6 +398,7 @@ def reject(stats, reason):
 
 
 def intake_rows(db, stream, receipt, inventory, blocked):
+    from intake import PUBLISHER_SOURCE, publisher_date
     sha = hashlib.sha256()
     total_bytes, seen = 0, 0
     source_stats = {k: scoped_stats() for k in inventory}
@@ -413,7 +417,10 @@ def intake_rows(db, stream, receipt, inventory, blocked):
         if total_bytes > receipt["intake_bytes"] or seen > receipt["accepted_records"]:
             raise ValueError("G1 stream exceeds receipt")
         row = strict_json(raw)
-        fields(row, INTAKE_FIELDS, "G1 row")
+        publisher = isinstance(row, dict) and row.get("source_id") == PUBLISHER_SOURCE
+        fields(row, INTAKE_FIELDS | ({"last_modified"} if publisher else set()), "G1 row")
+        if publisher:
+            publisher_date(row["last_modified"])
         # Matching canonical serialization also denies trailing garbage/CRLF.
         if newline(row) != raw:
             raise ValueError("noncanonical G1 row")
@@ -594,7 +601,31 @@ def finish_groups(db, fam, dup, seed, validation_percent):
     return total_groups, validation_groups
 
 
-def collect_split_stats(db, totals, source_stats, min_lang_tokens):
+def cap_publisher_train(db, limit):
+    """Select whole train families in a deterministic rank order; never refill val."""
+    used = {"ru": 0, "en": 0}
+    # Use a disk-backed temporary table, no Python collection of unbounded group IDs.
+    db.execute("CREATE TEMP TABLE publisher_train_quota(root INTEGER PRIMARY KEY, "
+               "ru INTEGER NOT NULL, en INTEGER NOT NULL, rank TEXT NOT NULL, component TEXT NOT NULL)")
+    db.execute("INSERT INTO publisher_train_quota SELECT g.root,SUM(d.ru_count),SUM(d.en_count),"
+               "g.rank,g.component FROM groups g JOIN docs d ON d.family_root=g.root "
+               "WHERE g.split='train' AND d.keep=1 GROUP BY g.root")
+    for root, ru, en in db.execute("SELECT root,ru,en FROM publisher_train_quota ORDER BY rank,component"):
+        if used["ru"] + ru > limit or used["en"] + en > limit:
+            db.execute("UPDATE groups SET split='quota_excluded' WHERE root=?", (root,))
+        else:
+            used["ru"] += ru
+            used["en"] += en
+    db.execute("DROP TABLE publisher_train_quota")
+    db.commit()
+    return used
+
+
+def collect_split_stats(db, totals, source_stats, min_lang_tokens, publisher=False):
+    if publisher:
+        for stats in (totals, *source_stats.values()):
+            stats["quota_excluded"] = group_stats()
+
     for source, rev, keep, split, n, ru, en in db.execute(
             "SELECT d.source_id,d.revision,d.keep,g.split,COUNT(*),SUM(d.ru_count),SUM(d.en_count) "
             "FROM docs d JOIN groups g ON g.root=d.family_root "
@@ -614,14 +645,15 @@ def collect_split_stats(db, totals, source_stats, min_lang_tokens):
             "JOIN groups g ON g.root=d.family_root WHERE d.keep=1 GROUP BY d.source_id,d.revision,g.split"):
         source_stats[(source, rev)][split]["groups"] = groups
     for stat in (totals, *source_stats.values()):
-        if stat["normalized_records"] != stat["dedup_dropped_records"] + stat["train"]["records"] + stat["validation"]["records"]:
+        quota = stat.get("quota_excluded", group_stats())
+        if stat["normalized_records"] != stat["dedup_dropped_records"] + stat["train"]["records"] + stat["validation"]["records"] + quota["records"]:
             raise RuntimeError("G2 record accounting inconsistent")
         if stat["input_records"] != stat["normalized_records"] + stat["rejected_records"]:
             raise RuntimeError("G2 intake accounting inconsistent")
         for field in ("ru", "en", "total"):
             if stat["normalized_lexical_tokens"][field] != (
                     stat["dedup_dropped_lexical_tokens"][field] +
-                    stat["train"]["lexical_tokens"][field] + stat["validation"]["lexical_tokens"][field]):
+                    stat["train"]["lexical_tokens"][field] + stat["validation"]["lexical_tokens"][field] + quota["lexical_tokens"][field]):
                 raise RuntimeError("G2 lexical accounting inconsistent")
     for split in ("train", "validation"):
         if not totals[split]["records"]:
@@ -685,6 +717,8 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
         if newline(rec) != receipt_bytes:
             raise ValueError("noncanonical G1 receipt")
         inventory = validate_receipt(rec)
+        from intake import PUBLISHER_SOURCE, PUBLISHER_CAP
+        publisher = any(key[0] == PUBLISHER_SOURCE for key in inventory)
         # Scratch is a private directory with random name, never reused. The
         # DB is kept separate from staged files so no partial publication has
         # data or stale receipt from a previous run.
@@ -699,7 +733,12 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
                         db, stream, rec, inventory, blocked)
                 work = near_join(db, fam, dup, posting_limit)
                 groups, val_groups = finish_groups(db, fam, dup, seed, validation_percent)
-                collect_split_stats(db, totals, source_stats, min_lang_tokens)
+                if publisher:
+                    selected = cap_publisher_train(db, PUBLISHER_CAP)
+                collect_split_stats(db, totals, source_stats, min_lang_tokens, publisher)
+                if publisher and any(totals["train"]["lexical_tokens"][lang] != selected[lang]
+                                     or selected[lang] > PUBLISHER_CAP for lang in ("ru", "en")):
+                    raise RuntimeError("publisher train quota reconciliation failed")
                 train_sha, train_bytes, train_rows = write_split(db, stage / "train.jsonl", "train")
                 val_sha, val_bytes, val_rows = write_split(db, stage / "validation.jsonl", "validation")
                 if train_rows != totals["train"]["records"] or val_rows != totals["validation"]["records"]:
@@ -738,6 +777,9 @@ def run(input_dir, output_dir, *, seed=SEED, validation_percent=25,
                                "real_product_decontamination": False},
                     "dedup_work": {**work, "exact_duplicate_rows": exact},
                 }
+                if publisher:
+                    receipt["config"]["publisher_train_cap_per_language"] = PUBLISHER_CAP
+                    receipt["policy"]["publisher_quota"] = "rank_ordered_whole_train_families_no_validation_refill"
                 body = newline(receipt)
                 if len(body) > MAX_RECEIPT_BYTES:
                     raise ValueError("G2 receipt exceeds metadata bound")

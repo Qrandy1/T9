@@ -10,6 +10,7 @@ import argparse
 import bz2
 from contextlib import contextmanager, ExitStack
 import ctypes
+from datetime import datetime
 import errno
 import hashlib
 import json
@@ -42,6 +43,19 @@ SPECS = {
     "synthetic-project-authored": ("project_local", "LicenseRef-ProjectAuthored", {
         "local_jsonl": "local.jsonl"}),
 }
+# Separate exact publisher-shaped synthetic lane. Preserve the old synthetic
+# fixture catalog/receipts; do not make real source IDs admissible here.
+PUBLISHER_SOURCE = "synthetic-tatoeba-publisher-cc0"
+PUBLISHER_SCOPES = ["text_use", "dataset_assembly", "cache_storage",
+                    "dictionary_derivation", "ngram_derivation"]
+PUBLISHER_CAP = 250_000
+PUBLISHER_FILES = {
+    "ru_cc0": "rus/rus_sentences_CC0.tsv.bz2",
+    "en_cc0": "eng/eng_sentences_CC0.tsv.bz2",
+    "ru_base": "rus/rus_sentences_base.tsv.bz2",
+    "en_base": "eng/eng_sentences_base.tsv.bz2",
+}
+ALL_SPECS = {**SPECS, PUBLISHER_SOURCE: ("tatoeba_publisher_fixture", "CC0-1.0", PUBLISHER_FILES)}
 SHA_RE = re.compile(r"[0-9a-f]{64}\Z")
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z")
 NUM_ID = re.compile(r"[1-9][0-9]{0,17}\Z")
@@ -367,7 +381,7 @@ def preflight(manifest_path):
     base = p.parent
     scope = file_ref(obj["scope"], "scope.json", "scope", MAX_METADATA)
     sources = obj["sources"]
-    check(type(sources) is list and 0 < len(sources) <= len(SPECS), "invalid source inventory")
+    check(type(sources) is list and 0 < len(sources) <= len(ALL_SPECS), "invalid source inventory")
     seen = set()
     scope_sources = []
     all_files = set()
@@ -376,10 +390,10 @@ def preflight(manifest_path):
                     "snapshot", "license_expression", "analog_license", "license",
                     "artifacts"), "source")
         sid = src["source_id"]
-        check(type(sid) is str and sid in SPECS and sid not in seen,
+        check(type(sid) is str and sid in ALL_SPECS and sid not in seen,
               "source is not a unique exact synthetic identity")
         seen.add(sid)
-        adapter, analog, files = SPECS[sid]
+        adapter, analog, files = ALL_SPECS[sid]
         check(src["adapter"] == adapter and src["version"] == FIXTURE_VERSION and
               src["primary_url"] == "https://example.invalid/" + sid,
               "adapter/version/identity mismatch")
@@ -402,10 +416,12 @@ def preflight(manifest_path):
             "source_id": sid, "revision": src["revision"],
             "snapshot_sha256": snapshot["sha256"], "license_sha256": license_ref["sha256"],
         })
+    check(PUBLISHER_SOURCE not in seen or seen == {PUBLISHER_SOURCE},
+          "publisher fixture must be the sole source")
     scope_data = _read_ref(base, scope)
     expected_scope = {
         "schema_version": 1, "mode": "synthetic", "approval_kind": "fixture-only",
-        "scopes": SCOPES, "sources": scope_sources,
+        "scopes": PUBLISHER_SCOPES if PUBLISHER_SOURCE in seen else SCOPES, "sources": scope_sources,
     }
     observed_scope = json_value(scope_data, "scope")
     check(canonical(observed_scope) == canonical(expected_scope), "scope binding mismatch")
@@ -512,7 +528,7 @@ class SourceWriter:
     def mark_seen(self, doc_id, lang):
         id_once(self.db, self.src["source_id"], doc_id, lang)
 
-    def emit(self, doc_id, family, lang, text, role):
+    def emit(self, doc_id, family, lang, text, role, *, last_modified=None):
         clean_id(doc_id, "doc_id")
         clean_id(family, "family_id")
         check(lang in ("ru", "en"), "unsupported document language")
@@ -524,6 +540,10 @@ class SourceWriter:
             "doc_id": doc_id, "family_id": family, "lang": lang, "text": text,
             "source_sha256": self.src["artifacts"][role]["sha256"],
         }
+        if self.src["source_id"] == PUBLISHER_SOURCE:
+            row["last_modified"] = publisher_date(last_modified)
+        else:
+            check(last_modified is None, "unexpected publisher metadata")
         self.output.write(canonical(row))
 
     def receipt(self):
@@ -573,6 +593,70 @@ def _stream_tatoeba(base, src, writer):
                 writer.emit(sid, "tatoeba:" + sid, lang, text, role)
 
 
+
+# Publisher documentation gives the fourth field, not a fully specified date
+# wire syntax. Accept this conservative ISO-like fixture representation; raw
+# publisher date syntax must be verified before an operational real run.
+PUBLISHER_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\Z")
+PUBLISHER_SENSITIVE = re.compile(
+    r"(?:@|[a-z][a-z0-9+.-]*://|www\.|[a-z0-9-]+\.(?:com|org|net|edu|gov|ru|io|рф)\b"
+    r"|(?:\d[ \-()+.]*){7,}|[0-9a-f]{32,}|[<>`«»“”\"]"
+    r"|(?:passport|паспорт|ssn|phone|телефон|address|адрес|email|e-mail|"
+    r"api[-_ ]?key|secret|password|пароль|token|токен)\s*[:=])", re.I)
+
+
+def publisher_date(value):
+    check(type(value) is str and PUBLISHER_DATE.fullmatch(value),
+          "invalid publisher modification date syntax")
+    try:
+        datetime.strptime(value, "%Y-%m-%d %H:%M:%S")
+    except ValueError as exc:
+        raise IntakeError("invalid publisher modification date") from exc
+    return value  # preserve literal metadata; do not infer a timezone
+
+
+def _stream_publisher_fixture(base, src, writer):
+    """Four exact member roles on invented data; never an operational real source."""
+    db = writer.db
+    db.execute("CREATE TABLE publisher_bases(id TEXT PRIMARY KEY, lang TEXT NOT NULL, "
+               "parent TEXT NOT NULL) WITHOUT ROWID")
+    for role, lang in (("ru_base", "ru"), ("en_base", "en")):
+        with verified_input(base, src["artifacts"][role]) as stream:
+            for line in lines(stream, compressed=True):
+                sid, parent = tsv_row(line, 2)
+                check(NUM_ID.fullmatch(sid) and (BASE_ID.fullmatch(parent) or parent == r"\N"),
+                      "invalid publisher base member encoding")
+                try:
+                    db.execute("INSERT INTO publisher_bases VALUES(?,?,?)", (sid, lang, parent))
+                except sqlite3.IntegrityError as exc:
+                    raise IntakeError("duplicate or cross-language publisher base ID") from exc
+    for role, declared, lang in (("ru_cc0", "rus", "ru"), ("en_cc0", "eng", "en")):
+        with verified_input(base, src["artifacts"][role]) as stream:
+            for line in lines(stream, compressed=True):
+                sid, lang_code, text, modified = tsv_row(line, 4)
+                check(NUM_ID.fullmatch(sid) and lang_code == declared,
+                      "invalid publisher ID or CC0 language")
+                publisher_date(modified)
+                text_check(text)
+                writer.mark_seen(sid, "any")
+                row = db.execute("SELECT lang,parent FROM publisher_bases WHERE id=?", (sid,)).fetchone()
+                if row is None:
+                    writer.mark_rejected("missing_base")
+                    continue
+                check(row[0] == lang, "publisher base language conflicts with CC0 member")
+                if row[1] == r"\N":
+                    writer.mark_rejected("unknown_base")
+                    continue
+                if row[1] != "0":
+                    writer.mark_rejected("translation")
+                    continue
+                # Conservative, non-exhaustive pre-emission screening. Existing
+                # G2 normalizer applies independent language/PII/sentence checks.
+                if PUBLISHER_SENSITIVE.search(text):
+                    writer.mark_rejected("sensitive_or_quotation_marker")
+                    continue
+                writer.emit(sid, "tatoeba:" + sid, lang, text, role, last_modified=modified)
+
 def _stream_un(base, src, writer):
     """Synthetic parallel TSV: stable provider pair/document ID, RU, EN."""
     role = "parallel_tsv"
@@ -607,6 +691,7 @@ def _stream_local(base, src, writer):
 
 ADAPTERS = {
     "tatoeba_cc0": _stream_tatoeba,
+    "tatoeba_publisher_fixture": _stream_publisher_fixture,
     "un_parallel": _stream_un,
     "project_local": _stream_local,
 }

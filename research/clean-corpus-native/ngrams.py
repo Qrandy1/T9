@@ -162,6 +162,17 @@ def read_receipt(root):
     require(type(r.get("counts")) is dict, "missing G2 counts")
     train = counts_obj(r["counts"].get("train"), "train")
     validation = counts_obj(r["counts"].get("validation"), "validation")
+    from intake import PUBLISHER_SOURCE, PUBLISHER_CAP
+    source_rows = r.get("sources", [])
+    publisher = isinstance(source_rows, list) and any(
+        isinstance(row, dict) and row.get("source_id") == PUBLISHER_SOURCE for row in source_rows)
+    config = r.get("config", {})
+    cap = config.get("publisher_train_cap_per_language") if isinstance(config, dict) else None
+    if publisher or cap is not None:
+        require(publisher and len(source_rows) == 1 and type(cap) is int and cap == PUBLISHER_CAP,
+                "invalid publisher fixture quota/source evidence")
+        require(all(train["lexical_tokens"][lang] <= PUBLISHER_CAP for lang in LANGS),
+                "publisher train quota exceeded")
     require(train["records"] > 0 and train["lexical_tokens"]["total"] > 0,
             "empty G2 train")
     # Byte verification only for validation; no parse, no count derivation.
@@ -671,6 +682,12 @@ def _run(root,out):
             con=new_db(tmp/"counts.sqlite")
             try:
                 actual,sources=ingest_train(con,root,r["train_sha256"],r["train_bytes"],declared_train)
+                from intake import PUBLISHER_SOURCE, PUBLISHER_CAP
+                if any(row["source_id"] == PUBLISHER_SOURCE for row in sources):
+                    require(all(row["source_id"] == PUBLISHER_SOURCE for row in sources) and
+                            r.get("config", {}).get("publisher_train_cap_per_language") == PUBLISHER_CAP and
+                            all(actual["lexical_tokens"][lang] <= PUBLISHER_CAP for lang in LANGS),
+                            "publisher train rows violate quota or source evidence")
                 build_vocab_and_compatible_counts(con)
                 stats=write_counts(con,target)
                 require(sum(stats["forms"][lang]["raw_occurrences"] for lang in LANGS)
