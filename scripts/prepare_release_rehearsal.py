@@ -190,7 +190,46 @@ def snapshot(root: Path) -> dict[str, dict[str, bytes]]:
     return result
 
 
-def prepare(root: Path, output: Path) -> dict:
+def git_output(root: Path, *args: str) -> bytes:
+    return subprocess.check_output(
+        ["git", "-C", str(root), *args],
+        stderr=subprocess.DEVNULL,
+        env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
+    )
+
+
+def checkout_identity(root: Path) -> dict[str, str]:
+    """Require a clean checkout at its Git root, without disclosing dirty paths."""
+    try:
+        top = Path(os.fsdecode(git_output(root, "rev-parse", "--show-toplevel").strip())).resolve()
+        if top != root:
+            raise ValueError("candidate root is not the Git checkout root")
+        if git_output(root, "status", "--porcelain", "--untracked-files=normal"):
+            raise ValueError("candidate checkout is dirty; commit changes before rehearsal")
+        commit = git_output(root, "rev-parse", "HEAD^{commit}").decode("ascii").strip()
+        tree = git_output(root, "rev-parse", "HEAD^{tree}").decode("ascii").strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("candidate rehearsal requires a valid Git checkout") from exc
+    return {"commit": commit, "tree": tree}
+
+
+def verify_git_snapshot(root: Path, identity: dict[str, str], data: dict[str, dict[str, bytes]]) -> None:
+    """Bind the allowlisted inputs to committed bytes, not just git status."""
+    files = {("docs/AMO_SOURCE_BUILD.md" if name == "README.md" else name): blob
+             for name, blob in data["source"].items()}
+    files.update({rel: read_regular(root, rel) for rel in GENERATED})
+    for rel, blob in files.items():
+        try:
+            committed = git_output(root, "cat-file", "blob", identity["commit"] + ":" + rel)
+        except subprocess.CalledProcessError as exc:
+            raise ValueError(f"candidate input is not a committed Git blob: {rel}") from exc
+        if committed != blob:
+            raise ValueError(f"candidate input differs from committed bytes: {rel}")
+    if checkout_identity(root) != identity:
+        raise ValueError("candidate checkout changed during verification")
+
+
+def prepare(root: Path, output: Path, *, require_git: bool = False) -> dict:
     root = root.resolve(strict=True)
     if output.exists() or output.is_symlink():
         raise ValueError("output must be a new directory; existing files are never replaced")
@@ -198,6 +237,7 @@ def prepare(root: Path, output: Path) -> dict:
     if parent == root or root in parent.parents:
         raise ValueError("output must be outside the source checkout")
     output = parent / output.name
+    identity = checkout_identity(root) if require_git else None
     # Validate all approved input types before invoking the repository checkers.
     # This rejects symlinked modules/resources without reading their targets.
     data = snapshot(root)
@@ -209,6 +249,8 @@ def prepare(root: Path, output: Path) -> dict:
     subprocess.run(["node", "scripts/check_release_package.js"], cwd=root, check=True)
     if snapshot(root) != data:
         raise ValueError("input changed during verification; rerun from a frozen checkout")
+    if identity is not None:
+        verify_git_snapshot(root, identity, data)
     version = json.loads(data["firefox"]["manifest.json"])["version"]
     if version != json.loads(data["chrome"]["manifest.json"])["version"] or not isinstance(version, str) or not version or not all(c in "0123456789." for c in version):
         raise ValueError("runtime manifest versions differ or are invalid")
@@ -221,7 +263,7 @@ def prepare(root: Path, output: Path) -> dict:
     with tempfile.TemporaryDirectory(prefix=".t9-rehearsal-", dir=parent) as temp:
         stage = Path(temp) / "complete"
         stage.mkdir()
-        summary = {"status": "NO_GO_REHEARSAL_ONLY", "version": version, "archives": {}}
+        summary = {"status": "NO_GO_REHEARSAL_ONLY", "version": version, "checkout": identity, "archives": {}}
         for target, name in names.items():
             dest = stage / name
             write_archive(dest, data[target])
@@ -232,6 +274,8 @@ def prepare(root: Path, output: Path) -> dict:
             }
         (stage / "REHEARSAL.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         (stage / "SHA256SUMS").write_text("".join(f"{row['sha256']}  {row['file']}\n" for row in sorted(summary["archives"].values(), key=lambda row: row["file"])), encoding="utf-8")
+        if identity is not None and checkout_identity(root) != identity:
+            raise ValueError("candidate checkout changed during archive writing")
         output.mkdir()  # exclusive; never replace even an empty directory
         for file in sorted(stage.iterdir()):
             file.rename(output / file.name)
@@ -243,11 +287,14 @@ def main():
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--output", type=Path, required=True, help="new directory outside checkout")
     parser.add_argument("--rehearsal", action="store_true", required=True, help="acknowledge unsigned NO-GO rehearsal only")
+    parser.add_argument("--require-git", action="store_true", help="bind rehearsal receipt to clean exact Git commit/tree")
     args = parser.parse_args()
     try:
-        summary = prepare(args.root, args.output)
+        summary = prepare(args.root, args.output, require_git=args.require_git)
         for target, row in summary["archives"].items():
             print(f"{target}: {row['file']} ({len(row['entries'])} files, {row['bytes']} bytes) sha256={row['sha256']}")
+        if summary["checkout"] is not None:
+            print(f'checkout: commit={summary["checkout"]["commit"]} tree={summary["checkout"]["tree"]}')
         print("NO GO: local unsigned rehearsal only; rights, versions, consent and store acceptance are separate gates.")
     except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
         parser.exit(1, f"FAIL: {exc}\n")

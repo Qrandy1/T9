@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import stat
+import subprocess
 import shutil
 import sys
 import tempfile
@@ -43,6 +44,88 @@ class ArchiveTests(unittest.TestCase):
         self.put("research/private/holdout.txt", b"never include")
         self.put("temp/checkpoint.bin", b"never include")
         self.put(".env", b"never include")
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-C", str(self.root), *args],
+                                       stderr=subprocess.DEVNULL).decode().strip()
+
+    def real_git_checkout(self):
+        self.fake_checkout()
+        self.put(".gitignore", b"dist/\nresearch/\ntemp/\n.env\n")
+        self.git("init", "-q")
+        self.git("config", "user.name", "Synthetic test")
+        self.git("config", "user.email", "test@example.invalid")
+        self.git("add", ".")
+        self.git("commit", "-qm", "synthetic input")
+        return {"commit": self.git("rev-parse", "HEAD"), "tree": self.git("rev-parse", "HEAD^{tree}")}
+
+    def mock_node_checks(self):
+        # Keep Git subprocesses real. Only synthetic JS fixture checks are mocked.
+        real_run = subprocess.run
+        def dispatch(args, *pos, **kwargs):
+            if args[0] == "node":
+                return subprocess.CompletedProcess(args, 0)
+            return real_run(args, *pos, **kwargs)
+        return patch.object(r.subprocess, "run", side_effect=dispatch)
+
+    def test_commit_bound_receipt_and_expected_identity(self):
+        identity = self.real_git_checkout()
+        with self.mock_node_checks():
+            a = r.prepare(self.root, self.base / "bound", require_git=True)
+            b = r.prepare(self.root, self.base / "bound2", require_git=True)
+        self.assertEqual(a["checkout"], identity)
+        self.assertEqual(a, b)
+        self.assertEqual((self.base / "bound" / "REHEARSAL.json").read_bytes(),
+                         (self.base / "bound2" / "REHEARSAL.json").read_bytes())
+        rebuilt = self.base / "rebuilt"
+        shutil.copytree(self.root, rebuilt, ignore=shutil.ignore_patterns(".git"))
+        shutil.copyfile(rebuilt / "docs/AMO_SOURCE_BUILD.md", rebuilt / "README.md")
+        verify(self.base / "bound", rebuilt, expected_commit=identity["commit"], expected_tree=identity["tree"])
+        with self.assertRaisesRegex(ValueError, "identity mismatch"):
+            verify(self.base / "bound", rebuilt, expected_commit="0" * 40, expected_tree=identity["tree"])
+        with self.assertRaisesRegex(ValueError, "both expected"):
+            verify(self.base / "bound", rebuilt, expected_commit=identity["commit"])
+        report_path = self.base / "bound" / "REHEARSAL.json"
+        report = json.loads(report_path.read_text())
+        report["checkout"]["tree"] = "../not-a-hash"
+        report_path.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, "invalid checkout"):
+            verify(self.base / "bound", rebuilt)
+
+    def test_git_required_rejects_non_checkout(self):
+        self.fake_checkout()
+        with self.assertRaisesRegex(ValueError, "requires a valid Git checkout"):
+            r.prepare(self.root, self.base / "bound", require_git=True)
+        self.assertFalse((self.base / "bound").exists())
+
+    def test_git_required_rejects_dirty_checkout(self):
+        self.real_git_checkout()
+        self.put("manifest.json", b"changed")
+        with self.assertRaisesRegex(ValueError, "checkout is dirty"):
+            r.prepare(self.root, self.base / "bound", require_git=True)
+        self.assertFalse((self.base / "bound").exists())
+
+    def test_committed_bytes_checked_even_if_git_status_clean(self):
+        self.real_git_checkout()
+        self.git("update-index", "--assume-unchanged", "data/bigrams.json")
+        self.put("data/bigrams.json", b"changed")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        with self.mock_node_checks():
+            with self.assertRaisesRegex(ValueError, "differs from committed bytes: data/bigrams.json"):
+                r.prepare(self.root, self.base / "bound", require_git=True)
+        self.assertFalse((self.base / "bound").exists())
+
+    def test_changed_head_during_archive_writing_rejected(self):
+        self.real_git_checkout()
+        real_write = r.write_archive
+        def write_and_commit(path, data):
+            real_write(path, data)
+            if path.name.endswith("-firefox-UNSIGNED-REHEARSAL.xpi"):
+                self.git("commit", "--allow-empty", "-qm", "changed head")
+        with self.mock_node_checks(), patch.object(r, "write_archive", side_effect=write_and_commit):
+            with self.assertRaisesRegex(ValueError, "checkout changed during archive writing"):
+                r.prepare(self.root, self.base / "bound", require_git=True)
+        self.assertFalse((self.base / "bound").exists())
 
     def test_exact_deterministic_archives(self):
         self.fake_checkout()

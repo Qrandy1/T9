@@ -21,7 +21,7 @@ With npm 11 esbuild's optional install script may be reported as not yet approve
 
 - Firefox: `dist/firefox/` (manifest.json and complete runtime payload).
 - Chromium: `dist/chrome/` (manifest.chrome.json copied as manifest.json by build.js).
-- Compare **all extracted archive members** to the corresponding build directory, not just file sizes. The local rehearsal records SHA-256 per file in its separate REHEARSAL.json. The two variants differ in manifest and otherwise share bytes.
+- Compare **all extracted archive members** to the corresponding build directory, not just file sizes. The local rehearsal records SHA-256 per file in its separate REHEARSAL.json. For a release candidate packed from a clean Git checkout with `--require-git`, that external receipt also records its exact commit and tree. The standalone source ZIP does not contain .git and does not need it for this build. The two variants differ in manifest and otherwise share bytes.
 
 `data/` contains the exact frozen resources used by the runtime. Building copies them as-is, so matching the package does not reproduce or validate training. Training datasets, research/holdout examples, caches, personal data and developer credentials are deliberately not included. The source of the runtime code is complete for this build; the rights and historical training lineage of these inputs remain separately unresolved.
 
