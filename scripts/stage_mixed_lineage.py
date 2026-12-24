@@ -24,6 +24,10 @@ MORPH_FLAGS=('modern_dict_used','frequencywords_used','validation_read','model_t
 VO_CODE={'post_g2_vo.py':'16f9ab18de0491ff2bcf154392dc019b76ccf552f97e21c54ac6d76658e86b4a','ngrams.py':'8c17dd2f35d0ab177dc8b0f61aa7d039075c8a4d5295d7788e53eb7146cda05e','vo_adapter.py':'16808648fbd788dd9c02457aa9ca95c3988eb73f88d86099f23a219c1432f002'}
 VO_POS_MANIFEST='5ae8f72ce43cec5f37754b96d2a8658f8aa2cdd040f679f6fa5c1f9e30481cf6'
 BRIDGE='g4-clean-v2-bridge-v3'
+BRIDGE_V4='g4-clean-v2-bridge-v4'
+BRIDGES={BRIDGE,BRIDGE_V4}
+EMPTY_EXCLUSIONS_SHA='37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570'
+EXCLUSION_RULE=('exclude validation row only when its encoded token sequence collides with a train encoded sequence, the row contains <unk> from train-only OOV mapping, and its raw token sequence differs from every train raw sequence; non-UNK encoded collisions and lexical/family/source-doc leakage remain fatal')
 CHECKPOINT_FAMILY='t9-clean-v2-g4'
 SPECIAL=['<pad>','<unk>','<bos>','<comma>','<num>']
 ARCH={'format':'T9NL','format_version':1,'dim':128,'ffn_dim':512,'num_layers':4,'num_heads':4,'topic_hidden_dim':128,'max_attn_window':9,'seq_len':32,'rope_base':1000.0,'special_tokens':SPECIAL}
@@ -120,8 +124,42 @@ def morph_evidence(r,ev,raws,dr,dr_sha,raw_gzip):
     need(magic==b'T9RM' and version==1 and reserved==0 and l>0 and actual==r['counts'] and len(raw)==32+l+n*4+a+s*3+v*3,'morphology actual raw header/count mismatch')
 
 
+def lexical_counts(x):
+    return type(x) is dict and set(x)=={'ru','en','total'} and all(uint(n) for n in x.values()) and x['ru']+x['en']==x['total']
+
+
+def validation_exclusions_v4(b,g,graw):
+    """Verify actual v4 exclusion receipt aggregate and identity, never replay private rows.
+
+    f9a8444 emits only a SHA over sorted private exclusion fingerprints. A
+    nonempty set hash cannot be recomputed here: verify it is bound to the
+    separately pinned producer/owner/corpus identities and reconcile counts.
+    """
+    x=b.get('validation_exclusions');fields={'applied','reason','rule','g2_receipt_sha256','g2_validation_sha256','g2_validation_bytes','before','after','excluded_records','excluded_encoded_tokens','excluded_lexical_tokens','excluded_unk_tokens','excluded_by_lang','excluded_by_source','exclusion_set_sha256','train_changed','vocab_changed'}
+    need(type(x) is dict and set(x)==fields and type(x['applied']) is bool and x['rule']==EXCLUSION_RULE and x['train_changed'] is False and x['vocab_changed'] is False and x['g2_receipt_sha256']==sha(graw) and x['g2_validation_sha256']==g['validation_sha256'] and x['g2_validation_bytes']==g['validation_bytes'],'v4 validation exclusion policy/input mismatch')
+    n=x['excluded_records'];need(uint(n) and x['applied'] is (n>0) and x['reason']==('oov_to_unk_encoded_document_collision_with_train' if n else None) and valid_hash(x['exclusion_set_sha256']) and (x['exclusion_set_sha256']!=EMPTY_EXCLUSIONS_SHA if n else x['exclusion_set_sha256']==EMPTY_EXCLUSIONS_SHA),'v4 validation exclusion set/activation mismatch')
+    before=x['before'];after=x['after'];summary_fields={'records','runs','families','lexical_tokens','encoded_tokens','bos_tokens','unk_tokens'}
+    for z in (before,after):
+        need(type(z) is dict and set(z)==summary_fields and all(uint(z[k]) for k in summary_fields-{'lexical_tokens'}) and lexical_counts(z['lexical_tokens']) and pos(z['records']) and 0<z['families']<=z['records']<=z['runs']==z['bos_tokens'] and z['encoded_tokens']==z['lexical_tokens']['total']+z['bos_tokens'] and z['unk_tokens']<=z['lexical_tokens']['total'],'v4 validation before/after summary malformed')
+    original=g['counts']['validation'];need(before['records']==original['records'] and before['families']==original['groups'] and before['lexical_tokens']==original['lexical_tokens'],'v4 original validation counts differ from G2')
+    v=b['validation'];need(type(v.get('excluded_oov_collisions')) is int and v['excluded_oov_collisions']==n and v.get('role')=='eval_only_never_vocab_or_freq' and {k:y for k,y in v.items() if k not in ('role','excluded_oov_collisions')}==after,'v4 effective validation summary mismatch')
+    lex=x['excluded_lexical_tokens'];need(lexical_counts(lex) and uint(x['excluded_encoded_tokens']) and uint(x['excluded_unk_tokens']) and before['records']-after['records']==n and 0<=before['families']-after['families']<=n and all(before['lexical_tokens'][l]-after['lexical_tokens'][l]==lex[l] for l in lex) and before['encoded_tokens']-after['encoded_tokens']==x['excluded_encoded_tokens'] and before['unk_tokens']-after['unk_tokens']==x['excluded_unk_tokens'],'v4 validation exclusion count arithmetic mismatch')
+    run_loss=before['runs']-after['runs'];need(run_loss==before['bos_tokens']-after['bos_tokens']==x['excluded_encoded_tokens']-lex['total'] and n<=run_loss<=lex['total'] and n<=x['excluded_unk_tokens']<=lex['total'],'v4 exclusion BOS/UNK identity mismatch')
+    # Declared document language is not script-level token language. Reconcile
+    # both totals, never assert excluded_by_lang.ru == lexical.ru.
+    langs=x['excluded_by_lang'];need(type(langs) is dict and set(langs)=={'ru','en'} and all(type(y) is dict and set(y)=={'records','lexical_tokens'} and all(uint(z) for z in y.values()) and y['lexical_tokens']>=y['records'] and ((y['records']==0)==(y['lexical_tokens']==0)) for y in langs.values()) and sum(y['records'] for y in langs.values())==n and sum(y['lexical_tokens'] for y in langs.values())==lex['total'],'v4 declared document-language exclusion reconciliation mismatch')
+    source_map={(y['source_id'],y['revision']):y for y in g['sources']};excluded={};source_rows=x['excluded_by_source'];need(type(source_rows) is list,'v4 missing exclusion source accounting')
+    for y in source_rows:
+        need(type(y) is dict and set(y)=={'source_id','revision','records','unk_tokens','lexical_tokens'},'v4 malformed exclusion source row')
+        k=(y['source_id'],y['revision']);need(k in source_map and k not in excluded and pos(y['records']) and lexical_counts(y['lexical_tokens']) and uint(y['unk_tokens']) and y['records']<=y['unk_tokens']<=y['lexical_tokens']['total'],'v4 invalid exclusion source identity/count')
+        old=source_map[k]['validation'];need(y['records']<=old['records'] and all(y['lexical_tokens'][l]<=old['lexical_tokens'][l] for l in lex),'v4 exclusion source exceeds original G2')
+        excluded[k]=y
+    need(list(excluded)==sorted(excluded) and sum(y['records'] for y in excluded.values())==n and sum(y['unk_tokens'] for y in excluded.values())==x['excluded_unk_tokens'] and all(sum(y['lexical_tokens'][l] for y in excluded.values())==lex[l] for l in lex),'v4 per-source exclusion reconciliation mismatch')
+    return x,excluded
+
+
 def g4_receipt(r):
-    need(set(r)==G4_FIELDS and type(r.get('schema_version')) is int and r['schema_version']==1 and r['stage']=='G4' and r['kind']=='clean-neural-v2-training' and r['bridge_version']==BRIDGE and r['status']=='training-export-complete' and r['g2_mode'] in (MIXED,SYNTHETIC,'real-unpc-large-pilot') and check_hashes(r,('identity_sha256','config_sha256','adapter_receipt_sha256','corpus_identity_sha256','vocab_order_sha256')),'not actual G4 producer schema')
+    need(set(r)==G4_FIELDS and type(r.get('schema_version')) is int and r['schema_version']==1 and r['stage']=='G4' and r['kind']=='clean-neural-v2-training' and r['bridge_version'] in BRIDGES and r['status']=='training-export-complete' and r['g2_mode'] in (MIXED,SYNTHETIC,'real-unpc-large-pilot') and check_hashes(r,('identity_sha256','config_sha256','adapter_receipt_sha256','corpus_identity_sha256','vocab_order_sha256')),'not actual G4 producer schema')
     need(flags_false(r['gates'],G4_GATES) and r['gates'].get('checkpoint_family_verified')==CHECKPOINT_FAMILY,'G4 training export forbidden gate asserted')
     need(r['precision'] in ('fp32','amp_fp16') and r['amp_enabled'] is (r['precision']=='amp_fp16'),'invalid G4 precision evidence')
     m=r['model_output'];need(type(m) is dict and set(m)=={'file','bytes','sha256','manifest_file','manifest_bytes','manifest_sha256','parity_file','parity_bytes','parity_sha256','parity_probes'} and m['file']=='neural_lm.bin.gz' and m['manifest_file']=='neural_lm.bin.gz.manifest.json' and m['parity_file']=='parity_probe.json' and pos(m['parity_probes']),'G4 actual output names/probes mismatch')
@@ -130,7 +168,8 @@ def g4_receipt(r):
 
 def g4_evidence(r,ev,raws,raw_gzip):
     need(set(ev)=={'g2','config','vocab','manifest','parity'},'G4 actual metadata sidecar inventory mismatch')
-    b=r['adapter_receipt'];need(type(b) is dict and set(b)==BRIDGE_FIELDS and b.get('schema_version')==1 and b.get('stage')=='G4' and b.get('status')=='adapter_complete_not_trained' and b.get('bridge_version')==BRIDGE and obj_sha(b)==r['adapter_receipt_sha256'],'embedded G4 bridge receipt hash/schema mismatch')
+    version=r['bridge_version'];v4=version==BRIDGE_V4
+    b=r['adapter_receipt'];need(type(b) is dict and set(b)==BRIDGE_FIELDS|({'validation_exclusions'} if v4 else set()) and b.get('schema_version')==1 and b.get('stage')=='G4' and b.get('status')=='adapter_complete_not_trained' and b.get('bridge_version')==version and obj_sha(b)==r['adapter_receipt_sha256'],'embedded G4 bridge receipt hash/schema mismatch')
     for k in ('profile','config_sha256','corpus_identity_sha256','architecture'):need(b[k]==r[k],'bridge/training identity mismatch')
     g=g2_receipt(ev['g2'],raws['g2']);i=b['input'];need(type(i) is dict and g['mode']==r['g2_mode']==i.get('g2_mode') and i.get('g2_receipt_sha256')==sha(raws['g2']),'G4 actual G2 receipt identity mismatch')
     for k in ('manifest_sha256','scope_sha256','train_sha256','validation_sha256','train_bytes','validation_bytes','counts'):need(i.get('g2_'+k)==g[k],'G4 G2 split metadata mismatch')
@@ -143,10 +182,12 @@ def g4_evidence(r,ev,raws,raw_gzip):
     d=b['dev_decontamination'];need(d.get('closed_release_test_read') is False and all(type(d.get(k)) is int and d[k]==0 for k in ('train_5gram_hits','validation_5gram_hits','train_short_exact_hits','validation_short_exact_hits')),'G4 decontamination receipt gate mismatch')
     cfg=ev['config'];need(sha(raws['config'])==r['config_sha256'] and cfg.get('schema_version')==1 and cfg.get('profile')==r['profile'] and cfg.get('architecture')==r['architecture'] and cfg.get('training')==r['training_config'] and cfg.get('adapter')==b['adapter_config'] and all(r['architecture'].get(k)==v for k,v in ARCH.items()),'G4 config/architecture mismatch')
     v=b['vocab'];vv=ev['vocab'];words=vv.get('words');need(type(words) is list and all(type(w) is str and w and '\n' not in w for w in words) and words[:5]==SPECIAL and len(words)==len(set(words)),'G4 actual vocabulary format mismatch')
-    order=sha(('\n'.join(words)+'\n').encode());need(order==v.get('vocab_order_sha256')==vv.get('vocab_order_sha256')==r['vocab_order_sha256'] and vv.get('train_only') is True and vv.get('bridge_version')==BRIDGE and vv.get('profile')==r['profile'] and vv.get('special_tokens')==SPECIAL and v.get('built_from')=='selected_train_split_only' and v.get('validation_used_for_vocab_or_freq') is False and b['validation'].get('role')=='eval_only_never_vocab_or_freq','G4 actual vocabulary order/scope mismatch')
+    order=sha(('\n'.join(words)+'\n').encode());need(order==v.get('vocab_order_sha256')==vv.get('vocab_order_sha256')==r['vocab_order_sha256'] and vv.get('train_only') is True and vv.get('bridge_version')==version and vv.get('profile')==r['profile'] and vv.get('special_tokens')==SPECIAL and v.get('built_from')=='selected_train_split_only' and v.get('validation_used_for_vocab_or_freq') is False and b['validation'].get('role')=='eval_only_never_vocab_or_freq','G4 actual vocabulary order/scope mismatch')
     need(all(type(v.get(k)) is int and v[k]==vv.get(k) for k in ('special_count','ru_count','en_count','vocab_size','ru_start','en_start')) and v['special_count']==5 and v['ru_start']==5 and pos(v['ru_count']) and pos(v['en_count']) and v['en_start']==5+v['ru_count'] and len(words)==v['vocab_size']==5+v['ru_count']+v['en_count'] and v['ru_count']<=r['architecture']['ru_vocab_cap'] and v['en_count']<=r['architecture']['en_vocab_cap'],'G4 vocabulary count/cap mismatch')
     need(set(b['outputs'])=={'vocab.json','train.npz','validation.npz'} and b['outputs']['vocab.json']==identity(raws['vocab']),'G4 adapter vocab artifact bytes mismatch')
     for x in b['outputs'].values():meta(x)
+    exclusion,excluded=validation_exclusions_v4(b,g,raws['g2']) if v4 else (None,{})
+    if not v4:need('excluded_oov_collisions' not in b['validation'],'v3 receipt must not assert v4 exclusion fields')
     source_map={(s['source_id'],s['revision']):s for s in g['sources']};seen={}
     for s in b['sources']:
         k=(s['source_id'],s['revision']);need(k in source_map and k not in seen and valid_rev(k[1]),'G4 source revision mismatch');old=source_map[k];seen[k]=s
@@ -154,21 +195,30 @@ def g4_evidence(r,ev,raws,raw_gzip):
         for split in ('train','validation'):
             oldc=old[split];n=s.get(split+'_records');groups=s.get(split+'_groups');tokens=s.get(split+'_lexical_tokens');need(uint(n) and uint(groups) and groups<=n and type(tokens) is dict and set(tokens)=={'ru','en','total'} and all(uint(x) for x in tokens.values()) and tokens['ru']+tokens['en']==tokens['total'],'G4 source count malformed')
             need(n<=oldc['records'] and groups<=oldc['groups'] and all(tokens[l]<=oldc['lexical_tokens'][l] for l in tokens),'G4 per-source count exceeds G2')
-            if split=='validation':need(n==oldc['records'] and groups==oldc['groups'] and tokens==oldc['lexical_tokens'],'G4 validation count differs from G2')
+            if v4:
+                need(s.get('g2_'+split+'_records')==oldc['records'] and s.get('g2_'+split+'_groups')==oldc['groups'] and s.get('g2_'+split+'_lexical_tokens')==oldc['lexical_tokens'],'v4 original per-source split counts differ from G2')
+            elif any('g2_'+split+'_'+field in s for field in ('records','groups','lexical_tokens')):raise ValueError('v3 source cannot assert v4 original/effective split fields')
+            if split=='validation':
+                if v4:
+                    removed=excluded.get(k,{'records':0,'lexical_tokens':{'ru':0,'en':0,'total':0}})
+                    need(n==oldc['records']-removed['records'] and 0<=oldc['groups']-groups<=removed['records'] and (groups==0)==(n==0) and all(tokens[l]==oldc['lexical_tokens'][l]-removed['lexical_tokens'][l] for l in tokens),'v4 effective per-source validation differs from exact exclusions')
+                else:need(n==oldc['records'] and groups==oldc['groups'] and tokens==oldc['lexical_tokens'],'G4 validation count differs from G2')
     need(set(seen)==set(source_map),'G4 source inventory differs from G2')
     fr=b['family_reconciliation']
     for split in ('train','validation'):
         s=b[split];groups=[x[split+'_groups'] for x in seen.values()];tokens={'ru','en','total'}
         need(s.get('records')==sum(x[split+'_records'] for x in seen.values()) and s.get('lexical_tokens')=={l:sum(x[split+'_lexical_tokens'][l] for x in seen.values()) for l in tokens} and fr.get(split+'_source_group_sum')==sum(groups) and fr.get(split+'_global_groups')==s.get('families') and max(groups)<=s['families']<=sum(groups) and s['families']<=g['counts'][split]['groups'],'G4 global/per-source count reconciliation mismatch')
-    corpus={ 'bridge_version':BRIDGE,'profile':r['profile'],'g2_receipt_sha256':i['g2_receipt_sha256'],'g2_mode':r['g2_mode'],'g2_contract_version':i['g2_contract_version'],'g2_admission_receipt_sha256':i['g2_admission_receipt_sha256'],'g2_train_sha256':i['g2_train_sha256'],'g2_validation_sha256':i['g2_validation_sha256'],'vocab_order_sha256':order,'adapter_config':b['adapter_config'],'architecture':r['architecture']}
+    corpus={ 'bridge_version':version,'profile':r['profile'],'g2_receipt_sha256':i['g2_receipt_sha256'],'g2_mode':r['g2_mode'],'g2_contract_version':i['g2_contract_version'],'g2_admission_receipt_sha256':i['g2_admission_receipt_sha256'],'g2_train_sha256':i['g2_train_sha256'],'g2_validation_sha256':i['g2_validation_sha256'],'vocab_order_sha256':order,'adapter_config':b['adapter_config'],'architecture':r['architecture']}
+    if v4:corpus.update(validation_exclusion_set_sha256=exclusion['exclusion_set_sha256'],validation_output_records=exclusion['after']['records'])
     need(obj_sha(corpus)==r['corpus_identity_sha256'],'G4 corpus identity digest mismatch')
-    ident={'checkpoint_family':CHECKPOINT_FAMILY,'bridge_version':BRIDGE,'adapter_receipt_sha256':r['adapter_receipt_sha256'],'corpus_identity_sha256':r['corpus_identity_sha256'],'vocab_order_sha256':order,'config_sha256':r['config_sha256'],'profile':r['profile'],'architecture':r['architecture'],'training':r['training_config']}
+    ident={'checkpoint_family':CHECKPOINT_FAMILY,'bridge_version':version,'adapter_receipt_sha256':r['adapter_receipt_sha256'],'corpus_identity_sha256':r['corpus_identity_sha256'],'vocab_order_sha256':order,'config_sha256':r['config_sha256'],'profile':r['profile'],'architecture':r['architecture'],'training':r['training_config']}
     need(obj_sha(ident)==r['identity_sha256'],'G4 training identity digest mismatch')
     auth=r['owner_model_training_authorization'];real=r['g2_mode']!=SYNTHETIC
     need(type(auth) is dict and set(auth)=={'required','verified','pinned_sha256','authorization'} and auth['required'] is real and auth['verified'] is real and r['gates'].get('owner_model_training_authorization_required') is real and r['gates'].get('owner_model_training_authorization_verified') is real,'G4 separate training authorization status mismatch')
     if real:
         a=auth['authorization'];need(type(a) is dict and valid_hash(auth['pinned_sha256']) and obj_sha(a)==auth['pinned_sha256'],'G4 authorization digest mismatch')
         expected={'schema_version':1,'authorization_kind':'owner-model-training-authorization','decision':'owner-approved-clean-neural-v2-training','scope':['model_training'],'model_training_allowed':True,'production_replacement_allowed':False,'distribution_allowed':False,'dataset_distribution_allowed':False,'weights_distribution_allowed':False,'profile':r['profile'],'bridge_receipt_sha256':r['adapter_receipt_sha256'],'g2_receipt_sha256':i['g2_receipt_sha256'],'g2_contract_version':i['g2_contract_version'],'g2_manifest_sha256':i['g2_manifest_sha256'],'g2_scope_sha256':i['g2_scope_sha256'],'g2_pilot_admission_sha256':i['g2_pilot_admission_sha256'],'g2_admission_receipt_sha256':i['g2_admission_receipt_sha256'],'corpus_identity_sha256':r['corpus_identity_sha256'],'vocab_order_sha256':order,'config_sha256':r['config_sha256'],'architecture_sha256':obj_sha(r['architecture']),'training_config_sha256':obj_sha(r['training_config']),'sources_sha256':obj_sha(b['sources']),'source_identities':[{'source_id':k[0],'revision':k[1]} for k in sorted(seen)],'g2_train_sha256':i['g2_train_sha256'],'g2_validation_sha256':i['g2_validation_sha256']}
+        if v4:expected['validation_exclusions_sha256']=exclusion['exclusion_set_sha256']
         need(set(a)==set(expected)|{'approved_at_utc'} and all(a[k]==x for k,x in expected.items()),'G4 owner training-only authorization bindings mismatch')
         try:datetime.strptime(a['approved_at_utc'],'%Y-%m-%dT%H:%M:%SZ')
         except (ValueError,TypeError) as exc:raise ValueError('invalid G4 owner approval UTC') from exc
