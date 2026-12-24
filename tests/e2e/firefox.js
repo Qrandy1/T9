@@ -7,6 +7,35 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 
+async function confirmFirefoxConsent(send) {
+  // Juggler may omit extension tabs from context.pages(). Use the
+  // install session to operate the actual extension UI instead.
+  let clicked = false;
+  for (let attempt=0; attempt<150; attempt++) {
+    await new Promise(resolve=>setTimeout(resolve,100));
+    const {contexts} = await send('browsingContext.getTree',{});
+    const tab = contexts.find(p=>/^moz-extension:.*\/options\.html#disclosure$/.test(p.url));
+    if (!tab) continue;
+    const target = {context:tab.context};
+    const result = await send('script.evaluate',{target,awaitPromise:true,expression:clicked
+      ? `browser.runtime.sendMessage({type:'T9_DISCLOSURE_STATE'}).then(s=>
+          s.mode==='personal' && s.active && s.page && s.privateWindows && s.expected)`
+      : `(()=>{
+          if(!document.querySelector('#disclosure-basic:enabled')) return false;
+          document.querySelector('#disclosure-context').click();
+          document.querySelector('#disclosure-incognito').click();
+          document.querySelector('#disclosure-personal').click();
+          return true;
+        })()`});
+    if (result.exceptionDetails) throw Error(result.exceptionDetails.text);
+    if (!result.result.value) continue;
+    if (!clicked) { clicked=true; continue; }
+    await send('browsingContext.close',target);
+    return result.result.value;
+  }
+  throw Error('Firefox disclosure not confirmed');
+}
+
 // Playwright handles native keyboard input. Install the unpacked add-on
 // in the same disposable profile via Firefox's WebDriver BiDi endpoint.
 async function launchFirefox(path, {fresh = false, profile = ''} = {}) {
@@ -32,32 +61,8 @@ async function launchFirefox(path, {fresh = false, profile = ''} = {}) {
       await send(1, 'session.new', {capabilities: {}});
       await send(2, 'webExtension.install', {extensionData: {type: 'path', path}});
       if (!fresh) {
-        // Juggler may omit extension tabs from context.pages(). Use the
-        // install session to operate the actual extension UI instead.
-        let id = 2, clicked = false;
-        for (let attempt=0; attempt<150; attempt++) {
-          await new Promise(resolve=>setTimeout(resolve,100));
-          const {contexts} = await send(++id,'browsingContext.getTree',{});
-          const tab = contexts.find(p=>/^moz-extension:.*\/options\.html#disclosure$/.test(p.url));
-          if (!tab) continue;
-          const target = {context:tab.context};
-          const result = await send(++id,'script.evaluate',{target,awaitPromise:true,expression:clicked
-            ? `browser.runtime.sendMessage({type:'T9_DISCLOSURE_STATE'}).then(s=>
-                s.mode==='personal' && s.active && s.page && s.privateWindows)`
-            : `(()=>{
-                if(!document.querySelector('#disclosure-basic:enabled')) return false;
-                document.querySelector('#disclosure-context').click();
-                document.querySelector('#disclosure-incognito').click();
-                document.querySelector('#disclosure-personal').click();
-                return true;
-              })()`});
-          if (result.exceptionDetails) throw Error(result.exceptionDetails.text);
-          if (!result.result.value) continue;
-          if (!clicked) { clicked=true; continue; }
-          await send(++id,'browsingContext.close',target);
-          return context;
-        }
-        throw Error('Firefox disclosure not confirmed');
+        let id = 2;
+        await confirmFirefoxConsent((method,params)=>send(++id,method,params));
       }
     } finally { ws.close(); }
     return context;
@@ -84,4 +89,4 @@ async function withFirefoxSettings(extensionDir, settings, run, launch = launchF
   }
 }
 
-module.exports = {launchFirefox, withFirefoxSettings};
+module.exports = {launchFirefox, withFirefoxSettings, confirmFirefoxConsent};

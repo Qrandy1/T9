@@ -35,7 +35,6 @@ async function probe(host, marker, accepted) {
     throw Error('Content probe not ready');
   };
   try {
-    await browser.storage.local.set({ ...accepted(), learningEnabled: true, adaptiveAutocorrect: true, uiStyleVersion: 2 });
     result.allowed = await browser.extension.isAllowedIncognitoAccess();
     check(result.allowed, 'Firefox private access not granted in disposable profile');
     const normalWin = await browser.windows.create({ url: host, incognito: false });
@@ -43,6 +42,16 @@ async function probe(host, marker, accepted) {
     const privateWin = await browser.windows.create({ url: host, incognito: true });
     const first = privateWin.tabs[0].id;
     const second = (await browser.tabs.create({ windowId: privateWin.id, url: host })).id;
+    for (const tab of [normal, first, second]) {
+      let response;
+      for(let n=0;n<80 && !response;n++){
+        try { response=await send(tab,{type:'T9_QUERY',prefix:marker}); } catch (_) {}
+        if(!response) await sleep(100);
+      }
+      check(response?.reason === 'disclosure_required', 'Fresh sender must be blocked');
+    }
+    result.freshBlocked = true;
+    await browser.storage.local.set({ ...accepted(), learningEnabled: true, adaptiveAutocorrect: true, uiStyleVersion: 2 });
     result.modes = [(await ready(normal)).incognito, (await ready(first)).incognito, (await ready(second)).incognito];
     check(JSON.stringify(result.modes) === '[false,true,true]', 'Unexpected real sender metadata');
     const index = await ensureReady();

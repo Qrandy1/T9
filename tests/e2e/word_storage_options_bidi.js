@@ -25,13 +25,16 @@ async function optionsProbe(endpoint){
     document.querySelector('[data-tab="privacy"]').click();
     const cb=id('opt-store-original-words'), status=id('word-storage-status');
     async function verify(enabled){
+      result.checking=enabled;
       await wait(()=>!cb.disabled&&cb.checked===enabled&&status.textContent.startsWith('Подтверждено'),'verified control');
       const stored=await browser.storage.local.get({storeOriginalWords:true});
       const active=await browser.runtime.sendMessage({type:'T9_WORD_STORAGE_POLICY'});
       check(stored.storeOriginalWords===enabled&&active.ok&&active.storeOriginalWords===enabled,'actual stored and active policy');
     }
     await wait(()=>!id('disclosure-actions').disabled,'review');
-    id('disclosure-personal').click();
+    if (!(await browser.runtime.sendMessage({type:'T9_WORD_STORAGE_POLICY'})).storeOriginalWords) {
+      id('disclosure-personal').click();
+    }
     await verify(true);
     cb.click();
     await verify(false);
@@ -52,7 +55,12 @@ async function optionsProbe(endpoint){
     await verify(false);
     result.resetDefaultVerified=true;
     result.ok=true;
-  }catch(e){result.error=String(e);result.ok=false;}
+  }catch(e){
+    result.error=String(e);
+    result.status=id('word-storage-status').textContent;
+    result.disclosure=id('disclosure-status').textContent;
+    result.ok=false;
+  }
   finally{await fetch(endpoint,{method:'POST',body:JSON.stringify(result)});}
 }
 async function main(){

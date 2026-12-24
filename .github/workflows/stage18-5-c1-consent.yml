@@ -10,7 +10,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox]
+        include:
+          - {browser: chromium, suite: consent}
+          - {browser: firefox, suite: consent}
+          - {browser: chromium, suite: regression}
+          - {browser: firefox, suite: regression}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -43,43 +47,44 @@ jobs:
           $browser = node -p "require('playwright').${{ matrix.browser }}.executablePath()"
           Write-Host "Browser binary: $((Get-Item -LiteralPath $browser).VersionInfo.ProductVersion)"
       - name: First run, failures, retention, withdrawal, import, reset and restart
+        if: matrix.suite == 'consent'
         timeout-minutes: 5
         shell: pwsh
         run: |
           if ('${{ matrix.browser }}' -eq 'firefox') { node tests/e2e/first_run.js --firefox }
           else { node tests/e2e/first_run.js }
       - name: Full Chromium E2E including actual C1–C5
-        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'chromium'
+        if: always() && steps.prepare.outcome == 'success' && matrix.suite == 'regression' && matrix.browser == 'chromium'
         timeout-minutes: 10
         shell: pwsh
         run: node tests/e2e/run_e2e.js
       - name: Full Firefox E2E
-        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'firefox'
+        if: always() && steps.prepare.outcome == 'success' && matrix.suite == 'regression' && matrix.browser == 'firefox'
         timeout-minutes: 10
         shell: pwsh
         run: node tests/e2e/run_e2e.js --firefox
       - name: Chromium ordinary A3
-        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'chromium'
+        if: always() && steps.prepare.outcome == 'success' && matrix.suite == 'regression' && matrix.browser == 'chromium'
         timeout-minutes: 4
         shell: pwsh
         run: node tests/e2e/content_privacy.js --chromium
       - name: Chromium actual private A3 and editor matrix
-        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'chromium'
+        if: always() && steps.prepare.outcome == 'success' && matrix.suite == 'regression' && matrix.browser == 'chromium'
         timeout-minutes: 6
         shell: pwsh
         run: node tests/e2e/content_privacy_chromium_incognito.js
       - name: Chromium native sensitive field transitions A2
-        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'chromium'
+        if: always() && steps.prepare.outcome == 'success' && matrix.suite == 'regression' && matrix.browser == 'chromium'
         timeout-minutes: 5
         shell: pwsh
         run: node tests/e2e/sensitive_fields_chromium_native.js
       - name: Firefox ordinary and actual private A3
-        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'firefox'
+        if: always() && steps.prepare.outcome == 'success' && matrix.suite == 'regression' && matrix.browser == 'firefox'
         timeout-minutes: 5
         shell: pwsh
         run: node tests/e2e/content_privacy.js
       - name: Firefox sensitive field transitions A2
-        if: always() && steps.prepare.outcome == 'success' && matrix.browser == 'firefox'
+        if: always() && steps.prepare.outcome == 'success' && matrix.suite == 'regression' && matrix.browser == 'firefox'
         timeout-minutes: 7
         shell: pwsh
         run: node tests/e2e/sensitive_fields.js

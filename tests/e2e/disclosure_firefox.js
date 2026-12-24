@@ -18,7 +18,8 @@ async function launch(profile) {
   async function send(method, params = {}) {
     const id = ++serial;
     ws.send(JSON.stringify({id, method, params}));
-    const [event] = await once(ws,'message',{signal:AbortSignal.timeout(30000)});
+    const [event] = await once(ws,'message',{signal:AbortSignal.timeout(30000)})
+      .catch(error=>{throw Error('BiDi command '+id+' '+method+' failed',{cause:error});});
     const reply = JSON.parse(event.data);
     assert.equal(reply.id,id);
     assert.equal(reply.type,'success',event.data);

@@ -1,6 +1,6 @@
 'use strict';
 // Synthetic profiles only. The content probe counts operations, never text.
-// One failed write and one partial write are injected in a disposable copy.
+// Inject quota, partial write and readback failure in a disposable copy.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -43,10 +43,19 @@ function probe() {
 
 function faults() {
   const set = chrome.storage.local.set.bind(chrome.storage.local);
-  let count = 0;
+  const get = chrome.storage.local.get.bind(chrome.storage.local);
+  let count = 0, failReadback = false;
+  chrome.storage.local.get = (keys, ...args) => {
+    if (failReadback && keys?.privacyDisclosureDecision === null) {
+      failReadback = false;
+      throw Error('Synthetic staged readback failure');
+    }
+    return get(keys,...args);
+  };
   chrome.storage.local.set = (patch, ...args) => {
     if (patch.privacyDisclosureDecision?.mode === 'personal') {
       if (++count === 1) throw Error('Synthetic quota failure');
+      if (count === 3) failReadback = true;
       if (count === 2) return set({privacyDisclosureDecision:patch.privacyDisclosureDecision},...args);
     }
     return set(patch,...args);
@@ -68,12 +77,19 @@ async function launch(profile, dir) {
     const {send} = driver;
     try {
       await driver.install(dir);
+      const tabs = new Map();
       return {
         close: driver.close,
         pages: async () => (await send('browsingContext.getTree')).contexts,
         async open(url) {
-          const {context} = await send('browsingContext.create',{type:'tab'});
-          await send('browsingContext.navigate',{context,url,wait:'complete'});
+          // Avoid creating a second foreground tab while Firefox is still
+          // activating the extension's install page on Windows.
+          const options = (await until(async()=> (await this.pages()).find(p=>
+            p.url.startsWith('moz-extension:') && p.url.includes('/options.html')), 'options')).context;
+          const address = url+'?fixture='+tabs.size;
+          const id = await this.evaluate(options,async url=>(await browser.tabs.create({url,active:false})).id,address);
+          const {context} = await until(async()=> (await this.pages()).find(p=>p.url===address),'editor tab');
+          tabs.set(context,{options,id});
           return context;
         },
         async evaluate(context, fn, arg) {
@@ -83,7 +99,10 @@ async function launch(profile, dir) {
           return r.result.value && JSON.parse(r.result.value);
         },
         async type(context,text) {
-          await send('browsingContext.activate',{context});
+          const {options,id} = tabs.get(context);
+          await this.evaluate(options,async id=>{await browser.tabs.update(id,{active:true});},id);
+          await until(()=>this.evaluate(context,()=>document.visibilityState==='visible'),'visible editor');
+          await this.evaluate(context,()=>document.getElementById('editor').focus());
           const actions = [...text].flatMap(value=>[{type:'keyDown',value},{type:'keyUp',value},{type:'pause',duration:55}]);
           await send('input.performActions',{context,actions:[{type:'key',id:'keys',actions}]});
         }
@@ -172,17 +191,20 @@ async function run() {
     })),[['Начать без автоматического сохранения слов','Начать с персонализацией','Не сейчас'],
       ['Start without automatic word storage','Start with personalization','Not now']]);
     assert(!await evaluate(ui,()=>!!document.querySelector('#disclosure input:checked')));
+    console.log('PASS initial pending and unchecked controls');
     const one=await openEditor(), two=await openEditor();
+    console.log('PASS two instrumented editor tabs');
     await negative(one);
     assert.deepEqual(await counts(one),[0,0,0]);
     assert(!('typingStats' in await read(ui)));
     await choose(ui,'later');
     await negative(two);
     console.log('PASS fresh, RU/EN, direct sender, Not now, zero editor reads and messages');
-    for (const failure of ['quota','partial']) {
+    for (const failure of ['quota','partial','readback']) {
       await click(ui,'disclosure-personal');
       await until(()=>evaluate(ui,()=>!document.querySelector('#disclosure-retry').hidden),failure);
       assert.equal((await state(ui)).active,false);
+      assert(!(await read(ui)).privacyDisclosureCommit);
       await negative(one);
       await click(ui,'disclosure-retry');
       console.log('PASS',failure,'closed, retry available');
@@ -225,6 +247,11 @@ async function run() {
     assert.equal((await state(other)).mode,'personal');
     await exercise(two,'zzpersonalword ');
     await until(async()=>!!(await read(ui)).userDict?.zzpersonalword,'real learning');
+    await choose(ui,'basic');
+    await exercise(two,'zzswitchedoff ');
+    assert((await read(ui)).userDict.zzpersonalword);
+    assert(!JSON.stringify(await read(ui)).includes('zzswitchedoff'));
+    await choose(ui,'personal');
     await exercise(one,'прог');
     await evaluate(one,()=>{document.documentElement.dataset.delay='1';});
     await exercise(one,'zzpers');

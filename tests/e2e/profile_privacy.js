@@ -639,7 +639,6 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
       });
     });
 
-    await require('./consent_fixture').consent(session.context, session.serviceWorker);
     const cro02 = process.env.T9_CRO02_DIAGNOSTIC === '1';
     if (cro02) await require('./cro02_incognito_diagnostic').installBackgroundTrace(session.serviceWorker);
 
@@ -763,6 +762,19 @@ async function testC3LearningOffAndRealIncognito({ baseUrl, chromeExtDir, headed
 
     await new Promise((r) => setTimeout(r, 600));
     await clearIncogEditor();
+
+    await sendIncog('Input.insertText', {text:'zzprivatepending '});
+    await new Promise(resolve=>setTimeout(resolve,500));
+    assert.equal(await evalIncog("document.getElementById('editor').value"),'zzprivatepending ');
+    const beforeChoice=await session.serviceWorker.evaluate(()=>self.__c3IncogMessages);
+    assert(beforeChoice.some(m=>m.type==='T9_DISCLOSURE_STATE'));
+    assert(beforeChoice.every(m=>m.type==='T9_DISCLOSURE_STATE'));
+    await clearIncogEditor();
+    await require('./consent_fixture').consent(session.context, session.serviceWorker);
+    await sendIncog('Page.bringToFront');
+    await new Promise(resolve=>setTimeout(resolve,500));
+    await clearIncogEditor();
+    console.log('[PASS] C3b private typing before choice sent no editor messages');
 
     // 1) Type "прогр" in real incognito tab -> popup shows, click ignore (×) on first suggestion
     await sendIncog('Input.insertText', { text: 'прогр' });

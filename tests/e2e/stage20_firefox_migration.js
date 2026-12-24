@@ -52,6 +52,7 @@ async function session(oldBuild, candidate, stages, profile, snapshot) {
         assert(!result.failure, result.failure + '\n' + result.stack);
         assert.equal(result.stage, stage);
         verify(result, id, version, previous, snapshot);
+        if (stage === 'clean') snapshot = await require('./firefox').confirmFirefoxConsent(context.send);
         if (stage === 'update') snapshot = result.data;
       } finally { clearTimeout(timer); }
     }
@@ -64,7 +65,7 @@ async function session(oldBuild, candidate, stages, profile, snapshot) {
 }
 
 async function run(oldBuild, candidate) {
-  await session(oldBuild, candidate, [['clean', '0.9.9']], '');
+  await session(oldBuild, candidate, [['clean', '0.9.9'], ['reviewed', '0.9.10', '0.9.9']], '');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 't9-stage20-ff-restart-'));
   try {
     const snapshot = await session(oldBuild, candidate, [

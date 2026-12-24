@@ -104,6 +104,10 @@ async function inspect({ seed, stale }) {
   const data = await local.get(null);
   const result = { ...identity, ...trace, data };
   delete result.release;
+  if (trace.stage === 'reviewed') {
+    result.decision = await readDisclosure();
+    return result;
+  }
   if (trace.stage === 'clean') result.defaults = SETTINGS_MOD.mergeSettings({});
   const snapshotKeys = async () => {
     const db = await openIndexCacheDB();
@@ -157,6 +161,15 @@ function verify(result, id, version, previousVersion, snapshot) {
     assert.deepEqual(result.keys.sort(), [...stale].sort());
     console.log('verified stale-only IDB', JSON.stringify(result.keys));
     return assert.deepEqual(data, seed);
+  }
+  if (stage === 'reviewed') {
+    assert(result.done && !error && snapshot);
+    assert.deepEqual(writes, []);
+    assert.equal(result.decision.mode,'personal');
+    assert.equal(result.decision.token,snapshot);
+    assert(result.decision.page && result.decision.privateWindows && data.storeOriginalWords);
+    console.log('PASS native update preserved explicit revision and preferences');
+    return;
   }
   if (stage === 'repeat' || stage === 'restart') assert(snapshot, 'missing migrated profile');
   assert(writes.length || snapshot || result.injected, 'expected observable local.set');
@@ -332,6 +345,10 @@ async function chromiumRun(oldBuild, candidate, mode) {
         if (stage === 'restart') console.log('browser restart, reattaching unchanged 0.9.11');
         if (fault) assert.equal(result.injected, true);
         verify(result, id, version, previousVersion, snapshot);
+        if (stage === 'clean') {
+          await require('./consent_fixture').consent(context,worker);
+          snapshot = await worker.evaluate(async ()=>(await readDisclosure()).token);
+        }
         if (stage === 'update') snapshot = result.data;
         if (stage === 'repeat') await wakeWorker(context, worker, id, snapshot);
         if (stage === 'restart' || stage === 'options') {
@@ -359,7 +376,7 @@ async function chromiumRun(oldBuild, candidate, mode) {
   try {
     const old = ['old', '0.9.9'];
     if (mode === 'native') {
-      await session('clean', [['clean', '0.9.9']]);
+      await session('clean', [['clean', '0.9.9'], ['reviewed', '0.9.10', '0.9.9']]);
       await session('upgrade', [old, ['update', '0.9.10', '0.9.9'], ['repeat', '0.9.11', '0.9.10']]);
       // CDP registrations are session-only. Reattach the same unpacked path
       // after a full browser restart. Chromium 161 reports install here.

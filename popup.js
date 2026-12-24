@@ -83,12 +83,21 @@
     return siteKey;
   }
 
-  let disclosureActive = false;
+  let disclosureActive = false, privateTab = false, generation = 0;
   function refreshDisclosure() {
+    const check = ++generation;
     disclosureActive = false;
+    currentAutocorrectLog = [];
+    currentSuppressedAutocorrects = {};
+    dictMetaEl.textContent = 'Локальный словарь';
+    if (allOptionsMetaEl) allOptionsMetaEl.textContent = 'языки, тема, бэкап →';
+    renderUI();
     try {
       chrome.runtime.sendMessage({ type: 'T9_DISCLOSURE_STATE' }, result => {
-        disclosureActive = !chrome.runtime.lastError && result?.active === true;
+        if (check !== generation) return;
+        disclosureActive = !chrome.runtime.lastError && result?.active === true &&
+          (!privateTab || result.privateWindows === true);
+        if (disclosureActive && !privateTab) loadPersonalSummary(check);
         renderUI();
       });
     } catch (_) {}
@@ -246,35 +255,33 @@
 
   function loadInitialState() {
     if (chrome.storage && chrome.storage.local) {
-      chrome.storage.local.get(
-        {
-          ...DEFAULT_SETTINGS,
-          autocorrectLog: [],
-          suppressedAutocorrects: {}
-        },
-        (items) => {
-          currentSettings = normalizeSettings(items);
-          currentAutocorrectLog = Array.isArray(items && items.autocorrectLog) ? items.autocorrectLog : [];
-          currentSuppressedAutocorrects =
-            items && typeof items.suppressedAutocorrects === 'object' && !Array.isArray(items.suppressedAutocorrects)
-              ? items.suppressedAutocorrects
-              : {};
-          renderUI();
-        }
-      );
+      chrome.storage.local.get(DEFAULT_SETTINGS, items => {
+        currentSettings = normalizeSettings(items);
+        renderUI();
+      });
     }
 
     if (chrome.tabs && chrome.tabs.query) {
       chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
         const activeTab = Array.isArray(tabs) && tabs.length > 0 ? tabs[0] : null;
         currentSiteKey = activeTab ? getSiteKey(activeTab.url) : '';
-        renderUI();
+        privateTab = activeTab?.incognito === true || chrome.extension?.inIncognitoContext === true;
+        refreshDisclosure();
       });
-    }
+    } else refreshDisclosure();
+  }
 
+  function loadPersonalSummary(check) {
+    chrome.storage?.local?.get({autocorrectLog: [], suppressedAutocorrects: {}}, items => {
+      if (check !== generation || chrome.runtime.lastError) return;
+      currentAutocorrectLog = Array.isArray(items?.autocorrectLog) ? items.autocorrectLog : [];
+      currentSuppressedAutocorrects = items?.suppressedAutocorrects || {};
+      renderUI();
+    });
     if (chrome.runtime && chrome.runtime.sendMessage) {
       try {
         chrome.runtime.sendMessage({ type: 'T9_STATS' }, (res) => {
+          if (check !== generation) return;
           if (chrome.runtime.lastError || !res || !res.ok) {
             dictMetaEl.textContent = 'Словарь готов';
             return;
@@ -387,6 +394,7 @@
       if (changes.privacyDisclosureCommit || changes.storeOriginalWords || changes.privacyDisclosureDecision) refreshDisclosure();
       const patch = {};
       for (const key of Object.keys(changes)) {
+        if ((!disclosureActive || privateTab) && (key === 'autocorrectLog' || key === 'suppressedAutocorrects')) continue;
         if (key === 'autocorrectLog') {
           currentAutocorrectLog = Array.isArray(changes[key].newValue) ? changes[key].newValue : [];
         } else if (key === 'suppressedAutocorrects') {
@@ -401,6 +409,5 @@
     });
   }
 
-  refreshDisclosure();
   loadInitialState();
 })();

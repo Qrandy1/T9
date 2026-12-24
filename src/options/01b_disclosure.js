@@ -4,8 +4,8 @@
     ru: {
       title: 'Настройте приватность T9',
       input: 'Для подсказок и исправлений T9 обрабатывает ввод, небольшой контекст редактора и выделенный текст в браузере. Словари и модель работают локально. Сайт видит введённый и принятый текст. Чувствительные поля распознаются не всегда. Отключайте T9 на конфиденциальных сайтах.',
-      storage: 'В обоих режимах сохраняются локальные числовые показатели. Без автосохранения T9 не накапливает новые слова, связки, текстовую историю исправлений и обучение на отменах. С персонализацией эти данные сохраняются в профиле для улучшения подсказок.',
-      history: 'Смена режима и отзыв согласия не удаляют прежние записи. T9 может использовать их в обычном режиме. Удалить их можно в настройках. Копирование и экспорт выполняются отдельно. JSON не зашифрован.',
+      storage: 'В обоих режимах сохраняются локальные числовые показатели. Без автосохранения T9 не записывает новые слова, связки и тексты исправлений и не учится на отменах. С персонализацией T9 сохраняет эти данные в профиле для улучшения подсказок.',
+      history: 'Смена режима и отзыв согласия не удаляют прежние записи. После запуска T9 может использовать их и в разрешённых приватных окнах. Удалить их можно в настройках. Копирование и экспорт выполняются отдельно. JSON не зашифрован.',
       page: 'Разрешить ограниченные видимые фрагменты страницы для контекстных подсказок',
       private: 'Разрешить обработку в приватных окнах без сохранения ввода, если разрешено браузером',
       basic: 'Начать без автоматического сохранения слов', personal: 'Начать с персонализацией',
@@ -19,8 +19,8 @@
     en: {
       title: 'Choose your T9 privacy settings',
       input: 'For suggestions and corrections, T9 processes your typing, limited editor context and selected text in your browser. The dictionaries and model run locally. Sites see text you type or accept. Sensitive fields are not always recognized. Disable T9 on confidential sites.',
-      storage: 'Both modes keep local numerical metrics. Without automatic storage, T9 does not accumulate new words, word combinations, text-based correction history or learning from undo. Personalization saves these records in your browser profile to improve suggestions.',
-      history: 'Changing modes or withdrawing consent keeps earlier records. T9 can still use them in regular windows. Delete them in settings. Copy and export are separate actions. JSON backups are not encrypted.',
+      storage: 'Both modes keep local numerical metrics. Without automatic storage, T9 does not record new words, word combinations or correction text, or learn from undo. Personalization saves these records in your browser profile to improve suggestions.',
+      history: 'Changing modes or withdrawing consent keeps earlier records. Once active, T9 can use them even in private windows if you allow private processing. Delete them in settings. Copy and export are separate actions. JSON backups are not encrypted.',
       page: 'Allow limited visible page text for contextual suggestions',
       private: 'Allow processing in private windows without saving input, subject to browser permission',
       basic: 'Start without automatic word storage', personal: 'Start with personalization',
