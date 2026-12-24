@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import stat
+import zipfile
 
 HERE = Path(__file__).resolve().parent
 P = json.loads((HERE / 'pins.json').read_bytes())
@@ -23,7 +24,9 @@ POS = dict(id='pinned-opencorpora-ru-pos-v1', package='pymorphy3-dicts-ru',
            version='2.4.417150.4580142', data_license='CC BY-SA 3.0',
            data_manifest_sha256='5ae8f72ce43cec5f37754b96d2a8658f8aa2cdd040f679f6fa5c1f9e30481cf6',
            code_package='pymorphy3', code_version='2.0.6', code_license='MIT')
-FILES = 'manifest reviewed_code completion native_g2 admission g2 dictionary morphology g3 vo starters bridge training weights modern slang stage'.split()
+MAIN = 'mixed_unpc_conversation'
+RESERVE = 'conversation_only_reserve_no_unpc'
+FILES = 'native_dictionary launcher modern_counts manifest reviewed_code completion native_g2 admission g2 dictionary morphology g3 vo starters bridge training weights modern slang stage'.split()
 SCOPES = GRAPH['scopes']
 LIMIT = 4 << 20
 
@@ -93,13 +96,61 @@ def match(obj, **fields):
          'contract or parent mismatch')
 
 
-def check_g2(g):
+def reserve_zip(path, data, refs):
+    """Only four named JSON members and the eight source descriptors. No archive extraction."""
+    need(path.is_file() and not path.is_symlink(), 'reserve archive')
+    with zipfile.ZipFile(path) as archive:
+        names = archive.namelist()
+        need(len(names) == len(set(names)), 'duplicate ZIP member')
+
+        def member(name, expected):
+            info = archive.getinfo(name)
+            need(0 < info.file_size <= LIMIT and info.compress_size <= LIMIT, 'metadata size')
+            with archive.open(info) as stream:
+                raw = stream.read(LIMIT+1)
+            need(len(raw) == info.file_size and sha(raw) == expected, 'reserve metadata digest')
+            obj = json.loads(raw.decode(), object_pairs_hook=unique)
+            need(canonical(obj) == raw, 'noncanonical reserve JSON')
+            return obj, dict(bytes=len(raw), sha256=expected)
+
+        for key, name, pin in [('g2', DOT3['g2'], P['reserve']['g2']),
+                               ('admission', DOT3['admission'], None),
+                               ('manifest','reserve-manifest.json',P['reserve']['manifest']),
+                               ('reserve.scope','reserve-owner.json',P['reserve']['scope'])]:
+            need(key not in data, 'ambiguous reserve input')
+            data[key], refs[key] = member(name, pin or data['g2']['admission_receipt_sha256'])
+        for src in data['g2']['sources']:
+            for suffix, key in [('license','license_evidence_sha256'),('admission','admission_receipt_sha256')]:
+                name = 'mixed_admission_evidence/' + src['source_family'] + '.' + suffix + '.json'
+                _, refs[name] = member(name, src[key])
+
+
+def reserve_packet(path, data, refs):
+    """Reuse only the two linked, exact receipts. Never import decisions from a packet."""
+    need(path.resolve(strict=True) == path and path.is_dir(), 'physical packet directory')
+    for key, filename in [('g2','strict-receipt.json'),('admission','admission-receipt.json')]:
+        need(key not in data, 'duplicate receipt')
+        source = path / filename
+        need(source.is_file() and source.resolve() == source and 0 < source.stat().st_size <= LIMIT,
+             'unsafe packet entry')
+        with source.open('rb') as fp:
+            raw = fp.read(LIMIT+1)
+        expected = P['reserve']['g2'] if key == 'g2' else data['g2']['admission_receipt_sha256']
+        need(sha(raw) == expected, 'wrong packet receipt')
+        data[key] = json.loads(raw.decode(), object_pairs_hook=unique)
+        refs[key] = dict(bytes=len(raw), sha256=expected)
+
+
+def check_g2(g, scenario=MAIN):
+    need(scenario in GRAPH['scenarios'], 'scenario')
+    cap = GRAPH['scenarios'][scenario]['cap']
+    families = {k:v for k,v in FAMILIES.items() if scenario == MAIN or v != 'unpc'}
     need(set(g) == set(('schema_version stage mode manifest_sha256 scope_sha256 admission_receipt_sha256 '
                         'train_sha256 validation_sha256 train_bytes validation_bytes counts sources '
                         'config policy dedup_work').split()), 'mixed G2 fields')
     need(g['train_sha256'] != g['validation_sha256'], 'identical splits')
     match(g, schema_version=1, mode=MODE, stage='G2',
-          config=dict(train_cap_per_language=dict(ru=5000000, en=5000000),
+          config=dict(train_cap_per_language=dict(ru=cap, en=cap),
                       seed=202601, validation_percent=25),
           policy=dict(version=VERSION, boundary='token_runs_preserve_gap',
                       normalization='NFC_lowercase_fold_yo', real_product_decontamination=False))
@@ -108,14 +159,20 @@ def check_g2(g):
     native = digest(g['dedup_work']['native_g2_receipt_sha256'])
     match(g['dedup_work'], cross_split_overlap=0, dev_holdout_overlap_both_splits=0)
     sources = g['sources']
-    need(len(sources) == 5 and {s['source_id']: s['source_family'] for s in sources} == FAMILIES,
-         'expected Dot3 source families')
+    need(len(sources) == len(families) and {s['source_id']: s['source_family'] for s in sources} == families,
+         'wrong scenario source families')
     for s in sources:
         need(set(s) == set(('source_id revision source_family admission_receipt_sha256 '
                             'license_evidence_sha256 artifact_sha256 train validation').split()), 'source fields')
         need(type(s['artifact_sha256']) is list, 'artifact list')
-        for key in ('revision', 'license_evidence_sha256', 'admission_receipt_sha256'):
+        if s['source_family'] == 'oasst2':
+            need(s['revision'] == P['oasst2_revision'], 'original OASST2 revision required')
+        else:
+            need(isinstance(s['revision'], str) and re.fullmatch('[a-f0-9]{40}|[a-f0-9]{64}', s['revision'])
+                 and int(s['revision'],16), 'source revision')
+        for key in ('license_evidence_sha256', 'admission_receipt_sha256'):
             digest(s[key])
+        need(len(set(s['artifact_sha256'])) == len(s['artifact_sha256']), 'duplicate artifact')
         need(s['artifact_sha256'] and all(map(digest, s['artifact_sha256'])), 'artifacts')
     for split in ('train', 'validation'):
         size = g[split+'_bytes']
@@ -126,6 +183,8 @@ def check_g2(g):
                  all(type(count[k]) is int for k in ('records','groups')) and
                  0 <= count['groups'] <= count['records'] and
                  set(count['lexical_tokens']) == {'ru','en','total'}, 'split count fields')
+        need(g['counts'][split]['records'] == sum(s[split]['records'] for s in sources),
+             'source record totals')
         counts = [x[split]['lexical_tokens'] for x in [g['counts'], *sources]]
         for row in counts:
             need(all(type(row[k]) is int and row[k] >= 0 for k in ('ru','en','total'))
@@ -133,14 +192,50 @@ def check_g2(g):
         for lang in ('ru', 'en'):
             n = counts[0][lang]
             need(n == sum(x[lang] for x in counts[1:]) and n > 0
-                 and (split != 'train' or n <= 5000000), 'split totals')
+                 and (split != 'train' or n <= cap), 'split totals')
     return native
 
 
-def summarize(data, refs, pins):
+def check_reserve(data, refs):
+    need(not {'native_g2','completion','mix.scope','reviewed_code','g3','starters','modern_counts','native_dictionary'} & data.keys(),
+         'mixed-only input in reserve')
+    g = data['g2']
+    p = P['reserve']
+    need(('manifest' in data) == ('reserve.scope' in data), 'partial reserve approval evidence')
+    for key in ('g2','admission') + (('manifest','reserve.scope') if 'manifest' in data else ()):
+        expected = {'g2':p['g2'], 'manifest':p['manifest'], 'reserve.scope':p['scope'],
+                    'admission':g['admission_receipt_sha256']}[key]
+        need(sha(canonical(data[key])) == refs[key]['sha256'] == expected, 'wrong reserve identity')
+    match(g, manifest_sha256=p['manifest'], scope_sha256=p['scope'],
+          train_sha256=p['train'], validation_sha256=p['validation'])
+    match(g['dedup_work'], native_g2_receipt_sha256=p['native'])
+    if 'manifest' in data:
+        match(data['manifest'], pilot=RESERVE, mode=MODE)
+        match(data['reserve.scope'], manifest_sha256=p['manifest'], mode=MODE,
+              decision='owner-approved-private-conversation-reserve-g2',
+              allowed_scope=data['manifest']['allowed_scope'], denied_scope=data['manifest']['denied_scope'])
+        match(data['admission'], source_receipts=data['manifest']['source_receipts'])
+    match(data['admission'], pilot=RESERVE, mode=MODE, sources=g['sources'],
+          manifest_sha256=p['manifest'], scope_sha256=p['scope'], native_g2_receipt_sha256=p['native'],
+          training_allowed=False,
+          production_replacement_allowed=False, distribution_allowed=False)
+
+
+def summarize(data, refs, pins, scenario=MAIN):
+    reserve = scenario == RESERVE
+    scopes = dict(SCOPES)
+    files = FILES
+    if reserve:
+        check_reserve(data, refs)
+        scopes.pop('mix')
+        scopes['reserve'] = 'private_conversation_only_g2_diagnostic'
+        files = [k for k in FILES if k not in {'manifest','native_g2','completion','reviewed_code','g3','starters','modern_counts','native_dictionary'}]
     drafts, actions, outputs = {}, {}, {}
-    report = dict(metadata=refs, actions=actions, outputs=outputs, missing=[k for k in FILES if k not in data],
-                  required_scopes=SCOPES, blocked=GRAPH['blocked'], authorized_by_tool=False)
+    report = dict(scenario=scenario, metadata=refs, actions=actions, outputs=outputs, missing=[k for k in files if k not in data],
+                  required_scopes=scopes, blocked=GRAPH['blocked'], authorized_by_tool=False)
+    if reserve:
+        actions['reserve'] = ('matches_curator_diagnostic_only' if 'reserve.scope' in data
+                              else 'curator_reference_only')
     def h(name):
         return refs[name]['sha256']
 
@@ -164,8 +259,8 @@ def summarize(data, refs, pins):
         actions[key] = 'matches_external_pin' if key in pins else 'unverified_no_external_pin'
 
     for k, val in pins.items():
-        need(k in SCOPES and k+'.scope' in data and h(k+'.scope') == digest(val), 'external pin mismatch')
-    if 'manifest' in data:
+        need(k in scopes and k+'.scope' in data and h(k+'.scope') == digest(val), 'external pin mismatch')
+    if not reserve and 'manifest' in data:
         m = data['manifest']
         need(set(m) == set(P['mix']) | {'schema_version','mode','unpc_completion_sha256',
              'unpc_manifest_sha256','unpc_format_consent_sha256'}, 'manifest keys')
@@ -193,19 +288,19 @@ def summarize(data, refs, pins):
 
     for child, parent in [('completion','g2'),('dictionary','g2'),('morphology','dictionary'),
                           ('bridge','g2'),('training','bridge'),('vo','g2'),('g3','g2'),
-                          ('weights','training'),('weights','g3')]:
+                          ('launcher','training'),('weights','training'),('weights','g3')]:
         if child in data and parent not in data:
             report.setdefault('unlinked', []).append(child)
     if 'g2' in data:
         g = data['g2']
-        native = check_g2(g)
+        native = check_g2(g, scenario)
         for key, field in [('mix.scope','scope'),('manifest','manifest'),('admission','admission_receipt')]:
             if key in data:
                 need(h(key) == g[field+'_sha256'], 'G2 pin mismatch '+key)
         if 'native_g2' in data:
             need(h('native_g2') == native, 'native receipt mismatch')
             match(data['native_g2'], mode=MODE, manifest_sha256=g['manifest_sha256'], scope_sha256=g['scope_sha256'])
-        if 'admission' in data:
+        if not reserve and 'admission' in data:
             match(data['admission'], mode=MODE, stage='G2-admission-evidence', sources=g['sources'],
                   manifest_sha256=g['manifest_sha256'], scope_sha256=g['scope_sha256'])
             match(data['admission']['native_g2_receipt'], sha256=native)
@@ -218,6 +313,9 @@ def summarize(data, refs, pins):
         split = {k:g[k] for k in ('manifest_sha256','train_sha256','validation_sha256','train_bytes',
                                    'validation_bytes','admission_receipt_sha256')}
         report.update(split, g2_scope_sha256=g['scope_sha256'])
+        report['bridge_input'] = dict(g2_receipt_sha256=h('g2'), admission_receipt_sha256=g['admission_receipt_sha256'],
+            sources_sha256=sha(canonical(g['sources'])), config_sha256=P['config_sha256'],
+            expected_receipt='bridge_receipt.json', training_authorized_by_packet=False)
         common = dict(g2_receipt_sha256=h('g2'), g2_scope_sha256=g['scope_sha256'])
         deny = dict(production_replacement_allowed=False, distribution_allowed=False)
         draft('dictionary', dict(**common, **deny, scope=SCOPES['dictionary'], train_sha256=g['train_sha256'],
@@ -225,8 +323,8 @@ def summarize(data, refs, pins):
               model_training_allowed=False), 'dictionary_training_diagnostic_allowed')
         draft('vo', dict(**common, **split, admission_kind='real', mode=MODE, policy_version=VERSION,
               g2_receipt_bytes=refs['g2']['bytes'], sources_sha256=sha(canonical(g['sources'])),
-              config_sha256=sha(canonical(g['config'])), source_ids=sorted(FAMILIES),
-              source_families=sorted(FAMILIES.values()), pos_dependency=POS,
+              config_sha256=sha(canonical(g['config'])), source_ids=sorted(s['source_id'] for s in g['sources']),
+              source_families=sorted(s['source_family'] for s in g['sources']), pos_dependency=POS,
               allowed_scope=[SCOPES['vo']], denied_scope=('distribution g4_training legacy_vo_reuse model_training '
               'morphology_export production_replacement validation_counts').split(), approved_at_utc=None),
               'decision','owner-approved-clean-ru-pos-vo-mixed-g2')
@@ -270,6 +368,23 @@ def summarize(data, refs, pins):
                     need(digest(n[k]) == data['native_g2'][k], 'native split')
             if n['status'] == 'complete':
                 outputs['native/ngrams.bin.gz'] = digest(n['artifacts']['ngrams.bin.gz']['sha256'])
+        if 'native_dictionary' in data:
+            nd = data['native_dictionary']
+            match(nd, mode=MODE, status='diagnostic_only_not_release', g2_receipt_sha256=native,
+                  train_sha256=data['native_g2']['train_sha256'], g2_scope_sha256=g['scope_sha256'],
+                  g2_manifest_sha256=g['manifest_sha256'], frequencywords_used=False,
+                  validation_read=False, model_training_allowed=False, **deny)
+            for lang in ('ru','en'):
+                outputs['native/'+lang+'_dict.txt.gz'] = digest(nd['outputs'][lang]['sha256'])
+        if 'modern_counts' in data:
+            mc = data['modern_counts']
+            match(mc, status='RESEARCH_ONLY_NO_GO_MODERN_COUNTS', legalReleaseAuthority='NONE',
+                  productionReplacementAllowed=False, g2ReceiptSha256=native, g3ReceiptSha256=h('g3'),
+                  dictionaryReceiptSha256=h('native_dictionary'), g2ScopeSha256=g['scope_sha256'],
+                  trainSha256=data['g3']['train_sha256'], frequencywordsUsed=False, legacyRead=False)
+            for lang in ('ru','en'):
+                name = 'sources/modern-'+lang+'.jsonl'
+                outputs[name] = digest(mc['outputs'][name]['sha256'])
         if 'vo' in data:
             v = data['vo']
             match(v, mode=MODE, stage='post-G2-VO', admission_kind='real', real_admission=True,
@@ -321,6 +436,17 @@ def summarize(data, refs, pins):
                       training_config=P['training'], architecture=b['architecture'])
                 match(t['owner_model_training_authorization'], required=True, verified=True)
                 outputs['neural_lm.bin.gz'] = digest(t['model_output']['sha256'])
+                if 'launcher' in data:
+                    final = data['launcher']
+                    match(final, manifest_version=1, status='launcher_complete', g2_mode=MODE, **deny)
+                    match(final['training_receipt'], sha256=h('training'), owner_model_training_authorization_verified=True)
+                    match(final['exact_checks'], bridge_receipt_sha256=h('bridge'), config_sha256=P['config_sha256'],
+                          identity_sha256=checkpoint, profile=P['profile'],
+                          owner_authorization_sha256=t['owner_model_training_authorization']['pinned_sha256'])
+                    match(final['model_output'], sha256=outputs['neural_lm.bin.gz'])
+                    match(final['parity'], status='t9nl-js-parity-ok')
+                    report['checkpoint_files'] = {name:digest(final['checkpoints'][name]['sha256'])
+                        for name in ('best_clean_v2.pt','last_clean_v2.pt')}
                 if 'weights' in data and 'g3' in data:
                     w = data['weights']
                     match(w, status='RESEARCH_ONLY_NO_GO_MODEL_EXPORT', legalReleaseAuthority='NONE')
@@ -333,7 +459,12 @@ def summarize(data, refs, pins):
                     match(w['outputs']['neural_lm.bin.gz'], sha256=outputs['neural_lm.bin.gz'])
 
     if 'starters' in data:
-        report.setdefault('unlinked', []).append('starters')
+        if 'g3' in data and 'g2' in data:
+            match(data['starters'], g2ReceiptSha256=native, g3ReceiptSha256=h('g3'),
+                  trainSha256=data['g3']['train_sha256'], validationSha256=data['g3']['validation_sha256'],
+                  manifestSha256=g['manifest_sha256'], scopeSha256=g['scope_sha256'])
+        else:
+            report.setdefault('unlinked', []).append('starters')
     for key in ('modern','slang','starters'):
         if key in data:
             rec = data[key]
@@ -350,7 +481,7 @@ def summarize(data, refs, pins):
         report['stage_unmatched'] = [k for k,v in report['stage_resources'].items()
             if not any(name.split('/')[-1] == k[5:] and value == v for name,value in outputs.items())]
 
-    for key in SCOPES:
+    for key in scopes:
         actions.setdefault(key, 'missing_inputs')
         if key+'.scope' in data:
             need(actions[key] != 'missing_inputs', 'cannot check orphan scope '+key)
@@ -367,7 +498,7 @@ def summarize(data, refs, pins):
             elif key in drafts:
                 del drafts[key]
                 actions[key] = 'missing_existing_scope'
-    if 'g2' in data and 'mix.scope' not in data:
+    if not reserve and 'g2' in data and 'mix.scope' not in data:
         drafts.pop('mix', None)
         actions['mix'] = 'missing_existing_scope'
     report['required_evidence'] = {
@@ -377,7 +508,10 @@ def summarize(data, refs, pins):
             morphology=['g2','dictionary'], vo=['g2'], training=['g2','bridge']).items()}
     report['recorded_scope_pins'] = recorded
     if 'g2' in data:
-        report['recorded_scope_pins']['mix'] = g['scope_sha256']
+        if reserve:
+            del report['required_evidence']['mix']
+            report['required_evidence']['reserve'] = []
+        report['recorded_scope_pins']['reserve' if reserve else 'mix'] = g['scope_sha256']
     report['config_profile_pin'] = {k:P[k] for k in ('profile','config_sha256')}
     report['externally_matched_scopes'] = [key for key, status in actions.items()
                                              if status == 'matches_external_pin']
@@ -388,15 +522,34 @@ def main():
     cli = argparse.ArgumentParser()
     cli.add_argument('metadata', type=Path)
     cli.add_argument('out', type=Path)
-    cli.add_argument('--dot3', type=Path)
+    group = cli.add_mutually_exclusive_group()
+    group.add_argument('--dot3', type=Path)
+    group.add_argument('--reserve-zip', type=Path)
+    group.add_argument('--reserve-packet', type=Path)
     cli.add_argument('--pin', action='append', default=[], metavar='ACTION=SHA256')
     args = cli.parse_args()
     pins = unique([s.split('=',1) for s in args.pin])
-    report, drafts = summarize(*read(args.metadata, args.dot3), pins)
+    data, refs = read(args.metadata, args.dot3)
+    if args.reserve_zip:
+        reserve_zip(args.reserve_zip, data, refs)
+    if args.reserve_packet:
+        reserve_packet(args.reserve_packet, data, refs)
+    scenario = RESERVE if args.reserve_zip or args.reserve_packet else MAIN
+    report, drafts = summarize(data, refs, pins, scenario)
     out = args.out.absolute()
     need(out.parent.resolve(strict=True) == out.parent and not any((p/'.git').exists() for p in out.parents),
          'output must be outside Git')
-    payload = {'summary.json':report, 'graph.json':GRAPH, **{k+'.draft.json':v for k,v in drafts.items()}}
+    graph = {k:v for k,v in GRAPH.items() if k not in ('scenarios','scopes')}
+    graph.update(scenario=report['scenario'], scopes=report['required_scopes'],
+                 requires={**GRAPH['requires'], **GRAPH['scenarios'][report['scenario']]['requires']})
+    if scenario == RESERVE:
+        graph['one_of'] = {'ngram_choice':['vo']}
+        graph['not_produced'] = GRAPH['scenarios'][RESERVE]['not_produced']
+    payload = {'summary.json':report, 'graph.json':graph, **{k+'.draft.json':v for k,v in drafts.items()}}
+    if scenario == RESERVE:
+        # Exact, pinned metadata only. No raw owner file or arbitrary input passthrough.
+        payload['strict-receipt.json'] = data['g2']
+        payload['admission-receipt.json'] = data['admission']
     out.mkdir(mode=0o700)
     checks = []
     for name, obj in sorted(payload.items()):
@@ -411,5 +564,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (ValueError, TypeError, KeyError, AttributeError, OSError, RecursionError) as exc:
+    except (ValueError, TypeError, KeyError, AttributeError, OSError, RecursionError, zipfile.BadZipFile) as exc:
         raise SystemExit('Invalid metadata, pin or output directory: '+type(exc).__name__) from None

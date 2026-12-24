@@ -1,70 +1,14 @@
 {
   "revisions": {
-    "dot3": "e09831da49949813331419d277b4441695ffeec3",
+    "dot3": "0f9fce55f4ad257ce85a4964cf9e742ed9a9c6f6",
     "bridge": "f1097f5fbb4480aab87ddbefb8bafa559aadaa98",
     "vo": "12e363179192b9dedc6a466e0a6efcc785ed799d",
     "dictionary": "01d08747c8e35773733216f6d53120091b0f005c",
     "morphology": "7ec4994bb756019f3516fb402a4271e85e400a9c",
-    "stage": "4dde88e04c5bb96fc1ec63686fbb4e52708f0624"
-  },
-  "requires": {
-    "mix": [
-      "manifest",
-      "reviewed_code",
-      "unpc_completion",
-      "prior_consents",
-      "license_evidence"
-    ],
-    "native_g2": [
-      "mix"
-    ],
-    "g2": [
-      "native_g2",
-      "admission"
-    ],
-    "dictionary": [
-      "g2",
-      "lexical_pins"
-    ],
-    "morphology": [
-      "dictionary",
-      "morphology_pins"
-    ],
-    "g3": [
-      "native_g2"
-    ],
-    "vo": [
-      "g2",
-      "pos_dependency"
-    ],
-    "starters": [
-      "native_g2",
-      "g3"
-    ],
-    "bridge": [
-      "g2",
-      "fp32_config"
-    ],
-    "training": [
-      "bridge"
-    ],
-    "weights": [
-      "training",
-      "checkpoint",
-      "vocab",
-      "g3"
-    ],
-    "stage": [
-      "dictionary",
-      "morphology",
-      "ngram_choice",
-      "starters",
-      "weights",
-      "modern",
-      "slang",
-      "lineage_plan",
-      "base_commit_tree"
-    ]
+    "stage": "4dde88e04c5bb96fc1ec63686fbb4e52708f0624",
+    "reserve": "9d3faae6a375ee487de2b5c81d8d3f277d004b0c",
+    "stage_extension": "9195bc09f7687105942685a6a51099560afa1272",
+    "launcher": "d05a661bef9a1f1af6ef0333a6a524b571bdf7e3"
   },
   "one_of": {
     "ngram_choice": [
@@ -105,8 +49,112 @@
     "training": "model_training"
   },
   "blocked": {
-    "bridge": "mixed scope denies G4: separate admission required before bridge",
-    "starters": "4dde88e PILOT_MODES excludes mixed",
-    "stage": "4dde88e curator receipt schemas incompatible with train-only dictionary and morphology. Require reviewed adapters, all 9 dispositions and separate actual-model-export-v1 evidence"
+    "training": "Exact bridge, FP32 config and separate owner decision required",
+    "stage": "4dde88e lacks train-only dictionary support. 9195bc0 adds it and mixed native starters, not 7ec4994 T9RM. Require separate lineage review for all nine resources."
+  },
+  "scenarios": {
+    "mixed_unpc_conversation": {
+      "requires": {
+        "mix": [
+          "manifest",
+          "reviewed_code",
+          "unpc_completion",
+          "prior_consents",
+          "license_evidence"
+        ],
+        "native_g2": [
+          "mix"
+        ],
+        "g2": [
+          "native_g2",
+          "admission"
+        ],
+        "g3": [
+          "native_g2"
+        ],
+        "starters": [
+          "native_g2",
+          "g3"
+        ],
+        "modern_counts": [
+          "native_g2",
+          "g3",
+          "native_dictionary"
+        ],
+        "native_dictionary": [
+          "native_g2",
+          "lexical_pins"
+        ]
+      },
+      "cap": 5000000,
+      "families": 5
+    },
+    "conversation_only_reserve_no_unpc": {
+      "requires": {
+        "g2": [
+          "pinned_strict_receipt",
+          "admission"
+        ]
+      },
+      "cap": 1000000,
+      "families": 4,
+      "not_produced": [
+        "native_g3",
+        "starters",
+        "modern_counts"
+      ]
+    }
+  },
+  "requires": {
+    "dictionary": [
+      "g2",
+      "lexical_pins"
+    ],
+    "morphology": [
+      "dictionary",
+      "morphology_pins"
+    ],
+    "vo": [
+      "g2",
+      "pos_dependency"
+    ],
+    "bridge": [
+      "g2",
+      "fp32_config"
+    ],
+    "training": [
+      "bridge"
+    ],
+    "weights": [
+      "training",
+      "checkpoint",
+      "vocab"
+    ],
+    "stage": [
+      "dictionary",
+      "morphology",
+      "ngram_choice",
+      "starters",
+      "weights",
+      "modern",
+      "slang",
+      "lineage_plan",
+      "base_commit_tree"
+    ],
+    "launcher": [
+      "training",
+      "bridge"
+    ]
+  },
+  "receipt_types": {
+    "dictionary": "train-only-dictionary-v1 (9195bc0)",
+    "morphology": "7ec4994 diagnostic, incompatible with curator-morphology-v1",
+    "vo": "post-G2-VO with two G3 profiles",
+    "g3": "native-g3-v1",
+    "starters": "verified-starter-v1",
+    "modern_counts": "RESEARCH_ONLY_NO_GO_MODERN_COUNTS",
+    "modern/slang": "verified-lexical-json-v1",
+    "weights": "actual-model-export-v1 (requires separate G3 evidence for staging)",
+    "launcher": "d05a661 final_manifest.json"
   }
 }

@@ -1,5 +1,11 @@
 # План развития RU/EN T9-автодополнения
 
+## Два сценария handoff · от 63d84d2
+
+- [x] [Граф и инструкция](research/pilot-handoff/README.md) разделяют основной Dot3 0f9fce5 и резерв 9d3faae без UNPC. Для обоих сохранена исходная OASST2 revision. Учтены staging 9195bc0 и launcher d05a661.
+- [x] Локально сверены 12 JSON резерва с привязкой к strict e50fa3bb… и четырём источникам. Train 1M RU + 1M EN, validation 939504 по receipt. Приватный пакет вне Git, SHA256SUMS и повторная генерация черновиков словаря/VO из двух receipts PASS. Тексты split не читались. Synthetic 8/8.
+- [ ] Фактический bridge receipt для отдельного решения об обучении, dictionary receipt для T9RM, независимые scope по применимым операциям и проверка конечной lineage остаются открыты. Упаковка в пределах подтверждённой цели повторного решения не требует. Training и production не запускались.
+
 ## Передача пилота mixed G2 · от 2d601bc
 
 - [x] [Автономный пакет метаданных](research/pilot-handoff/README.md) и [граф](research/pilot-handoff/graph.json) для Dot3 e09831d, Savant f1097f5, VO 12e3631, словарей 01d0874, T9RM 7ec4994 и staging 4dde88e. Разделены native и mixed receipts, пять независимых scope и фактические/ожидаемые идентификаторы.

@@ -91,5 +91,14 @@
       "posting_limit": 16384,
       "max_g2_db_bytes": 34359738368
     }
-  }
+  },
+  "reserve": {
+    "g2": "e50fa3bbb535d1b606f58a34571f9d07a60b8f3f2d439afd7f8c096cfd6ab05a",
+    "manifest": "9b0c98eee059da78773e73aaa9d4988904de326e8d9b78201c4bcb7c7d388c4a",
+    "scope": "6bccb1e533fe161a4ad35a4b38fdcf3645717ea0892e3a7de15b9c849fc210a9",
+    "train": "506e555ef671ef33436aa68cb8a9bf33ffb13f7d523b45dd036835c1ff19a042",
+    "validation": "df19c43c1569820026397d6f238683effc3d32e00c0461bd825bc708b6d84b8b",
+    "native": "663b516c72db7cd7115005e50f3d56d1168f8edd67ac60081e5196e5b26675de"
+  },
+  "oasst2_revision": "179dd21fc55192153d94adb0e0ce8f69e222bf75"
 }

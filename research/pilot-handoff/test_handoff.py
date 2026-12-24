@@ -2,6 +2,7 @@ import copy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import handoff as h
 
@@ -24,6 +25,7 @@ def fixture():
                     validation=counts(1), license_evidence_sha256=pin('license'+k),
                     admission_receipt_sha256=pin('admit'+k), artifact_sha256=[pin('artifact'+k)])
                for k, v in sorted(h.FAMILIES.items())]
+    next(s for s in sources if s['source_family']=='oasst2')['revision'] = h.P['oasst2_revision']
     return dict(schema_version=1, mode=h.MODE, stage='G2', manifest_sha256=pin('mix'),
                 scope_sha256=pin('scope'), admission_receipt_sha256=pin('admission'),
                 train_bytes=123, validation_bytes=456, train_sha256=pin('train'),
@@ -134,6 +136,50 @@ class TestHandoff(unittest.TestCase):
         rec['frequencywords_used'] = True
         with self.assertRaises(ValueError):
             run_meta(dict(g2=g,dictionary=rec))
+
+    def test_reserve_shape(self):
+        g = fixture()
+        g['sources'] = [s for s in g['sources'] if s['source_family'] != 'unpc']
+        g['counts'] = dict(train=counts(4), validation=counts(4))
+        g['config']['train_cap_per_language'] = dict(ru=1000000, en=1000000)
+        h.check_g2(g, h.RESERVE)
+        with self.assertRaises(ValueError):
+            h.check_g2(g, h.MAIN)
+        with self.assertRaises(ValueError):
+            h.check_reserve({'g2':g,'completion':{}},{})
+        next(s for s in g['sources'] if s['source_family']=='oasst2')['revision'] = pin('remapped')
+        with self.assertRaises(ValueError):
+            h.check_g2(g, h.RESERVE)
+
+    def test_strict_reserve_packet(self):
+        g = fixture()
+        g['sources'] = [s for s in g['sources'] if s['source_family']!='unpc']
+        g['counts'] = dict(train=counts(4),validation=counts(4))
+        g['config']['train_cap_per_language'] = dict(ru=1000000,en=1000000)
+        m = dict(pilot=h.RESERVE, mode=h.MODE, allowed_scope=[], denied_scope=[], source_receipts={})
+        g['manifest_sha256'] = ref(m)['sha256']
+        owner = dict(manifest_sha256=g['manifest_sha256'], mode=h.MODE, allowed_scope=[],
+                     denied_scope=[],decision='owner-approved-private-conversation-reserve-g2')
+        g['scope_sha256'] = ref(owner)['sha256']
+        adm = dict(pilot=h.RESERVE, mode=h.MODE, sources=g['sources'], manifest_sha256=g['manifest_sha256'],
+                   scope_sha256=g['scope_sha256'], native_g2_receipt_sha256=pin('native'),source_receipts={},
+                   training_allowed=False, production_replacement_allowed=False, distribution_allowed=False)
+        g['admission_receipt_sha256'] = ref(adm)['sha256']
+        data = {'g2':g,'manifest':m,'reserve.scope':owner,'admission':adm}
+        refs = {k:ref(v) for k,v in data.items()}
+        with self.assertRaises(ValueError):
+            h.summarize(data, refs, {}, h.RESERVE)
+        synthetic = dict(g2=ref(g)['sha256'], manifest=ref(m)['sha256'], scope=ref(owner)['sha256'],
+                         native=pin('native'),train=pin('train'),validation=pin('validation'))
+        with patch.dict(h.P, reserve=synthetic):
+            report, drafts = h.summarize(data, refs, {}, h.RESERVE)
+            self.assertEqual(set(drafts), {'dictionary','vo'})
+            self.assertNotIn('unpc', drafts['vo']['source_families'])
+            self.assertFalse({'completion','g3','native_g2'} & set(report['missing']))
+            self.assertNotIn('mix', report['actions'])
+            adm['scope_sha256'] = pin('other')
+            with self.assertRaises(ValueError):
+                h.summarize(data, refs, {}, h.RESERVE)
 
     def test_fp32(self):
         g = fixture()
