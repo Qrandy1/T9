@@ -139,11 +139,20 @@ def build(input_dir, manifest_sha256, output):
                 modern[lang][word]=val
             else: slang[lang].add(word)
         item.update({'inputRows':raw_count,'distinctRows':len(seen),'alreadyInBaseSkipped':skipped}); records[row['path']]=item
+    # Explicit labels are protection-only, never an augmentation membership
+    # source. This removes only would-be additions, not verified base words.
+    # Match the runtime's RU е/ё protection equivalence conservatively.
+    protected_from_modern={}
+    for l in ('ru','en'):
+        folded={w.replace('ё','е') if l=='ru' else w for w in slang[l]}
+        overlap=[w for w in modern[l] if (w.replace('ё','е') if l=='ru' else w) in folded]
+        for w in overlap:del modern[l][w]
+        protected_from_modern[l]=len(overlap)
     objects={'data/modern_dict.json':{k:v for k,v in modern.items() if v},'data/slang_dict.json':{k:sorted(v) for k,v in slang.items() if v}}
     outputs={k:(json.dumps(v,ensure_ascii=False,sort_keys=True,separators=(',',':'))+'\n').encode() for k,v in objects.items()}
     report={'schemaVersion':1,'producer':FORMAT,'status':'RESEARCH_ONLY_NO_GO_LEXICAL_JSON','legalReleaseAuthority':'NONE','productionReplacementAllowed':False,'manifestSha256':manifest_sha256,
             'producerSha256':sha(Path(__file__).read_bytes()),'inputs':records,'outputs':{Path(k).name:{'bytes':len(v),'sha256':sha(v)} for k,v in outputs.items()},
-            'counts':{'modern':{k:len(v) for k,v in modern.items()},'slang':{k:len(v) for k,v in slang.items()}},'legacyOverlayRead':False,'qualityAcceptance':False}
+            'counts':{'modern':{k:len(v) for k,v in modern.items()},'slang':{k:len(v) for k,v in slang.items()},'protectedFromModern':protected_from_modern},'legacyOverlayRead':False,'qualityAcceptance':False}
     with tempfile.TemporaryDirectory(prefix='.t9-lexical-',dir=parent) as tmp:
         complete=Path(tmp)/'complete';complete.mkdir(mode=0o700);(complete/'data').mkdir(mode=0o700)
         for k,v in outputs.items(): (complete/k).write_bytes(v)
