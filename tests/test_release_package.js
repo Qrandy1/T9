@@ -10,6 +10,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const checker = path.resolve(__dirname, '../scripts/check_release_package.js');
+const { createResourceFingerprint, renderResourceFingerprintLine } = require('../build.js');
 const rootFiles = ['languages.js', 'settings.js', 'engine.js', 'emoji.js', 'background.js', 'content.js', 'popup.html', 'popup.css', 'popup.js', 'options.html', 'options.css', 'options.js', 'privacy-display.html', 'privacy-display.js'];
 const resources = ['data/bigrams.json', 'data/en_dict.txt.gz', 'data/modern_dict.json', 'data/neural_lm.bin.gz', 'data/ngrams.bin.gz', 'data/ru_dict.txt.gz', 'data/ru_morph.bin.gz', 'data/slang_dict.json', 'data/starter_trigrams.json', 'icons/icon-48.png', 'icons/icon-128.png'];
 
@@ -39,7 +40,12 @@ function fixture(root) {
     write(root, file, bytes);
     for (const target of ['firefox', 'chrome']) write(root, `dist/${target}/${file}`, bytes);
   }
-  for (const target of ['firefox', 'chrome']) write(root, `dist/${target}/manifest.json`, manifest(target));
+  const generated = '// synthetic generated header\n' + renderResourceFingerprintLine(createResourceFingerprint(root)) + '\n// synthetic background body\n';
+  write(root, 'background.js', generated);
+  for (const target of ['firefox', 'chrome']) {
+    write(root, `dist/${target}/background.js`, generated);
+    write(root, `dist/${target}/manifest.json`, manifest(target));
+  }
   // Research/development paths outside data/icons are intentionally not read.
   write(root, 'scripts/holdout/synthetic-private-placeholder.txt', 'synthetic, never part of payload');
   write(root, 'tests/example.txt', 'synthetic test');
@@ -96,6 +102,37 @@ const tests = [
   ['extra source resource is detected even if stale dist remains clean', root => {
     write(root, 'data/debug-synthetic.json', '{}');
     expect(root, 1, [/source\/"data\/debug-synthetic\.json".*unexpected path/, /26\/26 files/]);
+  }],
+  ['same changed source and package bytes still reject stale embedded identity', root => {
+    const before = createResourceFingerprint(root);
+    write(root, 'data/neural_lm.bin.gz', 'new synthetic model bytes');
+    for (const target of ['firefox', 'chrome']) write(root, `dist/${target}/data/neural_lm.bin.gz`, 'new synthetic model bytes');
+    const after = createResourceFingerprint(root);
+    assert.notEqual(after.digest, before.digest);
+    assert.notEqual(after.files['data/neural_lm.bin.gz'], before.files['data/neural_lm.bin.gz']);
+    assert.equal(after.files['data/ngrams.bin.gz'], before.files['data/ngrams.bin.gz']);
+    assert.deepEqual(after, createResourceFingerprint(root));
+    expect(root, 1, [/source\/background\.js: .*mismatched resource fingerprint/, /package\/firefox\/background\.js: .*mismatched resource fingerprint/]);
+    const generated = '// synthetic generated header\n' + renderResourceFingerprintLine(after) + '\n';
+    write(root, 'background.js', generated);
+    for (const target of ['firefox', 'chrome']) write(root, `dist/${target}/background.js`, generated);
+    expect(root, 0, [/PASS:/]);
+  }],
+  ['fingerprint builder rejects unknown and symlink resource inputs without following them', root => {
+    write(root, 'data/unexpected.txt', 'not approved');
+    assert.throws(() => createResourceFingerprint(root), /exact fingerprint input list/);
+    fs.rmSync(path.join(root, 'data/unexpected.txt'));
+    if (process.platform !== 'win32') {
+      const model = path.join(root, 'data/neural_lm.bin.gz');
+      fs.renameSync(model, path.join(root, 'source-model-placeholder'));
+      fs.symlinkSync(path.join(root, 'source-model-placeholder'), model);
+      assert.throws(() => createResourceFingerprint(root), /regular file/);
+      fs.rmSync(model);
+      fs.renameSync(path.join(root, 'source-model-placeholder'), model);
+      fs.renameSync(path.join(root, 'data'), path.join(root, 'source-data-placeholder'));
+      fs.symlinkSync(path.join(root, 'source-data-placeholder'), path.join(root, 'data'));
+      assert.throws(() => createResourceFingerprint(root), /regular directory/);
+    }
   }],
   ['missing required files and tampered data or bundle are detected', root => {
     fs.rmSync(path.join(root, 'dist/firefox/engine.js'));

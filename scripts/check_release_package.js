@@ -7,6 +7,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { RESOURCE_FINGERPRINT_PATHS, fingerprintFromHashes, renderResourceFingerprintLine } = require('../build.js');
 
 const RUNTIME_FILES = Object.freeze([
   'background.js', 'content.js', 'emoji.js', 'engine.js', 'languages.js',
@@ -55,7 +56,9 @@ function readRegularFile(file, label, issues) {
     return null;
   }
   const manifest = ['manifest.json', 'manifest.chrome.json'].includes(path.basename(file));
-  // Hash assets in bounded chunks; retain content only for small manifests.
+  const background = path.basename(file) === 'background.js';
+  // Hash assets in bounded chunks; also retain the bounded generated background
+  // bundle to independently compare its fingerprint with actual asset hashes.
   // lstat + NOFOLLOW (where supported) avoids intentionally traversing links.
   let fd;
   try {
@@ -68,11 +71,12 @@ function readRegularFile(file, label, issues) {
     while ((count = fs.readSync(fd, buffer, 0, buffer.length, null)) !== 0) {
       size += count;
       if (manifest && size > MAX_MANIFEST_BYTES) throw new Error('manifest exceeds 1 MiB');
+      if (background && size > 4 * MAX_MANIFEST_BYTES) throw new Error('background exceeds 4 MiB safety limit');
       const chunk = buffer.subarray(0, count);
       digest.update(chunk);
-      if (manifest) chunks.push(Buffer.from(chunk));
+      if (manifest || background) chunks.push(Buffer.from(chunk));
     }
-    return { sha256: digest.digest('hex'), size, bytes: manifest ? Buffer.concat(chunks) : null };
+    return { sha256: digest.digest('hex'), size, bytes: manifest || background ? Buffer.concat(chunks) : null };
   } catch (error) {
     issues.push(`${label}: cannot read (${error.code || error.message})`);
     return null;
@@ -124,6 +128,24 @@ function sourceInventory(root, selectedTargets, issues) {
   // leak into the next build even if a stale dist directory looks clean today.
   for (const dir of PACKAGE_DIRS) scanDirectory(root, 'source', dir, RUNTIME_FILES, [], issues, inventory);
   return inventory;
+}
+
+function validateResourceFingerprint(inventory, label, issues) {
+  const expectedPaths = RUNTIME_FILES.filter(rel => rel.startsWith('data/') || rel === 'languages.js' || rel === 'engine.js').sort();
+  if (!sameArray(RESOURCE_FINGERPRINT_PATHS, expectedPaths)) {
+    issues.push(`${label}: resource fingerprint inputs differ from the approved payload list`);
+    return;
+  }
+  const background = inventory.get('background.js');
+  if (!background) return; // Missing/invalid path already reported.
+  let expected;
+  try { expected = renderResourceFingerprintLine(fingerprintFromHashes(rel => inventory.get(rel)?.sha256)); }
+  catch (error) { issues.push(`${label}: cannot verify resource fingerprint (${error.message})`); return; }
+  const lines = background.bytes.toString('utf8').split(/\r?\n/);
+  const declarations = lines.filter(line => /^const T9_RESOURCE_FINGERPRINT\s*=/.test(line));
+  if (declarations.length !== 1 || lines[1] !== expected) {
+    issues.push(`${label}/background.js: missing, duplicate or mismatched resource fingerprint; rebuild and verify exact packaged bytes`);
+  }
 }
 
 function validateManifest(entry, target, label, issues) {
@@ -179,6 +201,7 @@ function compareTarget(root, packageDir, target, sources, issues) {
     }
   }
   validateManifest(inventory.get('manifest.json'), target, `${label}/manifest.json`, issues);
+  validateResourceFingerprint(inventory, label, issues);
   const entries = [...inventory.entries()].sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
   // SHA-256 of a sorted text manifest: one "hash  relative/path\n" per file.
   const digest = entries.map(([name, value]) => `${value.sha256}  ${name}\n`).join('');
@@ -191,6 +214,7 @@ function checkReleasePackage({ root = path.resolve(__dirname, '..'), target = 'a
   const selected = target === 'all' ? TARGETS : [target];
   const issues = [];
   const sources = sourceInventory(root, selected, issues);
+  validateResourceFingerprint(sources, 'source', issues);
   const packages = selected.map(t => compareTarget(root, packageDir, t, sources, issues));
   return { packages, issues };
 }

@@ -67,17 +67,52 @@ const INDEX_CACHE_DB_NAME = 't9-index-cache';
 const INDEX_CACHE_STORE_NAME = 'snapshots';
 const INDEX_CACHE_DB_VERSION = 1;
 const INDEX_SNAPSHOT_SCHEMA = 'v100-2';
+// Embedded by build.js (build/check and the independent package gate validate
+// actual bytes). No resource hashing or migration of personal storage on startup.
+// A missing/malformed identity disables persistent cache reads/writes; normal
+// packaged-resource loading still works. A legacy static key is never read.
+const resourceFingerprint = (() => {
+  const value = typeof T9_RESOURCE_FINGERPRINT === 'undefined' ? null : T9_RESOURCE_FINGERPRINT;
+  const isSha = sha => typeof sha === 'string' && /^[0-9a-f]{64}$/.test(sha);
+  if (!value || value.version !== 1 || !isSha(value.digest) || !value.files) return null;
+  const required = ['data/bigrams.json', 'data/en_dict.txt.gz', 'data/modern_dict.json',
+    'data/neural_lm.bin.gz', 'data/ngrams.bin.gz', 'data/ru_dict.txt.gz',
+    'data/ru_morph.bin.gz', 'data/slang_dict.json', 'data/starter_trigrams.json', 'engine.js', 'languages.js'];
+  if (Object.keys(value.files).length !== required.length || !required.every(rel =>
+    Object.prototype.hasOwnProperty.call(value.files, rel) && isSha(value.files[rel]))) return null;
+  return Object.freeze({ digest: value.digest, files: Object.freeze({ ...value.files }) });
+})();
+
+function resourceSha(relPath) {
+  return resourceFingerprint && Object.prototype.hasOwnProperty.call(resourceFingerprint.files, relPath)
+    ? resourceFingerprint.files[relPath] : null;
+}
+
+function resourceCacheKey(schemaPrefix, relPath) {
+  const sha = resourceSha(relPath);
+  return sha ? `${schemaPrefix}:sha256:${sha}` : null;
+}
+
+function indexResourceCacheKey(activeLangs) {
+  const overlay = resourceSha(MODERN_DICT_PATH);
+  const registry = resourceSha('languages.js');
+  const implementation = resourceSha('engine.js');
+  if (!overlay || !registry || !implementation || !activeLangs.length || activeLangs.some(lang => !resourceSha(lang.dictPath))) return null;
+  return `${INDEX_SNAPSHOT_SCHEMA}:sha256:${overlay}:${registry}:${implementation}:${activeLangs.map(lang =>
+    `${lang.id}=${lang.dictPath}@${resourceSha(lang.dictPath)}`).join('|')}`;
+}
+
 const MODERN_DICT_PATH = 'data/modern_dict.json';
 const SLANG_DICT_PATH = 'data/slang_dict.json';
 const STARTER_TRIGRAMS_PATH = 'data/starter_trigrams.json';
 const NGRAMS_PATH = 'data/ngrams.bin.gz';
-const NGRAMS_CACHE_KEY = 'ngrams:v200-1';
+const NGRAMS_CACHE_KEY = resourceCacheKey('ngrams:v200-1', NGRAMS_PATH);
 const NGRAMS_CACHE_SCHEMA = 'ngrams-v200-1';
 const RU_MORPH_PATH = 'data/ru_morph.bin.gz';
-const RU_MORPH_CACHE_KEY = 'ru-morph:v104-1';
+const RU_MORPH_CACHE_KEY = resourceCacheKey('ru-morph:v104-1', RU_MORPH_PATH);
 const RU_MORPH_CACHE_SCHEMA = 'ru-morph-v104-1';
 const NEURAL_LM_PATH = 'data/neural_lm.bin.gz';
-const NEURAL_LM_CACHE_KEY = 'neural-lm:v200-1';
+const NEURAL_LM_CACHE_KEY = resourceCacheKey('neural-lm:v200-1', NEURAL_LM_PATH);
 const NEURAL_LM_CACHE_SCHEMA = 'neural-lm-v200-1';
 
 const PURE_LEARNABLE_RE = COMBINED_PATTERNS.learnableWordRe;

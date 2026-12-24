@@ -102,7 +102,7 @@ async function fetchModernDictOverlay() {
     const resp = await fetch(chrome.runtime.getURL(MODERN_DICT_PATH));
     if (!resp.ok) return null;
     const raw = await resp.json();
-    return raw && typeof raw === 'object' ? raw : null;
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
   } catch (_) {
     return null;
   }
@@ -147,6 +147,7 @@ function loadSlangDict() {
 }
 
 async function readNgramsCacheFromIDB(cacheKey) {
+  if (!cacheKey) return null;
   const db = await openIndexCacheDB();
   if (!db) return null;
   return new Promise((resolve) => {
@@ -159,6 +160,8 @@ async function readNgramsCacheFromIDB(cacheKey) {
         try { db.close(); } catch (_) {}
         if (
           val &&
+          val.cacheKey === cacheKey &&
+          val.resourceCacheIdentity === cacheKey &&
           val.schema === NGRAMS_CACHE_SCHEMA &&
           val.buffer &&
           typeof val.buffer.byteLength === 'number' &&
@@ -181,6 +184,7 @@ async function readNgramsCacheFromIDB(cacheKey) {
 }
 
 async function writeNgramsCacheToIDB(cacheKey, buffer, compressedBytes, expectedEpoch) {
+  if (!cacheKey) return false;
   if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
   const p = (async () => {
     if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
@@ -195,6 +199,7 @@ async function writeNgramsCacheToIDB(cacheKey, buffer, compressedBytes, expected
         const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
         tx.objectStore(INDEX_CACHE_STORE_NAME).put({
           cacheKey,
+          resourceCacheIdentity: cacheKey,
           schema: NGRAMS_CACHE_SCHEMA,
           buffer,
           compressedBytes: Number(compressedBytes) || 0,
@@ -322,6 +327,7 @@ async function fetchBinaryGz(relPath) {
 }
 
 async function readRuMorphFromIDB(cacheKey) {
+  if (!cacheKey) return null;
   const db = await openIndexCacheDB();
   if (!db) return null;
   return new Promise((resolve) => {
@@ -334,6 +340,8 @@ async function readRuMorphFromIDB(cacheKey) {
         try { db.close(); } catch (_) {}
         if (
           val &&
+          val.cacheKey === cacheKey &&
+          val.resourceCacheIdentity === cacheKey &&
           val.schema === RU_MORPH_CACHE_SCHEMA &&
           val.buffer &&
           typeof val.buffer.byteLength === 'number' &&
@@ -356,6 +364,7 @@ async function readRuMorphFromIDB(cacheKey) {
 }
 
 async function writeRuMorphToIDB(cacheKey, buffer, compressedBytes, expectedEpoch) {
+  if (!cacheKey) return false;
   if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
   const p = (async () => {
     if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
@@ -370,6 +379,7 @@ async function writeRuMorphToIDB(cacheKey, buffer, compressedBytes, expectedEpoc
         const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
         tx.objectStore(INDEX_CACHE_STORE_NAME).put({
           cacheKey,
+          resourceCacheIdentity: cacheKey,
           schema: RU_MORPH_CACHE_SCHEMA,
           buffer,
           compressedBytes: Number(compressedBytes) || 0,
@@ -446,6 +456,7 @@ function loadRuMorph() {
 }
 
 async function readNeuralLmFromIDB(cacheKey) {
+  if (!cacheKey) return null;
   const db = await openIndexCacheDB();
   if (!db) return null;
   return new Promise((resolve) => {
@@ -458,6 +469,8 @@ async function readNeuralLmFromIDB(cacheKey) {
         try { db.close(); } catch (_) {}
         if (
           val &&
+          val.cacheKey === cacheKey &&
+          val.resourceCacheIdentity === cacheKey &&
           val.schema === NEURAL_LM_CACHE_SCHEMA &&
           val.buffer &&
           typeof val.buffer.byteLength === 'number' &&
@@ -480,6 +493,7 @@ async function readNeuralLmFromIDB(cacheKey) {
 }
 
 async function writeNeuralLmToIDB(cacheKey, buffer, compressedBytes, expectedEpoch) {
+  if (!cacheKey) return false;
   if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
   const p = (async () => {
     if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
@@ -494,6 +508,7 @@ async function writeNeuralLmToIDB(cacheKey, buffer, compressedBytes, expectedEpo
         const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
         tx.objectStore(INDEX_CACHE_STORE_NAME).put({
           cacheKey,
+          resourceCacheIdentity: cacheKey,
           schema: NEURAL_LM_CACHE_SCHEMA,
           buffer,
           compressedBytes: Number(compressedBytes) || 0,
@@ -605,6 +620,7 @@ function openIndexCacheDB() {
 }
 
 async function readIndexSnapshotFromIDB(cacheKey) {
+  if (!cacheKey) return null;
   const db = await openIndexCacheDB();
   if (!db) return null;
   return new Promise((resolve) => {
@@ -617,6 +633,8 @@ async function readIndexSnapshotFromIDB(cacheKey) {
         try { db.close(); } catch (_) {}
         if (
           val &&
+          val.cacheKey === cacheKey &&
+          val.resourceCacheIdentity === cacheKey &&
           val.schema === INDEX_SNAPSHOT_SCHEMA &&
           Array.isArray(val.words) &&
           val.words.length > 0 &&
@@ -641,6 +659,7 @@ async function readIndexSnapshotFromIDB(cacheKey) {
 }
 
 async function writeIndexSnapshotToIDB(cacheKey, payload, expectedEpoch) {
+  if (!cacheKey) return false;
   if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
   const p = (async () => {
     if (expectedEpoch !== undefined && expectedEpoch !== storageResetEpoch) return false;
@@ -654,7 +673,7 @@ async function writeIndexSnapshotToIDB(cacheKey, payload, expectedEpoch) {
       try {
         const tx = db.transaction(INDEX_CACHE_STORE_NAME, 'readwrite');
         const store = tx.objectStore(INDEX_CACHE_STORE_NAME);
-        store.put({ ...payload, cacheKey, schema: INDEX_SNAPSHOT_SCHEMA, savedAt: Date.now() });
+        store.put({ ...payload, cacheKey, resourceCacheIdentity: cacheKey, schema: INDEX_SNAPSHOT_SCHEMA, savedAt: Date.now() });
         tx.oncomplete = () => {
           try { db.close(); } catch (_) {}
           resolve(true);
@@ -709,7 +728,7 @@ async function loadDictionaries(targetLangIds, gen) {
   const startedAt = performance.now();
   const cleanIds = REGISTRY.normalizeEnabledLanguages(targetLangIds);
   const activeLangs = REGISTRY.getActiveLanguages(cleanIds);
-  const snapshotKey = `${INDEX_SNAPSHOT_SCHEMA}:${activeLangs.map((l) => `${l.id}=${l.dictPath}`).join('|')}`;
+  const snapshotKey = indexResourceCacheKey(activeLangs);
 
   const onSymSpellComplete = (completedIdx) => {
     if (completedIdx._cancelled || (typeof gen === 'number' && gen !== indexGeneration)) {
@@ -833,7 +852,9 @@ async function loadDictionaries(targetLangIds, gen) {
 
   // Асинхронно сохраняем снапшот в IndexedDB (без дублирующего norms — он быстро восстанавливается при пробуждении).
   const snapWriteEpoch = storageResetEpoch;
-  writeIndexSnapshotToIDB(
+  // If the overlay fetch failed, do not persist a partial index under a
+  // valid complete-resource identity. Retry from packaged bytes next startup.
+  if (modernOverlay !== null) writeIndexSnapshotToIDB(
     snapshotKey,
     {
       words: index.words,

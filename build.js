@@ -5,6 +5,7 @@
  * Скрипт сборки модулей из src/ и дистрибутивов для Firefox и Chromium (Chrome / Edge / Яндекс Браузер).
  * Использование:
  *   node build.js assemble  -> собирает корневые engine.js, background.js, content.js, options.js из src/
+ *   node build.js fingerprints -> печатает точные SHA-256 ресурсных байтов без записи
  *   node build.js check     -> проверяет синхронизацию src/ <-> корневых файлов, синтаксис JS и правила CSP/VM
  *   node build.js           -> собирает модули + dist/firefox и dist/chrome
  *   node build.js chrome    -> собирает модули + dist/chrome
@@ -14,6 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const crypto = require('node:crypto');
 
 const ROOT = __dirname;
 const DIST_DIR = path.join(ROOT, 'dist');
@@ -103,6 +105,56 @@ const FORBIDDEN_RUNTIME_RULES = [
 
 const RUNTIME_DIRS = ['data', 'icons'];
 
+// Closed list of all packaged model, dictionary and prediction inputs. The
+// language registry participates because it defines dictionary paths, accepted
+// forms and fold rules. The generated engine bundle binds the index parser
+// and snapshot-build implementation. Hash compressed bytes as shipped, not decompressed
+// data; a changed compression also deliberately gets a new identity.
+const RESOURCE_FINGERPRINT_PATHS = Object.freeze([
+  'data/bigrams.json', 'data/en_dict.txt.gz', 'data/modern_dict.json',
+  'data/neural_lm.bin.gz', 'data/ngrams.bin.gz', 'data/ru_dict.txt.gz',
+  'data/ru_morph.bin.gz', 'data/slang_dict.json', 'data/starter_trigrams.json',
+  'engine.js', 'languages.js'
+].sort());
+const RESOURCE_FINGERPRINT_DOMAIN = 't9-resource-fingerprint-v1\n';
+const digest = value => crypto.createHash('sha256').update(value).digest('hex');
+
+function fingerprintFromHashes(getHash) {
+  const files = Object.fromEntries(RESOURCE_FINGERPRINT_PATHS.map(rel => {
+    const sha = getHash(rel);
+    if (typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha)) {
+      throw new Error(`Missing/invalid resource SHA-256: ${rel}`);
+    }
+    return [rel, sha];
+  }));
+  const rows = RESOURCE_FINGERPRINT_PATHS.map(rel => `${files[rel]}  ${rel}\n`).join('');
+  return { version: 1, digest: digest(RESOURCE_FINGERPRINT_DOMAIN + rows), files };
+}
+
+function createResourceFingerprint(root = ROOT) {
+  const data = fs.lstatSync(path.join(root, 'data'));
+  if (!data.isDirectory() || data.isSymbolicLink()) throw new Error('Resource data path must be a regular directory');
+  const expected = RESOURCE_FINGERPRINT_PATHS.filter(rel => rel.startsWith('data/')).map(rel => path.basename(rel)).sort();
+  const actual = fs.readdirSync(path.join(root, 'data')).sort();
+  if (actual.length !== expected.length || actual.some((name, i) => name !== expected[i])) {
+    throw new Error('Resource data directory differs from the exact fingerprint input list (unexpected or missing paths)');
+  }
+  return fingerprintFromHashes(rel => {
+    const file = path.join(root, rel);
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Resource must be a regular file: ${rel}`);
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    try {
+      if (!fs.fstatSync(fd).isFile()) throw new Error(`Resource must be a regular file: ${rel}`);
+      return digest(fs.readFileSync(fd));
+    } finally { fs.closeSync(fd); }
+  });
+}
+
+function renderResourceFingerprintLine(fingerprint) {
+  return `const T9_RESOURCE_FINGERPRINT = Object.freeze(${JSON.stringify(fingerprint)});`;
+}
+
 function renderBundle(outFile) {
   const parts = BUNDLES[outFile];
   if (!parts || !parts.length) {
@@ -118,6 +170,9 @@ function renderBundle(outFile) {
     return fs.readFileSync(absPath, 'utf8').replace(/\r\n/g, '\n').replace(/\n+$/, '');
   });
   const source = chunks.join('\n') + '\n';
+  if (outFile === 'background.js') {
+    return header + '\n' + renderResourceFingerprintLine(createResourceFingerprint()) + '\n' + source;
+  }
   if (outFile !== 'content.js') return header + '\n' + source;
 
   // This script is parsed in every matching frame. Compact syntax without
@@ -225,22 +280,28 @@ function buildTarget(target) {
   console.log(`Built dist/${target} using ${manifestSrc}`);
 }
 
-const arg = (process.argv[2] || 'all').toLowerCase();
-if (arg === 'assemble') {
-  assembleAll();
-} else if (arg === 'check') {
-  checkAll();
-} else if (arg === 'chrome' || arg === 'chromium') {
-  assembleAll();
-  buildTarget('chrome');
-} else if (arg === 'firefox') {
-  assembleAll();
-  buildTarget('firefox');
-} else if (arg === 'all') {
-  assembleAll();
-  buildTarget('firefox');
-  buildTarget('chrome');
-} else {
-  console.error('Unknown target. Use: node build.js [all|firefox|chrome|assemble|check]');
-  process.exit(1);
+module.exports = { RESOURCE_FINGERPRINT_PATHS, fingerprintFromHashes, createResourceFingerprint, renderResourceFingerprintLine };
+
+if (require.main === module) {
+  const arg = (process.argv[2] || 'all').toLowerCase();
+  if (arg === 'fingerprints') {
+    console.log(JSON.stringify(createResourceFingerprint(), null, 2));
+  } else if (arg === 'assemble') {
+    assembleAll();
+  } else if (arg === 'check') {
+    checkAll();
+  } else if (arg === 'chrome' || arg === 'chromium') {
+    assembleAll();
+    buildTarget('chrome');
+  } else if (arg === 'firefox') {
+    assembleAll();
+    buildTarget('firefox');
+  } else if (arg === 'all') {
+    assembleAll();
+    buildTarget('firefox');
+    buildTarget('chrome');
+  } else {
+    console.error('Unknown target. Use: node build.js [all|firefox|chrome|assemble|check|fingerprints]');
+    process.exit(1);
+  }
 }

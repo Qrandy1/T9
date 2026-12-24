@@ -1461,6 +1461,7 @@ function handleBackgroundMessage(message, sender, sendResponse, current) {
       .then((index) => {
         sendResponse({
           ok: true,
+          resourceFingerprint: resourceFingerprint ? resourceFingerprint.digest : null,
           totalWords: index.totalWords,
           ruWords: index.ruWords,
           enWords: index.enWords,

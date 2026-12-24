@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const path = require('node:path');
+const { createResourceFingerprint } = require('../build.js');
 const { createProfileEnv, loadSources, mountOptionsPage } = require('./test_profile_privacy_rollback');
 const { confirmPrivacyExport } = require('./helpers/confirm_privacy_export');
 const { waitUntil, clone, MockEvent } = require('./helpers/mock_env');
@@ -110,7 +111,8 @@ test('failed startup read rejects and retries with storage disabled', async () =
 });
 
 test('stale snapshots are bypassed, private and opt-out words never survive restart', async () => {
-  const stale = ['v100-1:en=data/en_dict.txt.gz', 'ngrams:v199-1', 'ru-morph:v103-1', 'neural-lm:v199-1'];
+  const stale = ['v100-1:en=data/en_dict.txt.gz', 'ngrams:v199-1', 'ru-morph:v103-1', 'neural-lm:v199-1',
+    'ngrams:v200-1', 'ru-morph:v104-1', 'neural-lm:v200-1', 'v100-2:en=data/en_dict.txt.gz'];
   const sharedIdbStore = new Map(stale.map(cacheKey => [cacheKey, { cacheKey, stale: true }]));
   const seed = { ...legacy, enabled: true, enabledLanguages: ['en'] };
   const env = make(seed, { sharedIdbStore });
@@ -124,7 +126,11 @@ test('stale snapshots are bypassed, private and opt-out words never survive rest
   for (const key of Object.keys(loaded)) assert.deepEqual(clone(loaded[key]), seed[key]);
   assert.equal(evaluate(env, 'typingStats.totalCharsSaved'), 45);
   assert.equal(evaluate(env, 'autocorrectLog[0].original'), 'wrod');
-  const current = ['ngrams:v200-1', 'ru-morph:v104-1', 'neural-lm:v200-1', 'v100-2:en=data/en_dict.txt.gz'];
+  const { files } = createResourceFingerprint(process.argv[2] || path.resolve(__dirname, '..'));
+  const current = [`ngrams:v200-1:sha256:${files['data/ngrams.bin.gz']}`,
+    `ru-morph:v104-1:sha256:${files['data/ru_morph.bin.gz']}`,
+    `neural-lm:v200-1:sha256:${files['data/neural_lm.bin.gz']}`,
+    `v100-2:sha256:${files['data/modern_dict.json']}:${files['languages.js']}:${files['engine.js']}:en=data/en_dict.txt.gz@${files['data/en_dict.txt.gz']}`];
   for (const key of current) assert(env.faultState.idbReads.includes(key), key);
   for (const key of stale) assert(!env.faultState.idbReads.includes(key), key);
   assert(await waitUntil(() => sharedIdbStore.has(current[3]), 5000));
