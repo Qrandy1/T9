@@ -1,0 +1,252 @@
+{
+  "actualGate": "FAIL_FALSE_POSITIVES",
+  "baseline": "prior measured B; no rerun",
+  "candidateBytesPublished": false,
+  "legalReleaseAuthority": "NONE",
+  "noRepeatOrTuning": true,
+  "oneShot": {
+    "baselineFingerprint": "6c9290607043720f6d80fe547cb62afaec69b4cfd99feb0dba36981859c7a18e",
+    "benchmarks": {
+      "benchmark": {
+        "aggregateLines": [
+          "Точность на опечатках : 112/112 (100.0%) [цель = 112/112]",
+          "Контекст-префикс (v98): 5/5",
+          "Ложные срабатывания  : слова 0/40 (0.0%), пары 0/16, предложения 1/53 слов [цель = 0]",
+          "Сбои API (ok !== true): 0 [цель = 0]",
+          "Производительность   : cold avg 2.608 мс, warm LRU avg 0.020 мс, SymSpell CPU 1324.9 мс (wall 1369.0 мс), delKeys=521753, corpusTriKeys=34422, corpusVoKeys=2582, heap=56.2 МБ, cacheHitRate=33.6% (552/1500)",
+          "Размер content.js    : 313.4 КБ (320898 Б) [порог <= 320.0 КБ] OK",
+          "Content init/фрейм   : 0.630 мс (tiny iframe 0.051 мс, skipped=true, lazy=true) [порог <= 3.0 мс] OK",
+          "Фоновый heap (bg)    : 56.2 МБ [порог <= 85.0 МБ] OK"
+        ],
+        "exit": 1
+      },
+      "benchmark_hard": {
+        "aggregateLines": [
+          "Точность на сложных опечатках : 121/121 (100.0%) [цель = 121/121]",
+          "Ложные срабатывания (слова/конт): 20/184 (10.9%) [цель = 0.0%]",
+          "Персональная модель (adj+_omit) : 2/2",
+          "Сбои API (ok !== true)          : 0 [цель = 0]"
+        ],
+        "exit": 1
+      }
+    },
+    "changedSlangSha256": "e3def5cff46b2f8ff4ffc7cfa71db130c80c56ef45c7c97149fbb4ba7f05bd39",
+    "fingerprint": "c7592c51f9f7876f6fe5c358174182331da7d3b43d7c64f5434e6470f6b9d59e",
+    "identicalPriorBResources": [
+      "data/bigrams.json",
+      "data/en_dict.txt.gz",
+      "data/modern_dict.json",
+      "data/neural_lm.bin.gz",
+      "data/ngrams.bin.gz",
+      "data/ru_dict.txt.gz",
+      "data/ru_morph.bin.gz",
+      "data/starter_trigrams.json"
+    ],
+    "inventorySha256": "1840ce2f4bac9f01aac1ff73e005088c1fd70db742d69b234c563cebce3beb71",
+    "manifestSha256": "8b54d0a2b281ec6bb54491bdfdb64a812923a12a47882e69798db43661c534e6",
+    "releaseApproval": false,
+    "runtimeFiles": 26,
+    "runtimeUnchanged": true,
+    "scope": "PRIVATE_RESEARCH_NO_GO",
+    "stageReceiptSha256": "54e4a64482d2656be0133d9bdc63e59cae928806e64fc07ea6c8d28f97cdcd17"
+  },
+  "postRunFailureClassification": {
+    "benchmark": {
+      "contextOrSentence": 1,
+      "failures": 1,
+      "inBaseExactOrFold": 0,
+      "inEligibleFocusedMetadata": 0,
+      "inFocusedMetadata": 0,
+      "inSelectedProtection": 0,
+      "outOfBaseExactOrFold": 1,
+      "ruScript": 1
+    },
+    "benchmark_hard": {
+      "contextOrSentence": 0,
+      "failures": 20,
+      "inBaseExactOrFold": 1,
+      "inEligibleFocusedMetadata": 0,
+      "inFocusedMetadata": 0,
+      "inSelectedProtection": 0,
+      "outOfBaseExactOrFold": 19,
+      "ruScript": 8
+    },
+    "method": "After one run, compare failed typed token lower/NFC/yo-fold against frozen selected labels, focused snapshot metadata and exact/fold comparator dictionary. No changes or follow-up benchmark.",
+    "uniqueFailedTokensFolded": 21
+  },
+  "rawBenchmarkLogsPublished": false,
+  "rawReviewOrApprovalRecordsPublished": false,
+  "scope": "PRIVATE_RESEARCH_NO_GO",
+  "source": {
+    "collectorReceiptSha256": "e9a27bb9e1504b923347a42b5bfc67757ec2d168e79691926eaa519e68fb6d17",
+    "collectorScopeSha256": "cfb0d2a3ff5178c2ef56b9d1bf2f8887d524bd8fa16982283f7f7a211dc663f8",
+    "compilerReceiptSha256": "8907afd0b92f2ed97216e057db2cdf96786febeec3f452a52f01bd6fa3c6dc51",
+    "eligibleMembershipRows": 311,
+    "eligibleUniquePages": {
+      "en": 159,
+      "ru": 138
+    },
+    "independentlyReviewedUniquePages": 297,
+    "lexicalProducerReceiptSha256": "f5a9fc71ea1bd471baaf4d90b1928f5b6fa3f4182bcd995b391c644ad8cf4819",
+    "metadataExclusions": {
+      "ambiguous_or_nonlexical_title": 433,
+      "ambiguous_scoped_page_language_revision": 100,
+      "broad_diagnostic_only": 200
+    },
+    "modernAugmentationGenerated": false,
+    "noNewFrequencyWordsDependency": true,
+    "noRawDataOrDecisionsPublished": true,
+    "privateAttributionSha256": "9da0e03dc63961a416c74e40a0613261a87b7ba050e1c024ae156afc737c84d7",
+    "protectedTokens": {
+      "en": 41,
+      "ru": 33
+    },
+    "reviewedButNotSelectedUnique": 223,
+    "snapshotSha256": "196454227e30c19d0074fe875f37768d575a809f978593bc485f8a146bad2029"
+  },
+  "stage": {
+    "base": {
+      "commit": "b8e2e990244d9cbb0b059f4c3a4d5eed0252aad8",
+      "tree": "b1139ef5e87961962bfac845d24ce3b177cc137d"
+    },
+    "changedRuntime": [
+      "background.js",
+      "data/en_dict.txt.gz",
+      "data/modern_dict.json",
+      "data/ru_dict.txt.gz",
+      "data/ru_morph.bin.gz",
+      "data/slang_dict.json"
+    ],
+    "changedSource": [
+      "data/en_dict.txt.gz",
+      "data/modern_dict.json",
+      "data/ru_dict.txt.gz",
+      "data/ru_morph.bin.gz",
+      "data/slang_dict.json"
+    ],
+    "fingerprintAfter": "c7592c51f9f7876f6fe5c358174182331da7d3b43d7c64f5434e6470f6b9d59e",
+    "fingerprintBefore": "0d69ecb788b664d55be4655e7f1503ec1507c6ed39a47f69fc2fcce84703dd9f",
+    "manifestSha256": "8b54d0a2b281ec6bb54491bdfdb64a812923a12a47882e69798db43661c534e6",
+    "resources": {
+      "data/bigrams.json": {
+        "bytes": 111676,
+        "disposition": "retain-disputed-ab-only",
+        "parser": {
+          "decodedBytes": 111676,
+          "format": "T9_JSON",
+          "topLevelKeys": 1019
+        },
+        "rights": "DISPUTED",
+        "sha256": "fd0011f4ff2ecdcd66d8e81e2b6bd94c018b742714960d8c6fc44f3c87311a73"
+      },
+      "data/en_dict.txt.gz": {
+        "bytes": 445738,
+        "disposition": "replace-local-test-only",
+        "parser": {
+          "decodedBytes": 1090105,
+          "format": "T9_DICTIONARY_TEXT",
+          "wordRows": 85077
+        },
+        "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+        "sha256": "90a77343aa886d4685f1f6cdfc7ee015cf61d8635ab32544ef577b4dba72c4cd"
+      },
+      "data/modern_dict.json": {
+        "bytes": 3,
+        "disposition": "replace-local-test-only",
+        "parser": {
+          "decodedBytes": 3,
+          "format": "T9_JSON",
+          "topLevelKeys": 0
+        },
+        "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+        "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+      },
+      "data/neural_lm.bin.gz": {
+        "bytes": 8602853,
+        "disposition": "retain-disputed-ab-only",
+        "parser": {
+          "decodedBytes": 9798884,
+          "dim": 128,
+          "enCount": 21995,
+          "format": "T9NL",
+          "numLayers": 4,
+          "ruCount": 38000,
+          "version": 1,
+          "vocabSize": 60000
+        },
+        "rights": "DISPUTED",
+        "sha256": "9676595d9a7472f47659f127706686c0e7381390b15d2596c973ad0e99fdf068"
+      },
+      "data/ngrams.bin.gz": {
+        "bytes": 832874,
+        "disposition": "retain-disputed-ab-only",
+        "parser": {
+          "biEntryCount": 130752,
+          "biKeyCount": 20079,
+          "decodedBytes": 1463344,
+          "format": "T9NG",
+          "triEntryCount": 115159,
+          "triKeyCount": 34422,
+          "version": 2,
+          "voEntryCount": 16202,
+          "voKeyCount": 2582,
+          "vocabSize": 31328
+        },
+        "rights": "DISPUTED",
+        "sha256": "0d5e4e041583b4230270d5d767479f98da9b971b58b40c37849930c2638d20a0"
+      },
+      "data/ru_dict.txt.gz": {
+        "bytes": 2357352,
+        "disposition": "replace-local-test-only",
+        "parser": {
+          "decodedBytes": 10268492,
+          "format": "T9_DICTIONARY_TEXT",
+          "wordRows": 450000
+        },
+        "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+        "sha256": "3ccf07bc19adcb407d2bf8f4c1c085a12b97a6ae923a6b4603f9e832077ce6c1"
+      },
+      "data/ru_morph.bin.gz": {
+        "bytes": 234790,
+        "disposition": "replace-local-test-only",
+        "parser": {
+          "adjLemmaCount": 10000,
+          "decodedBytes": 985965,
+          "exactVerbCount": 4312,
+          "format": "T9RM",
+          "nounLemmaCount": 27399,
+          "nounParadigmCount": 365,
+          "verbStemCount": 4193,
+          "version": 1
+        },
+        "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+        "sha256": "c27d5217f2f9a80ad77c0ab6bb86715932c36c90b71027a5042e5ccdd8906b14"
+      },
+      "data/slang_dict.json": {
+        "bytes": 865,
+        "disposition": "replace-local-test-only",
+        "parser": {
+          "decodedBytes": 865,
+          "format": "T9_JSON",
+          "topLevelKeys": 2
+        },
+        "rights": "OPERATOR_APPROVED_LOCAL_TEST_ONLY",
+        "sha256": "e3def5cff46b2f8ff4ffc7cfa71db130c80c56ef45c7c97149fbb4ba7f05bd39"
+      },
+      "data/starter_trigrams.json": {
+        "bytes": 20354,
+        "disposition": "retain-disputed-ab-only",
+        "parser": {
+          "decodedBytes": 20354,
+          "format": "T9_JSON",
+          "topLevelKeys": 223
+        },
+        "rights": "DISPUTED",
+        "sha256": "524b6d1ec161810b8dc34cc9916d72bdea4d65a658d96ccb222e59f1c385e9b9"
+      }
+    },
+    "runtimeFiles": 26,
+    "stageReceiptSha256": "54e4a64482d2656be0133d9bdc63e59cae928806e64fc07ea6c8d28f97cdcd17",
+    "status": "NO_GO_LOCAL_RESOURCE_STAGING_ONLY"
+  }
+}
