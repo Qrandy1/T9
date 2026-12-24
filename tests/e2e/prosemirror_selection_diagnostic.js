@@ -64,29 +64,51 @@ async function scenario(context,baseUrl,mode,action){
     await page.waitForTimeout(600);
     if(mode==='simple'){await page.keyboard.press('End');await page.keyboard.press('Shift+Home');}
     else await page.keyboard.press('Control+a');
-    const before=await snapshot(),selected=await selection();
+    const before=await snapshot(page),selected=await selection(page);
     assert.match(selected[0],/првиет/);
-    const atSelect=await inspect(page);
+    let atSelect=await inspect(page);
     let click='not-attempted';
-    if(action==='layout') await page.keyboard.press('Alt+r');
-    else{
-      try{await page.locator('[data-action='+action+']').click({timeout:2000});click='clicked';}
-      catch(e){click='timeout';console.log('[PM-CLICK]',mode,action,e.message.split('\n')[0]);}
+    if(mode==='atom'){
+      assert.ok(atSelect.nodes.some(n=>n.tag==='IMG'&&n.notEditable),'selected non-editable atom is required');
+      assert.equal(atSelect.toolbarOpen,false,'privacy-protected selection must have no toolbar');
+      assert.equal(await page.locator('.t9-sel-toolbar.is-open [data-action]').count(),0);
+      if(action==='layout') await page.keyboard.press('Alt+r');
+      else if(process.env.T9_PM_LEGACY==='1'){
+        try{await page.locator('[data-action='+action+']').click({timeout:2000});click='clicked';}
+        catch(e){click='timeout';console.log('[PM-CLICK]',mode,action,e.message.split('\n')[0]);}
+        assert.equal(click,'timeout','legacy expectation must fail closed on atom');
+      }
+    }else{
+      await page.locator('.t9-sel-toolbar.is-open').waitFor({state:'visible',timeout:2000});
+      atSelect=await inspect(page);
+      assert.equal(atSelect.toolbarOpen,true);
+      assert.equal(atSelect.singleTextNode,mode==='simple');
+      if(action==='layout')await page.keyboard.press('Alt+r');
+      else{await page.locator('[data-action='+action+']').click({timeout:2000});click='clicked';}
     }
     await page.waitForTimeout(300);
-    const changed=JSON.stringify(await snapshot())!==JSON.stringify(before);
-    const selectionSame=JSON.stringify(await selection())===JSON.stringify(selected);
+    const changedSnapshot=await snapshot(page);
+    const changed=JSON.stringify(changedSnapshot)!==JSON.stringify(before);
+    const selectionSame=JSON.stringify(await selection(page))===JSON.stringify(selected);
     const after=await inspect(page);
     await page.keyboard.press('Control+z');await page.waitForTimeout(100);
-    const undoChanged=JSON.stringify(await snapshot())!==JSON.stringify(before);
+    const undoSnapshot=await snapshot(page);
+    const undoChanged=JSON.stringify(undoSnapshot)!==JSON.stringify(before);
     await page.keyboard.press('Control+Shift+z');await page.waitForTimeout(100);
-    const redoRestored=JSON.stringify(await snapshot())===JSON.stringify(before);
+    const redoSnapshot=await snapshot(page);
+    const redoRestored=JSON.stringify(redoSnapshot)===JSON.stringify(before);
     console.log('[PM-RESULT] '+JSON.stringify({mode,action,atSelect,click,changed,selectionSame,after,undoChanged,redoRestored}));
     assert.equal(atSelect.focus,true);assert.equal(atSelect.collapsed,false);
     if(mode!=='simple'){
       assert.equal(changed,false,'complex document must not be changed');
       assert.equal(selectionSame,true,'complex selection must not be changed');
       assert.equal(undoChanged,true);assert.equal(redoRestored,true);
+    }else{
+      const expected={case:'Првиет',fix:'привет',layout:'ghdbtn'}[action];
+      assert.deepEqual(changedSnapshot.doc,{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:expected}]}]});
+      assert.equal(changedSnapshot.html,'<p>'+expected+'</p>');
+      assert.deepEqual(undoSnapshot,before,'undo must restore original single-node correction');
+      assert.deepEqual(redoSnapshot,changedSnapshot,'redo must restore exact correction');
     }
     return {mode,action,click,changed,selectionSame};
   }finally{await page.close();}
@@ -101,7 +123,7 @@ async function main(){
   let context,profile;
   const filename=path.join(dir,'content.js'),source=await fs.readFile(filename,'utf8');
   try{
-    await fs.writeFile(filename,instrument(source));
+    if(process.env.T9_PM_TRACE==='1')await fs.writeFile(filename,instrument(source));
     const run=async c=>{
       for(const mode of ['atom','complex','simple'])for(const action of ['case','fix','layout'])
         results.push(await scenario(c,baseUrl,mode,action));
