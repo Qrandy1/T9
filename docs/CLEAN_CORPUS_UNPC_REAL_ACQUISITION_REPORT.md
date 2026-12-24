@@ -115,3 +115,46 @@ The first offending RU document had 18 sentences, four tagged EN. Every sentence
 Narrow adaptation adds a metadata-only body prescreen of every original selected document, validating exactly the existing RawDoc hierarchy/ID/header/security/size checks and discarding all sentence characters without retaining them. A present-but-mismatching sentence language is recorded solely as a whole-family rejection. After both language prescreens, deselect that complete canonical family (all versions and both languages), with no backfill or rank changes. The original strict RawDoc materialization remains unchanged in semantics, including exact sentence ID/language, alignment reference and aligned nonempty checks. Missing/extra attributes, duplicate/unknown IDs, DTD/entities, malformed XML, unknown structure, limits and all other source/format errors remain fatal. Same archive and selection seed; original preselected and retained family counts reported separately, and raw language-prescreen counts recorded. No text or fallback output from a quarantined family. Candidate shortfalls remain explicit.
 
 Windows 14/14 targeted tests PASS. New test verifies whole-family exclusion across language and edition variants, no replacement by a previously unselected family, strictly fatal unknown sentence attributes and unchanged actual RawDoc language gate. Parser SHA-256 `d905415b1e76f451f9b1df2e062bd5be7d00a3ed0b8dad93b10b17478031ee4b`. New evidence and original authorization are private; fresh independent review and post-review owner format consent required before retry. No download, training, publication or replacement.
+
+
+## Completed real diagnostic (2026-12-25)
+
+The exact already-acquired artifacts were processed under independently reviewed body parser commit `32ca5a4bec2193f60139c35906d1c42daacc9665` and separate owner processing consent. From 00:49 to 01:38 local (UTC+03), all G1/G2/G3 stages and the quality receipt completed on Windows CPython 3.14.3. The completion marker is state `complete`, SHA-256 `b65d1c9be51ded2a85a9682100d36a784c51fd07f52be208dda6e225416bc42d`. All 13 listed output artifacts independently rehashed with matching byte counts and SHA-256. No redownload, training or production replacement.
+
+| Metric | Actual |
+|---|---:|
+| G1 total input / accepted / rejected | 830,793 / 666,299 / 164,494 |
+| UNPC alone input / accepted / rejected | 720,034 / 562,572 / 157,462 |
+| UNPC eligible lexical tokens pre-G2 RU / EN | 5,694,182 / 7,118,626 |
+| Prior accepted CC0/CV rows reused | 103,727 |
+| G2 normalized records | 666,000 |
+| DEV 5-gram excluded records | 299 |
+| Dedup dropped records / lexical tokens | 49,901 / 478,293 |
+| Exact duplicate rows / near union edges | 45,583 / 4,318 |
+| Whole-family groups / quota-excluded groups and records | 102,551 / 28,700 / 540,343 |
+| Train records / components | 49,846 / 48,214 |
+| Train RU / EN / total lexical tokens | 268,555 / 272,567 / 541,122 |
+| Validation records / components | 25,910 / 25,637 |
+| Validation RU / EN / total lexical tokens | 138,493 / 131,418 / 269,911 |
+| Formal train RU / EN | 18,555 / 22,567 |
+| Conversational train RU / EN | 250,000 / 250,000 |
+| RU / EN shortfall to 5M | 4,731,445 / 4,727,433 |
+
+**Not a successful scale target.** The pipeline completed, but whole-component quotas excluded 540,343 records / 12,580,174 lexical tokens. Only 12 UNPC components contributed train rows. The prior conversational domain cap was exactly filled, but the formal domain was severely underfilled. This is evidence of the impact of indivisible deduplicated components and the quota policy; the receipts alone do not quantify the largest component. Do not truncate families or weaken near dedup to manufacture quota fulfillment. The separately scoped mixed adapter will construct a new split from all admitted pre-split rows; no reuse of these diagnostic split files. It may also underfill, and must report its actual results.
+
+Cross-split family, declared family, scoped document and normalized exact overlap all zero; known DEV exact and 5-gram train overlap zero. This is not semantic decontamination or comprehensive privacy/rights certification. G3 complete: 3,160 T9NG vocabulary words, 5,170 bigram entries, 2,631 trigram entries, zero VO entries (no approved POS dependency). Production JS parser and independent decoder agree; quality status diagnostic-only, no production baseline or quality claim.
+
+Aggregate evidence pins (all private files outside Git):
+
+| Receipt/artifact | SHA-256 |
+|---|---|
+| G1 receipt | ef617152f6522c9d1bedb4eed7e65f6904d0b6e57e076046761e199cbc1ae703 |
+| G1 intake | 426ddfb4479f46a26095bd3796a240db62b65427841b243965f4d7b3fec72fa3 |
+| G2 receipt | b6526377478c954378381b70251666522959f3bee6504ced72acdd14393e4791 |
+| Train | dd31bad67860f3dfed8db92f460cd30a57ab10459bca6d2ad8a0ed2916d7763b |
+| Validation | afdcb10b12042fe1772b7c549cae7a2dfb61f32a66ac58d1faa430a6293120fe |
+| G3 receipt | 358333faa41d299a134d7859d5520173e61561dd97e07afe6c09482e9ee894ed |
+| T9NG gzip | 38ca58753a4923000ad132aff95f4d484d4cdc781105ccf3821d02ab2d35842e |
+| Q0/Q1/Q2 | 21aef0fb32d7426ff8c276b08e897197dd21c4c780277df8096c7c2943edcf99 |
+
+Real private intake and diagnostic G2/G3 complete, but scale shortfall remains open. No G4, production, distribution, model training, morphology, or release decision.
