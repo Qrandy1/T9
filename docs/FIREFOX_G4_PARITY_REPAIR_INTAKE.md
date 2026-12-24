@@ -53,7 +53,7 @@ threshold, model or provenance lock changes. No release authority.
 
 ## Validation
 
-- `python -B tests/test_g4_parity_repair.py`: 15/15 synthetic metadata tests,
+- `python -B tests/test_g4_parity_repair.py`: 17/17 synthetic metadata tests,
   enriched and native paths, immutable reference, model/receipt/probe identity,
   both gate failures, source binding and lineage routing.
 - `python -B tests/test_g4_v4_stage_lineage.py`: 17/17 prior synthetic v4 tests.

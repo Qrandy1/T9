@@ -39,6 +39,19 @@ class TestRepair(unittest.TestCase):
         with self.assertRaises(ValueError):self.check(f)
     def test_enriched_original_immutable(self):self.check(fixture())
     def test_native_export_original_immutable(self):self.check(fixture(True))
+    def test_native_changed_topics_new_fp32_reference(self):
+        model,r,ev=fixture(True)
+        # Original reference topic differs, corrected producer topics unchanged.
+        # Recomputed FP32 reference is permitted only with genuinely changed IDs.
+        ev['parity']['probes'][0]['topic_words']=['слово']
+        ev['parity']['probes'][0]['cands'][0]['fp32_logit']=0.2
+        r['model_output'].update(parity_bytes=len(C(ev['parity'])),parity_sha256=D(ev['parity']))
+        self.check((model,r,ev))
+    def test_native_same_topics_changed_fp32_refused(self):
+        model,r,ev=fixture(True)
+        ev['parity']['probes'][0]['cands'][0]['fp32_logit']=0.2
+        r['model_output'].update(parity_bytes=len(C(ev['parity'])),parity_sha256=D(ev['parity']))
+        with self.assertRaises(ValueError):self.check((model,r,ev))
     def test_js_gate_fail(self):self.reject(lambda r,e:e['jsParity']['quantized_python_vs_js'].__setitem__('pass',False))
     def test_quantized_threshold_not_relaxed(self):self.reject(lambda r,e:e['jsParity']['quantized_python_vs_js'].__setitem__('tolerance',0.001))
     def test_fidelity_not_status_only(self):self.reject(lambda r,e:e['jsParity']['fp32_to_quantized_fidelity'].__setitem__('max_abs_diff',.26))
