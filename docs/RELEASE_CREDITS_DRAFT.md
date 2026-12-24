@@ -1,5 +1,7 @@
 # T9 v1.0 — draft third-party credits / черновик уведомлений
 
+Firefox-first 1.0.0 — [актуальные условные Credits](amo-v1-release-prep/RESOURCE_CREDITS.md), [код и активы](amo-v1-release-prep/COMPONENTS.md), [комплект NOTICE](amo-v1-release-prep/NOTICE_TEMPLATE.md). Ниже историческая база.
+
 **DRAFT / НЕ ДЛЯ ПУБЛИКАЦИИ.** Checked 2026-12-24 against integration/stage-18@12c2ed5. This is an attribution inventory, not a license grant, legal clearance, or final NOTICE. See [decisions](RELEASE_LICENSE_DECISIONS.md), [pinned provenance](RELEASE_PROVENANCE_LOCK.json) and [full corpus registry](RELEASE_MODEL_SOURCES.md).
 
 Этот документ не назначает лицензию на T9, не подтверждает права на все исходные материалы и не помещается автоматически в расширение. Перед выпуском нужны оригинальные полные обязательные тексты лицензий, точные уведомления правообладателей, области применения, сведения об изменениях, согласование владельца и проверка обоих пакетов.

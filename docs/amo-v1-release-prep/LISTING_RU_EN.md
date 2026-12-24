@@ -1,6 +1,14 @@
 # AMO listing RU/EN · T9 v1.0
 
-**Готовый текст для переноса после GO, не подача.** Уточнён для `integration/dot-firefox-v1-candidate@f712cc4dcf97335fcec8f6315eff2ff82c283a50` + Firefox v1.0 version patch, с учётом предыдущей [принятой ограниченной сетевой приёмке](https://github.com/Qrandy1/T9/blob/1fe6b6604c89573d3d84fb5b426a69482aa8c84a/docs/STAGE18_5_C2_FINAL_CANDIDATE.md), README, настройках и Firefox-манифесте. Финальная сборка должна соответствовать текстам. Сверить окончательную декларацию AMO, политику и процедуру GO перед копированием. Chrome Web Store отложен.
+**Черновик Firefox Desktop 1.0.0 на e7726b9.** [Приёмка установки](../FIREFOX_V1_RELEASE_CHAIN.md), [проверка Ghost и обновления](../FIREFOX_V1_STAGED_RESOURCES.md), [условия подачи](OWNER_CHECKLIST.md). Сверить с финальными ресурсами до переноса в AMO.
+
+## Release notes · RU
+
+При первом запуске T9 ждёт вашего выбора. Можно включить базовый режим без автоматического сохранения слов или персонализацию. Если выбрать «Не сейчас», подсказки останутся на паузе. В поддерживаемых полях нажмите Tab, чтобы принять видимое продолжение на русском или английском. Для отдельного сайта подсказки можно отключить через кнопку расширения.
+
+## Release notes · EN
+
+On first use, choose basic mode without automatic word storage or enable personalization. Choose “Not now” to keep T9 paused. In supported fields, press Tab to accept a visible Russian or English inline suggestion. Use the toolbar popup to turn assistance off for a specific site.
 
 ## 1. Название и Summary
 
@@ -28,7 +36,7 @@ T9 ограничивает работу в распознаваемых чув�
 
 ## 3. Full description EN (copy text)
 
-RU/EN T9 Autocomplete helps you type and edit Russian and English text in supported text fields on web pages. Suggestions and corrections are computed in your browser using the installed dictionaries and model; typing assistance does not require an account or cloud inference service. On install or update without a valid decision, T9 remains paused until you choose basic mode without automatic word storage, personalization or Not now. Page context and private windows require separate choices.
+RU/EN T9 Autocomplete helps you type and edit Russian and English text in supported text fields on web pages. Suggestions and corrections are computed in your browser using the installed dictionaries and model; typing assistance does not require an account or cloud inference service. On install or update without a valid decision, T9 remains paused until you enable basic mode without automatic word storage or personalization. Choosing “Not now” keeps T9 paused. Page context and private windows require separate choices.
 
 • Word and phrase completion, including inline suggestions (Ghost Text). Press Tab to accept a visible suggestion.
 • Configurable context-aware typo correction when typing a space or punctuation, keyboard-layout correction, transliteration and Russian punctuation.
@@ -65,7 +73,7 @@ T9 restricts assistance in recognized sensitive fields, including passwords and 
 
 ## 6. Перед копированием в кабинеты (не выполнять подачу сейчас)
 
-- AMO: Name, уникальный Add-on URL (slug проверить; не назначен здесь), Summary, Description, категория, поддерживаемая платформа, license, privacy policy, support email/website, Notes for Reviewers + source submission. Скриншоты рекомендованы, не подтверждены как обязательные при подаче; использовать те же безопасные актуальные кадры. Экспериментальный статус и необходимость оплаты/дополнительных услуг подтверждает владелец, не угадывать.
+- AMO: Name, уникальный Add-on URL (slug проверить; не назначен здесь), Summary, Description, категория, поддерживаемая платформа, license, privacy policy, support email/website, Notes for Reviewers + source submission. Скриншоты рекомендованы, не подтверждены как обязательные при подаче; использовать те же безопасные актуальные кадры.
 - Данные владельца: **[назначенный публичный контакт поддержки]**, **[публичный URL утверждённой Privacy Policy]**, **[владелец/издатель]**, **[лицензия после правовой проверки]**. Это решения владельца, а не строки для незамедлительной вставки. Не выбирать флаг «no data» по одному лишь отсутствию подтверждённых исходящих запросов. Декларация AMO должна соответствовать окончательному runtime и тексту политики.
 
 Официальные источники, проверено в принятом kit 24.12.2026: Mozilla [submission fields](https://extensionworkshop.com/documentation/publish/submitting-an-add-on/), [Summary and screenshots](https://extensionworkshop.com/documentation/develop/create-an-appealing-listing/), [Language Support](https://addons.mozilla.org/en-US/firefox/extensions/category/language-support/). Формы кабинетов не открывались; фактическое поле/лимит перепроверить при подаче.

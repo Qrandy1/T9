@@ -1,10 +1,29 @@
 # T9 v1.0 — Credits / NOTICE template
 
-**DRAFT. НЕ ВСТАВЛЯТЬ В РЕЛИЗ ИЛИ МАГАЗИН ДО ЗАПОЛНЕНИЯ.** Это список атрибуций, а не предоставление прав. Источники: [RELEASE_LICENSE_DECISIONS](../RELEASE_LICENSE_DECISIONS.md), [RELEASE_PROVENANCE_LOCK](../RELEASE_PROVENANCE_LOCK.json), [RELEASE_CREDITS_DRAFT](../RELEASE_CREDITS_DRAFT.md), [RELEASE_TRAINING_PROVENANCE_AUDIT](../RELEASE_TRAINING_PROVENANCE_AUDIT.md). На 975700c integrity 12/12, strict rights 12 ресурсных записей + 5 общих решений открыты.
+**DRAFT. НЕ ВСТАВЛЯТЬ В РЕЛИЗ ИЛИ МАГАЗИН ДО ЗАПОЛНЕНИЯ.** Это список атрибуций, а не предоставление прав. Источники: [RELEASE_LICENSE_DECISIONS](../RELEASE_LICENSE_DECISIONS.md), [RELEASE_PROVENANCE_LOCK](../RELEASE_PROVENANCE_LOCK.json), [RELEASE_CREDITS_DRAFT](../RELEASE_CREDITS_DRAFT.md), [RELEASE_TRAINING_PROVENANCE_AUDIT](../RELEASE_TRAINING_PROVENANCE_AUDIT.md). На e7726b9 по [staged report](../FIREFOX_V1_STAGED_RESOURCES.md) integrity 12/12, strict rights 12 ресурсных записей + 5 общих решений открыты.
 
-## Public notice fields — fill after approval
+## Как собрать два файла
 
-- T9 version `[1.0.0 after approval]`; copyright `[year, actual holder(s)]`; code license `[owner-approved full license and scope]`; notice contact `[approved contact]`; exact release commit/tree `[fill]`.
+1. Заполнить [LICENSE.template](LICENSE.template) для корневого LICENSE. Для корневого NOTICE взять блок ниже, повторяя секцию для каждого источника и результата. Credits входят в NOTICE. Отдельного файла Credits в allowlist нет.
+2. Выбрать по точным байтам [ресурсы и корпус](RESOURCE_CREDITS.md) и [код и графику](COMPONENTS.md). Таблица ниже относится к прежнему checkout. Удалять исторический источник только после проверки всех зависимых результатов, включая overlay, морфологию и словарь модели.
+3. Включить обязательные оригиналы непосредственно в два файла, без ссылок на локальный docs/ вместо текстов. Сохранить авторство, исключения, исходные указания об изменениях, применимые NOTICE и отказ от гарантий. Проверить отсутствие шаблонов вручную. Проверка упаковщика на TODO и [PENDING ограничена.
+
+```text
+TODO — draft only
+RU/EN T9 Autocomplete 1.0.0 · Firefox · Credits
+Contact [public contact]
+[component and distributed paths] · SHA-256 [output]
+Based on [work, authors and designated attribution parties, copyright]
+Source [canonical URL, revision, exact member and input digest]
+Original terms [name/version, URL, original notices and disclaimers]
+Changes by [party] [actual processing and previous modifications]
+Distributed under [approved terms and scope, exact section of LICENSE]
+[verbatim applicable notices, including required third-party acknowledgments]
+```
+
+## Historical checkout — fill only for retained inputs
+
+- T9 version `[1.0.0 after approval]`; copyright `[year, actual holder(s)]`; code license `[owner-approved full license and scope]`; notice contact `[approved contact]`; release identity in external RECEIPT.json (never embed a self-referential commit hash).
 - For every shipped component: `[exact paths, version/revision, SHA-256, rights holder(s), original URL, applicable full license and attribution, alterations, scope of derivative files, permission/evidence reference]`. Do not replace original license text with translations; separate code/data notices.
 
 | Shipped component | Known attribution and processing; unresolved decisions to fill before publishing |
