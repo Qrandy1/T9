@@ -73,3 +73,15 @@ The exact two independently reviewed UNPC parser/test file versions from `dbdfcf
 ## Reviewed body-language family quarantine synchronization
 
 Two actual UNPC parser/test files now match `32ca5a4bec2193f60139c35906d1c42daacc9665` byte-for-byte. Independent review and separate owner format consent passed metadata preflight; actual UNPC run remains pending completion. Full exact selected metadata audit found 782 wrong-language families of 3,000; body prescreen quarantines those whole families without backfill, then unchanged strict actual raw parsing. Original OASST2 40-hex publisher revision remains exact under Savant f1097f5. No real mixed run or training; exact completed upstream receipt and separate mix scope gate remain.
+
+
+## Upstream completion and exact mixed review packet (2026-12-25)
+
+The independently reviewed UNPC actual-format run completed. All 13 pinned outputs independently rehashed, completion SHA-256 b65d1c9be51ded2a85a9682100d36a784c51fd07f52be208dda6e225416bc42d. The UNPC diagnostic selected only 268,555 RU / 272,567 EN train lexical tokens despite 666,299 accepted pre-split rows, with 540,343 whole-component quota exclusions. Known DEV and cross-split audit zero, G3 parser/decoder agreement. This is a scale shortfall, not a 10M-token corpus. Upstream aggregate report: bf2aa29281b632a3317b65066a09117d407e5b80.
+
+Canonical private mixed manifest constructed from this exact completed run, prior Tatoeba CC0/CV, attributed originals and exact OASST2 replay:
+
+- Manifest SHA-256 7b66b08cf53493a207316e055ae8c6dc95a7ed7d3deb40fd5093c35544692106 (1,309 bytes).
+- Canonical reviewed-code-map candidate SHA-256 8617d091081bb5d6c42036b3efca2eaaa84ffeb51cc5d6702e12e2d4b0317768 (2,825 bytes), code at 8ba13732f74e52b541887e5d73ed69a2b5303c5e (documentation-only follow-up does not change that map).
+- OASST2 publisher revision remains 179dd21fc55192153d94adb0e0ce8f69e222bf75.
+- Independent review and exact owner scope still pending. No mixed preflight with fabricated receipt or real G2 execution. No new downloads, old split reuse, G4/weights, publication or production changes.
