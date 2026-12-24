@@ -36,8 +36,8 @@ function getInputCaretRect(el,fieldRect,caretOffsetOverride){`);
     'const executeQuery=()=>{t9TestTrace("query",{request:reqId,latest:latestRequestId,focus:isTargetFocused(target)});');
   s=replaceOnce(s,'sendBackgroundMessage(messagePayload,response=>{',
     'sendBackgroundMessage(messagePayload,response=>{t9TestTrace("response",{request:reqId,latest:latestRequestId,context:!!suggestionContext,ok:!!response?.ok,count:response?.suggestions?.length||0});');
-  s=replaceOnce(s,'if(isInternalTargetScroll(scrollTarget)||ghostField&&',
-    't9TestTrace("scroll",{request:latestRequestId,internal:isInternalTargetScroll(scrollTarget),field:!!ghostField,active:!!activeTarget,element:scrollTarget?.nodeType===1,editor:scrollTarget?.id==="editor",context:!!suggestionContext});if(isInternalTargetScroll(scrollTarget)||ghostField&&');
+  s=replaceOnce(s,'const scrollTarget=event?getEventTarget(event)||event.target:null;',
+    'const scrollTarget=event?getEventTarget(event)||event.target:null;t9TestTrace("scroll",{request:latestRequestId,internal:!!isInternalTargetScroll(scrollTarget),field:!!ghostField,active:!!activeTarget,element:scrollTarget?.nodeType===1,editor:scrollTarget?.id==="editor",context:!!suggestionContext});');
   await fs.writeFile(filename,s);
   return launchFirefox(dir);
 }
