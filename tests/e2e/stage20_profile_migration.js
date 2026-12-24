@@ -84,6 +84,11 @@ async function inspect({ seed, stale }) {
     await wait(async () => (await local.get('acceptKey')).acceptKey);
     await local.clear();
     await local.set(seed);
+    // In 12c2ed5 changing the language starts an asynchronous index build.
+    // Drain it before replacing snapshots, or a late write warms the first read.
+    await wait(() => indexPromise && indexPromiseLangKey === seed.enabledLanguages.join(','));
+    await indexPromise;
+    await Promise.all([...pendingIdbWrites]);
     const db = await openIndexCacheDB();
     try {
       await new Promise((resolve, reject) => {
@@ -110,7 +115,7 @@ async function inspect({ seed, stale }) {
       });
     } finally { db.close(); }
   };
-  if (trace.stage === 'reset') result.keys = await snapshotKeys();
+  if (trace.stage === 'old' || trace.stage === 'reset') result.keys = await snapshotKeys();
   if (trace.stage === 'old' || trace.stage === 'clean' || trace.error) return result;
   const idx = await ensureReady();
   await waitForProfileStorageWrites();
@@ -148,7 +153,11 @@ function verify(result, id, version, previousVersion, snapshot) {
   assert.equal(result.version, version);
   assert.equal(event.reason, previousVersion ? 'update' : 'install');
   assert.equal(event.previousVersion, previousVersion);
-  if (stage === 'old') return assert.deepEqual(data, seed);
+  if (stage === 'old') {
+    assert.deepEqual(result.keys.sort(), [...stale].sort());
+    console.log('verified stale-only IDB', JSON.stringify(result.keys));
+    return assert.deepEqual(data, seed);
+  }
   if (stage === 'repeat' || stage === 'restart') assert(snapshot, 'missing migrated profile');
   assert(writes.length || snapshot || result.injected, 'expected observable local.set');
   if (['read', 'partial', 'reset'].includes(stage)) {
