@@ -1,7 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const {privateText} = require('./private_display');
+const {acknowledgedPrivateText} = require('./acknowledged_private_text');
+const {readNativeCeGeometry,ceGeometryError,rendererError,withinGeometryTolerance,readRendererGeometry}=require('./ghost_geometry_oracle');
 
 const inline = '#ru-t9-extension-host .is-open[data-ghost-mode="inline"] .is-active .t9-word';
 const frames = page => page.evaluate(() => new Promise(resolve =>
@@ -52,7 +53,7 @@ async function geometry(page, baseUrl, kind, shadow) {
       throw error;
     });
     await frames(page);
-    assert.match(await privateText(page,ghost), /^прогр.+/);
+    assert.match(await acknowledgedPrivateText(page,ghost), /^прогр.+/);
   }
   async function aligned(stage) {
     await frames(page);
@@ -72,8 +73,23 @@ async function geometry(page, baseUrl, kind, shadow) {
         width:w.width, overflow:el.scrollHeight - el.clientHeight};
     });
     if (process.env.T9_CRO03_DIAGNOSTIC === '1') await require('./cro03_geometry_diagnostic').diagnose(page,editor,label,stage,info);
-    assert.ok(info && info.mode === 'inline' && info.width > 0 && info.overflow > 100 &&
-      Math.abs(info.dx) < 3 && Math.abs(info.dy) < 3, label + ' ' + stage + ' ' + JSON.stringify(info));
+    if (kind === 'contenteditable') {
+      // Canvas can disagree with the actual DOM generic-font glyph metrics.
+      // Compare against the real laid-out end of the fixture's last five
+      // characters; verify the native caret and bottom-line position as well.
+      await acknowledgedPrivateText(page,ghost);
+      const native=await editor.evaluate(readNativeCeGeometry);
+      const errors=ceGeometryError(native);
+      assert.ok(withinGeometryTolerance(errors), label + ' ' + stage + ' native ' + JSON.stringify(errors));
+      const rendered=rendererError(native,await readRendererGeometry(page));
+      assert.ok(withinGeometryTolerance(rendered), label + ' ' + stage + ' renderer ' + JSON.stringify(rendered));
+      console.log('[CRO03-NATIVE]',label,stage,JSON.stringify({errors,rendered}));
+      // Keep structural checks that were shared with textarea.
+      assert.ok(info && info.mode === 'inline' && info.width > 0 && info.overflow > 100, label + ' ' + stage);
+    } else {
+      assert.ok(info && info.mode === 'inline' && info.width > 0 && info.overflow > 100 &&
+        Math.abs(info.dx) < 3 && Math.abs(info.dy) < 3, label + ' ' + stage + ' ' + JSON.stringify(info));
+    }
   }
   await show(true);
   await aligned('soft wrap');
@@ -132,7 +148,7 @@ async function geometry(page, baseUrl, kind, shadow) {
   await page.locator('section').evaluate(el => { el.scrollTop = 0; });
   await show();
   assert.equal(await value(), before);
-  const word = await privateText(page,ghost);
+  const word = await acknowledgedPrivateText(page,ghost);
   await page.keyboard.press('Tab');
   assert.equal((await value()).replace(/\u00a0/g, ' '), before.slice(0,-5) + word + ' ');
   assert.ok(await editor.evaluate(el => el.getRootNode().activeElement === el));
