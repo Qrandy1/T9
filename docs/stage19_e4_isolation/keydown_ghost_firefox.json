@@ -1,0 +1,166 @@
+{
+  "schema": "t9-stage19-e4-keydown-ghost/v1",
+  "evidenceClass": "real-browser-extension",
+  "simulated": false,
+  "generatedAt": "2026-12-24T18:38:47.292Z",
+  "browser": "firefox",
+  "browserVersion": "162.0.1",
+  "extensionDir": "C:\\Users\\Aynar\\OneDrive\\Рабочий стол\\t9-stage19-e4-isolation\\dist\\firefox",
+  "trials": 20,
+  "warmup": 3,
+  "targetPrefix": "Worl",
+  "finalKey": "l",
+  "definition": "trusted keydown timestamp -> first requestAnimationFrame with visible inline Ghost and matching secure-renderer paint revision (not compositor presentation)",
+  "stats": {
+    "n": 20,
+    "meanMs": 33,
+    "p50Ms": 32,
+    "p95Ms": 50,
+    "minMs": 24,
+    "maxMs": 51,
+    "stdevMs": 7.71874001171312,
+    "cv": 0.23390121247615514
+  },
+  "samples": [
+    {
+      "ms": 29,
+      "word": "World cup",
+      "time": 1798137519714,
+      "keydownTime": 1798137519685,
+      "key": "l"
+    },
+    {
+      "ms": 25,
+      "word": "World cup",
+      "time": 1798137520068,
+      "keydownTime": 1798137520043,
+      "key": "l"
+    },
+    {
+      "ms": 31,
+      "word": "World cup",
+      "time": 1798137520386,
+      "keydownTime": 1798137520355,
+      "key": "l"
+    },
+    {
+      "ms": 40,
+      "word": "World cup",
+      "time": 1798137520811,
+      "keydownTime": 1798137520771,
+      "key": "l"
+    },
+    {
+      "ms": 51,
+      "word": "World cup",
+      "time": 1798137521211,
+      "keydownTime": 1798137521160,
+      "key": "l"
+    },
+    {
+      "ms": 33,
+      "word": "World cup",
+      "time": 1798137521609,
+      "keydownTime": 1798137521576,
+      "key": "l"
+    },
+    {
+      "ms": 24,
+      "word": "World cup",
+      "time": 1798137521927,
+      "keydownTime": 1798137521903,
+      "key": "l"
+    },
+    {
+      "ms": 27,
+      "word": "World cup",
+      "time": 1798137522300,
+      "keydownTime": 1798137522273,
+      "key": "l"
+    },
+    {
+      "ms": 27,
+      "word": "World cup",
+      "time": 1798137522623,
+      "keydownTime": 1798137522596,
+      "key": "l"
+    },
+    {
+      "ms": 33,
+      "word": "World cup",
+      "time": 1798137522941,
+      "keydownTime": 1798137522908,
+      "key": "l"
+    },
+    {
+      "ms": 38,
+      "word": "World cup",
+      "time": 1798137523300,
+      "keydownTime": 1798137523262,
+      "key": "l"
+    },
+    {
+      "ms": 50,
+      "word": "World cup",
+      "time": 1798137523678,
+      "keydownTime": 1798137523628,
+      "key": "l"
+    },
+    {
+      "ms": 24,
+      "word": "World cup",
+      "time": 1798137523998,
+      "keydownTime": 1798137523974,
+      "key": "l"
+    },
+    {
+      "ms": 33,
+      "word": "World cup",
+      "time": 1798137524318,
+      "keydownTime": 1798137524285,
+      "key": "l"
+    },
+    {
+      "ms": 24,
+      "word": "World cup",
+      "time": 1798137524621,
+      "keydownTime": 1798137524597,
+      "key": "l"
+    },
+    {
+      "ms": 34,
+      "word": "World cup",
+      "time": 1798137524937,
+      "keydownTime": 1798137524903,
+      "key": "l"
+    },
+    {
+      "ms": 35,
+      "word": "World cup",
+      "time": 1798137525268,
+      "keydownTime": 1798137525233,
+      "key": "l"
+    },
+    {
+      "ms": 31,
+      "word": "World cup",
+      "time": 1798137525635,
+      "keydownTime": 1798137525604,
+      "key": "l"
+    },
+    {
+      "ms": 32,
+      "word": "World cup",
+      "time": 1798137525977,
+      "keydownTime": 1798137525945,
+      "key": "l"
+    },
+    {
+      "ms": 39,
+      "word": "World cup",
+      "time": 1798137526400,
+      "keydownTime": 1798137526361,
+      "key": "l"
+    }
+  ]
+}

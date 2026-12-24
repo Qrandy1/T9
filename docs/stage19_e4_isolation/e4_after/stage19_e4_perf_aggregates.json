@@ -1,0 +1,2478 @@
+{
+  "schema": "t9-stage19-e4-aggregates/v1",
+  "evidenceClass": "real-chromium-extension",
+  "rows": [
+    {
+      "scenario": "cold_context_first",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "queryCache": "cold",
+        "neuralContextCache": "cold",
+        "prefixBuckets": "cold",
+        "neural": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 7,
+      "mean": 21.657142877578735,
+      "p50": 21,
+      "p95": 39.10000002384186,
+      "min": 13.400000095367432,
+      "max": 39.10000002384186,
+      "stdev": 8.449232141618383,
+      "cv": 0.3901360483873303
+    },
+    {
+      "scenario": "cold_context_first",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "queryCache": "cold",
+        "neuralContextCache": "cold",
+        "prefixBuckets": "cold",
+        "neural": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 7,
+      "mean": 47.58571428912027,
+      "p50": 47.90000009536743,
+      "p95": 84.39999997615814,
+      "min": 25.5,
+      "max": 84.39999997615814,
+      "stdev": 19.67955187024038,
+      "cv": 0.41356008130237953
+    },
+    {
+      "scenario": "cold_context_first",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "queryCache": "cold",
+        "neuralContextCache": "cold",
+        "prefixBuckets": "cold",
+        "neural": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 7,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "cold_context_first",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "queryCache": "cold",
+        "neuralContextCache": "cold",
+        "prefixBuckets": "cold",
+        "neural": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 7,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "cold_context_first",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "queryCache": "cold",
+        "neuralContextCache": "cold",
+        "prefixBuckets": "cold",
+        "neural": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 7,
+      "mean": 23.071428605488368,
+      "p50": 22.300000071525574,
+      "p95": 41.200000047683716,
+      "min": 14.300000071525574,
+      "max": 41.200000047683716,
+      "stdev": 8.829630844162418,
+      "cv": 0.3827084570767314
+    },
+    {
+      "scenario": "cold_context_first",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "queryCache": "cold",
+        "neuralContextCache": "cold",
+        "prefixBuckets": "cold",
+        "neural": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 7,
+      "mean": 48.971428581646514,
+      "p50": 49.39999997615814,
+      "p95": 86.20000004768372,
+      "min": 26.5,
+      "max": 86.20000004768372,
+      "stdev": 19.96644805563281,
+      "cv": 0.4077162670952962
+    },
+    {
+      "scenario": "cold_context_first",
+      "metric": "worker_backing_storage_bytes_gc",
+      "unit": "bytes",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "case": "ALL"
+      },
+      "n": 7,
+      "mean": 40919592,
+      "p50": 40919592,
+      "p95": 40919592,
+      "min": 40919592,
+      "max": 40919592,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "cold_context_first",
+      "metric": "worker_heap_used_bytes_gc",
+      "unit": "bytes",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "case": "ALL"
+      },
+      "n": 7,
+      "mean": 37943252.571428575,
+      "p50": 38034292,
+      "p95": 38113208,
+      "min": 37740096,
+      "max": 38113208,
+      "stdev": 188752.11020353046,
+      "cv": 0.004974589615062721
+    },
+    {
+      "scenario": "profile_batch",
+      "metric": "batch_neural_transformer_self_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "profiler": "on",
+        "requests": "100"
+      },
+      "n": 1,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "profile_batch",
+      "metric": "batch_query_engine_self_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "profiler": "on",
+        "requests": "100"
+      },
+      "n": 1,
+      "mean": 4.05,
+      "p50": 4.05,
+      "p95": 4.05,
+      "min": 4.05,
+      "max": 4.05,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_batch",
+      "metric": "batch_semantic_boost_self_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "profiler": "on",
+        "requests": "100"
+      },
+      "n": 1,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "profile_batch",
+      "metric": "batch_wall_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "profiler": "on",
+        "requests": "100"
+      },
+      "n": 1,
+      "mean": 598.9993000000031,
+      "p50": 598.9993000000031,
+      "p95": 598.9993000000031,
+      "min": 598.9993000000031,
+      "max": 598.9993000000031,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 1,
+      "mean": 41.10000002384186,
+      "p50": 41.10000002384186,
+      "p95": 41.10000002384186,
+      "min": 41.10000002384186,
+      "max": 41.10000002384186,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 1,
+      "mean": 102.60000002384186,
+      "p50": 102.60000002384186,
+      "p95": 102.60000002384186,
+      "min": 102.60000002384186,
+      "max": 102.60000002384186,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_bucket_build_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 1,
+      "mean": 1.371,
+      "p50": 1.371,
+      "p95": 1.371,
+      "min": 1.371,
+      "max": 1.371,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_bucket_build_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 1,
+      "mean": 0.534,
+      "p50": 0.534,
+      "p95": 0.534,
+      "min": 0.534,
+      "max": 0.534,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_build_semantic_ctx_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 1,
+      "mean": 20.054,
+      "p50": 20.054,
+      "p95": 20.054,
+      "min": 20.054,
+      "max": 20.054,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_build_semantic_ctx_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 1,
+      "mean": 36.703,
+      "p50": 36.703,
+      "p95": 36.703,
+      "min": 36.703,
+      "max": 36.703,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_ensure_iso_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 1,
+      "mean": 19.658,
+      "p50": 19.658,
+      "p95": 19.658,
+      "min": 19.658,
+      "max": 19.658,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_ensure_iso_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 1,
+      "mean": 36.703,
+      "p50": 36.703,
+      "p95": 36.703,
+      "min": 36.703,
+      "max": 36.703,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_find_neural_prefix_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 1,
+      "mean": 4.958,
+      "p50": 4.958,
+      "p95": 4.958,
+      "min": 4.958,
+      "max": 4.958,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_find_neural_prefix_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 1,
+      "mean": 5.913,
+      "p50": 5.913,
+      "p95": 5.913,
+      "min": 5.913,
+      "max": 5.913,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_gc_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 1,
+      "mean": 0.886,
+      "p50": 0.886,
+      "p95": 0.886,
+      "min": 0.886,
+      "max": 0.886,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_gc_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 1,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_neural_inference_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 1,
+      "mean": 9.422,
+      "p50": 9.422,
+      "p95": 9.422,
+      "min": 9.422,
+      "max": 9.422,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "profiler_neural_inference_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 1,
+      "mean": 53.315,
+      "p50": 53.315,
+      "p95": 53.315,
+      "min": 53.315,
+      "max": 53.315,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 1,
+      "mean": 43.299999952316284,
+      "p50": 43.299999952316284,
+      "p95": 43.299999952316284,
+      "min": 43.299999952316284,
+      "max": 43.299999952316284,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profile_probe",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "fresh_worker_after_ready",
+        "profiler": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 1,
+      "mean": 104.29999995231628,
+      "p50": 104.29999995231628,
+      "p95": 104.29999995231628,
+      "min": 104.29999995231628,
+      "max": 104.29999995231628,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "profiler_overhead",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "profiler": "off",
+        "case": "q_ctx_ru"
+      },
+      "n": 20,
+      "mean": 0.654999989271164,
+      "p50": 0.6000000238418579,
+      "p95": 1.1999999284744263,
+      "min": 0.3999999761581421,
+      "max": 1.1999999284744263,
+      "stdev": 0.22354793317259955,
+      "cv": 0.3412945600523556
+    },
+    {
+      "scenario": "profiler_overhead",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "profiler": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 20,
+      "mean": 0.6999999761581421,
+      "p50": 0.6000000238418579,
+      "p95": 1.0999999046325684,
+      "min": 0.3999999761581421,
+      "max": 1.399999976158142,
+      "stdev": 0.24494896095893437,
+      "cv": 0.3499270990026379
+    },
+    {
+      "scenario": "profiler_overhead",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "profiler": "off",
+        "case": "q_ctx_ru"
+      },
+      "n": 20,
+      "mean": 1.7699999928474426,
+      "p50": 1.600000023841858,
+      "p95": 2.8000000715255737,
+      "min": 1.100000023841858,
+      "max": 3.6999999284744263,
+      "stdev": 0.6053272221746412,
+      "cv": 0.34199278227161817
+    },
+    {
+      "scenario": "profiler_overhead",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "profiler": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 20,
+      "mean": 1.899999976158142,
+      "p50": 1.899999976158142,
+      "p95": 2.5,
+      "min": 1.2999999523162842,
+      "max": 2.5,
+      "stdev": 0.37556975699665596,
+      "cv": 0.19766829563654492
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "cold",
+        "neural": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 21,
+      "mean": 2.4904761882055375,
+      "p50": 2.5,
+      "p95": 4.299999952316284,
+      "min": 1.399999976158142,
+      "max": 5.200000047683716,
+      "stdev": 0.9868661338554913,
+      "cv": 0.3962560005709421
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "cold",
+        "neural": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 21,
+      "mean": 3.0666666598547074,
+      "p50": 2.5,
+      "p95": 5.800000071525574,
+      "min": 1.5999999046325684,
+      "max": 6.899999976158142,
+      "stdev": 1.4206805914314724,
+      "cv": 0.4632654112784405
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_ctx"
+      },
+      "n": 49,
+      "mean": 2.132653053925962,
+      "p50": 1.600000023841858,
+      "p95": 4.5,
+      "min": 1.100000023841858,
+      "max": 5.599999904632568,
+      "stdev": 1.097039145302547,
+      "cv": 0.5144011320936744
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_priv"
+      },
+      "n": 49,
+      "mean": 1.7653061200161368,
+      "p50": 1.5999999046325684,
+      "p95": 3.100000023841858,
+      "min": 0.8999999761581421,
+      "max": 4.100000023841858,
+      "stdev": 0.7224238899075641,
+      "cv": 0.4092343428237593
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_teh"
+      },
+      "n": 49,
+      "mean": 0.8877551020408163,
+      "p50": 0.7999999523162842,
+      "p95": 2.399999976158142,
+      "min": 0.3999999761581421,
+      "max": 2.899999976158142,
+      "stdev": 0.5286116432946181,
+      "cv": 0.5954475981939376
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_thst"
+      },
+      "n": 49,
+      "mean": 1.373469386781965,
+      "p50": 1,
+      "p95": 3.899999976158142,
+      "min": 0.6000000238418579,
+      "max": 6.600000023841858,
+      "stdev": 1.140134411828764,
+      "cv": 0.8301127224248483
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_ctx_en"
+      },
+      "n": 49,
+      "mean": 0.20816326627925952,
+      "p50": 0.19999992847442627,
+      "p95": 0.3999999761581421,
+      "min": 0,
+      "max": 1.5,
+      "stdev": 0.20699912883929034,
+      "cv": 0.9944075750694292
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_ctx_ru"
+      },
+      "n": 49,
+      "mean": 0.25306122643607004,
+      "p50": 0.20000004768371582,
+      "p95": 0.6000000238418579,
+      "min": 0,
+      "max": 0.8000000715255737,
+      "stdev": 0.15559302402443312,
+      "cv": 0.6148433966581602
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_hel"
+      },
+      "n": 49,
+      "mean": 0.22857142467888034,
+      "p50": 0.20000004768371582,
+      "p95": 0.30000007152557373,
+      "min": 0,
+      "max": 1.2999999523162842,
+      "stdev": 0.18708286065305488,
+      "cv": 0.8184875292958746
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_priv"
+      },
+      "n": 49,
+      "mean": 0.42040816618471727,
+      "p50": 0.30000007152557373,
+      "p95": 1.100000023841858,
+      "min": 0.09999990463256836,
+      "max": 1.7999999523162842,
+      "stdev": 0.3201429288420145,
+      "cv": 0.7615050196274051
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_prog"
+      },
+      "n": 49,
+      "mean": 0.4020408124339824,
+      "p50": 0.20000004768371582,
+      "p95": 0.6999999284744263,
+      "min": 0.09999990463256836,
+      "max": 6.400000095367432,
+      "stdev": 0.8875269595908718,
+      "cv": 2.2075543878685435
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_wor"
+      },
+      "n": 49,
+      "mean": 0.9326530646304695,
+      "p50": 0.8000000715255737,
+      "p95": 1.4000000953674316,
+      "min": 0.5,
+      "max": 1.600000023841858,
+      "stdev": 0.32748265706584295,
+      "cv": 0.3511301999480335
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_ctx"
+      },
+      "n": 49,
+      "mean": 2.2387755038786907,
+      "p50": 1.7999999523162842,
+      "p95": 4.899999976158142,
+      "min": 1.100000023841858,
+      "max": 6.699999928474426,
+      "stdev": 1.1723936231034002,
+      "cv": 0.5236762779797357
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_priv"
+      },
+      "n": 49,
+      "mean": 2.97142857191514,
+      "p50": 2.600000023841858,
+      "p95": 5.699999928474426,
+      "min": 1.2999999523162842,
+      "max": 15.100000023841858,
+      "stdev": 2.1648710582805855,
+      "cv": 0.7285623752635879
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_teh"
+      },
+      "n": 49,
+      "mean": 1.106122449952729,
+      "p50": 0.7999999523162842,
+      "p95": 2,
+      "min": 0.3999999761581421,
+      "max": 7.100000023841858,
+      "stdev": 1.239524130383587,
+      "cv": 1.1206029951173664
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_thst"
+      },
+      "n": 49,
+      "mean": 1.377551015542478,
+      "p50": 1.2999999523162842,
+      "p95": 2.5,
+      "min": 0.6000000238418579,
+      "max": 2.6999999284744263,
+      "stdev": 0.5292547078513502,
+      "cv": 0.38419971520468904
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 49,
+      "mean": 1.0551020393566208,
+      "p50": 0.6999999284744263,
+      "p95": 3.5,
+      "min": 0.2999999523162842,
+      "max": 5,
+      "stdev": 1.0340175013645667,
+      "cv": 0.980016588722631
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 49,
+      "mean": 1.1244897988377784,
+      "p50": 0.8999999761581421,
+      "p95": 2.5,
+      "min": 0.3999999761581421,
+      "max": 6.699999928474426,
+      "stdev": 0.9969809750175218,
+      "cv": 0.8866073983489722
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_hel"
+      },
+      "n": 49,
+      "mean": 0.3918367502640705,
+      "p50": 0.2999999523162842,
+      "p95": 1,
+      "min": 0.10000002384185791,
+      "max": 1.1999999284744263,
+      "stdev": 0.26601748310131845,
+      "cv": 0.6788987580211435
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_priv"
+      },
+      "n": 49,
+      "mean": 0.7551020432491692,
+      "p50": 0.6000000238418579,
+      "p95": 1.7000000476837158,
+      "min": 0.20000004768371582,
+      "max": 2.5,
+      "stdev": 0.4315964622824991,
+      "cv": 0.5715736914515017
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_prog"
+      },
+      "n": 49,
+      "mean": 0.3469387803758894,
+      "p50": 0.30000007152557373,
+      "p95": 0.6999999284744263,
+      "min": 0.10000002384185791,
+      "max": 1.100000023841858,
+      "stdev": 0.19159640604618086,
+      "cv": 0.5522484567409747
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_wor"
+      },
+      "n": 49,
+      "mean": 1.7040816375187464,
+      "p50": 1.2999999523162842,
+      "p95": 5.600000023841858,
+      "min": 0.6000000238418579,
+      "max": 7.199999928474426,
+      "stdev": 1.3958210074598236,
+      "cv": 0.8191045409609775
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_ctx"
+      },
+      "n": 7,
+      "mean": 0.014285717691693987,
+      "p50": 0,
+      "p95": 0.10000002384185791,
+      "min": 0,
+      "max": 0.10000002384185791,
+      "stdev": 0.037796456312297985,
+      "cv": 2.6457513110645907
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_priv"
+      },
+      "n": 7,
+      "mean": 0.042857153075081963,
+      "p50": 0,
+      "p95": 0.10000002384185791,
+      "min": 0,
+      "max": 0.10000002384185791,
+      "stdev": 0.05345226112649398,
+      "cv": 1.247219128924647
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_teh"
+      },
+      "n": 7,
+      "mean": 0.014285717691693987,
+      "p50": 0,
+      "p95": 0.10000002384185791,
+      "min": 0,
+      "max": 0.10000002384185791,
+      "stdev": 0.037796456312297985,
+      "cv": 2.6457513110645907
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_thst"
+      },
+      "n": 7,
+      "mean": 0.014285717691693987,
+      "p50": 0,
+      "p95": 0.10000002384185791,
+      "min": 0,
+      "max": 0.10000002384185791,
+      "stdev": 0.037796456312297985,
+      "cv": 2.6457513110645907
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 7,
+      "mean": 0.028571435383387973,
+      "p50": 0,
+      "p95": 0.10000002384185791,
+      "min": 0,
+      "max": 0.10000002384185791,
+      "stdev": 0.0487950152810621,
+      "cv": 1.7078251276599332
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 7,
+      "mean": 0.057142836706978936,
+      "p50": 0,
+      "p95": 0.19999992847442627,
+      "min": 0,
+      "max": 0.19999992847442627,
+      "stdev": 0.07867955110894159,
+      "cv": 1.376892636821657
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_hel"
+      },
+      "n": 7,
+      "mean": 0.05714285373687744,
+      "p50": 0.09999990463256836,
+      "p95": 0.10000002384185791,
+      "min": 0,
+      "max": 0.10000002384185791,
+      "stdev": 0.053452245196499215,
+      "cv": 0.9354143466937761
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_priv"
+      },
+      "n": 7,
+      "mean": 0.042857153075081963,
+      "p50": 0,
+      "p95": 0.20000004768371582,
+      "min": 0,
+      "max": 0.20000004768371582,
+      "stdev": 0.0786795980056178,
+      "cv": 1.8358568490953673
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_prog"
+      },
+      "n": 7,
+      "mean": 0.028571418353489468,
+      "p50": 0,
+      "p95": 0.10000002384185791,
+      "min": 0,
+      "max": 0.10000002384185791,
+      "stdev": 0.048794986196985635,
+      "cv": 1.7078251276603575
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "engine_took_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_wor"
+      },
+      "n": 7,
+      "mean": 0.028571418353489468,
+      "p50": 0,
+      "p95": 0.10000002384185791,
+      "min": 0,
+      "max": 0.10000002384185791,
+      "stdev": 0.048794986196985635,
+      "cv": 1.7078251276603575
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_ctx"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_priv"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_teh"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_thst"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_ctx_en"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_ctx_ru"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_hel"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_priv"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_prog"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_wor"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_ctx"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_priv"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_teh"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_thst"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_hel"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_priv"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_prog"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_wor"
+      },
+      "n": 49,
+      "mean": 0,
+      "p50": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0,
+      "stdev": 0,
+      "cv": null
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_ctx"
+      },
+      "n": 7,
+      "mean": 1,
+      "p50": 1,
+      "p95": 1,
+      "min": 1,
+      "max": 1,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_priv"
+      },
+      "n": 7,
+      "mean": 1,
+      "p50": 1,
+      "p95": 1,
+      "min": 1,
+      "max": 1,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_teh"
+      },
+      "n": 7,
+      "mean": 1,
+      "p50": 1,
+      "p95": 1,
+      "min": 1,
+      "max": 1,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_thst"
+      },
+      "n": 7,
+      "mean": 1,
+      "p50": 1,
+      "p95": 1,
+      "min": 1,
+      "max": 1,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 7,
+      "mean": 1,
+      "p50": 1,
+      "p95": 1,
+      "min": 1,
+      "max": 1,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 7,
+      "mean": 1,
+      "p50": 1,
+      "p95": 1,
+      "min": 1,
+      "max": 1,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_hel"
+      },
+      "n": 7,
+      "mean": 1,
+      "p50": 1,
+      "p95": 1,
+      "min": 1,
+      "max": 1,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_priv"
+      },
+      "n": 7,
+      "mean": 1,
+      "p50": 1,
+      "p95": 1,
+      "min": 1,
+      "max": 1,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_prog"
+      },
+      "n": 7,
+      "mean": 1,
+      "p50": 1,
+      "p95": 1,
+      "min": 1,
+      "max": 1,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_cached",
+      "unit": "bool",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_wor"
+      },
+      "n": 7,
+      "mean": 1,
+      "p50": 1,
+      "p95": 1,
+      "min": 1,
+      "max": 1,
+      "stdev": 0,
+      "cv": 0
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "cold",
+        "neural": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 21,
+      "mean": 3.77619046824319,
+      "p50": 3.399999976158142,
+      "p95": 6.799999952316284,
+      "min": 2.200000047683716,
+      "max": 7,
+      "stdev": 1.4233428134524866,
+      "cv": 0.3769255882144825
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "cold",
+        "neural": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 21,
+      "mean": 4.5190476179122925,
+      "p50": 3.600000023841858,
+      "p95": 7.399999976158142,
+      "min": 2.5,
+      "max": 9.300000071525574,
+      "stdev": 1.7946083458232611,
+      "cv": 0.3971209196180883
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_ctx"
+      },
+      "n": 49,
+      "mean": 3.9673469382889417,
+      "p50": 2.899999976158142,
+      "p95": 8.099999904632568,
+      "min": 1.7000000476837158,
+      "max": 26,
+      "stdev": 3.6200476400326784,
+      "cv": 0.9124605678156172
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_priv"
+      },
+      "n": 49,
+      "mean": 3.075510202621927,
+      "p50": 2.8000000715255737,
+      "p95": 5.600000023841858,
+      "min": 1.8000000715255737,
+      "max": 5.899999976158142,
+      "stdev": 1.1033151903145126,
+      "cv": 0.35874216556781924
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_teh"
+      },
+      "n": 49,
+      "mean": 2.3530612259495016,
+      "p50": 2.100000023841858,
+      "p95": 4,
+      "min": 1.2000000476837158,
+      "max": 9,
+      "stdev": 1.270023294672795,
+      "cv": 0.5397323625356659
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "a_thst"
+      },
+      "n": 49,
+      "mean": 3.014285705527481,
+      "p50": 2.5,
+      "p95": 8.599999904632568,
+      "min": 1.2999999523162842,
+      "max": 11.299999952316284,
+      "stdev": 2.1261271404015893,
+      "cv": 0.7053502382016341
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_ctx_en"
+      },
+      "n": 49,
+      "mean": 1.3938775524801137,
+      "p50": 1.2999999523162842,
+      "p95": 2.200000047683716,
+      "min": 0.7999999523162842,
+      "max": 4,
+      "stdev": 0.5599137435236786,
+      "cv": 0.40169507179983577
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_ctx_ru"
+      },
+      "n": 49,
+      "mean": 1.3999999956208833,
+      "p50": 1.1999999284744263,
+      "p95": 2.4000000953674316,
+      "min": 0.7999999523162842,
+      "max": 3.1999999284744263,
+      "stdev": 0.570087710371374,
+      "cv": 0.40720550868183886
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_hel"
+      },
+      "n": 49,
+      "mean": 1.865306121962411,
+      "p50": 1.1999999284744263,
+      "p95": 4.699999928474426,
+      "min": 0.6999999284744263,
+      "max": 20.600000023841858,
+      "stdev": 2.889604289117461,
+      "cv": 1.54913140266619
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_priv"
+      },
+      "n": 49,
+      "mean": 1.763265300770195,
+      "p50": 1.5999999046325684,
+      "p95": 3.8000000715255737,
+      "min": 0.8999999761581421,
+      "max": 5.100000023841858,
+      "stdev": 0.8786101451591516,
+      "cv": 0.4982858477254525
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_prog"
+      },
+      "n": 49,
+      "mean": 1.6204081652115803,
+      "p50": 1.2999999523162842,
+      "p95": 3,
+      "min": 0.6999999284744263,
+      "max": 9.700000047683716,
+      "stdev": 1.3399284288635165,
+      "cv": 0.8269079714792471
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "off",
+        "case": "q_wor"
+      },
+      "n": 49,
+      "mean": 2.218367338180542,
+      "p50": 1.899999976158142,
+      "p95": 3.6999999284744263,
+      "min": 1.1999999284744263,
+      "max": 4.5,
+      "stdev": 0.8523676447663283,
+      "cv": 0.38423196649902996
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_ctx"
+      },
+      "n": 49,
+      "mean": 3.516326527206265,
+      "p50": 3,
+      "p95": 7,
+      "min": 1.7999999523162842,
+      "max": 10.099999904632568,
+      "stdev": 1.632016500404752,
+      "cv": 0.46412541263663454
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_priv"
+      },
+      "n": 49,
+      "mean": 4.471428564616612,
+      "p50": 4.200000047683716,
+      "p95": 7.899999976158142,
+      "min": 2.0999999046325684,
+      "max": 17.899999976158142,
+      "stdev": 2.609597666295152,
+      "cv": 0.5836160923928131
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_teh"
+      },
+      "n": 49,
+      "mean": 2.455102042276032,
+      "p50": 2.0999999046325684,
+      "p95": 4.5,
+      "min": 1.100000023841858,
+      "max": 10,
+      "stdev": 1.6643393545464455,
+      "cv": 0.6779104598860174
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_thst"
+      },
+      "n": 49,
+      "mean": 2.793877540802469,
+      "p50": 2.600000023841858,
+      "p95": 4.5,
+      "min": 1.399999976158142,
+      "max": 4.899999976158142,
+      "stdev": 0.9566452139203022,
+      "cv": 0.3424077111287886
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 49,
+      "mean": 2.359183688553012,
+      "p50": 2,
+      "p95": 5.200000047683716,
+      "min": 1,
+      "max": 6.200000047683716,
+      "stdev": 1.3318092920286064,
+      "cv": 0.5645212360913964
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 49,
+      "mean": 2.4795918488989073,
+      "p50": 2.100000023841858,
+      "p95": 4.800000071525574,
+      "min": 1.2000000476837158,
+      "max": 8.300000071525574,
+      "stdev": 1.3403947885617378,
+      "cv": 0.5405707351219743
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_hel"
+      },
+      "n": 49,
+      "mean": 1.6775510262469857,
+      "p50": 1.5,
+      "p95": 3.299999952316284,
+      "min": 0.7000000476837158,
+      "max": 3.4000000953674316,
+      "stdev": 0.710711287761208,
+      "cv": 0.42366001191105945
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_priv"
+      },
+      "n": 49,
+      "mean": 2.2163265238002854,
+      "p50": 2.100000023841858,
+      "p95": 3.899999976158142,
+      "min": 0.8999999761581421,
+      "max": 4.799999952316284,
+      "stdev": 0.8431950441284827,
+      "cv": 0.3804471205274731
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_prog"
+      },
+      "n": 49,
+      "mean": 1.5591836802813472,
+      "p50": 1.5,
+      "p95": 3,
+      "min": 0.7999999523162842,
+      "max": 3.5,
+      "stdev": 0.58804704070652,
+      "cv": 0.37715058728706663
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "cold",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_wor"
+      },
+      "n": 49,
+      "mean": 3.1816326550074985,
+      "p50": 2.799999952316284,
+      "p95": 7.300000071525574,
+      "min": 1.1999999284744263,
+      "max": 9.299999952316284,
+      "stdev": 1.7146031448008905,
+      "cv": 0.5389066968816516
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_ctx"
+      },
+      "n": 7,
+      "mean": 1.3428571564810616,
+      "p50": 1.100000023841858,
+      "p95": 3.799999952316284,
+      "min": 0.6000000238418579,
+      "max": 3.799999952316284,
+      "stdev": 1.1103409790858816,
+      "cv": 0.8268496568879408
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_priv"
+      },
+      "n": 7,
+      "mean": 1.2428571326392037,
+      "p50": 1.100000023841858,
+      "p95": 2.100000023841858,
+      "min": 0.6999999284744263,
+      "max": 2.100000023841858,
+      "stdev": 0.44668090179638803,
+      "cv": 0.3593984296874592
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_teh"
+      },
+      "n": 7,
+      "mean": 1.7428571156093053,
+      "p50": 1.1999999284744263,
+      "p95": 5.199999928474426,
+      "min": 0.6999999284744263,
+      "max": 5.199999928474426,
+      "stdev": 1.5650954520736502,
+      "cv": 0.8980056012947972
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "a_thst"
+      },
+      "n": 7,
+      "mean": 1.3142857210976737,
+      "p50": 1.2999999523162842,
+      "p95": 2,
+      "min": 0.8000000715255737,
+      "max": 2,
+      "stdev": 0.4450789092778815,
+      "cv": 0.3386469944344808
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_en"
+      },
+      "n": 7,
+      "mean": 1.2000000306538172,
+      "p50": 1.2999999523162842,
+      "p95": 1.399999976158142,
+      "min": 0.8000000715255737,
+      "max": 1.399999976158142,
+      "stdev": 0.19999997814496842,
+      "cv": 0.16666664419666632
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_ctx_ru"
+      },
+      "n": 7,
+      "mean": 4.128571425165449,
+      "p50": 1.3000000715255737,
+      "p95": 18.699999928474426,
+      "min": 1.100000023841858,
+      "max": 18.699999928474426,
+      "stdev": 6.490432484765856,
+      "cv": 1.5720770737315652
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_hel"
+      },
+      "n": 7,
+      "mean": 1.3142857040677751,
+      "p50": 1.2999999523162842,
+      "p95": 2.399999976158142,
+      "min": 0.7000000476837158,
+      "max": 2.399999976158142,
+      "stdev": 0.5580578427677533,
+      "cv": 0.42460923149398827
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_priv"
+      },
+      "n": 7,
+      "mean": 1.2285714149475098,
+      "p50": 1.2999999523162842,
+      "p95": 1.600000023841858,
+      "min": 0.7999999523162842,
+      "max": 1.600000023841858,
+      "stdev": 0.28115409568238836,
+      "cv": 0.22884635948851256
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_prog"
+      },
+      "n": 7,
+      "mean": 1.07142858845847,
+      "p50": 1.2000000476837158,
+      "p95": 1.5,
+      "min": 0.6999999284744263,
+      "max": 1.5,
+      "stdev": 0.30937727706680795,
+      "cv": 0.28875212067276274
+    },
+    {
+      "scenario": "warm_matrix",
+      "metric": "response_client_ms",
+      "unit": "ms",
+      "tags": {
+        "cacheState": "warm_worker_matrix",
+        "queryCache": "warm",
+        "neuralContextCache": "warm",
+        "neural": "on",
+        "case": "q_wor"
+      },
+      "n": 7,
+      "mean": 7.785714285714286,
+      "p50": 1.2000000476837158,
+      "p95": 31.100000023841858,
+      "min": 0.7999999523162842,
+      "max": 31.100000023841858,
+      "stdev": 12.039162291633087,
+      "cv": 1.5463144227785617
+    }
+  ]
+}

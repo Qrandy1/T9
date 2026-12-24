@@ -1,0 +1,5 @@
+? E4: overlay prefix mask parser equals exact overlay semantics
+? E4: lazy neural prefix buckets match brute-force buckets/caps and reuse cache
+? E4: lazy semantic invCen equals original formula and normalizes only used rows
+? E4: negative EN 1-letter bucket and scratch iso isolation PASS
+Stage 19/E4 performance invariants PASS

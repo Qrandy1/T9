@@ -1,0 +1,621 @@
+{
+  "schema": "t9-stage19-e4-private-isolation-comparison/v1",
+  "e4": {
+    "q_ctx_ru": {
+      "engine_took_ms": {
+        "baseline": {
+          "n": 7,
+          "mean": 82.3,
+          "p50": 71.9,
+          "p95": 160.4,
+          "cv": 0.43
+        },
+        "previousAfter": {
+          "n": 7,
+          "mean": 47.943,
+          "p50": 41.8,
+          "p95": 65.9,
+          "cv": 0.256
+        },
+        "isolationAfter": {
+          "n": 7,
+          "mean": 47.586,
+          "p50": 47.9,
+          "p95": 84.4,
+          "cv": 0.414
+        }
+      },
+      "response_client_ms": {
+        "baseline": {
+          "n": 7,
+          "mean": 83.871,
+          "p50": 72.9,
+          "p95": 162.1,
+          "cv": 0.424
+        },
+        "previousAfter": {
+          "n": 7,
+          "mean": 49.657,
+          "p50": 43.4,
+          "p95": 67.9,
+          "cv": 0.25
+        },
+        "isolationAfter": {
+          "n": 7,
+          "mean": 48.971,
+          "p50": 49.4,
+          "p95": 86.2,
+          "cv": 0.408
+        }
+      },
+      "steadyEngineMs": {
+        "queryColdNeuralWarm": {
+          "n": 49,
+          "mean": 1.124,
+          "p50": 0.9,
+          "p95": 2.5,
+          "cv": 0.887
+        },
+        "queryColdNeuralCold": {
+          "n": 21,
+          "mean": 3.067,
+          "p50": 2.5,
+          "p95": 5.8,
+          "cv": 0.463
+        },
+        "queryWarmHit": {
+          "n": 7,
+          "mean": 0.057,
+          "p50": 0,
+          "p95": 0.2,
+          "cv": 1.377
+        }
+      }
+    },
+    "q_ctx_en": {
+      "engine_took_ms": {
+        "baseline": {
+          "n": 7,
+          "mean": 35.386,
+          "p50": 29.6,
+          "p95": 59.3,
+          "cv": 0.351
+        },
+        "previousAfter": {
+          "n": 7,
+          "mean": 22.157,
+          "p50": 19.8,
+          "p95": 33,
+          "cv": 0.264
+        },
+        "isolationAfter": {
+          "n": 7,
+          "mean": 21.657,
+          "p50": 21,
+          "p95": 39.1,
+          "cv": 0.39
+        }
+      },
+      "response_client_ms": {
+        "baseline": {
+          "n": 7,
+          "mean": 37.171,
+          "p50": 31.1,
+          "p95": 61.3,
+          "cv": 0.341
+        },
+        "previousAfter": {
+          "n": 7,
+          "mean": 23.729,
+          "p50": 21.1,
+          "p95": 34.2,
+          "cv": 0.247
+        },
+        "isolationAfter": {
+          "n": 7,
+          "mean": 23.071,
+          "p50": 22.3,
+          "p95": 41.2,
+          "cv": 0.383
+        }
+      },
+      "steadyEngineMs": {
+        "queryColdNeuralWarm": {
+          "n": 49,
+          "mean": 1.055,
+          "p50": 0.7,
+          "p95": 3.5,
+          "cv": 0.98
+        },
+        "queryColdNeuralCold": {
+          "n": 21,
+          "mean": 2.49,
+          "p50": 2.5,
+          "p95": 4.3,
+          "cv": 0.396
+        },
+        "queryWarmHit": {
+          "n": 7,
+          "mean": 0.029,
+          "p50": 0,
+          "p95": 0.1,
+          "cv": 1.708
+        }
+      }
+    },
+    "fingerprintsIdenticalToBaseline": true
+  },
+  "e3": {
+    "warmNeuralOnAllEngine": {
+      "baseline": {
+        "n": 70,
+        "mean": 11.17,
+        "p50": 1.7,
+        "p95": 66.6,
+        "cv": 1.891
+      },
+      "previousAfter": {
+        "n": 70,
+        "mean": 7.363,
+        "p50": 2,
+        "p95": 37.4,
+        "cv": 1.623
+      },
+      "isolationFinal": {
+        "n": 70,
+        "mean": 10.741,
+        "p50": 2.8,
+        "p95": 56.1,
+        "cv": 1.736
+      }
+    },
+    "warmNeuralOnRuEngine": {
+      "baseline": {
+        "n": 7,
+        "mean": 69.243,
+        "p50": 66.6,
+        "p95": 78.8,
+        "cv": 0.116
+      },
+      "previousAfter": {
+        "n": 7,
+        "mean": 39.829,
+        "p50": 37.4,
+        "p95": 47.6,
+        "cv": 0.168
+      },
+      "isolationFinal": {
+        "n": 7,
+        "mean": 57.5,
+        "p50": 56.1,
+        "p95": 85.1,
+        "cv": 0.369
+      }
+    },
+    "warmNeuralOnEnEngine": {
+      "baseline": {
+        "n": 7,
+        "mean": 27.086,
+        "p50": 26.1,
+        "p95": 32.6,
+        "cv": 0.151
+      },
+      "previousAfter": {
+        "n": 7,
+        "mean": 16.043,
+        "p50": 15.1,
+        "p95": 19.8,
+        "cv": 0.139
+      },
+      "isolationFinal": {
+        "n": 7,
+        "mean": 25.543,
+        "p50": 23.2,
+        "p95": 45.3,
+        "cv": 0.428
+      }
+    },
+    "warmNeuralOffAllEngine": {
+      "baseline": {
+        "n": 70,
+        "mean": 0.706,
+        "p50": 0.5,
+        "p95": 1.8,
+        "cv": 0.708
+      },
+      "previousAfter": {
+        "n": 70,
+        "mean": 0.817,
+        "p50": 0.7,
+        "p95": 2.2,
+        "cv": 0.759
+      },
+      "isolationFinal": {
+        "n": 70,
+        "mean": 1.17,
+        "p50": 0.7,
+        "p95": 3.5,
+        "cv": 1.195
+      }
+    },
+    "warmHitEngine": {
+      "baseline": {
+        "n": 70,
+        "mean": 0.027,
+        "p50": 0,
+        "p95": 0.1,
+        "cv": 1.765
+      },
+      "previousAfter": {
+        "n": 70,
+        "mean": 0.05,
+        "p50": 0,
+        "p95": 0.1,
+        "cv": 1.116
+      },
+      "isolationFinal": {
+        "n": 70,
+        "mean": 0.049,
+        "p50": 0,
+        "p95": 0.1,
+        "cv": 1.201
+      }
+    },
+    "modeNormalQueryEngine": {
+      "baseline": {
+        "n": 450,
+        "mean": 7.391,
+        "p50": 4.4,
+        "p95": 21.5,
+        "cv": 1.706
+      },
+      "previousAfter": {
+        "n": 450,
+        "mean": 5.3,
+        "p50": 3.7,
+        "p95": 14.4,
+        "cv": 1.118
+      },
+      "isolationFinal": {
+        "n": 450,
+        "mean": 7.958,
+        "p50": 5,
+        "p95": 25.7,
+        "cv": 1.355
+      }
+    },
+    "modeNormalQueryHandler": {
+      "baseline": {
+        "n": 450,
+        "mean": 7.825,
+        "p50": 4.8,
+        "p95": 21.9,
+        "cv": 1.619
+      },
+      "previousAfter": {
+        "n": 450,
+        "mean": 5.604,
+        "p50": 4,
+        "p95": 14.9,
+        "cv": 1.064
+      },
+      "isolationFinal": {
+        "n": 450,
+        "mean": 8.997,
+        "p50": 5.6,
+        "p95": 30.2,
+        "cv": 1.421
+      }
+    },
+    "modeAggregateQueryEngine": {
+      "baseline": {
+        "n": 450,
+        "mean": 14.022,
+        "p50": 9.7,
+        "p95": 38.2,
+        "cv": 1.033
+      },
+      "previousAfter": {
+        "n": 450,
+        "mean": 11.145,
+        "p50": 9.3,
+        "p95": 24,
+        "cv": 0.701
+      },
+      "isolationFinal": {
+        "n": 450,
+        "mean": 12.163,
+        "p50": 9.8,
+        "p95": 27.5,
+        "cv": 0.891
+      }
+    },
+    "modeAggregateQueryHandler": {
+      "baseline": {
+        "n": 450,
+        "mean": 14.776,
+        "p50": 10.2,
+        "p95": 42.4,
+        "cv": 1.006
+      },
+      "previousAfter": {
+        "n": 450,
+        "mean": 11.683,
+        "p50": 9.9,
+        "p95": 24.6,
+        "cv": 0.675
+      },
+      "isolationFinal": {
+        "n": 450,
+        "mean": 12.844,
+        "p50": 10.3,
+        "p95": 28.2,
+        "cv": 0.861
+      }
+    },
+    "modePrivateQueryEngine": {
+      "baseline": {
+        "n": 450,
+        "mean": 13.892,
+        "p50": 10.5,
+        "p95": 37.4,
+        "cv": 0.872
+      },
+      "previousAfter": {
+        "n": 450,
+        "mean": 8.268,
+        "p50": 6.8,
+        "p95": 18.1,
+        "cv": 0.659
+      },
+      "isolationFinal": {
+        "n": 450,
+        "mean": 11.93,
+        "p50": 8.9,
+        "p95": 32.7,
+        "cv": 0.819
+      }
+    },
+    "modePrivateQueryHandler": {
+      "baseline": {
+        "n": 450,
+        "mean": 14.486,
+        "p50": 11.2,
+        "p95": 37.9,
+        "cv": 0.848
+      },
+      "previousAfter": {
+        "n": 450,
+        "mean": 8.628,
+        "p50": 7.1,
+        "p95": 19.7,
+        "cv": 0.64
+      },
+      "isolationFinal": {
+        "n": 450,
+        "mean": 12.553,
+        "p50": 9.4,
+        "p95": 34.8,
+        "cv": 0.807
+      }
+    },
+    "coldFirstResponse": {
+      "baseline": {
+        "n": 7,
+        "mean": 1551.7,
+        "p50": 1365.9,
+        "p95": 1977.4,
+        "cv": 0.183
+      },
+      "previousAfter": {
+        "n": 7,
+        "mean": 1523.143,
+        "p50": 1553.7,
+        "p95": 1793.8,
+        "cv": 0.133
+      },
+      "isolationFinal": {
+        "n": 7,
+        "mean": 1978.529,
+        "p50": 1956.6,
+        "p95": 2645.8,
+        "cv": 0.266
+      }
+    },
+    "stoppedFirstResponse": {
+      "baseline": {
+        "n": 7,
+        "mean": 465.586,
+        "p50": 455.1,
+        "p95": 557.1,
+        "cv": 0.129
+      },
+      "previousAfter": {
+        "n": 7,
+        "mean": 561.871,
+        "p50": 547.4,
+        "p95": 626.2,
+        "cv": 0.085
+      },
+      "isolationFinal": {
+        "n": 7,
+        "mean": 918.1,
+        "p50": 863.4,
+        "p95": 2011.4,
+        "cv": 0.583
+      }
+    },
+    "normalCacheHits": 2,
+    "normalMessages": 174,
+    "normalStorageMarker": 1,
+    "aggregateOnlyCacheHits": 0,
+    "aggregateOnlyMessages": 174,
+    "aggregateOnlyStorageMarker": 0,
+    "privateCacheHits": 0,
+    "privateMessages": 173.66666666666666,
+    "privateStorageMarker": 0,
+    "heap": {
+      "baseline": {
+        "n": 72,
+        "heapMeanMiB": 39.1,
+        "heapMaxMiB": 43.17,
+        "backingMaxMiB": 39.29
+      },
+      "isolationFinal": {
+        "n": 72,
+        "heapMeanMiB": 35.41,
+        "heapMaxMiB": 38.58,
+        "backingMaxMiB": 39.2
+      }
+    },
+    "loadBusyMeanPct": {
+      "baseline": 47.9,
+      "previousAfter": 37.2,
+      "isolationFinal": 53.8
+    }
+  },
+  "stoppedAB": {
+    "rows": {
+      "base": {
+        "clientMs": {
+          "n": 7,
+          "mean": 732.043,
+          "p50": 751.7,
+          "p95": 1062,
+          "cv": 0.257
+        },
+        "wallMs": {
+          "n": 7,
+          "mean": 734.707,
+          "p50": 754.397,
+          "p95": 1065.345,
+          "cv": 0.257
+        },
+        "indexCoreMs": {
+          "n": 7,
+          "mean": 368.314,
+          "p50": 384.1,
+          "p95": 548.7,
+          "cv": 0.283
+        },
+        "indexLoadMs": {
+          "n": 7,
+          "mean": 512.129,
+          "p50": 513.9,
+          "p95": 761.9,
+          "cv": 0.275
+        },
+        "decompressMs": {
+          "n": 7,
+          "mean": 130.5,
+          "p50": 144.9,
+          "p95": 195.9,
+          "cv": 0.319
+        },
+        "neuralLoadMs": {
+          "n": 7,
+          "mean": 59.243,
+          "p50": 60.2,
+          "p95": 80.9,
+          "cv": 0.25
+        }
+      },
+      "after": {
+        "clientMs": {
+          "n": 7,
+          "mean": 698.829,
+          "p50": 586.1,
+          "p95": 1046.5,
+          "cv": 0.32
+        },
+        "wallMs": {
+          "n": 7,
+          "mean": 701.62,
+          "p50": 588.621,
+          "p95": 1049.546,
+          "cv": 0.319
+        },
+        "indexCoreMs": {
+          "n": 7,
+          "mean": 344.1,
+          "p50": 302.9,
+          "p95": 512.3,
+          "cv": 0.313
+        },
+        "indexLoadMs": {
+          "n": 7,
+          "mean": 479.986,
+          "p50": 430.4,
+          "p95": 716.9,
+          "cv": 0.3
+        },
+        "decompressMs": {
+          "n": 7,
+          "mean": 123.314,
+          "p50": 117.3,
+          "p95": 193.4,
+          "cv": 0.293
+        },
+        "neuralLoadMs": {
+          "n": 7,
+          "mean": 62.5,
+          "p50": 59,
+          "p95": 105.3,
+          "cv": 0.42
+        }
+      }
+    },
+    "pairedAfterMinusBaseClientMs": [
+      -298.7,
+      -307.4,
+      88.8,
+      157.1,
+      -224.6,
+      54.8,
+      297.5
+    ],
+    "pairedAfterMinusBaseIndexCoreMs": [
+      -164.9,
+      -199,
+      65,
+      120.9,
+      -86.5,
+      -11.9,
+      106.9
+    ],
+    "afterFasterRuns": 3,
+    "afterSlowerRuns": 4
+  },
+  "keydownGhost": {
+    "chromium": {
+      "browserVersion": "161.0.8219.4",
+      "trials": 30,
+      "stats": {
+        "n": 30,
+        "meanMs": 18.269978841145832,
+        "p50Ms": 16.39990234375,
+        "p95Ms": 42.800048828125,
+        "minMs": 11.300048828125,
+        "maxMs": 45.199951171875,
+        "stdevMs": 8.195390880445604,
+        "cv": 0.4485714489164464
+      },
+      "definition": "trusted keydown timestamp -> first requestAnimationFrame with visible inline Ghost and matching secure-renderer paint revision (not compositor presentation)"
+    },
+    "firefox": {
+      "browserVersion": "162.0.1",
+      "trials": 20,
+      "stats": {
+        "n": 20,
+        "meanMs": 33,
+        "p50Ms": 32,
+        "p95Ms": 50,
+        "minMs": 24,
+        "maxMs": 51,
+        "stdevMs": 7.71874001171312,
+        "cv": 0.23390121247615514
+      },
+      "definition": "trusted keydown timestamp -> first requestAnimationFrame with visible inline Ghost and matching secure-renderer paint revision (not compositor presentation)"
+    }
+  }
+}

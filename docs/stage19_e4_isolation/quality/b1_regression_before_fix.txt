@@ -1,0 +1,8 @@
+AssertionError [ERR_ASSERTION]: curator regression: private ко+сформировать must not mutate ordinary lazy structures | prefix2ru: before={"state":"map","ref":7,"size":1,"entries":[["ко",[47,48,56,98,150,161,162,199,201,236,335,360,367,368,374,384,386,573,600,642,709,732,768,799,860,893,923,933,1058,1216,1307,1353,1374,1379,1411,1502,1562,1590,1603,1849,1998,2006,2028,2123,2192,2226,2229,2303,23 after={"state":"null","ref":0}; ruIso: before={"ref":8,"start":5,"count":38000,"modelIsNeuralLm":true, …[truncated]
+    at assertSnapshotEqual (C:\Users\Aynar\OneDrive\Рабочий стол\t9-stage19-e4-isolation\tests\test_background_private_isolation.js:239:10)
+    at main (C:\Users\Aynar\OneDrive\Рабочий стол\t9-stage19-e4-isolation\tests\test_background_private_isolation.js:263:3) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: undefined,
+  expected: undefined,
+  operator: 'fail',

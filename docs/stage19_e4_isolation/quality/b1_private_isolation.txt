@@ -1,0 +1,9 @@
+- E4 lazy structures isolated for private senders (prefixes/iso/canonical/close)
+✓ empty overrides private -> close -> normal cache miss
+✓ all private request handlers preserve normal neural/morphology/cache state
+✓ restoration on private query failure
+✓ private tab scopes and late close/reopen do not retain exclusions
+✓ tab-less privacy and no private text in storage writes
+✓ process restart restores no private context
+✓ split private worker without per-tab flag bypasses caches and lazy structures
+✓ no-original-words mode also bypasses lexical query context caches and lazy structures

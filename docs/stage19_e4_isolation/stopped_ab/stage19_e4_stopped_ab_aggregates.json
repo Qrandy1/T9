@@ -1,0 +1,366 @@
+{
+  "schema": "t9-stage19-e4-stopped-ab-aggregates/v1",
+  "evidenceClass": "real-chromium-extension",
+  "rows": [
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "base",
+      "metric": "clientMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "base",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 732.0428571190153,
+      "p50": 751.6999999284744,
+      "p95": 1062,
+      "min": 497.2999999523163,
+      "max": 1062,
+      "stdev": 188.44616259076057,
+      "cv": 0.25742504111357384
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "base",
+      "metric": "wallMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "base",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 734.7073285714292,
+      "p50": 754.3965000000026,
+      "p95": 1065.3449,
+      "min": 498.8649000000005,
+      "max": 1065.3449,
+      "stdev": 188.90978368192688,
+      "cv": 0.2571224980826645
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "base",
+      "metric": "engineMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "base",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 2.6857143129621233,
+      "p50": 2.4000000953674316,
+      "p95": 3.700000047683716,
+      "min": 2,
+      "max": 3.700000047683716,
+      "stdev": 0.7244045223685432,
+      "cv": 0.26972508537945883
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "base",
+      "metric": "indexCoreMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "base",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 368.3142857381276,
+      "p50": 384.10000002384186,
+      "p95": 548.7000000476837,
+      "min": 237.89999997615814,
+      "max": 548.7000000476837,
+      "stdev": 104.33213676932753,
+      "cv": 0.2832693186479005
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "base",
+      "metric": "indexLoadMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "base",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 512.1285714421954,
+      "p50": 513.9000000953674,
+      "p95": 761.8999999761581,
+      "min": 338.6999999284744,
+      "max": 761.8999999761581,
+      "stdev": 140.7473589328774,
+      "cv": 0.27482817163768364
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "base",
+      "metric": "decompressMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "base",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 130.5,
+      "p50": 144.90000009536743,
+      "p95": 195.89999997615814,
+      "min": 87.5,
+      "max": 195.89999997615814,
+      "stdev": 41.671333071504804,
+      "cv": 0.3193205599349027
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "base",
+      "metric": "neuralLoadMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "base",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 59.242857166699004,
+      "p50": 60.200000047683716,
+      "p95": 80.89999997615814,
+      "min": 43.300000071525574,
+      "max": 80.89999997615814,
+      "stdev": 14.806176286782387,
+      "cv": 0.24992339996567697
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "base",
+      "metric": "ngramsLoadMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "base",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 12.671428561210632,
+      "p50": 10.699999928474426,
+      "p95": 18.899999976158142,
+      "min": 9,
+      "max": 18.899999976158142,
+      "stdev": 3.957993691670543,
+      "cv": 0.3123557594592472
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "base",
+      "metric": "symSpellCpuMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "base",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 23.02857141835349,
+      "p50": 21.799999952316284,
+      "p95": 34,
+      "min": 14.900000095367432,
+      "max": 34,
+      "stdev": 6.8733093223917265,
+      "cv": 0.2984687672338104
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "base",
+      "metric": "symSpellWallMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "base",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 29.32857138769967,
+      "p50": 26.59999990463257,
+      "p95": 39.59999990463257,
+      "min": 23.200000047683716,
+      "max": 39.59999990463257,
+      "stdev": 6.180537785708479,
+      "cv": 0.21073436220287842
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "after",
+      "metric": "clientMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "after",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 698.8285714047296,
+      "p50": 586.1000000238419,
+      "p95": 1046.5,
+      "min": 455,
+      "max": 1046.5,
+      "stdev": 223.54009869080122,
+      "cv": 0.31987830469131895
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "after",
+      "metric": "wallMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "after",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 701.6198285714293,
+      "p50": 588.6206999999995,
+      "p95": 1049.5458000000071,
+      "min": 457.0044999999991,
+      "max": 1049.5458000000071,
+      "stdev": 223.8680433206435,
+      "cv": 0.3190731421836553
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "after",
+      "metric": "engineMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "after",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 2.5571428537368774,
+      "p50": 2.1999999284744263,
+      "p95": 4.300000071525574,
+      "min": 1.399999976158142,
+      "max": 4.300000071525574,
+      "stdev": 1.1428869275202582,
+      "cv": 0.44693902253059575
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "after",
+      "metric": "indexCoreMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "after",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 344.0999999727522,
+      "p50": 302.89999997615814,
+      "p95": 512.2999999523163,
+      "min": 212.09999990463257,
+      "max": 512.2999999523163,
+      "stdev": 107.62539972785254,
+      "cv": 0.3127736115558702
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "after",
+      "metric": "indexLoadMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "after",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 479.9857142993382,
+      "p50": 430.39999997615814,
+      "p95": 716.9000000953674,
+      "min": 321.39999997615814,
+      "max": 716.9000000953674,
+      "stdev": 144.16381229264996,
+      "cv": 0.30035021459564454
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "after",
+      "metric": "decompressMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "after",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 123.31428573812757,
+      "p50": 117.29999995231628,
+      "p95": 193.40000009536743,
+      "min": 87.5,
+      "max": 193.40000009536743,
+      "stdev": 36.15708456454814,
+      "cv": 0.2932108339931675
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "after",
+      "metric": "neuralLoadMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "after",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 62.4999999829701,
+      "p50": 59,
+      "p95": 105.29999995231628,
+      "min": 36.699999928474426,
+      "max": 105.29999995231628,
+      "stdev": 26.24150655759599,
+      "cv": 0.41986410503593974
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "after",
+      "metric": "ngramsLoadMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "after",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 13.871428557804652,
+      "p50": 15.100000023841858,
+      "p95": 19.600000023841858,
+      "min": 8.5,
+      "max": 19.600000023841858,
+      "stdev": 4.79607978005459,
+      "cv": 0.3457524046689562
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "after",
+      "metric": "symSpellCpuMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "after",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 23.114285707473755,
+      "p50": 19.300000071525574,
+      "p95": 41.50000011920929,
+      "min": 13.700000047683716,
+      "max": 41.50000011920929,
+      "stdev": 10.113263358642142,
+      "cv": 0.4375330255337342
+    },
+    {
+      "scenario": "stopped_worker_ab",
+      "arm": "after",
+      "metric": "symSpellWallMs",
+      "unit": "ms",
+      "tags": {
+        "arm": "after",
+        "order": "alternating"
+      },
+      "n": 7,
+      "mean": 30.614285707473755,
+      "p50": 26.100000023841858,
+      "p95": 52.60000002384186,
+      "min": 19.59999990463257,
+      "max": 52.60000002384186,
+      "stdev": 12.611030697977982,
+      "cv": 0.41193287403401013
+    }
+  ]
+}
