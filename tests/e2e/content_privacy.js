@@ -450,4 +450,5 @@ async function main() {
     await fs.rm(dir,{recursive:true,force:true}); await fs.rm(profile,{recursive:true,force:true});
   }
 }
-main().catch(error=>{console.error(error);process.exitCode=1;});
+if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={installHostProbe,serverFixture,MARKER,PREFIX,TAIL,HOST_ID};
