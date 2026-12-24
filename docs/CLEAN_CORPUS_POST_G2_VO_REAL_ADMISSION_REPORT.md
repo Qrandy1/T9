@@ -19,6 +19,49 @@ RAM и диск не нагружались. Production, веса, старые 
   получения данных (пишет новый JSON в указанный приватный файл; production
   baseline не загружает).
 
+## Mixed G2 contract (mixed-approved-clean-corpus-v1 / t9-mixed-g2-v1)
+
+Продолжение от `1c07d0f3ab51325c7dbd8ec5d0c6bd3bc94b396d`; новый режим добавлен
+явно, без переименования UNPC и без подделки старого receipt (контракт
+`research/training/G2_TO_G4_CONTRACT.md` из `0b8ce9b`).
+
+- Top-level `process_receipt.json` обязан иметь ровно 15 полей mix-контракта:
+  `mode="mixed-approved-clean-corpus-v1"`, `policy={"version":"t9-mixed-g2-v1",
+  "boundary":"token_runs_preserve_gap","normalization":"NFC_lowercase_fold_yo",
+  "real_product_decontamination":false}`, `manifest_sha256`, `scope_sha256`,
+  `admission_receipt_sha256`, `train/validation` SHA-256 и размеры, точные
+  `counts`, `sources`, `config` (`train_cap_per_language`, `validation_percent`,
+  `seed`), `dedup_work`; старые поля `pilot_admission_sha256`/`intake_sha256`
+  к mixed не применяются.
+- `sources` — минимум два источника и минимум две разные `source_family` из
+  таксономии `tatoeba_cc0`, `tatoeba_attributed_originals`, `common_voice_ru`,
+  `oasst2`, `unpc`; у каждого ровно 8 полей. `revision` сохраняется как есть:
+  точные **40-hex** (например OASST2
+  `179dd21fc55192153d94adb0e0ce8f69e222bf75`) или **64-hex** без подмены
+  artifact SHA; `artifact_sha256` — отдельный непустой уникальный список
+  64-hex; сохраняются `admission_receipt_sha256`,
+  `license_evidence_sha256`, per-source `train`/`validation` records, groups и
+  lexical counts. Суммы records/lexical сходятся с общими `counts`, но сумма
+  per-source `groups` может быть больше глобального `counts.groups`, если
+  глобальная семья объединяет источники; оба значения проверяются отдельно.
+- Mixed train и validation строки проверяются bounded streaming по контракту
+  (ровно 10 полей, canonical JSON, source/revision из `sources`,
+  `source_sha256` из `artifact_sha256`, tokens/token_runs, family counts).
+  Validation для mixed читается только как admission-аудит этого receipt и
+  **никогда не используется для vocab/частот/VO**; для legacy-режимов
+  validation по-прежнему только хэшируется.
+- Для mixed один общий выбор bi/tri на `mixed train` (с `vo_adapter` pinned
+  OpenCorpora train-only) строит оба профиля: `without_vo` и `with_vo`.
+  Выбранные bi/tri rows (ключи, followers, веса) одинаковы byte-for-byte в
+  декодированном виде; на fixture с совпадающим словарём совпадают и сырые
+  `words`/bi/tri-секции T9NG. Новый VO-блок — только RU, EN остаётся пустым.
+  Корневой receipt сохраняет исходные `sources` (40/64-hex revisions,
+  artifacts, admission/license, per-source groups), mixed policy/config,
+  `mixed_contract` с `bi_tri_rows_identical=true` и chain на оба профиля.
+  Для mixed owner scope дополнительно содержит `policy_version`,
+  `admission_receipt_sha256`, `source_ids` и `source_families`; decision для
+  реального mixed — `owner-approved-clean-ru-pos-vo-mixed-g2`.
+
 ### Admission gates
 
 - **Exact G2 receipt**: `process_receipt.json` читается bounded safe I/O,
@@ -92,6 +135,10 @@ RAM и диск не нагружались. Production, веса, старые 
 
 ## Команды после получения реального G2
 
+Для mixed G2 (`mixed-approved-clean-corpus-v1`) команда та же — явный флаг
+режима не нужен, режим проверяется по exact receipt. Для synthetic mixed
+fixture нужен явный `--synthetic-integration` (никогда не real admission).
+
 Точная команда одного запуска (после проверки G2 и подготовки отдельного
 owner scope; пути приватные, вне Git):
 
@@ -163,14 +210,86 @@ decoder, считает candidate-only Predict/KSR диагностику и я�
 `production_baseline_loaded=false`, `production_quality_claim=false`.
 Это не полный production Predict/KSR и не сравнение с production baseline.
 
+Для **mixed** owner scope (mode `mixed-approved-clean-corpus-v1`, policy
+`t9-mixed-g2-v1`) используется отдельный набор полей вместо legacy
+`pilot_admission_sha256`/`intake_sha256`:
+
+```json
+{
+  "schema_version": 1,
+  "decision": "owner-approved-clean-ru-pos-vo-mixed-g2",
+  "admission_kind": "real",
+  "mode": "mixed-approved-clean-corpus-v1",
+  "policy_version": "t9-mixed-g2-v1",
+  "g2_receipt_sha256": "<sha256 process_receipt.json>",
+  "g2_receipt_bytes": 0,
+  "train_sha256": "<G2 train_sha256>",
+  "train_bytes": 0,
+  "validation_sha256": "<G2 validation_sha256>",
+  "validation_bytes": 0,
+  "manifest_sha256": "<G2 manifest_sha256>",
+  "g2_scope_sha256": "<G2 scope_sha256>",
+  "admission_receipt_sha256": "<G2 admission_receipt_sha256>",
+  "sources_sha256": "<sha256 canonical receipt.sources>",
+  "config_sha256": "<sha256 canonical receipt.config>",
+  "source_ids": ["<sorted source_id>"],
+  "source_families": ["<sorted source_family>"],
+  "pos_dependency": {
+    "id": "pinned-opencorpora-ru-pos-v1",
+    "package": "pymorphy3-dicts-ru",
+    "version": "2.4.417150.4580142",
+    "data_license": "CC BY-SA 3.0",
+    "data_manifest_sha256": "5ae8f72ce43cec5f37754b96d2a8658f8aa2cdd040f679f6fa5c1f9e30481cf6",
+    "code_package": "pymorphy3",
+    "code_version": "2.0.6",
+    "code_license": "MIT"
+  },
+  "allowed_scope": ["ru_pos_vo_train_only"],
+  "denied_scope": ["distribution", "g4_training", "legacy_vo_reuse", "model_training", "morphology_export", "production_replacement", "validation_counts"],
+  "approved_at_utc": "2026-12-24T00:00:00Z"
+}
+```
+
+`pos_dependency` и `source_ids`/`source_families` проверяются против exact
+receipt/sources; `sources_sha256` пинит все оригинальные `sources` (включая
+40/64-hex revisions, artifact/admission/license hashes и per-source family
+counts). Для синтетического mixed fixture используется
+`admission_kind="synthetic-integration"` и
+`decision="synthetic-integration-only-not-real"` только с флагом
+`--synthetic-integration`; такой результат никогда не получает
+`real_admission=true`.
+
+### Минимальный handoff локальному Доту
+
+1. Не переименовывать mixed в UNPC и не пересобирать/не подменять старый
+   receipt: передать ровно три файла G2 вне Git checkout
+   (`train.jsonl`, `validation.jsonl`, `process_receipt.json`) с exact
+   mixed-полями. В `sources` сохранить реальные 40-hex (OASST2
+   `179dd21fc55192153d94adb0e0ce8f69e222bf75`) или 64-hex revision как есть,
+   отдельные 64-hex `artifact_sha256`, `admission_receipt_sha256`,
+   `license_evidence_sha256` и per-source train/validation records/groups.
+2. Отдельно утвердить owner scope на exact receipt + pinned POS (шаблон выше),
+   вычислить SHA-256 его канонических байтов и выполнить `python -B
+   post_g2_vo.py run ...` с `--owner-scope` и `--owner-scope-sha256` в новый
+   приватный output.
+3. Передать/сохранить `post_g2_receipt.json` (корневой receipt с
+   `mode=mixed-approved-clean-corpus-v1`, `policy_version=t9-mixed-g2-v1`,
+   `real_admission=true`, `mixed_contract.bi_tri_rows_identical=true` и
+   original `g2.sources`), его SHA-256 и пути `without_vo/` / `with_vo/`.
+   Production/обучение/дистрибуция остаются запрещены.
+4. После получения реального mixed G2 выполнить две команды `eval-dev` выше
+   для `without_vo` и `with_vo` на одобренной машине с Node; отчёты хранить
+   вне Git.
+
 ## Проверки (только synthetic, без тяжёлых замеров)
 
-- `python -B research/clean-corpus-native/test_post_g2_vo.py -v` — 4 теста:
-  synthetic integration с обоими профилями, JS parser/decoder и replay;
-  отказы (synthetic-as-real, unknown mode, scope pin/separate, train/validation
-  tamper, noncanonical receipt, old morphology, source/config, old VO refusal);
-  проверка real-shape admission на временном unit fixture без выдачи
-  real-кандидата; `eval-dev` на фиктивных DEV-кейсах.
+- `python -B research/clean-corpus-native/test_post_g2_vo.py -v` — 6 тестов:
+  mixed-contract fixture с двумя источниками (`oasst2` 40-hex revision и
+  `unpc` 64-hex), общей глобальной семьёй (per-source groups > global),
+  shared bi/tri выборкой, byte-identical bi/tri, JS parser/decoder и replay;
+  отрицательные подмены source/revision/artifact/family/groups/mode/receipt/
+  scope/морфологии; legacy synthetic integration; real-shape admission без
+  выдачи real-кандидата; `eval-dev` на фиктивных DEV-кейсах.
 - Старый code map не изменён: `post_g2_vo.py` и `test_post_g2_vo.py` —
   новые файлы; существующие `intake.py`, `process.py`, `ngrams.py`,
   `vo_adapter.py`, `run_native.py`, `tatoeba_pilot.py`, `large_pilot.py`,

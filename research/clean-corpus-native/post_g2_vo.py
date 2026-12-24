@@ -19,12 +19,15 @@ from __future__ import annotations
 
 import argparse
 import collections
+import copy
 from datetime import datetime
 import gzip
 import hashlib
 import io
 import json
+import math
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -42,12 +45,19 @@ SCHEMA_VERSION = 1
 STAGE = "post-G2-VO"
 ADAPTER_ID = "clean-post-g2-ru-vo-v1"
 REAL_SCOPE_DECISION = "owner-approved-clean-ru-pos-vo-post-g2"
+MIXED_SCOPE_DECISION = "owner-approved-clean-ru-pos-vo-mixed-g2"
 SYNTHETIC_SCOPE_DECISION = "synthetic-integration-only-not-real"
 SYNTHETIC_MODE = "synthetic"
+MIXED_MODE = "mixed-approved-clean-corpus-v1"
+MIXED_POLICY_VERSION = "t9-mixed-g2-v1"
+MIXED_SOURCE_FAMILIES = frozenset((
+    "tatoeba_cc0", "tatoeba_attributed_originals", "common_voice_ru", "oasst2", "unpc",
+))
 REAL_MODES = (
     "real-unpc-large-pilot",
     "real-tatoeba-common-voice-diagnostic",
     "real-tatoeba-pilot",
+    MIXED_MODE,
 )
 ALLOWED_REAL_SOURCES = frozenset((
     "opus-unpc-v1.0-en-ru-raw-xces",
@@ -73,11 +83,43 @@ SCOPE_FIELDS = (
     "sources_sha256", "config_sha256", "source_ids", "pos_dependency",
     "allowed_scope", "denied_scope", "approved_at_utc",
 )
+MIXED_SCOPE_FIELDS = (
+    "schema_version", "decision", "admission_kind", "mode", "policy_version",
+    "g2_receipt_sha256", "g2_receipt_bytes",
+    "train_sha256", "train_bytes", "validation_sha256", "validation_bytes",
+    "manifest_sha256", "g2_scope_sha256", "admission_receipt_sha256",
+    "sources_sha256", "config_sha256", "source_ids", "source_families",
+    "pos_dependency", "allowed_scope", "denied_scope", "approved_at_utc",
+)
+MIXED_RECEIPT_FIELDS = {
+    "schema_version", "stage", "mode", "manifest_sha256", "scope_sha256",
+    "admission_receipt_sha256", "train_sha256", "validation_sha256",
+    "train_bytes", "validation_bytes", "counts", "sources", "config",
+    "policy", "dedup_work",
+}
+MIXED_SOURCE_FIELDS = {
+    "source_id", "revision", "source_family", "admission_receipt_sha256",
+    "license_evidence_sha256", "artifact_sha256", "train", "validation",
+}
+MIXED_ROW_FIELDS = {
+    "source_id", "revision", "doc_id", "declared_family_id", "family_id",
+    "lang", "source_sha256", "tokens", "token_runs", "split",
+}
+MIXED_CONFIG_FIELDS = {"train_cap_per_language", "validation_percent", "seed"}
+MIXED_POLICY = {
+    "version": MIXED_POLICY_VERSION,
+    "boundary": "token_runs_preserve_gap",
+    "normalization": "NFC_lowercase_fold_yo",
+    "real_product_decontamination": False,
+}
 MAX_RECEIPT = 4 * 1024 * 1024
 MAX_SCOPE = 2 * 1024 * 1024
 MAX_T9NG_RAW = 64 * 1024 * 1024
 UTC_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z", re.ASCII)
 SOURCE_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z", re.ASCII)
+ROW_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}\Z", re.ASCII)
+REVISION_RE = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z", re.ASCII)
+SHA_RE_64 = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
 ARTIFACTS = ("ru_dict.txt.gz", "en_dict.txt.gz", "observed_forms.tsv",
              "raw_bigrams.tsv", "raw_trigrams.tsv")
 
@@ -96,7 +138,11 @@ def sha(data):
 
 
 def _valid_sha(value):
-    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+    return isinstance(value, str) and SHA_RE_64.fullmatch(value) is not None
+
+
+def _valid_nonzero_sha(value):
+    return _valid_sha(value) and value != "0" * 64
 
 
 def _nonneg_int(value):
@@ -133,12 +179,12 @@ def _dependency_scope_view(dependency):
 
 def _identity(admission_kind, mode):
     if admission_kind == "synthetic-integration":
-        require(mode == SYNTHETIC_MODE,
-                "explicit synthetic integration requires a synthetic G2 receipt")
+        require(mode in (SYNTHETIC_MODE, MIXED_MODE),
+                "explicit synthetic integration requires a synthetic or mixed-contract G2 receipt")
         return SYNTHETIC_SCOPE_DECISION
     require(admission_kind == "real", "unknown admission kind")
     require(mode in REAL_MODES, "unknown or unadmitted real G2 mode")
-    return REAL_SCOPE_DECISION
+    return MIXED_SCOPE_DECISION if mode == MIXED_MODE else REAL_SCOPE_DECISION
 
 
 def _validate_sources_and_config(receipt, admission_kind, mode):
@@ -243,12 +289,233 @@ def _validate_sources_and_config(receipt, admission_kind, mode):
     return sorted(ids), sha(g3.canonical_json(sources)), sha(g3.canonical_json(config))
 
 
+def _mixed_counts_obj(obj, where):
+    require(type(obj) is dict and set(obj) == {"records", "groups", "lexical_tokens"},
+            "invalid mixed counts object: " + where)
+    require(_nonneg_int(obj["records"]) and _nonneg_int(obj["groups"]) and
+            obj["groups"] <= obj["records"], "invalid mixed record/group counts: " + where)
+    lex = obj["lexical_tokens"]
+    require(type(lex) is dict and set(lex) == {"ru", "en", "total"} and
+            all(_nonneg_int(lex[k]) for k in ("ru", "en", "total")) and
+            lex["ru"] + lex["en"] == lex["total"],
+            "invalid mixed lexical counts: " + where)
+    return {"records": obj["records"], "groups": obj["groups"],
+            "lexical_tokens": {k: lex[k] for k in ("ru", "en", "total")}}
+
+
+def _validate_mixed_sources(receipt, admission_kind):
+    sources = receipt.get("sources")
+    require(type(sources) is list and len(sources) >= 2,
+            "mixed receipt requires at least two sources")
+    source_map, ids, families = {}, set(), set()
+    totals = {split: {"records": 0, "lexical_tokens": {"ru": 0, "en": 0, "total": 0}}
+              for split in ("train", "validation")}
+    for source in sources:
+        require(type(source) is dict and set(source) == MIXED_SOURCE_FIELDS,
+                "mixed source fields mismatch")
+        sid, rev, family = source.get("source_id"), source.get("revision"), source.get("source_family")
+        require(isinstance(sid, str) and 1 <= len(sid) <= 128 and
+                not any(ord(c) < 32 or ord(c) == 127 for c in sid),
+                "invalid mixed source_id")
+        require(isinstance(rev, str) and REVISION_RE.fullmatch(rev) is not None and
+                rev != "0" * len(rev),
+                "mixed source revision must be exact 40 or 64 lowercase hex")
+        require(family in MIXED_SOURCE_FAMILIES, "unknown mixed source_family")
+        require(_valid_nonzero_sha(source.get("admission_receipt_sha256")) and
+                _valid_nonzero_sha(source.get("license_evidence_sha256")),
+                "mixed source admission/license evidence hash invalid")
+        artifacts = source.get("artifact_sha256")
+        require(type(artifacts) is list and bool(artifacts) and
+                all(_valid_nonzero_sha(a) for a in artifacts) and
+                len(set(artifacts)) == len(artifacts),
+                "mixed source artifact_sha256 invalid")
+        key = (sid, rev)
+        require(key not in source_map, "duplicate mixed source/revision")
+        for split in ("train", "validation"):
+            stats = _mixed_counts_obj(source.get(split), "source " + split)
+            totals[split]["records"] += stats["records"]
+            for lang in ("ru", "en", "total"):
+                totals[split]["lexical_tokens"][lang] += stats["lexical_tokens"][lang]
+        source_map[key] = (family, set(artifacts), source)
+        ids.add(sid)
+        families.add(family)
+    require(len(families) >= 2, "mixed receipt requires at least two source families")
+    if admission_kind == "synthetic-integration":
+        require(all(sid.startswith("synthetic") for sid in ids),
+                "synthetic mixed integration sources must be synthetic-named")
+    else:
+        require(not any(sid.startswith("synthetic") for sid in ids),
+                "real mixed source_id cannot be synthetic-named")
+    counts = receipt["counts"]
+    for split in ("train", "validation"):
+        declared = _mixed_counts_obj(counts.get(split), "counts " + split)
+        require(totals[split]["records"] == declared["records"] and
+                totals[split]["lexical_tokens"] == declared["lexical_tokens"],
+                "mixed per-source sums disagree with counts: " + split)
+    return source_map, sorted(ids), sorted(families)
+
+
+def _audit_mixed_split(g2_dir, split, receipt, source_map):
+    path = g2_dir / (split + ".jsonl")
+    expected_bytes, expected_sha = receipt[split + "_bytes"], receipt[split + "_sha256"]
+    h, byte_count, row_count = hashlib.sha256(), 0, 0
+    source_records = {
+        key: {"records": 0, "lexical_tokens": {"ru": 0, "en": 0, "total": 0}}
+        for key in source_map
+    }
+    with tempfile.TemporaryDirectory(prefix=".post-g2-mixed-audit-") as td:
+        audit = sqlite3.connect(Path(td) / "audit.sqlite")
+        try:
+            audit.execute("PRAGMA journal_mode=DELETE")
+            audit.execute("PRAGMA temp_store=FILE")
+            audit.execute("PRAGMA cache_size=-8192")
+            audit.execute("CREATE TABLE global_family(family_id TEXT PRIMARY KEY) WITHOUT ROWID")
+            audit.execute("CREATE TABLE source_family(source_id TEXT NOT NULL, revision TEXT NOT NULL, "
+                          "family_id TEXT NOT NULL, PRIMARY KEY(source_id, revision, family_id)) WITHOUT ROWID")
+            pending_global, pending_source = [], []
+
+            def flush():
+                if pending_global:
+                    audit.executemany("INSERT OR IGNORE INTO global_family VALUES(?)",
+                                      ((x,) for x in pending_global))
+                    audit.executemany("INSERT OR IGNORE INTO source_family VALUES(?,?,?)",
+                                      pending_source)
+                    pending_global.clear()
+                    pending_source.clear()
+                audit.commit()
+
+            with i.safe_input(path) as handle:
+                while True:
+                    line = handle.readline(g3.MAX_LINE + 1)
+                    if not line:
+                        break
+                    require(len(line) <= g3.MAX_LINE and line.endswith(b"\n"),
+                            "invalid mixed row line")
+                    h.update(line)
+                    byte_count += len(line)
+                    require(byte_count <= expected_bytes, "mixed split exceeds declared bytes")
+                    row = g3.strict_json(line)
+                    require(g3.canonical_json(row) == line,
+                            "mixed row must be canonical JSON")
+                    require(type(row) is dict and set(row) == MIXED_ROW_FIELDS,
+                            "mixed row fields mismatch")
+                    require(row.get("split") == split, "mixed row split mismatch")
+                    sid, rev = row.get("source_id"), row.get("revision")
+                    key = (sid, rev)
+                    require(key in source_map, "unknown mixed source/revision in row")
+                    family, artifacts, _ = source_map[key]
+                    source_sha = row.get("source_sha256")
+                    require(_valid_nonzero_sha(source_sha) and source_sha in artifacts,
+                            "mixed row source_sha256 is not in admitted artifact_sha256")
+                    for field in ("doc_id", "declared_family_id", "family_id"):
+                        require(isinstance(row.get(field), str) and
+                                ROW_ID_RE.fullmatch(row[field]) is not None,
+                                "invalid mixed row " + field)
+                    require(row.get("lang") in g3.LANGS, "invalid mixed row lang")
+                    tokens, runs = row.get("tokens"), row.get("token_runs")
+                    require(type(tokens) is list and tokens and type(runs) is list and runs and
+                            all(type(run) is list and bool(run) and
+                                all(isinstance(tok, str) for tok in run) for run in runs),
+                            "invalid mixed row tokens/token_runs")
+                    require([tok for run in runs for tok in run] == tokens,
+                            "mixed row token_runs do not flatten to tokens")
+                    lexical = source_records[key]["lexical_tokens"]
+                    for token in tokens:
+                        lang = g3.word_lang(token)
+                        lexical[lang] += 1
+                        lexical["total"] += 1
+                    source_records[key]["records"] += 1
+                    pending_global.append(row["family_id"])
+                    pending_source.append((sid, rev, row["family_id"]))
+                    row_count += 1
+                    if len(pending_global) >= 4096:
+                        flush()
+            flush()
+            global_groups = audit.execute(
+                "SELECT COUNT(*) FROM global_family").fetchone()[0]
+            per_source_groups = {
+                key: audit.execute(
+                    "SELECT COUNT(*) FROM source_family WHERE source_id=? AND revision=?",
+                    (key[0], key[1])).fetchone()[0]
+                for key in source_map
+            }
+        finally:
+            audit.close()
+    require(row_count == receipt["counts"][split]["records"],
+            "mixed split row count mismatch")
+    require(global_groups == receipt["counts"][split]["groups"],
+            "mixed global family count mismatch")
+    require(byte_count == expected_bytes and h.hexdigest() == expected_sha,
+            "mixed split SHA-256/size mismatch")
+    total = {"records": 0, "lexical_tokens": {"ru": 0, "en": 0, "total": 0}}
+    for key, stats in source_records.items():
+        source = source_map[key][2][split]
+        require(stats["records"] == source["records"] and
+                stats["lexical_tokens"] == source["lexical_tokens"] and
+                per_source_groups[key] == source["groups"],
+                "mixed per-source train/validation counts/groups mismatch")
+        total["records"] += stats["records"]
+        for lang in ("ru", "en", "total"):
+            total["lexical_tokens"][lang] += stats["lexical_tokens"][lang]
+    require(total["records"] == receipt["counts"][split]["records"] and
+            total["lexical_tokens"] == receipt["counts"][split]["lexical_tokens"],
+            "mixed source sums disagree with global counts")
+    return total, global_groups
+
+
+def _validate_mixed_receipt(g2_dir, receipt, raw, admission_kind):
+    require(set(receipt) == MIXED_RECEIPT_FIELDS, "mixed receipt must have exactly 15 fields")
+    require(type(receipt["schema_version"]) is int and receipt["schema_version"] == 1 and
+            receipt["stage"] == "G2" and receipt["mode"] == MIXED_MODE,
+            "invalid mixed G2 receipt header")
+    for field in ("manifest_sha256", "scope_sha256", "admission_receipt_sha256",
+                  "train_sha256", "validation_sha256"):
+        require(_valid_nonzero_sha(receipt.get(field)), "invalid mixed " + field)
+    for field in ("train_bytes", "validation_bytes"):
+        require(_positive_int(receipt.get(field)), "invalid mixed " + field)
+    require(receipt.get("policy") == MIXED_POLICY,
+            "mixed policy must be exactly " + MIXED_POLICY_VERSION)
+    require(type(receipt.get("dedup_work")) is dict, "mixed dedup_work must be an object")
+    counts = receipt.get("counts")
+    require(type(counts) is dict and set(counts) == {"train", "validation"},
+            "mixed counts shape mismatch")
+    for split in ("train", "validation"):
+        _mixed_counts_obj(counts[split], "counts " + split)
+        require(counts[split]["records"] > 0 and
+                counts[split]["lexical_tokens"]["total"] > 0,
+                "empty mixed " + split + " split")
+    config = receipt.get("config")
+    require(type(config) is dict and set(config) == MIXED_CONFIG_FIELDS,
+            "mixed config fields mismatch")
+    caps = config.get("train_cap_per_language")
+    require(type(caps) is dict and set(caps) == {"ru", "en"} and
+            all(v is None or _positive_int(v) for v in caps.values()),
+            "invalid mixed train_cap_per_language")
+    require(type(config.get("validation_percent")) is int and
+            1 <= config["validation_percent"] <= 99, "invalid mixed validation_percent")
+    require(_nonneg_int(config.get("seed")), "invalid mixed seed")
+    source_map, source_ids, source_families = _validate_mixed_sources(
+        receipt, admission_kind)
+    for split in ("train", "validation"):
+        _audit_mixed_split(g2_dir, split, receipt, source_map)
+    train_lexical = receipt["counts"]["train"]["lexical_tokens"]
+    for lang in ("ru", "en"):
+        cap = caps[lang]
+        if cap is not None:
+            require(train_lexical[lang] <= cap,
+                    "mixed train lexical tokens exceed configured cap")
+    return source_ids, source_families, sha(g3.canonical_json(receipt["sources"])), \
+        sha(g3.canonical_json(receipt["config"]))
+
+
 def _validate_scope(scope, scope_raw, scope_pin, admission_kind, mode,
                     receipt, receipt_raw, dependency):
     require(_valid_sha(scope_pin), "invalid owner scope SHA-256 pin")
     require(sha(scope_raw) == scope_pin, "owner scope SHA-256 pin mismatch")
     require(type(scope) is dict, "owner scope must be an object")
-    require(set(scope) == set(SCOPE_FIELDS), "owner scope fields mismatch")
+    mixed = mode == MIXED_MODE
+    expected_fields = MIXED_SCOPE_FIELDS if mixed else SCOPE_FIELDS
+    require(set(scope) == set(expected_fields), "owner scope fields mismatch")
     require(type(scope["schema_version"]) is int and scope["schema_version"] == SCHEMA_VERSION,
             "unsupported owner scope schema_version")
     require(scope["decision"] == _identity(admission_kind, mode),
@@ -269,12 +536,10 @@ def _validate_scope(scope, scope_raw, scope_pin, admission_kind, mode,
             "owner scope POS dependency pin mismatch")
     require(type(scope["source_ids"]) is list and
             scope["source_ids"] == sorted(set(scope["source_ids"])) and
-            all(isinstance(x, str) and SOURCE_ID_RE.fullmatch(x) for x in scope["source_ids"]),
+            all(isinstance(x, str) and 1 <= len(x) <= 128 and
+                not any(ord(c) < 32 or ord(c) == 127 for c in x)
+                for x in scope["source_ids"]),
             "invalid owner scope source_ids")
-    for field in ("train_sha256", "validation_sha256", "manifest_sha256",
-                  "g2_scope_sha256", "pilot_admission_sha256", "intake_sha256",
-                  "sources_sha256", "config_sha256"):
-        require(_valid_sha(scope[field]), "invalid owner scope " + field)
     require(_positive_int(scope["g2_receipt_bytes"]) and
             scope["g2_receipt_sha256"] == sha(receipt_raw) and
             scope["g2_receipt_bytes"] == len(receipt_raw) and
@@ -283,8 +548,40 @@ def _validate_scope(scope, scope_raw, scope_pin, admission_kind, mode,
             scope["validation_sha256"] == receipt["validation_sha256"] and
             scope["validation_bytes"] == receipt["validation_bytes"] and
             scope["manifest_sha256"] == receipt["manifest_sha256"] and
-            scope["g2_scope_sha256"] == receipt["scope_sha256"] and
-            scope["pilot_admission_sha256"] == receipt["pilot_admission_sha256"] and
+            scope["g2_scope_sha256"] == receipt["scope_sha256"],
+            "owner scope/G2 receipt identity mismatch")
+    if mixed:
+        require(scope["policy_version"] == MIXED_POLICY_VERSION and
+                receipt["policy"].get("version") == MIXED_POLICY_VERSION,
+                "owner scope mixed policy_version mismatch")
+        for field in ("train_sha256", "validation_sha256", "manifest_sha256",
+                      "g2_scope_sha256", "admission_receipt_sha256",
+                      "sources_sha256", "config_sha256"):
+            require(_valid_nonzero_sha(scope[field]), "invalid owner scope " + field)
+        require(scope["admission_receipt_sha256"] == receipt["admission_receipt_sha256"],
+                "owner scope mixed admission_receipt_sha256 mismatch")
+        require(type(scope["source_families"]) is list and
+                scope["source_families"] == sorted(set(scope["source_families"])) and
+                all(x in MIXED_SOURCE_FAMILIES for x in scope["source_families"]) and
+                len(scope["source_families"]) >= 2,
+                "invalid owner scope source_families")
+        require(scope["sources_sha256"] == sha(g3.canonical_json(receipt["sources"])) and
+                scope["config_sha256"] == sha(g3.canonical_json(receipt["config"])),
+                "owner scope source/config digest mismatch")
+        require(scope["source_ids"] == sorted({x["source_id"] for x in receipt["sources"]}) and
+                scope["source_families"] == sorted({x["source_family"] for x in receipt["sources"]}),
+                "owner scope mixed source ids/families mismatch")
+        require(scope_pin not in {
+            sha(receipt_raw), receipt["manifest_sha256"], receipt["scope_sha256"],
+            receipt["admission_receipt_sha256"], receipt["train_sha256"],
+            receipt["validation_sha256"],
+        }, "owner scope must be separate from G2 admission/receipt")
+        return scope
+    for field in ("train_sha256", "validation_sha256", "manifest_sha256",
+                  "g2_scope_sha256", "pilot_admission_sha256", "intake_sha256",
+                  "sources_sha256", "config_sha256"):
+        require(_valid_sha(scope[field]), "invalid owner scope " + field)
+    require(scope["pilot_admission_sha256"] == receipt["pilot_admission_sha256"] and
             scope["intake_sha256"] == receipt["intake_sha256"],
             "owner scope/G2 receipt identity mismatch")
     # Scope contents are bound to the exact receipt-level source/config payloads.
@@ -342,32 +639,40 @@ class Admission:
             mode = receipt.get("mode")
             require(isinstance(mode, str), "invalid G2 mode")
             own_decision = _identity(self.admission_kind, mode)
-            for field in ("manifest_sha256", "scope_sha256", "pilot_admission_sha256",
-                          "intake_sha256", "intake_receipt_sha256",
-                          "train_sha256", "validation_sha256"):
-                require(_valid_sha(receipt.get(field)), "invalid G2 " + field)
-            for field in ("train_bytes", "validation_bytes"):
-                require(_positive_int(receipt.get(field)), "invalid G2 " + field)
-            counts = receipt.get("counts")
-            require(type(counts) is dict, "G2 receipt lacks counts")
-            train_declared = g3.counts_obj(counts.get("train"), "train")
-            val_declared = g3.counts_obj(counts.get("validation"), "validation")
-            require(train_declared["records"] > 0 and
-                    train_declared["lexical_tokens"]["total"] > 0 and
-                    val_declared["records"] > 0 and
-                    val_declared["lexical_tokens"]["total"] > 0,
-                    "empty G2 train or validation split")
-            policy = receipt.get("policy")
-            require(type(policy) is dict and
-                    policy.get("boundary") == "token_runs_preserve_gap",
-                    "G2 boundary policy missing")
-            source_ids, sources_sha, config_sha = _validate_sources_and_config(
-                receipt, self.admission_kind, mode)
-            for split in ("train", "validation"):
-                path = self.g2_dir / (split + ".jsonl")
-                got = i.file_digest(path, limit=max(1, receipt[split + "_bytes"]))
-                require(got == (receipt[split + "_bytes"], receipt[split + "_sha256"]),
-                        "G2 " + split + " SHA-256/size mismatch")
+            self.mixed_mode = mode == MIXED_MODE
+            source_families = None
+            if self.mixed_mode:
+                source_ids, source_families, sources_sha, config_sha = \
+                    _validate_mixed_receipt(self.g2_dir, receipt, raw, self.admission_kind)
+                train_declared = _mixed_counts_obj(receipt["counts"]["train"], "counts train")
+                val_declared = _mixed_counts_obj(receipt["counts"]["validation"], "counts validation")
+            else:
+                for field in ("manifest_sha256", "scope_sha256", "pilot_admission_sha256",
+                              "intake_sha256", "intake_receipt_sha256",
+                              "train_sha256", "validation_sha256"):
+                    require(_valid_sha(receipt.get(field)), "invalid G2 " + field)
+                for field in ("train_bytes", "validation_bytes"):
+                    require(_positive_int(receipt.get(field)), "invalid G2 " + field)
+                counts = receipt.get("counts")
+                require(type(counts) is dict, "G2 receipt lacks counts")
+                train_declared = g3.counts_obj(counts.get("train"), "train")
+                val_declared = g3.counts_obj(counts.get("validation"), "validation")
+                require(train_declared["records"] > 0 and
+                        train_declared["lexical_tokens"]["total"] > 0 and
+                        val_declared["records"] > 0 and
+                        val_declared["lexical_tokens"]["total"] > 0,
+                        "empty G2 train or validation split")
+                policy = receipt.get("policy")
+                require(type(policy) is dict and
+                        policy.get("boundary") == "token_runs_preserve_gap",
+                        "G2 boundary policy missing")
+                source_ids, sources_sha, config_sha = _validate_sources_and_config(
+                    receipt, self.admission_kind, mode)
+                for split in ("train", "validation"):
+                    path = self.g2_dir / (split + ".jsonl")
+                    got = i.file_digest(path, limit=max(1, receipt[split + "_bytes"]))
+                    require(got == (receipt[split + "_bytes"], receipt[split + "_sha256"]),
+                            "G2 " + split + " SHA-256/size mismatch")
 
         scope_raw = i.safe_read(self.scope_path, limit=MAX_SCOPE)
         scope = g3.strict_json(scope_raw)
@@ -385,6 +690,8 @@ class Admission:
         self.scope_raw = scope_raw
         self.scope_sha = sha(scope_raw)
         self.scope_bytes = len(scope_raw)
+        self.source_ids = source_ids
+        self.source_families = source_families
         self.train_counts = train_declared
         self.validation_counts = val_declared
         self.gate = G2Gate(self)
@@ -449,7 +756,8 @@ def verify_clean_base_profile(profile_dir, admission):
     profile_dir = i.absolute(profile_dir)
     receipt, raw, records, has_binary = _read_profile(profile_dir)
     require(receipt.get("schema_version") == 1 and receipt.get("stage") == "G3" and
-            receipt.get("mode") == admission.mode,
+            receipt.get("mode") == admission.mode and
+            receipt.get("profile") in (None, "without_vo"),
             "G3 base profile header mismatch")
     require(receipt.get("process_receipt_sha256") == admission.receipt_sha and
             receipt.get("train_sha256") == admission.receipt["train_sha256"] and
@@ -722,6 +1030,348 @@ def build_with_vo_profile(admission, output_dir, dependency):
             return profile, body, records, binary is not None
 
 
+def _profile_receipt(admission, profile, status, actual, sources, stats, attempts,
+                     binary, records, vo_gate, dependency, dictionary_meta, references):
+    r = admission.receipt
+    return {
+        "schema_version": 1, "stage": "G3", "profile": profile,
+        "mode": r["mode"], "status": status,
+        "production_replacement_allowed": False, "training_allowed": False,
+        "train_sha256": r["train_sha256"],
+        "validation_sha256": r["validation_sha256"],
+        "process_receipt_sha256": admission.receipt_sha,
+        "manifest_sha256": r.get("manifest_sha256"),
+        "scope_sha256": r.get("scope_sha256"),
+        "input": {
+            "g2_receipt_sha256": admission.receipt_sha,
+            "g2_receipt_bytes": admission.receipt_bytes,
+            "intake_sha256": r.get("intake_sha256"),
+            "intake_receipt_sha256": r.get("intake_receipt_sha256"),
+            "train_sha256": r["train_sha256"], "train_bytes": r["train_bytes"],
+            "validation_sha256": r["validation_sha256"],
+            "validation_bytes": r["validation_bytes"],
+            "validation_role": "byte_integrity_only_not_parsed"
+            if not admission.mixed_mode else
+            "sha256_and_mixed_receipt_audit_only_not_used_for_counts",
+        },
+        "train_counts": actual,
+        "validation_counts_declared_by_g2_unparsed": admission.validation_counts,
+        "actual_train_source_usage": sources,
+        "counts": stats, "vo_gate": vo_gate,
+        "dictionary_policy": {
+            "caps": g3.DICT_CAP, "order": "count_desc_then_lexical_asc",
+            "frequency_kind": "raw_observed_lexical_tokens",
+            "single_chars": "production_allowed_observed_only",
+            "domain_weight_policy": "unit_for_all_admitted_train",
+            "no_legacy_fill": True,
+        },
+        "ngram_policy": {
+            "name": "t9ng-v2-native-kn-pmi-lift",
+            "max_gzip_bytes": g3.MAX_GZ_BYTES,
+            "target_gzip_bytes": g3.TARGET_GZ_BYTES,
+            "equivalent_tokens": g3.EQUIV_CORPUS_TOKENS,
+            "discount": g3.D, "max_freq_scale": g3.MAX_FREQ_SCALE,
+            "raw_counts": "contiguous_same_script_runs_no_cross_boundary_including_repeats",
+            "compatible_counts": "observed_selected_vocab_and_production_repeat_and_noise_filters",
+            "tie_break": "score_desc_then_lexical_asc",
+            "no_legacy_frequencies_caches_or_overlays": True,
+        },
+        "attempts": attempts, "t9ng": binary, "artifacts": records,
+        "post_g2_vo": {
+            "adapter_id": ADAPTER_ID,
+            "admission_kind": admission.admission_kind,
+            "real_admission": admission.real,
+            "synthetic_integration": admission.synthetic,
+            "owner_scope_sha256": admission.scope_pin,
+            "g2_receipt_sha256": admission.receipt_sha,
+            "g2_scope_sha256": r.get("scope_sha256"),
+            "pilot_admission_sha256": r.get("pilot_admission_sha256"),
+            "admission_receipt_sha256": r.get("admission_receipt_sha256"),
+            "old_vo_used": False,
+            "legacy_assets_used": False,
+            "validation_parsed_for_vo": False,
+            "vo_source": "pinned-opencorpora-train-only",
+            "clean_bi_tri_source": "unchanged G3 ingest/build/scoring/packing",
+            "profile": profile,
+            "shared_bi_tri_selection": bool(admission.mixed_mode),
+        },
+        "producer": {
+            "sha256": _file_sha(Path(__file__).resolve()),
+            "ngrams_sha256": _file_sha(HERE / "ngrams.py"),
+            "vo_adapter_sha256": _file_sha(HERE / "vo_adapter.py"),
+            "references": references,
+        },
+    }
+
+
+def _ingest_mixed_train(con, admission):
+    """Stream mixed train rows (arbitrary contract family ids) into G3 count tables."""
+    import itertools
+    r = admission.receipt
+    root = admission.g2_dir
+    h, byte_count, rows = hashlib.sha256(), 0, 0
+    lexical = dict.fromkeys(g3.LANGS, 0)
+    source_usage = collections.defaultdict(lambda: {"records": 0, "ru": 0, "en": 0})
+    batches = {k: collections.Counter() for k in ("forms", "positions", "raw_bi", "raw_tri")}
+    keys = {"forms": ("lang", "w"), "positions": ("lang", "w"),
+            "raw_bi": ("lang", "w1", "w2"), "raw_tri": ("lang", "w1", "w2", "w3")}
+    con.execute("CREATE TABLE mixed_train_families(family TEXT PRIMARY KEY) WITHOUT ROWID")
+
+    def flush():
+        for table, counts in batches.items():
+            g3.upsert_counts(con, table, keys[table], counts)
+            counts.clear()
+        con.commit()
+
+    with i.safe_input(root / "train.jsonl") as handle:
+        while True:
+            line = handle.readline(g3.MAX_LINE + 1)
+            if not line:
+                break
+            g3.require(len(line) <= g3.MAX_LINE and line.endswith(b"\n"),
+                       "oversize/non-LF mixed train record")
+            h.update(line)
+            byte_count += len(line)
+            g3.require(byte_count <= r["train_bytes"], "mixed train exceeds verified bytes")
+            doc = g3.strict_json(line)
+            g3.require(type(doc) is dict and set(doc) == MIXED_ROW_FIELDS and
+                       doc.get("split") == "train" and doc.get("lang") in g3.LANGS,
+                       "invalid mixed train row")
+            tokens, runs = doc.get("tokens"), doc.get("token_runs")
+            g3.require(type(tokens) is list and bool(tokens) and type(runs) is list and
+                       bool(runs) and all(type(run) is list and bool(run) for run in runs) and
+                       [tok for run in runs for tok in run] == tokens,
+                       "invalid mixed train token runs")
+            g3.require(isinstance(doc.get("family_id"), str) and
+                       ROW_ID_RE.fullmatch(doc["family_id"]) is not None,
+                       "invalid mixed family_id")
+            family = doc["family_id"]
+            con.execute("INSERT OR IGNORE INTO mixed_train_families VALUES(?)", (family,))
+            source_key = (doc["source_id"], doc["revision"], doc["source_sha256"])
+            source_usage[source_key]["records"] += 1
+            rows += 1
+            for run in runs:
+                tagged = [(g3.word_lang(w), w) for w in run]
+                for lang, group in itertools.groupby(tagged, key=lambda t: t[0]):
+                    words = [word for _, word in group]
+                    lexical[lang] += len(words)
+                    source_usage[source_key][lang] += len(words)
+                    batches["forms"].update((lang, w) for w in words)
+                    if len(words) >= 2:
+                        batches["positions"].update((lang, w) for w in words)
+                    batches["raw_bi"].update((lang, a, b) for a, b in zip(words, words[1:]))
+                    batches["raw_tri"].update((lang, a, b, c) for a, b, c in
+                                              zip(words, words[1:], words[2:]))
+            if rows % 128 == 0:
+                flush()
+    g3.require(h.hexdigest() == r["train_sha256"] and byte_count == r["train_bytes"],
+               "mixed train digest changed during ingest")
+    flush()
+    groups = con.execute("SELECT COUNT(*) FROM mixed_train_families").fetchone()[0]
+    con.execute("DROP TABLE mixed_train_families")
+    actual = {"records": rows, "groups": groups,
+              "lexical_tokens": {**lexical, "total": sum(lexical.values())}}
+    g3.require(actual == admission.train_counts,
+               "mixed train rows/groups/lexical counts mismatch")
+    sources = [{"source_id": source, "revision": revision, "source_sha256": digest,
+                "records": u["records"],
+                "lexical_tokens": {"ru": u["ru"], "en": u["en"],
+                                   "total": u["ru"] + u["en"]}}
+               for (source, revision, digest), u in sorted(source_usage.items())]
+    return actual, sources
+
+
+def build_mixed_profiles(admission, out_base, out_with, dependency):
+    """Build mixed G2 profiles with one shared bi/tri selection and clean RU VO."""
+    require(admission.mixed_mode, "mixed builder requires mixed mode")
+    root = admission.g2_dir
+    r = admission.receipt
+    out_base = i.absolute(out_base)
+    out_with = i.absolute(out_with)
+    require(out_base.parent == out_with.parent, "mixed profiles must be siblings")
+    parent = out_base.parent
+    references = {}
+    for rel in ("scripts/build_ngrams.py", "src/engine/04e_binary_ngrams.js"):
+        b = i.safe_read(REPO / rel)
+        references[rel] = {"sha256": g3.sha(b), "bytes": len(b),
+                           "use": "reference_code_only"}
+    with i.safe_directory(parent):
+        require(not out_base.exists() and not out_with.exists(),
+                "mixed output profiles already exist")
+        with tempfile.TemporaryDirectory(prefix=".mixed-g3-scratch-", dir=parent) as td:
+            tmp = Path(td)
+            con = g3.new_db(tmp / "counts.sqlite")
+            try:
+                actual, sources = _ingest_mixed_train(con, admission)
+                g3.build_vocab_and_compatible_counts(con)
+                adapter = vo.open_adapter(dependency=dependency)
+                ru_vocab = {row[0] for row in con.execute(
+                    "SELECT w FROM vocab WHERE lang='ru'")}
+                rows = g3.iter_verified_train_rows(
+                    root, r["train_sha256"], r["train_bytes"])
+                vo_stats = adapter.collect_compatible(con, rows, ru_vocab)
+                vo_dependency = adapter.dependency
+                vo_dictionary_meta = adapter.dictionary_meta
+                adapter = None
+                rows = ru_vocab = None
+                best, attempts, status, scale = None, [], "blocked_no_ngram_candidates", 1.0
+                for attempt in range(6):
+                    limits = {lang: g3.scaled_limits(lang, scale) for lang in g3.LANGS}
+                    packs = [g3.choose_language(con, lang, limits[lang]) for lang in g3.LANGS]
+                    if not any(p[0] or p[1] for p in packs):
+                        attempts.append({"attempt": attempt + 1, "scale": scale,
+                                         "limits": limits, "outcome": "no_eligible_rows"})
+                        status = "blocked_no_ngram_candidates"
+                        break
+                    base_packs = [(bi, tri, []) for bi, tri, _ in packs]
+                    raw_base = g3.pack_binary(*base_packs)
+                    raw_with = g3.pack_binary(*packs)
+                    meta_base = g3.decode_t9ng(raw_base)["meta"]
+                    meta_with = g3.decode_t9ng(raw_with)["meta"]
+                    gz_base = g3.gzip_bytes(raw_base)
+                    gz_with = g3.gzip_bytes(raw_with)
+                    max_size = max(len(gz_base), len(gz_with))
+                    within = max_size <= g3.MAX_GZ_BYTES
+                    attempts.append({
+                        "attempt": attempt + 1, "scale": scale, "limits": limits,
+                        "gzip_bytes_without_vo": len(gz_base),
+                        "gzip_bytes_with_vo": len(gz_with),
+                        "meta_without_vo": meta_base, "meta_with_vo": meta_with,
+                        "outcome": "within_cap" if within else "oversize",
+                    })
+                    if within:
+                        best = (raw_base, gz_base, meta_base, raw_with, gz_with,
+                                meta_with, attempt + 1, limits)
+                        status = "complete"
+                        if max_size >= g3.TARGET_GZ_BYTES - 40 * 1024 or attempt >= 3:
+                            break
+                        scale *= min(1.22, math.sqrt(g3.TARGET_GZ_BYTES / max(1, max_size)))
+                    else:
+                        scale *= (g3.TARGET_GZ_BYTES / max_size) * 0.96
+                if best is None and status == "complete":
+                    status = "blocked_gzip_budget"
+                out_base.mkdir(mode=0o700, exist_ok=False)
+                out_with.mkdir(mode=0o700, exist_ok=False)
+                stats = g3.write_counts(con, out_base)
+                require(sum(stats["forms"][lang]["raw_occurrences"] for lang in g3.LANGS)
+                        == actual["lexical_tokens"]["total"],
+                        "raw count reconciliation failed")
+            finally:
+                con.close()
+            for name in ARTIFACTS:
+                shutil.copyfile(out_base / name, out_with / name)
+            admission.assert_unchanged()
+
+            binary_base = binary_with = parsed_base = parsed_with = None
+            if best is not None:
+                raw_b, gz_b, meta_b, raw_w, gz_w, meta_w, attempt, limits = best
+                parsed_base = g3.decode_t9ng(raw_b)
+                parsed_with = g3.decode_t9ng(raw_w)
+                require(parsed_base["meta"] == meta_b and parsed_with["meta"] == meta_w,
+                        "mixed packed/decoded metadata mismatch")
+                require(not parsed_base["vo_rows"] and meta_b["vo_keys"] == 0 and
+                        meta_b["vo_entries"] == 0,
+                        "mixed without-VO candidate unexpectedly has VO")
+                require(parsed_base["bi_rows"] == parsed_with["bi_rows"] and
+                        parsed_base["tri_rows"] == parsed_with["tri_rows"],
+                        "mixed candidates differ in selected bi/tri rows")
+                for key, entries in parsed_with["vo_rows"]:
+                    require(len(key) == 1 and g3.word_lang(key[0]) == "ru" and entries,
+                            "mixed with-VO profile contains non-RU or empty VO row")
+                    for obj, weight in entries:
+                        require(g3.word_lang(obj) == "ru" and 1 <= weight <= 255,
+                                "mixed with-VO profile contains invalid VO object")
+                    vo_stats["ru"]["selected_keys"] += 1
+                    vo_stats["ru"]["selected_entries"] += len(entries)
+                require(vo_stats["en"]["selected_keys"] == 0 and
+                        vo_stats["en"]["selected_entries"] == 0,
+                        "English VO unexpectedly emitted")
+                (out_base / "ngrams.bin.gz").write_bytes(gz_b)
+                (out_with / "ngrams.bin.gz").write_bytes(gz_w)
+                binary_base = {**meta_b, "raw_sha256": g3.sha(raw_b),
+                               "gzip_sha256": g3.sha(gz_b), "gzip_bytes": len(gz_b),
+                               "selected_attempt": attempt, "limits": limits}
+                binary_with = {**meta_w, "raw_sha256": g3.sha(raw_w),
+                               "gzip_sha256": g3.sha(gz_w), "gzip_bytes": len(gz_w),
+                               "selected_attempt": attempt, "limits": limits}
+            blocked_vo = {
+                "status": "blocked_no_approved_pos_dependency",
+                "pair_types": 0, "observations": 0, "weighted_units": 0,
+                "weighted_count": 0.0,
+                "weight_denominator": vo.VO_WEIGHT_DENOMINATOR,
+                "selected_keys": 0, "selected_entries": 0,
+            }
+            stats_base = copy.deepcopy(stats)
+            stats_base["vo"] = {"rows_seen": 0, "ru": dict(blocked_vo),
+                                "en": dict(blocked_vo)}
+            stats_with = copy.deepcopy(stats)
+            _attach_vo_stats(stats_with, vo_stats)
+            base_gate = {**g3.VO_GATE,
+                         "reason": "Clean mixed baseline: VO disabled; old/disputed VO refused."}
+            ru_entry = {
+                **vo_stats["ru"],
+                "selected_keys": stats_with["vo"]["ru"]["selected_keys"],
+                "selected_entries": stats_with["vo"]["ru"]["selected_entries"],
+            }
+            en_entry = {
+                "status": "blocked_no_approved_en_pos_dependency",
+                "pair_types": 0, "observations": 0, "weighted_units": 0,
+                "weighted_count": 0.0,
+                "weight_denominator": vo.VO_WEIGHT_DENOMINATOR,
+                "selected_keys": 0, "selected_entries": 0,
+            }
+            with_gate = {
+                "status": "enabled_pinned_opencorpora_train_only",
+                "entries": binary_with["vo_entries"] if binary_with is not None else 0,
+                "enabled": True,
+                "reason": ("RU Verb->Object computed train-only from admitted mixed G2 train "
+                           "rows with pinned pymorphy3 2.0.6 / pymorphy3-dicts-ru "
+                           "2.4.417150.4580142 OpenCorpora data (CC BY-SA 3.0); EN VO blocked; "
+                           "validation never used for counts."),
+                "scope": {
+                    "train_only": True, "synthetic_only": admission.synthetic,
+                    "admission_kind": admission.admission_kind,
+                    "real_admission": admission.real,
+                    "validation_parsed": False, "legacy_assets_used": False,
+                },
+                "languages": {"ru": ru_entry, "en": en_entry},
+                "dependency": {**vo_dependency,
+                               "loaded_dictionary_meta": vo_dictionary_meta},
+                "formula": {
+                    "reference": "scripts/build_ngrams.py",
+                    "search_window_tokens": 5,
+                    "distance_weight_units_denominator": vo.VO_WEIGHT_DENOMINATOR,
+                    "distance_weight_units": list(vo.VO_DISTANCE_UNITS),
+                    "pmi_min": vo.VO_PMI_MIN,
+                    "strength": "c**0.55 * max(0.5, pmi - 0.8)",
+                    "document_run_script_gap_crossing": False,
+                    "vocabulary": "selected_train_only",
+                    "source_weight": "unit",
+                    "tie_break": "score_desc_then_lexical_asc",
+                    "packing": "global_both_languages_99.5pct_cap_over_200_then_u8_1..255",
+                },
+            }
+            records_base = _artifact_records(out_base, binary_base is not None)
+            records_with = _artifact_records(out_with, binary_with is not None)
+            for name in ARTIFACTS:
+                require(records_base[name] == records_with[name],
+                        "mixed shared clean artifact differs: " + name)
+            base_receipt = _profile_receipt(
+                admission, "without_vo", status, actual, sources, stats_base, attempts,
+                binary_base, records_base, base_gate, vo_dependency,
+                vo_dictionary_meta, references)
+            with_receipt = _profile_receipt(
+                admission, "with_vo", status, actual, sources, stats_with, attempts,
+                binary_with, records_with, with_gate, vo_dependency,
+                vo_dictionary_meta, references)
+            base_raw = g3.canonical_json(base_receipt)
+            with_raw = g3.canonical_json(with_receipt)
+            (out_base / "ngram_receipt.json").write_bytes(base_raw)
+            (out_with / "ngram_receipt.json").write_bytes(with_raw)
+            return (base_receipt, base_raw, records_base, binary_base is not None,
+                    with_receipt, with_raw, records_with, binary_with is not None)
+
+
 def _hash_tree(root):
     result = {}
     for path in sorted(root.rglob("*")):
@@ -733,7 +1383,8 @@ def _hash_tree(root):
 
 
 def _build_root_receipt(admission, base_receipt, base_raw, base_records, base_binary,
-                        with_receipt, with_raw, with_records, with_binary, outputs):
+                        with_receipt, with_raw, with_records, with_binary, outputs,
+                        mixed_info=None):
     shared = {}
     for name in ARTIFACTS:
         require(base_records[name] == with_records[name],
@@ -749,6 +1400,55 @@ def _build_root_receipt(admission, base_receipt, base_raw, base_records, base_bi
             "clean G3 counts differ between profiles")
     status = ("complete" if base_receipt.get("status") == "complete" and
               with_receipt.get("status") == "complete" else "diagnostic_blocked")
+    g2_summary = {
+        "receipt_sha256": admission.receipt_sha,
+        "receipt_bytes": admission.receipt_bytes,
+        "train_sha256": admission.receipt["train_sha256"],
+        "train_bytes": admission.receipt["train_bytes"],
+        "validation_sha256": admission.receipt["validation_sha256"],
+        "validation_bytes": admission.receipt["validation_bytes"],
+        "manifest_sha256": admission.receipt["manifest_sha256"],
+        "scope_sha256": admission.receipt["scope_sha256"],
+        "sources_sha256": sha(g3.canonical_json(admission.receipt["sources"])),
+        "config_sha256": sha(g3.canonical_json(admission.receipt["config"])),
+        "source_ids": sorted({x["source_id"] for x in admission.receipt["sources"]}),
+        "train_counts": admission.train_counts,
+        "validation_counts_declared_unparsed": admission.validation_counts,
+    }
+    if admission.mixed_mode:
+        g2_summary.update({
+            "admission_receipt_sha256": admission.receipt["admission_receipt_sha256"],
+            "policy_version": admission.receipt["policy"]["version"],
+            "source_families": sorted({x["source_family"] for x in admission.receipt["sources"]}),
+            "sources": copy.deepcopy(admission.receipt["sources"]),
+            "config": copy.deepcopy(admission.receipt["config"]),
+            "policy": copy.deepcopy(admission.receipt["policy"]),
+            "dedup_work_sha256": sha(g3.canonical_json(admission.receipt["dedup_work"])),
+        })
+    else:
+        g2_summary.update({
+            "pilot_admission_sha256": admission.receipt["pilot_admission_sha256"],
+            "intake_sha256": admission.receipt["intake_sha256"],
+        })
+    owner_summary = {
+        "sha256": admission.scope_pin,
+        "bytes": admission.scope_bytes,
+        "decision": admission.scope["decision"],
+        "admission_kind": admission.scope["admission_kind"],
+        "mode": admission.scope["mode"],
+        "allowed_scope": admission.scope["allowed_scope"],
+        "denied_scope": admission.scope["denied_scope"],
+        "approved_at_utc": admission.scope["approved_at_utc"],
+        "pos_dependency": admission.scope["pos_dependency"],
+        "separate_from_g2_admission": True,
+    }
+    if admission.mixed_mode:
+        owner_summary.update({
+            "policy_version": admission.scope["policy_version"],
+            "source_ids": admission.scope["source_ids"],
+            "source_families": admission.scope["source_families"],
+            "admission_receipt_sha256": admission.scope["admission_receipt_sha256"],
+        })
     root_receipt = {
         "schema_version": SCHEMA_VERSION,
         "stage": STAGE,
@@ -762,35 +1462,8 @@ def _build_root_receipt(admission, base_receipt, base_raw, base_records, base_bi
         "training_allowed": False,
         "distribution_allowed": False,
         "morphology_export_allowed": False,
-        "g2": {
-            "receipt_sha256": admission.receipt_sha,
-            "receipt_bytes": admission.receipt_bytes,
-            "train_sha256": admission.receipt["train_sha256"],
-            "train_bytes": admission.receipt["train_bytes"],
-            "validation_sha256": admission.receipt["validation_sha256"],
-            "validation_bytes": admission.receipt["validation_bytes"],
-            "manifest_sha256": admission.receipt["manifest_sha256"],
-            "scope_sha256": admission.receipt["scope_sha256"],
-            "pilot_admission_sha256": admission.receipt["pilot_admission_sha256"],
-            "intake_sha256": admission.receipt["intake_sha256"],
-            "sources_sha256": sha(g3.canonical_json(admission.receipt["sources"])),
-            "config_sha256": sha(g3.canonical_json(admission.receipt["config"])),
-            "source_ids": sorted({x["source_id"] for x in admission.receipt["sources"]}),
-            "train_counts": admission.train_counts,
-            "validation_counts_declared_unparsed": admission.validation_counts,
-        },
-        "owner_scope": {
-            "sha256": admission.scope_pin,
-            "bytes": admission.scope_bytes,
-            "decision": admission.scope["decision"],
-            "admission_kind": admission.scope["admission_kind"],
-            "mode": admission.scope["mode"],
-            "allowed_scope": admission.scope["allowed_scope"],
-            "denied_scope": admission.scope["denied_scope"],
-            "approved_at_utc": admission.scope["approved_at_utc"],
-            "pos_dependency": admission.scope["pos_dependency"],
-            "separate_from_g2_admission": True,
-        },
+        "g2": g2_summary,
+        "owner_scope": owner_summary,
         "dependency": {
             **admission.dependency,
             "loaded_dictionary_meta": with_receipt["vo_gate"]["dependency"]["loaded_dictionary_meta"],
@@ -865,6 +1538,21 @@ def _build_root_receipt(admission, base_receipt, base_raw, base_records, base_bi
                               "bytes": (HERE / "vo_adapter.py").stat().st_size},
         },
     }
+    if admission.mixed_mode:
+        root_receipt["policy_version"] = admission.receipt["policy"]["version"]
+        root_receipt["mixed_contract"] = {
+            "mode": MIXED_MODE,
+            "policy_version": MIXED_POLICY_VERSION,
+            "bi_tri_shared_selection": True,
+            "bi_tri_rows_identical": True if mixed_info is None else mixed_info["bi_tri_rows_identical"],
+            "shared_bi_tri_rows": None if mixed_info is None else mixed_info["counts"],
+            "source_families": sorted({x["source_family"] for x in admission.receipt["sources"]}),
+            "source_revisions_preserved": [
+                {"source_id": x["source_id"], "revision": x["revision"]}
+                for x in admission.receipt["sources"]
+            ],
+            "per_source_groups_preserved": True,
+        }
     return root_receipt
 
 
@@ -877,18 +1565,48 @@ def run(g2_dir, scope_path, scope_sha256, output_dir, *, synthetic_integration=F
     with i.safe_directory(out.parent):
         with tempfile.TemporaryDirectory(prefix=".post-g2-publish-", dir=out.parent) as staging:
             stage_root = Path(staging)
-            base_receipt, base_raw, base_records, base_binary = build_base_profile(
-                admission, stage_root / "without_vo")
-            with_receipt, with_raw, with_records, with_binary = build_with_vo_profile(
-                admission, stage_root / "with_vo", admission.dependency)
+            if admission.mixed_mode:
+                (base_receipt, base_raw, base_records, base_binary,
+                 with_receipt, with_raw, with_records, with_binary) = build_mixed_profiles(
+                    admission, stage_root / "without_vo", stage_root / "with_vo",
+                    admission.dependency)
+            else:
+                base_receipt, base_raw, base_records, base_binary = build_base_profile(
+                    admission, stage_root / "without_vo")
+                with_receipt, with_raw, with_records, with_binary = build_with_vo_profile(
+                    admission, stage_root / "with_vo", admission.dependency)
             admission.assert_unchanged()
             # Re-verify both profiles and inspect the clean base before chaining.
             verify_clean_base_profile(stage_root / "without_vo", admission)
             verify_with_vo_profile(stage_root / "with_vo", admission)
+            mixed_info = None
+            if admission.mixed_mode:
+                require(base_binary == with_binary,
+                        "mixed profiles disagree on binary availability")
+                mixed_info = {"bi_tri_rows_identical": False, "counts": {}}
+                if base_binary:
+                    _, parsed_base = _read_t9ng(stage_root / "without_vo")
+                    _, parsed_with = _read_t9ng(stage_root / "with_vo")
+                    require(not parsed_base["vo_rows"] and
+                            parsed_base["meta"]["vo_keys"] == 0 and
+                            parsed_base["meta"]["vo_entries"] == 0,
+                            "mixed without-VO profile unexpectedly has VO rows")
+                    require(parsed_base["bi_rows"] == parsed_with["bi_rows"] and
+                            parsed_base["tri_rows"] == parsed_with["tri_rows"],
+                            "mixed profiles differ in selected bi/tri rows")
+                    mixed_info = {
+                        "bi_tri_rows_identical": True,
+                        "counts": {
+                            "bi_keys": len(parsed_base["bi_rows"]),
+                            "bi_entries": sum(len(items) for _, items in parsed_base["bi_rows"]),
+                            "tri_keys": len(parsed_base["tri_rows"]),
+                            "tri_entries": sum(len(items) for _, items in parsed_base["tri_rows"]),
+                        },
+                    }
             outputs = _hash_tree(stage_root)
             root_receipt = _build_root_receipt(
                 admission, base_receipt, base_raw, base_records, base_binary,
-                with_receipt, with_raw, with_records, with_binary, outputs)
+                with_receipt, with_raw, with_records, with_binary, outputs, mixed_info)
             root_raw = g3.canonical_json(root_receipt)
             with i.safe_directory(stage_root):
                 (stage_root / "post_g2_receipt.json").write_bytes(root_raw)
