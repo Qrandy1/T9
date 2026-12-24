@@ -54,17 +54,53 @@
     return false;
   }
 
+  const FIELD_HINT_ATTRIBUTES = ['placeholder', 'aria-label', 'aria-placeholder', 'title', 'data-testid'];
+
+  function hasSensitiveHint(value) {
+    if (!value) return false;
+    const hint = String(value).replace(/([a-zа-яё0-9])([A-ZА-ЯЁ])/g, '$1 $2')
+      .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/[\s_.:-]+/g, ' ');
+    return SENSITIVE_HINT_RE.test(hint);
+  }
+
+  function fieldLabels(el) {
+    const ids = el.getAttribute('aria-labelledby');
+    if (!ids) return [];
+    const root = el.getRootNode?.();
+    return ids.trim().split(/\s+/, 8).map(id => root?.getElementById?.(id))
+      .filter(label => label && !label.contains(el) && !isContentEditableEl(label));
+  }
+
+  // Bound label inspection independently of the size of the document. Do
+  // not follow further references or read another editor as label text.
+  function hasSensitiveLabel(label) {
+    let text = '', remaining = 16;
+    function read(node) {
+      if (node.nodeType === 3) {
+        text += node.data.slice(0, 256 - text.length);
+      } else if (node.nodeType === 1 && !isContentEditableEl(node) &&
+          !SESSION_VOCAB_SKIP_TAGS.has(node.tagName)) {
+        for (const child of node.childNodes) {
+          if (--remaining < 0 || text.length >= 256) break;
+          read(child);
+        }
+      }
+    }
+    read(label);
+    return hasSensitiveHint(text);
+  }
+
   function isSensitiveField(el) {
     if (!el || el.nodeType !== 1 || typeof el.getAttribute !== 'function') return false;
 
     const attrType = (el.getAttribute('type') || '').trim().toLowerCase();
-    const propType = (el.type || '').toLowerCase();
+    const propType = String(el.type || '').toLowerCase();
     if (attrType === 'password' || propType === 'password') {
       return true;
     }
 
     const inputMode = (el.getAttribute('inputmode') || '').trim().toLowerCase();
-    if (inputMode === 'numeric' || inputMode === 'tel' || inputMode === 'decimal') {
+    if (inputMode === 'numeric' || inputMode === 'tel' || inputMode === 'decimal' || inputMode === 'email') {
       return true;
     }
 
@@ -103,15 +139,16 @@
       return true;
     }
 
-    // Nonstandard text fields used for credentials, payment/security codes.
-    // These are deliberately conservative hints, not a universal secret detector.
-    if (el.getAttribute('data-private') === 'true' || el.getAttribute('data-sensitive') === 'true') return true;
-    const hintRe = /(?:\b(?:password|passphrase|passcode|otp|captcha|cvv|cvc|pin)(?:[_-]|\b)|\b(?:one[ _-]?time|verification|security|auth(?:entication)?|access|recovery)[ _-]+(?:code|pin)\b|парол[ьяюе]|пин[- ]?код|код (?:подтверждения|проверки|доступа|безопасности)|одноразов[а-яё]* код)/i;
-    for (const attr of ['name', 'id', 'placeholder', 'aria-label', 'title', 'data-testid']) {
-      const hint = String(el.getAttribute(attr) || '').replace(/([a-z0-9])([A-Z])/g, '$1_$2');
-      if (hintRe.test(hint)) return true;
+    if (hasSensitiveHint(nameAttr) || hasSensitiveHint(idAttr)) return true;
+    for (const attr of ['data-private', 'data-sensitive']) {
+      if (el.getAttribute(attr)?.trim().toLowerCase() === 'true') return true;
     }
-    return false;
+    for (const attr of FIELD_HINT_ATTRIBUTES) {
+      if (hasSensitiveHint(el.getAttribute(attr))) return true;
+    }
+    // Only explicit label references in this tree. Never use a field value,
+    // a description or a surrounding form's prose as a credential hint.
+    return Boolean(el.getAttribute('aria-labelledby')) && fieldLabels(el).some(hasSensitiveLabel);
   }
 
   function contextParent(el) {
@@ -240,8 +277,9 @@
     if (!el || el.nodeType !== 1) return null;
     if (isPrivateContextBranch(el)) return null;
 
-    if (isEligibleInputEl(el)) {
-      return { kind: 'input', el };
+    // A native control inside a rich editor must pass its own input gate.
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+      return isEligibleInputEl(el) ? { kind: 'input', el } : null;
     }
 
     if (isContentEditableEl(el)) {

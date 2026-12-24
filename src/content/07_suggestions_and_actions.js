@@ -231,6 +231,9 @@
       return;
     }
 
+    // A settings/policy refresh can resume a query after the first input
+    // reset the runtime and disconnected its focus observer.
+    watchTargetAttributes(target.el);
     const matchesField = captureEditContext(target);
     const signature = getFieldSignature(target, wordInfo);
     const span = wordInfo.wordRange;
@@ -1046,7 +1049,6 @@
       !isMidWord &&
       Boolean(originalPrefix) &&
       word.length > originalPrefix.length;
-    const isSensitive = isSensitiveField(acceptedTarget.el);
 
     let appendSpace = '';
     if (!isCalc && !isMidWord && (settings.insertSpaceAfterAccept || firstWordOnly)) {
@@ -1073,6 +1075,9 @@
       ? replaceInputFieldText(acceptedTarget.el, insertText, wordInfo.start, wordInfo.end)
       : replaceCompletionRange(acceptedTarget.el, wordInfo.wordRange, insertText);
     if (!applied) return false;
+    // An editor can change its own or its parent's attributes synchronously
+    // inside the replacement input event, before MutationObserver runs.
+    if (!isTargetFocused(acceptedTarget)) { resetRuntimeState(); return true; }
     const speedGain = isCalc ? 0 : countChars(insertText) - countChars(wordInfo.fullWord || originalPrefix);
     if (!isCalc) {
       finishSuggestionView('accepted');
@@ -1096,12 +1101,10 @@
     }
 
     if (isCalc) {
-      if (!isSensitive) {
-        sendBackgroundMessage(
-          { type: 'T9_REPORT_TYPING_STATS', suggestionsAccepted: 1, charsSaved: word.length },
-          () => {}
-        );
-      }
+      sendBackgroundMessage(
+        { type: 'T9_REPORT_TYPING_STATS', suggestionsAccepted: 1, charsSaved: word.length },
+        () => {}
+      );
       lastAcceptedSuggestion = null;
       lastCompletedByT9Sig = null;
       dismissedSignature = null;
@@ -1109,11 +1112,8 @@
       return true;
     }
 
-    if (!isSensitive) {
-      const topicTokens = String(word || '').trim().split(/\s+/).filter(Boolean);
-      for (let i = 0; i < topicTokens.length; i += 1) {
-        recordSessionTopicWord(topicTokens[i]);
-      }
+    for (const token of String(word || '').trim().split(/\s+/)) {
+      recordSessionTopicWord(token, acceptedTarget);
     }
 
     const charsSaved =
@@ -1133,14 +1133,14 @@
           word,
           prevWord: wordInfo.prevWord || null,
           prev2Word: wordInfo.prev2Word || null,
-          acceptedSuggestion: !isSensitive,
-          charsSaved: isSensitive ? 0 : charsSaved,
+          acceptedSuggestion: true,
+          charsSaved,
           rank: acceptedRank,
           source: acceptedSource
         },
         () => {}
       );
-    } else if (!isSensitive) {
+    } else {
       sendBackgroundMessage(
         { type: 'T9_REPORT_TYPING_STATS', suggestionsAccepted: 1, charsSaved },
         () => {}

@@ -1,0 +1,266 @@
+#!/usr/bin/env node
+'use strict';
+
+// Synthetic loopback only. Firefox uses the actual add-on, normal and private.
+// --chromium-dom runs the same field checks with a stub transport, without
+// installing an extension. It cannot certify renderer or sender isolation.
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const os = require('node:os');
+const {spawn} = require('node:child_process');
+const {once} = require('node:events');
+const {setTimeout: wait} = require('node:timers/promises');
+const {chromium, firefox} = require('playwright');
+const {startStaticServer} = require('./run_e2e');
+const {buildFixtures} = require('./build_fixtures');
+const {readModel} = require('./editor_models');
+const root = path.resolve(__dirname, '../..');
+
+// In a disposable copy, record message counts and a canary bit, never words.
+// Return the real response untouched. Positive controls check the probe itself.
+function observeMessages() {
+  const state = document.documentElement.dataset;
+  const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+  state.privateMode = String(chrome.extension?.inIncognitoContext);
+  state.queries = state.lexical = '0';
+  chrome.runtime.sendMessage = (message, ...args) => {
+    if (message.type === 'T9_QUERY') state.queries++;
+    if (!['T9_REPORT_LATENCY','T9_RECORD_USAGE_EVENT','T9_REPORT_TYPING_STATS'].includes(message.type)) state.lexical++;
+    if (JSON.stringify(message).includes('syntheticprivate')) state.leak = 'true';
+    return send(message, ...args);
+  };
+}
+
+async function firefoxProfile(baseUrl, privateMode, tmp, run) {
+  const dir = path.join(tmp, 'addon'), profile = path.join(tmp, 'profile');
+  await fs.mkdir(profile);
+  await fs.cp(process.env.T9_FIREFOX_DIST || path.join(root,'dist/firefox'), dir, {recursive:true});
+  const manifest = JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
+  manifest.content_scripts[0].js.unshift('probe.js');
+  await fs.writeFile(path.join(dir,'manifest.json'), JSON.stringify(manifest));
+  await fs.writeFile(path.join(dir,'probe.js'),
+    'if(location.origin===' + JSON.stringify(baseUrl) + ')(' + observeMessages.toString() + ')();');
+  await fs.writeFile(path.join(profile,'extension-preferences.json'), JSON.stringify({
+    [manifest.browser_specific_settings.gecko.id]:{permissions:['internal:privateBrowsingAllowed'], origins:[], data_collection:[]}
+  }));
+  await fs.writeFile(path.join(profile,'user.js'), 'user_pref("browser.privatebrowsing.autostart",' + privateMode + ');');
+  const child = spawn(process.env.T9_FIREFOX_ESR_PATH || firefox.executablePath(),
+    ['-headless','-no-remote','-profile',profile,'--remote-debugging-port=0','about:blank'],
+    {env:{...process.env,HOME:tmp},stdio:['ignore','ignore','pipe']});
+  let ws;
+  const exited = once(child,'exit');
+  try {
+    const endpoint = await Promise.race([
+      exited.then(()=>{throw Error('Firefox exited during startup');}),
+      new Promise((resolve,reject)=>{
+        const timer = setTimeout(()=>reject(Error('Firefox BiDi startup timeout')),30000);
+        timer.unref();
+        child.stderr.on('data', data=>{
+          const match = /WebDriver BiDi listening on (ws:\/\/127\.0\.0\.1:\d+)/.exec(String(data));
+          if (match) { clearTimeout(timer); resolve(match[1]); }
+        });
+      })
+    ]);
+    ws = new WebSocket(endpoint + '/session');
+    await once(ws,'open',{signal:AbortSignal.timeout(10000)});
+    let serial = 0;
+    async function send(method, params) {
+      const id = ++serial;
+      ws.send(JSON.stringify({id,method,params}));
+      const [event] = await once(ws,'message',{signal:AbortSignal.timeout(30000)});
+      const reply = JSON.parse(event.data);
+      assert.equal(reply.id,id);
+      assert.equal(reply.type,'success',event.data);
+      return reply.result;
+    }
+    const session = await send('session.new',{capabilities:{}});
+    console.log('Firefox',session.capabilities.browserVersion,{privateMode});
+    await send('webExtension.install',{extensionData:{type:'path',path:dir}});
+    const tree = () => send('browsingContext.getTree',{});
+    const {context} = (await tree()).contexts[0];
+    async function evaluate(expression, id=context) {
+      const reply = await send('script.evaluate',{target:{context:id},expression:'JSON.stringify('+expression+')',awaitPromise:true});
+      assert(!reply.exceptionDetails,reply.exceptionDetails?.text);
+      return reply.result.value && JSON.parse(reply.result.value);
+    }
+    await run({
+      evaluate,
+      async goto(url) {
+        await send('browsingContext.navigate',{context,url,wait:'complete'});
+        // document_idle can run after BiDi reports navigation complete.
+        let mode;
+        for (let i=0; i<80 && mode===undefined; i++) {
+          await wait(100);
+          mode = await evaluate('document.documentElement.dataset.privateMode');
+        }
+        assert.equal(mode,String(privateMode),'content probe must run in the requested profile');
+      },
+      async clickEditor() {
+        const [x,y] = await evaluate(`(()=>{
+          const r=document.getElementById('editor').getBoundingClientRect();
+          return [Math.floor(r.x+15),Math.floor(r.y+12)];
+        })()`);
+        await send('input.performActions',{context,actions:[{
+          type:'pointer',id:'mouse',parameters:{pointerType:'mouse'},
+          actions:[{type:'pointerMove',x,y},{type:'pointerDown',button:0},{type:'pointerUp',button:0}]
+        }]});
+      },
+      async type(text) {
+        const actions = Array.from(text).flatMap(value=>[{type:'keyDown',value},{type:'keyUp',value},{type:'pause',duration:50}]);
+        await send('input.performActions',{context,actions:[{type:'key',id:'keys',actions}]});
+      },
+      async checkRenderer(visible) {
+        const frame = (await tree()).contexts[0].children.find(f=>
+          f.url.startsWith('moz-extension://') && f.url.endsWith('/privacy-display.html'));
+        assert(frame,'extension renderer');
+        const text = await evaluate('[document.getElementById("t9-private-view").textContent,document.getElementById("t9-private-announcement").textContent]',frame.context);
+        if (visible) assert(text[0].length,'painted Ghost');
+        else assert.deepEqual(text,['',''],'stale renderer text or announcement');
+      }
+    });
+  } finally {
+    ws?.close();
+    if (child.exitCode === null) child.kill();
+    await exited;
+  }
+}
+
+async function chromiumDOM(privateMode, tmp, run) {
+  const normal = await chromium.launchPersistentContext(tmp,{executablePath:process.env.T9_CHROMIUM_PATH});
+  try {
+    const context = privateMode ? await normal.browser().newContext() : normal;
+    const page = await context.newPage();
+    console.log('Chromium DOM only',normal.browser().version(),{privateMode});
+    await run({
+      evaluate: expression=>page.evaluate(expression),
+      clickEditor: ()=>page.click('#editor'),
+      type: text=>page.keyboard.type(text,{delay:50}),
+      async goto(url) {
+        await page.goto(url);
+        await page.evaluate(()=>{
+          window.chrome.runtime = {getURL:()=>'',sendMessage:(_,cb)=>cb({ok:true,suggestions:[]})};
+          window.chrome.storage = {local:{get:(defaults,cb)=>cb({...defaults,popupDelayMs:0,learningEnabled:true,sessionVocabulary:true})},
+            onChanged:{addListener(){}}};
+        });
+        await page.evaluate(observeMessages);
+        for (const file of ['languages.js','settings.js','emoji.js','content.js']) {
+          await page.addScriptTag({path:path.join(root,file)});
+        }
+      }
+    });
+  } finally { await normal.close(); }
+}
+
+async function exercise({goto,evaluate,type,clickEditor,checkRenderer}, baseUrl) {
+  const count = key=>evaluate('Number(document.documentElement.dataset.' + key + ')');
+  const ghost = () => evaluate(`(()=>{
+    const shadow=document.getElementById('ru-t9-extension-host')?.shadowRoot;
+    const popup=shadow?.querySelector('.t9-popup');
+    return !!(popup?.classList.contains('is-open') && popup.dataset.layout==='ghost' &&
+      popup.dataset.t9PrivacyReady==='true' && shadow.querySelector('.t9-private-display')?.style.visibility==='visible');
+  })()`);
+  async function positive(previous) {
+    for (let i=0; i<80; i++) {
+      if (await count('queries') > previous && (!checkRenderer || await ghost())) {
+        if (checkRenderer) await checkRenderer(true);
+        assert.equal(await evaluate('document.documentElement.dataset.leak'),undefined);
+        return;
+      }
+      await wait(100);
+    }
+    throw Error('Missing fresh query or visible Ghost at ' + await evaluate('location.pathname'));
+  }
+  async function protectedInput(text) {
+    await wait(250);
+    assert(!await ghost());
+    if (checkRenderer) await checkRenderer(false);
+    const before = await count('lexical');
+    await type(text);
+    await wait(300);
+    assert.equal(await count('lexical'),before,'protected edit sent a message');
+    assert(!await ghost());
+  }
+  await goto(baseUrl+'/textarea.html');
+  await evaluate(`(()=>{
+    document.body.insertAdjacentHTML('beforeend',
+      '<span name="api_token">syntheticprivatepage syntheticprivatepage</span>' +
+      '<div id="wrap"><span id="caption">Message</span><input aria-labelledby="caption" style="width:450px"></div>');
+    document.querySelector('#wrap input').focus();
+  })()`);
+  await wait(350);
+  await type('прогр');
+  await positive(0);
+  const cases = [
+    ['name','api_token'], ['id','ssn'], ['name','recovery_code'], ['aria-label','Password'],
+    ['placeholder','пароль'], ['autocomplete','tel'], ['autocomplete','street-address'],
+    ['inputmode','email'], ['aria-placeholder','Код восстановления'],
+    ['parent','profile_recovery_code'], ['label','Password']
+  ];
+  for (const [key,value] of cases) {
+    const change = v=>evaluate(`(()=>{
+      const el=document.querySelector('#wrap input'), k=${JSON.stringify(key)}, v=${JSON.stringify(v)};
+      if (k==='label') document.getElementById('caption').textContent=v||'Message';
+      else if (k==='parent') el.parentElement.setAttribute('name',v);
+      else el.setAttribute(k,v);
+    })()`);
+    await change(value);
+    await protectedInput('x ');
+    const previous = await count('queries');
+    await evaluate("document.querySelector('#wrap input').value=''");
+    await change('');
+    await type('прогр');
+    await positive(previous);
+  }
+  console.log('[PASS]',cases.length,'sensitive transitions and recovery');
+
+  for (const kind of ['prosemirror','quill','react','slate']) {
+    await goto(baseUrl+'/'+kind+'.html');
+    await clickEditor();
+    await evaluate(`(()=>{
+      const editor=document.getElementById('editor');
+      editor.setAttribute('aria-label','Сообщение / Message / メッセージ');
+      if (window.__pmView) window.__pmView.focus(); else editor.focus();
+    })()`);
+    await wait(400);
+    const verify = async expected=>{
+      const state = await evaluate('('+readModel.toString()+')('+JSON.stringify(kind)+')');
+      assert.deepEqual([state.dom,state.model,state.submitted], Array(3).fill(expected),kind);
+    };
+    await type('прогр');
+    await wait(350);
+    await verify('прогр');
+    // Slate consumes beforeinput and may never dispatch input. Exercise
+    // the same explicit post-render preview refresh on BOTH sides of A2.
+    const refresh = async()=>{
+      if (kind==='slate') await evaluate(`document.getElementById('editor').dispatchEvent(
+        new InputEvent('input',{bubbles:true,inputType:'insertText'}))`);
+    };
+    await refresh();
+    await positive(0);
+    await evaluate("document.getElementById('editor').setAttribute('aria-label','Password')");
+    await protectedInput('а ');
+    const before = await count('lexical');
+    await refresh();
+    await wait(250);
+    assert.equal(await count('lexical'),before);
+    await verify('програ ');
+    console.log('[PASS]',kind,'DOM/model/submission',kind==='slate'?'with explicit preview refresh':'');
+  }
+}
+
+async function main() {
+  await buildFixtures();
+  const {server,baseUrl} = await startStaticServer();
+  try {
+    for (const privateMode of [true,false]) {
+      const tmp = await fs.mkdtemp(path.join(os.tmpdir(),'t9-a2-'));
+      try {
+        const run = browser=>exercise(browser,baseUrl);
+        if (process.argv.includes('--chromium-dom')) await chromiumDOM(privateMode,tmp,run);
+        else await firefoxProfile(baseUrl,privateMode,tmp,run);
+      } finally { await fs.rm(tmp,{recursive:true,force:true}); }
+    }
+  } finally { server.close(); }
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

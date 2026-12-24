@@ -224,7 +224,11 @@
   const SENSITIVE_NAME_ID_RE =
     /(captcha|otp|cvv|cvc|one[-_]?time[-_]?code|cc[-_]?(?:num|number|exp|csc|cvv|cvc)|card[-_]?num(?:ber)?|pass(?:word|wd|code)|(?:^|[^a-z])(?:user[-_]?)?(?:login|username|user[-_]name|e[-_]?mail)(?:$|[^a-z]|address|addr|input|field|box|id|name)(?![-_]?(?:body|message|msg|subject|content|compose)(?:$|[^a-z])))/i;
   const SENSITIVE_AUTOCOMPLETE_RE =
-    /^(?:cc-.+|one-time-code|current-password|new-password|username|email)$/i;
+    /^(?:cc-.+|one-time-code|current-password|new-password|username|email|webauthn|tel(?:-.+)?|street-address|address-line[1-3]|address-level[1-4]|postal-code|country(?:-name)?|bday(?:-day|-month|-year)?)$/i;
+  // Match complete hints, including compounds. A bare code, token, key,
+  // address or recovery is common in ordinary editors.
+  const SENSITIVE_HINT_RE =
+    /(?:^|[^\p{L}\p{N}])(?:password|passwd|passphrase|passcode|otp|captcha|cvv|cvc|pin|ssn|social security number|(?:one ?time|verification|security|auth(?:entication)?|access|recovery|backup|reset|confirmation|2fa|mfa) ?(?:code|pin)|(?:api|access|auth|bearer|refresh|session|security|personal access) ?token|(?:api|private|secret|recovery) ?key|(?:api|client) ?secret|(?:phone|telephone|mobile) number|street address|парол[ьяюе]|пин ?код|код (?:подтверждения|проверки|доступа|безопасности|восстановления)|(?:одноразов[а-яё]*|резервный) код|номер телефона)(?=$|[^\p{L}\p{N}])/iu;
   const INLINE_VOID_TAGS = new Set([
     'IMG', 'SVG', 'VIDEO', 'AUDIO', 'CANVAS', 'IFRAME', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'HR'
   ]);
@@ -406,14 +410,23 @@
     if (observedTargetEl === el) return;
     stopWatchingTargetAttributes();
     if (!activeAttrObserver) {
-      activeAttrObserver = new MutationObserver(() => {
+      activeAttrObserver = new MutationObserver((records = []) => {
         if (!observedTargetEl) return;
         mirrorStyleCache = null;
         resetContextPrivacyState(observedTargetEl);
         const stillEligible = resolveEditableTarget(observedTargetEl);
-        if (!stillEligible || !isExtensionActiveOnSite(observedTargetEl)) {
+        // A newly protected sibling can invalidate CE context even if the
+        // caret itself is still eligible. Discard in-flight replies too.
+        if (!stillEligible || stillEligible.el !== observedTargetEl || !isExtensionActiveOnSite(observedTargetEl) ||
+            records.some(r => r.target !== observedTargetEl && isSensitiveField(r.target))) {
           resetRuntimeState();
-        } else if (isOpen && activeTarget?.el === observedTargetEl) {
+          return;
+        }
+        if (records.some(r => r.attributeName === 'aria-labelledby')) {
+          stopWatchingTargetAttributes();
+          watchTargetAttributes(stillEligible.el);
+        }
+        if (isOpen && activeTarget?.el === observedTargetEl) {
           scheduleReposition();
         }
       });
@@ -423,13 +436,15 @@
         'type', 'autocomplete', 'inputmode', 'name', 'id', 'style', 'class', 'wrap',
         'readonly', 'disabled', 'contenteditable', 'data-t9-ignore', 'data-private', 'data-sensitive',
         'spellcheck', 'autocorrect', 'data-gramm', 'aria-disabled', 'aria-readonly', 'aria-hidden',
-        'hidden', 'inert', 'placeholder', 'aria-label', 'title', 'data-testid'
+        'hidden', 'inert', 'role', 'aria-multiline', 'aria-labelledby', ...FIELD_HINT_ATTRIBUTES
       ];
-      activeAttrObserver.observe(el, { attributes: true, attributeFilter, subtree: isContentEditableEl(el) });
-      // A focused editor can remain focused while a parent is hidden or opted out.
-      let ancestor = contextParent(el);
-      for (let visited = 0; ancestor && visited < 128; ancestor = contextParent(ancestor), visited += 1) {
-        activeAttrObserver.observe(ancestor, { attributes: true, attributeFilter });
+      // A focused editor can remain focused while a parent or its label changes.
+      let node = el;
+      for (let visited = 0; node && visited < 128; node = contextParent(node), visited += 1) {
+        activeAttrObserver.observe(node, { attributes: true, attributeFilter, subtree: node === el && isContentEditableEl(el) });
+        for (const label of fieldLabels(node)) {
+          activeAttrObserver.observe(label, { childList: true, characterData: true, subtree: true });
+        }
       }
       observedTargetEl = el;
     } catch (_) {

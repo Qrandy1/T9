@@ -168,6 +168,8 @@
       if (!replaceContentEditableText(target.el, wordInfo.wordRange, textWithTrigger)) return false;
     }
 
+    // The edit was consumed, even if a synchronous input handler opted out.
+    if (!isTargetFocused(target)) { resetRuntimeState(); return true; }
     if (isSnippet) {
       excludeSpeedEdit(target, countChars(textWithTrigger) - countChars(wordInfo.prefix));
     } else {
@@ -312,7 +314,7 @@
         if (delayed && !layout) return;
         if (layout && (epoch !== layoutEpoch || composing ||
             !settings.autocorrectLayout || performance.now() - autoStartedAt > 1500)) return;
-        if (!isExtensionActiveOnSite(target.el)) return;
+        if (!isContextTargetAllowed(target)) return;
         if (!settings.autocorrectTypos && !settings.autocorrectLayout && !wantYo) {
           commitFinalWord(wordInfo.prefix, false);
           return;
@@ -394,14 +396,11 @@
           const preservedCaret = caretNow + (finalReplacement.length - originalSpan.length);
 
           if (!replaceInputFieldText(el, finalReplacement + triggerChar, replaceStart, expectedEnd, preservedCaret)) return false;
-          if (!isSensitiveField(target.el)) {
-            recordSpeed(target, 0, countChars(finalReplacement) - countChars(originalSpan), 0, false);
-            recordSessionTopicWord(finalReplacement, target);
-          }
-          const canTrackIn = Boolean(target && target.el && !isSensitiveField(target.el));
-          const inLogId = canTrackIn ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
-          const inActionId = inLogId || `ac-${Date.now()}-${++autocorrectLogSeq}`;
-          commitFinalWord(finalReplacement, true, inActionId);
+          if (!isTargetFocused(target)) { resetRuntimeState(); return; }
+          recordSpeed(target, 0, countChars(finalReplacement) - countChars(originalSpan), 0, false);
+          recordSessionTopicWord(finalReplacement, target);
+          const inLogId = `ac-${Date.now()}-${++autocorrectLogSeq}`;
+          commitFinalWord(finalReplacement, true, inLogId);
           recordLastAutocorrect(
             target,
             replacePrevWord ? { ...wordInfo, start: replaceStart, prefix: originalSpan } : wordInfo,
@@ -409,7 +408,7 @@
             triggerChar,
             false,
             response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo'),
-            { logId: inLogId, actionId: inActionId }
+            { logId: inLogId, actionId: inLogId }
           );
           showAutocorrectToast(target, originalSpan, finalReplacement);
           if (typedAfterLen === 0) {
@@ -493,14 +492,11 @@
 
         const rawTypedAfter = afterLen > 0 ? rawBack.slice(rawBack.length - afterLen) : '';
         if (!replaceContentEditableText(target.el, range, finalReplacement + triggerChar + rawTypedAfter)) return false;
-        if (!isSensitiveField(target.el)) {
-          recordSpeed(target, 0, countChars(finalReplacement) - countChars(originalSpan), 0, false);
-          recordSessionTopicWord(finalReplacement, target);
-        }
-        const canTrackCe = Boolean(target && target.el && !isSensitiveField(target.el));
-        const ceLogId = canTrackCe ? `ac-${Date.now()}-${++autocorrectLogSeq}` : null;
-        const ceActionId = ceLogId || `ac-${Date.now()}-${++autocorrectLogSeq}`;
-        commitFinalWord(finalReplacement, true, ceActionId);
+        if (!isTargetFocused(target)) { resetRuntimeState(); return; }
+        recordSpeed(target, 0, countChars(finalReplacement) - countChars(originalSpan), 0, false);
+        recordSessionTopicWord(finalReplacement, target);
+        const ceLogId = `ac-${Date.now()}-${++autocorrectLogSeq}`;
+        commitFinalWord(finalReplacement, true, ceLogId);
         if (afterLen === 0) {
           recordLastAutocorrect(
             target,
@@ -509,7 +505,7 @@
             triggerChar,
             false,
             response.autocorrectReason || (replacePrevWord ? 'lookback' : 'typo'),
-            { logId: ceLogId, actionId: ceActionId }
+            { logId: ceLogId, actionId: ceLogId }
           );
           hidePopup(true);
         } else if (settings.showSuggestions) {
@@ -1504,7 +1500,7 @@
         const skipBoostAndBigram = lastCompletedByT9Sig === commitSig;
 
         const commitRawNow = () => {
-          if (!shouldCommit) return;
+          if (!shouldCommit || !isContextTargetAllowed(target)) return;
           lastCommittedTokenSig = commitSig;
           lastCompletedByT9Sig = null;
           sendBackgroundMessage(

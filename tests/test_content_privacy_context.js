@@ -7,10 +7,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { MockDocument, MockElement, MockText, MockHTMLInputElement, MockHTMLTextAreaElement, MockEvent } = require('./helpers/mock_env');
+const {installMockPrivateDisplay, visualText} = require('./helpers/mock_private_display');
 const ROOT = process.argv[2] || path.resolve(__dirname, '..');
 const bundle = fs.readFileSync(path.join(ROOT, 'content.js'), 'utf8');
 const plain = x => JSON.parse(JSON.stringify(x));
-function mount(initial = {}, subframe = false, deferSettings = false) {
+function mount(initial = {}, subframe = false, deferSettings = false, respond = null) {
   const doc = new MockDocument(), payloads = [], logs = [], onChanged = [], watched = [];
   let releaseSettings = null;
   const storage = { enabled: true, showSuggestions: true, popupDelayMs: 0, sessionVocabulary: true, debug: true, ...initial };
@@ -35,7 +36,7 @@ function mount(initial = {}, subframe = false, deferSettings = false) {
       sendMessage(msg, cb) {
         payloads.push(plain(msg));
         if (msg.type === 'T9_GET_SITE_POLICY') cb({ ok: true, allowed: true, topAllowed: true, frameAllowed: true });
-        else cb({ ok: true, suggestions: [] });
+        else if (!respond?.(msg, cb)) cb({ ok: true, suggestions: [] });
       } },
     storage: { local: { get(defaults, cb) {
       const finish = () => cb({ ...defaults, ...storage });
@@ -48,10 +49,11 @@ function mount(initial = {}, subframe = false, deferSettings = false) {
     HTMLInputElement: MockHTMLInputElement, HTMLTextAreaElement: MockHTMLTextAreaElement,
     Event: MockEvent, KeyboardEvent: MockEvent, InputEvent: MockEvent, MouseEvent: MockEvent,
     MutationObserver, chrome, performance, URL, setTimeout, clearTimeout, requestAnimationFrame: fn => { fn(); return 1; }, cancelAnimationFrame() {} });
+  if (respond) installMockPrivateDisplay(sandbox);
   const closure = bundle.lastIndexOf('})();');
   assert(closure >= 0, 'content bundle closure');
   const instrumented = bundle.slice(0, closure) + `\n  globalThis.__A2_TEST = {resolveEditableTarget, getRelevantSessionWords, collectTopicWords, recordSessionTopicWord,
-    isPrivateContextBranch, isContextSelectionAllowed, collectBackwardSegments, getTokenBeforeCursor,
+    isEligibleInputEl, applyAutocorrectNow, isPrivateContextBranch, isContextSelectionAllowed, collectBackwardSegments, getTokenBeforeCursor,
     walkVisibleContextText, debugLog, updateForTarget, checkSpaNavigation, get scope(){return contextScopeEl;}};\n` + bundle.slice(closure);
   for (const f of ['languages.js', 'settings.js', 'emoji.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sandbox);
   vm.runInContext(instrumented, sandbox);
@@ -172,7 +174,177 @@ delayedBlocked.releaseSettings(); assert(!delayedBlocked.payloads.some(r=>r.type
 const delayedAllowed = mount({},false,true); const allowedField=delayedAllowed.field('');
 type(delayedAllowed,allowedField,'synthetic');assert(!delayedAllowed.payloads.some(r=>r.type==='T9_QUERY'));
 delayedAllowed.releaseSettings();assert(delayedAllowed.payloads.some(r=>r.type==='T9_QUERY'&&r.prefix==='synthetic'));
+allowedField.setAttribute('name', 'api_token');
+notifyMutation(delayedAllowed, allowedField, 'name');
+assert.equal(delayedAllowed.api.scope, null);
 console.log('✓ asynchronous first-input policy is fail-closed and allowed focus refreshes');
 
 s.api.debugLog('Synthetic event', 'syntheticprivatecanary'); assert(!JSON.stringify(s.logs).includes('syntheticprivatecanary'));
 console.log('✓ debug event sink contains no supplied user text');
+
+// Exercise the event path with learning ON. The Enter control must actually
+// commit, otherwise the absence of a commit on protected inputs proves little.
+const key = (el, key) => el.dispatchEvent(new MockEvent('keydown', {key, bubbles:true, cancelable:true}));
+const blocked = [
+  {name:'api_token'}, {id:'APIToken'}, {name:'form[apiKey]'}, {name:'ssn'}, {id:'customerSSN'},
+  {name:'recovery_code'}, {id:'profile_recovery_code'}, {name:'oauth.accessToken'},
+  {name:'client_secret'}, {'aria-label':'Password'}, {'aria-label':'Код восстановления'},
+  {'aria-placeholder':'Введите ПАРОЛЬ'}, {placeholder:'пароль'}, {title:'Social security number'},
+  {'data-testid':'profile-backup-code-input'}, {autocomplete:'street-address'}, {autocomplete:'tel'},
+  {autocomplete:'section-cart billing HOME TEL-NATIONAL'}, {autocomplete:'shipping address-line2'},
+  {autocomplete:'postal-code'}, {inputmode:'email'}, {inputmode:'tel'}, {type:'tel'},
+  {type:'password'}, {autocomplete:'one-time-code'}, {'data-private':' TRUE '}
+];
+const allowed = [
+  {name:'code'}, {name:'api'}, {name:'token'}, {name:'key'}, {name:'recovery'}, {name:'message'},
+  {id:'address'}, {id:'classNotes'}, {name:'email_body'}, {autocomplete:'off'}, {type:'search'},
+  {autocomplete:'section-tel on'}, {inputmode:'search'}, {'aria-label':'Search code snippets'},
+  {placeholder:'Текст сообщения'}, {title:'API documentation'}, {name:'shipping_notes'}
+];
+const matrix = mount({learningEnabled:true, popupLayout:'ghost', bigramSuggestions:true});
+for (const attrs of [...allowed, ...blocked]) {
+  const ok = allowed.includes(attrs), label = JSON.stringify(attrs);
+  const el = matrix.doc.createElement('input');
+  for (const [k,v] of Object.entries({type:'text', ...attrs})) el.setAttribute(k,v);
+  matrix.doc.body.appendChild(el);
+  const start = matrix.payloads.length;
+  el.focus();
+  assert.equal(matrix.api.isEligibleInputEl(el),ok,label);
+  assert.equal(Boolean(matrix.api.resolveEditableTarget(el)),ok,label);
+  type(matrix,el,'syntheticmarker');
+  key(el,'Enter');
+  if (!ok) {
+    key(el,' '); key(el,'Tab');
+    type(matrix,el,'syntheticmarker ');
+    const stale = {kind:'input',el};
+    assert.equal(matrix.api.getTokenBeforeCursor(stale),null,label);
+    assert.deepEqual(plain(matrix.api.collectTopicWords(stale)),[],label);
+    assert.deepEqual(words(matrix,stale),[],label);
+  }
+  const sent = matrix.payloads.slice(start);
+  assert.equal(sent.some(m=>m.type==='T9_QUERY' && m.prefix==='syntheticmarker'),ok,label);
+  assert.equal(sent.some(m=>m.type==='T9_COMMIT_WORD' && m.word==='syntheticmarker'),ok,label);
+  if (!ok) assert.deepEqual(sent,[],label);
+  matrix.doc.body.removeChild(el);
+}
+console.log('✓ A2 direct query and learning matrix',blocked.length,'blocked /',allowed.length,'allowed');
+
+const nested = mount({learningEnabled:true});
+nested.text(nested.doc.body,'syntheticprivatepage syntheticprivatepage',{id:'billing_ssn'});
+nested.text(nested.doc.body,'syntheticpublicpage syntheticpublicpage',{id:'token'});
+const rich = nested.doc.createElement('div');
+for (const [k,v] of Object.entries({contenteditable:'true',role:'textbox',spellcheck:'false','aria-label':'Сообщение / Message / メッセージ'})) rich.setAttribute(k,v);
+nested.doc.body.appendChild(rich);
+const island = nested.text(rich,'syntheticprivateinner syntheticprivateinner ',{contenteditable:'true',name:'api_token'});
+const normal = nested.text(rich,'Привет hello synthetic');
+rich.focus();
+const editRich = node => {
+  nested.doc.getSelection().collapse(node,node.data.length);
+  rich.dispatchEvent(new MockEvent('input',{bubbles:true,inputType:'insertText',data:'c'}));
+};
+editRich(normal.childNodes[0]);
+const publicQuery = nested.payloads.find(m=>m.type==='T9_QUERY');
+assert(publicQuery && publicQuery.sessionWords.some(x=>x.word==='syntheticpublicpage'));
+assert.equal(publicQuery.prevWord,'hello');
+assert(!JSON.stringify(publicQuery).includes('syntheticprivate'));
+// An inherited CE state must not turn a rejected native input into the root.
+const native = nested.doc.createElement('input');
+native.setAttribute('type','tel');
+native.isContentEditable = true;
+rich.appendChild(native);
+assert.equal(nested.api.resolveEditableTarget(native),null);
+const richStart = nested.payloads.length;
+editRich(island.childNodes[0]);
+key(rich,'Enter');
+assert(!nested.api.resolveEditableTarget(rich));
+assert.deepEqual(nested.payloads.slice(richStart),[]);
+console.log('✓ Multilingual rich editor, sensitive nested caret, page/session words and adjacent context');
+
+function notifyMutation(env, target, attributeName) {
+  const watcher = env.watched.find(ob=>ob.targets.some(({el,opts})=>
+    (el===target || (opts.subtree && el.contains(target))) &&
+    (attributeName ? opts.attributeFilter?.includes(attributeName) : opts.childList)));
+  assert(watcher,'missing observer for '+attributeName);
+  watcher.fn([{target,attributeName}]);
+}
+
+async function transitions() {
+  let hold = false, late;
+  const env = mount({learningEnabled:true, popupLayout:'ghost', ghostDisplay:'inline', uiStyleVersion:2},false,false,(msg,cb)=>{
+    if (msg.type !== 'T9_QUERY') return false;
+    const finish = ()=>cb({ok:true,suggestions:['syntheticcompletion']});
+    if (hold) late = finish; else finish();
+    return true;
+  });
+  const label = env.text(env.doc.body,'Message',{id:'caption'});
+  const parent = env.doc.createElement('div');
+  env.doc.body.appendChild(parent);
+  const field = env.field('',parent);
+  const popup = ()=>env.doc.getElementById('ru-t9-extension-host')?.shadowRoot?.querySelector('.t9-popup');
+  const open = ()=>Boolean(popup()?.classList.contains('is-open'));
+  const show = async()=>{
+    type(env,field,'synthetic');
+    await new Promise(resolve=>setTimeout(resolve,30));
+    assert(open() && visualText(popup()).includes('completion'),'Ghost positive control');
+  };
+  await show();
+  parent.setAttribute('name','api_token');
+  notifyMutation(env,parent,'name');
+  assert(!open() && !visualText(popup()).includes('completion'));
+  assert.equal(env.api.scope,null);
+  key(field,'Tab');
+  assert.equal(field.value,'synthetic');
+  parent.setAttribute('name','compose');
+  await show();
+  field.setAttribute('aria-labelledby','caption');
+  notifyMutation(env,field,'aria-labelledby');
+  label.textContent='Пароль';
+  notifyMutation(env,label);
+  assert(!open() && !env.api.resolveEditableTarget(field));
+  label.textContent='Message';
+  hold=true;
+  type(env,field,'synthetic');
+  assert(late);
+  field.setAttribute('autocomplete','tel');
+  notifyMutation(env,field,'autocomplete');
+  field.setAttribute('autocomplete','off');
+  late();
+  assert(!open(),'stale reply after sensitive → normal must be dropped');
+  hold=false;
+  await show();
+  field.addEventListener('input',e=>{
+    if (e.inputType==='insertReplacementText') parent.setAttribute('aria-label','Password');
+  });
+  const start = env.payloads.length;
+  key(field,'Tab');
+  assert(field.value.startsWith('syntheticcompletion'),'replacement actually consumed');
+  assert(!env.api.resolveEditableTarget(field));
+  assert(!env.payloads.slice(start).some(m=>m.type==='T9_RECORD_SELECTION'||m.type==='T9_NEXT_WORD'));
+  parent.setAttribute('aria-label','Message');
+  type(env,field,'synthetic');
+  const t = env.api.resolveEditableTarget(field);
+  const before = env.payloads.length;
+  assert(env.api.applyAutocorrectNow(t,env.api.getTokenBeforeCursor(t),'syntheticfixed',' ',false,'typo'));
+  assert.equal(field.value,'syntheticfixed ');
+  assert(!env.payloads.slice(before).some(m=>['T9_COMMIT_WORD','T9_LOG_AUTOCORRECT','T9_NEXT_WORD'].includes(m.type)));
+  parent.setAttribute('aria-label','Message');
+  const root = env.doc.createElement('div');
+  root.setAttribute('contenteditable','true');
+  env.doc.body.appendChild(root);
+  const previous = env.text(root,'syntheticprevious ');
+  const current = env.text(root,'synthetic');
+  root.focus();
+  env.doc.getSelection().collapse(current.childNodes[0],9);
+  hold = true;
+  late = null;
+  root.dispatchEvent(new MockEvent('input',{bubbles:true,inputType:'insertText',data:'c'}));
+  assert(late);
+  previous.setAttribute('id','api_token');
+  notifyMutation(env,previous,'id');
+  assert(env.api.resolveEditableTarget(root),'safe sibling stays editable');
+  assert.equal(env.api.scope,null);
+  late();
+  assert(!open(),'a newly sensitive CE sibling invalidates old context');
+  console.log('✓ Ghost clear, ancestor and ARIA changes, stale reply and synchronous opt-out during replacement');
+}
+transitions().catch(e=>{console.error(e);process.exitCode=1;});
