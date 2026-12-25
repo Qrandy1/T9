@@ -16,6 +16,7 @@
      Train и vocab при этом не меняются; encoded-совпадения без `<unk>`, raw/lexical и family/source-doc leakage остаются fatal.
    - Per-source family counts считаются по глобальным `family_id` на источник; семья, объединённая между источниками, учитывается в каждом, и сумма per-source groups может превышать глобальное число семейств.
    - Детальный разбор reserve 2M и план следующего mixed G2 — в [`RESERVE_2M_SYSTEMIC_LIMITS.md`](RESERVE_2M_SYSTEMIC_LIMITS.md).
+   - Разбор NO-GO свежего mixed-кандидата `fe3cc95` (G2 `030e3300…`) — в [`FRESH_MIXED_FE3CC95_NOGO_DIAGNOSIS.md`](FRESH_MIXED_FE3CC95_NOGO_DIAGNOSIS.md).
 2. **`train_clean_v2.py`** — отдельный тренер без legacy-датасетов, сетевых загрузок и старого кэша.
    - Реальные/смешанные `train`, `--resume`, `--export-only` требуют отдельную owner authorization с внешне закреплённым SHA-256.
    - Synthetic `synthetic-unpc-large-pilot` остаётся автономным; лишний approval в synthetic отвергается.
