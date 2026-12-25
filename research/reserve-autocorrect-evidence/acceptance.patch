@@ -1,0 +1,166 @@
+diff --git a/src/engine/04b_ru_morphology.js b/src/engine/04b_ru_morphology.js
+--- a/src/engine/04b_ru_morphology.js
++++ b/src/engine/04b_ru_morphology.js
+@@ -2006,20 +2006,7 @@
+     return null;
+   }
+
+-  function inflectRuAdjToSlot(rawAdjLemma, targetSlot, ruMorph, index, foldCfg, opts, ctx) {
+-    if (!rawAdjLemma || !targetSlot || !ruMorph || !targetSlot.readings || targetSlot.readings.length === 0) {
+-      return [];
+-    }
+-    const folded = foldRuYo(String(rawAdjLemma).trim().toLowerCase());
+-    if (!folded || folded.length < 3) return [];
+-
+-    const resolved = resolveRuAdjLemma(folded, ruMorph, Boolean(opts && opts.allowInflectedInput));
+-    if (!resolved) return [];
+-    const lemma = resolved.lemma;
+-    const flags = ruMorph.adjFlags[resolved.aIdx];
+-    const endsStandard = lemma.endsWith('ый') || lemma.endsWith('ий') || lemma.endsWith('ой');
+-    if (!endsStandard || lemma.length < 4) return [];
+-
++  function ruAdjectiveTable(lemma, flags) {
+     const stem = lemma.slice(0, -2);
+     const lastCh = stem[stem.length - 1];
+     const isOx = (flags & 1) !== 0 || lemma.endsWith('ой');
+@@ -2045,7 +2032,26 @@
+     } else {
+       table = isOx ? RU_ADJ_TABLES.hardOx : RU_ADJ_TABLES.hard;
+     }
+-
++    return table;
++  }
++
++  function inflectRuAdjToSlot(rawAdjLemma, targetSlot, ruMorph, index, foldCfg, opts, ctx) {
++    if (!rawAdjLemma || !targetSlot || !ruMorph || !targetSlot.readings || targetSlot.readings.length === 0) {
++      return [];
++    }
++    const folded = foldRuYo(String(rawAdjLemma).trim().toLowerCase());
++    if (!folded || folded.length < 3) return [];
++
++    const resolved = resolveRuAdjLemma(folded, ruMorph, Boolean(opts && opts.allowInflectedInput));
++    if (!resolved) return [];
++    const lemma = resolved.lemma;
++    const flags = ruMorph.adjFlags[resolved.aIdx];
++    const endsStandard = lemma.endsWith('ый') || lemma.endsWith('ий') || lemma.endsWith('ой');
++    if (!endsStandard || lemma.length < 4) return [];
++
++    const stem = lemma.slice(0, -2);
++    const table = ruAdjectiveTable(lemma, flags);
++
+     const prefixNorm = opts && opts.prefixNorm ? opts.prefixNorm : '';
+     const hasMultiCase = Boolean(targetSlot.caseMask && (targetSlot.caseMask & (targetSlot.caseMask - 1)) !== 0);
+     const maxForms = (opts && opts.maxForms) || (hasMultiCase ? 4 : 3);
+diff --git a/src/engine/05b_fuzzy_layout.js b/src/engine/05b_fuzzy_layout.js
+--- a/src/engine/05b_fuzzy_layout.js
++++ b/src/engine/05b_fuzzy_layout.js
+@@ -1,5 +1,9 @@
+   // === Пороговые режимы, разделение склеек, защита сленга и конвейер findFuzzyAndLayoutCandidates ===
+
++  // A train-only dictionary can encode membership without observations
++  // at the minimum weight. It cannot establish a usage ratio on its own.
++  const LEXICAL_FLOOR = 1;
++
+   function getAggressivenessThresholds(level, wordLen) {
+     const isShort = wordLen <= 4;
+     if (level === 'soft') {
+@@ -838,6 +842,7 @@
+       }
+
+       let bestContextCandidate = null;
++      let tiedContextWords = null;
+       for (let i = 0; i < expectedNext.length; i += 1) {
+         const item = expectedNext[i];
+         const cand = item.word;
+@@ -881,8 +886,13 @@
+           personalTieBonus;
+         if (!bestContextCandidate || rank > bestContextCandidate.rank) {
+           bestContextCandidate = { word: finalCand, freq: candFreq, rank };
+-        }
+-      }
++          tiedContextWords = null;
++        } else if (rank === bestContextCandidate.rank && finalCand !== bestContextCandidate.word) {
++          if (!tiedContextWords) tiedContextWords = [bestContextCandidate.word];
++          if (!tiedContextWords.includes(finalCand)) tiedContextWords.push(finalCand);
++        }
++      }
++      if (tiedContextWords) return { autocorrect: null, extras: tiedContextWords };
+       if (bestContextCandidate) {
+         return {
+           autocorrect: { word: bestContextCandidate.word, reason: 'context', freq: bestContextCandidate.freq },
+@@ -1057,7 +1067,12 @@
+         layoutCandidateWord = index.strictYoMap.get(convNorm);
+       }
+       if (!isIgnored(layoutCandidateWord, ignoredWordsSet) && (state.hyphenSupport || layoutCandidateWord.indexOf('-') === -1)) {
+-        layoutWord = { word: layoutCandidateWord, freq: index.freqs[idx], reason: 'layout', exact: true };
++        if (index.freqs[idx] === LEXICAL_FLOOR && !userDict[layoutCandidateWord]) {
++          // Exact key mapping alone does not establish target usage.
++          layoutPrefixWords.push(layoutCandidateWord);
++        } else {
++          layoutWord = { word: layoutCandidateWord, freq: index.freqs[idx], reason: 'layout', exact: true };
++        }
+       }
+       return { layoutWord, layoutPrefixWords };
+     }
+@@ -1183,9 +1198,21 @@
+       const a = analyses[i];
+       if (!a || (a.pos !== 'noun' && a.pos !== 'adj')) continue;
+       if (requiredCases && !(a.caseMask & requiredCases)) continue;
+-      const lemmas = a.pos === 'noun' ? ruMorph.nounLemmas : ruMorph.adjLemmas;
+-      if (!lemmas || a.lemmaIdx < 0 || a.lemmaIdx >= lemmas.length) continue;
+-      const lemma = String(lemmas[a.lemmaIdx] || '').toLowerCase();
++      let lemma;
++      if (a.pos === 'noun') {
++        lemma = ruMorph.nounLemmas?.[a.lemmaIdx];
++      } else {
++        // Only validate the input here. Never promote a rewrite target.
++        if (lowerQuery !== state.lowerQuery) continue;
++        // Adjective readings have no lemmaIdx. Resolve via the T9RM map
++        // and verify the ending against the same table used for generation.
++        const resolved = resolveRuAdjLemma(folded, ruMorph, true);
++        if (!resolved) continue;
++        lemma = resolved.lemma;
++        const table = ruAdjectiveTable(lemma, ruMorph.adjFlags[resolved.aIdx]);
++        const stem = lemma.slice(0, -2);
++        if (!folded.startsWith(stem) || !table.includes(folded.slice(stem.length))) continue;
++      }
+       if (!lemma) continue;
+       const lemmaNorm = normalizeWithFold(lemma, state.foldCfg);
+       const freq = getBestKnownFrequency(state.index, lemma, lemmaNorm, state.yoMode);
+@@ -1370,6 +1397,7 @@
+       hasBigram: Boolean(ctxMatch),
+       score,
+       canAutocorrect,
++      unassisted: !hasBoost && !ctxMatch,
+       checkEnShape: unconfirmed && langId === 'en' && !ctxMatch,
+       checkRuSuffix: unconfirmed && langId === 'ru' && (!ctxMatch || ctxMatch.tier.startsWith('corpus_')),
+       needsRuEvidence: unconfirmed && langId === 'ru' && !ctxMatch,
+@@ -1910,6 +1938,17 @@
+   // Check only the winner, after split and prefix competition. Rejecting a
+   // weak rewrite must not promote a weaker candidate. 0.80 covers two swaps.
+   function uncertainFuzzyRewrite(state, best) {
++    if (best.unassisted) {
++      if (state.knownFreq === LEXICAL_FLOOR) return true;
++      // Validate missing surfaces independently of the slang setting.
++      if (!state.knownFreq && state.activeMatch?.id === 'ru') {
++        const cases = RU_MORPH_PREPS[state.prevLower]?.caseMask || 0;
++        if (isKnownValidRuWordForm(state, state.lowerQuery, state.normQuery, cases)) return true;
++      }
++    }
++    // Keep equally ranked alternatives visible without committing either.
++    if (best.candNorm && state.fuzzyCandidates.some(c => c.canAutocorrect && c.candNorm &&
++        c.word !== best.word && c.score === best.score && c.freq === best.freq)) return true;
+     if (best.checkEnShape) return uncertainEnRewrite(state, best);
+     if (best.checkRuSuffix && plausibleRuDerivative(state, best)) return true;
+     if (!best.needsRuEvidence) return false;
+@@ -1923,10 +1962,6 @@
+         best.freq < T9_WEIGHTS.FUZZY_MISSING_LAST_MIN_FREQ &&
+         ((target.length === source.length + 1 && target.startsWith(source)) ||
+          (source.length === target.length + 1 && source.startsWith(target)))) return true;
+-    // A regular oblique form may be absent from the frequency index.
+-    // Require both a known lemma and a compatible prepositional reading.
+-    const prep = RU_MORPH_PREPS[state.prevLower];
+-    if (prep?.caseMask && isKnownValidRuWordForm(state, state.lowerQuery, source, prep.caseMask)) return true;
+     if (best.edits < 2 || best.adjCost <= 0.80) return false;
+     // Large relative changes and loss of a productive diminutive suffix
+     // are risky for names, abbreviations and informal speech.
