@@ -1,0 +1,126 @@
+{
+  "authorization_binding_fields": [
+    "architecture_sha256",
+    "bridge_receipt_sha256",
+    "config_sha256",
+    "corpus_identity_sha256",
+    "g2_admission_receipt_sha256",
+    "g2_contract_version",
+    "g2_manifest_sha256",
+    "g2_pilot_admission_sha256",
+    "g2_receipt_sha256",
+    "g2_scope_sha256",
+    "g2_train_sha256",
+    "g2_validation_sha256",
+    "profile",
+    "source_identities",
+    "sources_sha256",
+    "training_config_sha256",
+    "validation_exclusions_sha256",
+    "vocab_order_sha256"
+  ],
+  "authorization_bindings_canonical_sha256": "1cf5ff18ad3698f714a337a78bf143ac6029d84c0b45099f603b6a2b2347a60f",
+  "bridge_receipt_sha256": "45e49dd6f141ea2c309997c96961d2bacdb0fdeeed89fe8c015a5182d446c26e",
+  "config_sha256": "d341aef57841b87752cdf3cf175b28f0f1bb7b6237e3a1a3f61684eacc59050b",
+  "identity_sha256": "2ddd3f853efcd41abd8efae90d31fada44f968945eb1d473e93cf29d41a11e49",
+  "initial_eta": {
+    "basis": {
+      "best_checkpoint_s": 0.949737,
+      "last_checkpoint_s": 1.825669,
+      "ordinary_step_s": 0.199512,
+      "qat_step_s": 0.116241,
+      "validation_event_s": 3.755953
+    },
+    "checkpoint_seconds": 11.102,
+    "remaining_best_saves_worst": 4,
+    "remaining_last_saves": 4,
+    "remaining_ordinary_steps": 2,
+    "remaining_qat_steps": 2,
+    "remaining_seconds": 38.472,
+    "remaining_validation_events": 4,
+    "step_seconds": 2.267,
+    "validation_seconds": 15.024
+  },
+  "launcher_version": "g4-local-launcher-v2.1",
+  "note": "Synthetic invented mixed G2 fixture; test-only owner authorization in temp only; no real data and no training.",
+  "preflight": {
+    "cuda_version": "13.0",
+    "disk_free_mb_output_drive": 97120.1,
+    "effective_free_vram_mb": 2518.0,
+    "gpu_name": "NVIDIA GeForce GTX 1650",
+    "gpu_total_vram_mb": 4095.7,
+    "min_free_disk_mb_required": 2048.0,
+    "min_free_vram_mb_required": 2000.0,
+    "nvidia_smi": [
+      "NVIDIA GeForce GTX 1650, 621.24, 4096, 2518, 25"
+    ],
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.3",
+    "ram_available_mb": 2512.8,
+    "ram_recommended_mb": 4096.0,
+    "ram_total_mb": 16215.1,
+    "ram_warning": "free RAM 2513 MiB below recommended 4096 MiB; close heavy apps if training slows/swaps",
+    "torch": "2.14.1+cu130",
+    "torch_free_vram_mb": 3288.8
+  },
+  "preflight_status": "preflight_ok",
+  "profile": "mixed_scalable_gtx1650_fp32",
+  "real_data_used": false,
+  "repo_commit": "bb190b103cd4894d3e6100cd0566845b56928090",
+  "schedule": {
+    "batch_size": 256,
+    "best_checkpoint_worst_steps": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "epochs": 4,
+    "evaluation_event_steps": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "grad_accum_steps": 1,
+    "has_validation": true,
+    "last_checkpoint_save_steps": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "nominal_tokens_per_step": 8192,
+    "nominal_tokens_total": 32768,
+    "num_train_chunks": 424,
+    "num_validation_chunks": 201,
+    "ordinary_steps": 2,
+    "profile": "mixed_scalable_gtx1650_fp32",
+    "qat_first_step": 3,
+    "qat_start_step_raw": 3,
+    "qat_steps": 2,
+    "seq_len": 32,
+    "steps_per_epoch": 1,
+    "total_steps": 4,
+    "validation_batches_per_event": 1
+  },
+  "schema": "t9.g4-scalable-synthetic-dry-run.v1",
+  "synthetic_g2": {
+    "mode": "mixed-approved-clean-corpus-v1",
+    "train_lexical_tokens": {
+      "en": 7040,
+      "ru": 6528,
+      "total": 13568
+    },
+    "train_records": 424,
+    "validation_lexical_tokens": {
+      "en": 3104,
+      "ru": 3328,
+      "total": 6432
+    }
+  },
+  "synthetic_g2_receipt_sha256": "acd4c3ce97d52b055a2d212de5ba699f1c8dfe9238c264e8cae4429a9ecc729a",
+  "synthetic_only": true,
+  "test_only_owner_authorization_validated": true,
+  "training_run": false
+}

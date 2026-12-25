@@ -34,7 +34,7 @@ import sys
 import threading
 import time
 
-VERSION = "g4-local-launcher-v2"
+VERSION = "g4-local-launcher-v2.1"
 HERE = Path(__file__).resolve().parent
 DEFAULT_PROFILE = "mixed_pilot_balanced_gtx1650_fp32"
 DEFAULT_CONFIG_REL = "research/training/configs/mixed_pilot_balanced_gtx1650_fp32.json"
@@ -230,16 +230,30 @@ def verify_checkout(repo_arg, expected_commit, config_arg, config_sha_pin, expec
           "checkout has tracked/untracked changes (exact checkout required; only __pycache__/.pyc ignored): "
           + "; ".join(d[:160] for d in dirty[:5]))
 
-    cfg_path = Path(config_arg)
-    if not cfg_path.is_absolute():
-        cfg_path = repo / cfg_path
+    raw_arg = Path(config_arg).expanduser()
+    cfg_path = raw_arg if raw_arg.is_absolute() else (repo / raw_arg)
     cfg_resolved = cfg_path.resolve(strict=False)
     check(cfg_resolved.is_file(), f"config not found: {cfg_path}")
     check(not cfg_path.is_symlink(), "config must not be a symlink")
-    check(cfg_resolved.is_relative_to(repo.resolve()), "config must be inside the exact checkout")
-    rel = cfg_resolved.relative_to(repo.resolve()).as_posix()
-    rc, tracked, _ = _run_git(repo, ["ls-files", "--error-unmatch", "--", rel])
-    check(rc == 0, f"config is not tracked in the exact checkout: {rel}")
+    repo_resolved = repo.resolve()
+    profile_dir = (HERE / "profiles").resolve()
+    if cfg_resolved.is_relative_to(repo_resolved):
+        # Agreed built-in profile must be the exact tracked config path.
+        rel = cfg_resolved.relative_to(repo_resolved).as_posix()
+        rc, tracked, _ = _run_git(repo, ["ls-files", "--error-unmatch", "--", rel])
+        check(rc == 0, f"config is not tracked in the exact checkout: {rel}")
+        check(rel == DEFAULT_CONFIG_REL,
+              f"config must be the exact agreed profile path {DEFAULT_CONFIG_REL}")
+    else:
+        # A new launcher-owned profile may be pinned externally to a clean
+        # Savant checkout without modifying that checkout or its branch.
+        check(bool(raw_arg.is_absolute()),
+              "external profile --config must be an absolute path")
+        check(cfg_resolved.is_relative_to(profile_dir),
+              f"external config must live under launcher profiles dir {profile_dir}")
+        check(cfg_resolved.name == f"{expected_profile}.json",
+              f"external profile filename must be {expected_profile}.json")
+        rel = f"launcher-profile:{cfg_resolved.name}"
     raw = cfg_resolved.read_bytes()
     actual_sha = sha256_bytes(raw)
     check(bool(HEX64_RE.fullmatch(config_sha_pin or "")),
@@ -248,8 +262,6 @@ def verify_checkout(repo_arg, expected_commit, config_arg, config_sha_pin, expec
           f"config SHA-256 mismatch: actual={actual_sha}, pinned={config_sha_pin}")
     # Working file exact SHA pin + clean tracked checkout above bind the
     # config; avoid Git EOL filters changing the raw byte hash on Windows.
-    check(rel == DEFAULT_CONFIG_REL,
-          f"config must be the exact agreed profile path {DEFAULT_CONFIG_REL}")
     return repo, cfg_resolved, rel, actual_sha, head
 
 
@@ -289,6 +301,8 @@ def validate_profile_config(g4_config, cfg, expected_profile):
           f"agreed GTX 1650 profile must use grad_accum_steps=1, got {tr['grad_accum_steps']}")
     check(int(tr["save_every_steps"]) >= 1,
           "training.save_every_steps must be >= 1 for periodic checkpoints")
+    check(int(tr["k_global"]) == 2048,
+          f"agreed GTX 1650 profile must use full k_global=2048, got {tr['k_global']}")
     check(float(tr["ema_decay"]) > 0.0, "agreed profile must enable EMA")
     check(0.0 <= float(tr["qat_start_fraction"]) <= 1.0, "qat_start_fraction invalid")
 
