@@ -439,18 +439,25 @@ def build_sampler_counts(g4_config, trainer, br, cfg):
     words = br["words"]
     content_mask = t9.build_content_mask(words)
     seed = int(cfg["training"]["seed"])
-    train_sampler = t9.DocumentChunkSampler(
+    sampler_cls = getattr(trainer, "CleanDocumentChunkSampler", None)
+    check(sampler_cls is not None,
+          "checkout lacks CleanDocumentChunkSampler; old short-doc-skipping sampler refused")
+    sampler_version = getattr(sampler_cls, "sampler_version", None)
+    check(isinstance(sampler_version, str) and sampler_version,
+          "CleanDocumentChunkSampler.sampler_version missing")
+    train_sampler = sampler_cls(
         br["train"]["tokens"], br["train"]["doc_starts"], br["train"]["doc_langs"],
         content_mask, seq_len=seq_len, seed=seed,
     )
-    val_sampler = t9.DocumentChunkSampler(
+    val_sampler = sampler_cls(
         br["validation"]["tokens"], br["validation"]["doc_starts"], br["validation"]["doc_langs"],
         content_mask, seq_len=seq_len, seed=seed,
     )
-    return int(train_sampler.num_chunks), int(val_sampler.num_chunks), seq_len
+    return (int(train_sampler.num_chunks), int(val_sampler.num_chunks), seq_len,
+            sampler_version)
 
 
-def simulate_schedule(cfg, num_chunks, num_val_chunks, seq_len):
+def simulate_schedule(cfg, num_chunks, num_val_chunks, seq_len, sampler_version=None):
     tr = cfg["training"]
     batch_size = int(tr["batch_size"])
     grad_accum = int(tr["grad_accum_steps"])
@@ -507,7 +514,7 @@ def simulate_schedule(cfg, num_chunks, num_val_chunks, seq_len):
             step_in_epoch = 0
         else:
             break
-    return {
+    schedule = {
         "profile": cfg["profile"],
         "num_train_chunks": int(num_chunks),
         "num_validation_chunks": int(num_val_chunks),
@@ -529,6 +536,9 @@ def simulate_schedule(cfg, num_chunks, num_val_chunks, seq_len):
         "nominal_tokens_total": int(total_steps * batch_size * grad_accum * seq_len),
         "has_validation": bool(has_val),
     }
+    if sampler_version is not None:
+        schedule["sampler_version"] = str(sampler_version)
+    return schedule
 
 
 def load_timings(path):
@@ -790,8 +800,23 @@ def run_trainer_subprocess(command, repo, env, state_dir, progress, schedule, ti
                     "train",
                     f"start profile={ev.get('profile')} steps={ev.get('total_steps')} "
                     f"steps/ep={ev.get('steps_per_epoch')} batch={ev.get('batch_size')} "
-                    f"amp={ev.get('amp_enabled')}/{ev.get('precision')} vocab={ev.get('vocab_size')}",
+                    f"amp={ev.get('amp_enabled')}/{ev.get('precision')} vocab={ev.get('vocab_size')} "
+                    f"sampler={ev.get('sampler_version')}",
                 )
+                planned_sv = schedule.get("sampler_version")
+                if ev.get("sampler_version") != planned_sv:
+                    try:
+                        proc.terminate()
+                        proc.wait(timeout=5)
+                    except Exception:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+                    raise LauncherError(
+                        f"trainer sampler_version={ev.get('sampler_version')!r} differs "
+                        f"from planned {planned_sv!r}; refusing mixed sampler run"
+                    )
                 if int(ev.get("total_steps", -1)) != schedule["total_steps"]:
                     progress.log(
                         "schedule",
@@ -921,7 +946,36 @@ def validate_existing_checkpoint(trainer, path, br, identity):
     return payload
 
 
-def verify_output_receipt(output_dir, config_sha, bridge_info, identity, expected_profile, is_real=True):
+def verify_parity_probe_v2(output_dir, receipt):
+    """Fresh parity requires probe v2 with FP32 + exact quantized references."""
+    mo = receipt.get("model_output") or {}
+    probe_path = Path(output_dir) / str(mo.get("parity_file", "parity_probe.json"))
+    check(probe_path.is_file(), f"parity probe missing: {probe_path.name}")
+    probe = read_json(probe_path)
+    check(probe.get("schema_version") == 2,
+          "fresh parity requires schema_version=2 probe; old v1 probe is refused")
+    f2q = probe.get("fp32_to_quantized")
+    check(isinstance(f2q, dict)
+          and f2q.get("fp32_to_quantized_pass") is True
+          and float(f2q.get("fp32_to_quantized_tolerance")) == PARITY_FP32_TO_QUANTIZED_TOLERANCE
+          and float(f2q.get("fp32_to_quantized_max_abs_diff", 1.0)) <= PARITY_FP32_TO_QUANTIZED_TOLERANCE
+          and f2q.get("quantized_model_sha256") == mo.get("sha256"),
+          "probe v2 fp32_to_quantized reference/fidelity missing or failed")
+    probes = probe.get("probes")
+    check(isinstance(probes, list) and probes, "probe v2 has no probes")
+    for prb in probes:
+        check(isinstance(prb, dict) and "topic_ids" in prb,
+              "probe v2 missing topic_ids")
+        cands = prb.get("cands")
+        check(isinstance(cands, list) and cands, "probe v2 probe has no candidates")
+        for cand in cands:
+            check(isinstance(cand, dict) and "fp32_logit" in cand and "quantized_logit" in cand,
+                  "probe v2 candidate missing fp32_logit/quantized_logit")
+    return probe
+
+
+def verify_output_receipt(output_dir, config_sha, bridge_info, identity, expected_profile,
+                          is_real=True, require_probe_v2=True):
     out = Path(output_dir)
     rp = out / "training_receipt.json"
     check(rp.is_file(), "training_receipt.json missing from output")
@@ -943,6 +997,8 @@ def verify_output_receipt(output_dir, config_sha, bridge_info, identity, expecte
                    (parity_probe, "parity_sha256")):
         check(p.is_file(), f"missing exported file: {p.name}")
         check(sha256_file(p) == mo.get(key), f"exported file hash mismatch: {p.name}")
+    if require_probe_v2:
+        verify_parity_probe_v2(out, receipt)
     gates = receipt.get("gates") or {}
     check(gates.get("closed_release_test_read") is False
           and gates.get("production_replacement_allowed") is False
@@ -1010,6 +1066,7 @@ def parity_manifest_block(parity, state_dir):
 
 
 def run_parity(repo, python, node, output_dir, receipt, state_dir, progress):
+    verify_parity_probe_v2(output_dir, receipt)
     cmd = [
         node, str(repo / "research" / "training" / "check_t9nl_parity.js"),
         str(output_dir / receipt["model_output"]["file"]),
@@ -1048,6 +1105,7 @@ def write_final_manifest(output_dir, state_dir, ctx, receipt, parity, attempts):
         "launcher_version": VERSION,
         "created_utc": utc_now(),
         "status": "launcher_complete",
+        "sampler_version": ctx.get("sampler_version"),
         "g2_mode": ctx["bridge"].get("g2_mode"),
         "quality_claim": False,
         "production_replacement_allowed": False,
@@ -1061,6 +1119,7 @@ def write_final_manifest(output_dir, state_dir, ctx, receipt, parity, attempts):
             "bridge_files": ctx["bridge"]["files"],
             "owner_authorization_sha256": ctx["auth"]["sha256"],
             "identity_sha256": ctx["identity"],
+            "sampler_version": ctx.get("sampler_version"),
             "output_dir": str(output_dir),
         },
         "schedule": ctx["schedule"],
@@ -1074,6 +1133,7 @@ def write_final_manifest(output_dir, state_dir, ctx, receipt, parity, attempts):
             "g2_mode": receipt.get("g2_mode"),
             "precision": receipt.get("precision"),
             "amp_enabled": receipt.get("amp_enabled"),
+            "sampler_version": (receipt.get("training_metrics") or {}).get("sampler_version"),
             "training_metrics": receipt.get("training_metrics"),
             "parity_reference": receipt.get("parity_reference"),
             "owner_model_training_authorization_verified":
@@ -1120,6 +1180,7 @@ def manifest_pins(obj):
         "bridge_receipt_sha256": ec.get("bridge_receipt_sha256"),
         "owner_authorization_sha256": ec.get("owner_authorization_sha256"),
         "identity_sha256": ec.get("identity_sha256"),
+        "sampler_version": ec.get("sampler_version"),
         "output_dir": ec.get("output_dir"),
     }
 
@@ -1133,13 +1194,13 @@ def _optional_outside_file(repo, path_value, role):
 
 
 def run_export_only_remediation(args, repo, cfg_path, cfg_rel, config_sha, commit, cfg,
-                                bridge_dir, bridge_info, auth_info, identity, schedule,
-                                initial_eta, preflight, output_dir, state_dir, progress,
-                                env, trainer, pins):
+                                bridge_dir, bridge_info, auth_info, identity, sampler_version,
+                                schedule, initial_eta, preflight, output_dir, state_dir,
+                                progress, env, trainer, pins):
     """Standard trainer --export-only from a verified prior best checkpoint.
 
-    No retrain, no mutation of prior output: the original 2040-step receipt,
-    probe hash and metrics are preserved and bound in the corrected manifest.
+    No retrain, no mutation of prior output: the original completed training
+    receipt, probe hash and metrics are preserved and bound in the corrected manifest.
     """
     check(bool(args.prior_output_dir), "export-only requires --prior-output-dir")
     prior_out = canonical_outside_repo(repo, args.prior_output_dir, "prior output dir")
@@ -1151,7 +1212,8 @@ def run_export_only_remediation(args, repo, cfg_path, cfg_rel, config_sha, commi
     check(not prior_out.is_relative_to(output_dir) and not output_dir.is_relative_to(prior_out),
           "export-only output and prior output must be disjoint")
     prior_receipt, prior_receipt_path = verify_output_receipt(
-        prior_out, config_sha, bridge_info, identity, cfg["profile"]
+        prior_out, config_sha, bridge_info, identity, cfg["profile"],
+        require_probe_v2=False,
     )
     prior_receipt_sha = sha256_file(prior_receipt_path)
     pin = args.prior_training_receipt_sha256
@@ -1190,7 +1252,7 @@ def run_export_only_remediation(args, repo, cfg_path, cfg_rel, config_sha, commi
     checkpoint_summary = {
         k: payload.get(k)
         for k in ("checkpoint_family", "checkpoint_schema_version", "bridge_version",
-                  "epoch", "step_in_epoch", "global_step", "qat_active",
+                  "sampler_version", "epoch", "step_in_epoch", "global_step", "qat_active",
                   "best_val_p2", "identity_sha256")
     }
     last_path = prior_out / "checkpoints" / "last_clean_v2.pt"
@@ -1304,6 +1366,8 @@ def run_export_only_remediation(args, repo, cfg_path, cfg_rel, config_sha, commi
         "precision": export_receipt.get("precision"),
         "amp_enabled": export_receipt.get("amp_enabled"),
         "mode": (export_receipt.get("training_metrics") or {}).get("mode"),
+        "sampler_version":
+            (export_receipt.get("training_metrics") or {}).get("sampler_version", sampler_version),
         "resumed_from_checkpoint":
             (export_receipt.get("training_metrics") or {}).get("resumed_from_checkpoint"),
         "training_metrics": export_receipt.get("training_metrics"),
@@ -1317,6 +1381,7 @@ def run_export_only_remediation(args, repo, cfg_path, cfg_rel, config_sha, commi
         "created_utc": utc_now(),
         "status": "launcher_complete",
         "mode": "export-only_parity_remediation",
+        "sampler_version": sampler_version,
         "no_retrain": True,
         "original_output_preserved": True,
         "g2_mode": bridge_info.get("g2_mode"),
@@ -1332,6 +1397,7 @@ def run_export_only_remediation(args, repo, cfg_path, cfg_rel, config_sha, commi
             "bridge_files": bridge_info["files"],
             "owner_authorization_sha256": auth_info["sha256"],
             "identity_sha256": identity,
+            "sampler_version": sampler_version,
             "output_dir": str(output_dir),
             "prior_output_dir": str(prior_out),
         },
@@ -1364,6 +1430,7 @@ def run_export_only_remediation(args, repo, cfg_path, cfg_rel, config_sha, commi
                 "bytes": dst_ckpt.stat().st_size,
                 "sha256": sha256_file(dst_ckpt),
                 "validated_payload_identity_sha256": copied_checkpoint.get("identity_sha256"),
+                "validated_payload_sampler_version": copied_checkpoint.get("sampler_version"),
             },
             "source_last_checkpoint_not_copied": original_last,
         },
@@ -1400,7 +1467,7 @@ def run_export_only_remediation(args, repo, cfg_path, cfg_rel, config_sha, commi
         "notes": [
             "No retraining was performed: standard train_clean_v2.py --export-only was run from the exact "
             "saved best checkpoint with the same bridge/config/owner authorization.",
-            "Original 2040-step training receipt, probe, metrics and prior evidence were not modified; "
+            "Original training receipt, probe, metrics and prior evidence were not modified; "
             "the original receipt is preserved byte-for-byte as original_training_receipt.json.",
             "Owner authorization was verified against exact bridge/config/profile; launcher never creates or edits it.",
             "Both parity branches are checked strictly: quantized Python<->JS <= 1e-4 and FP32->quantized <= 0.25.",
@@ -1414,6 +1481,7 @@ def run_export_only_remediation(args, repo, cfg_path, cfg_rel, config_sha, commi
         "mode": "export-only_parity_remediation",
         "updated_utc": utc_now(),
         "pins": pins,
+        "sampler_version": sampler_version,
         "original_training_receipt_sha256": prior_receipt_sha,
         "export_only_receipt_sha256": export_receipt_sha,
         "original_checkpoint_sha256": best_sha,
@@ -1572,8 +1640,10 @@ def main_impl(args):
             )
             g2_info = verify_g2_dir_against_bridge(repo, trainer, g2_dir, bridge_info, cfg)
         bindings = trainer.owner_authorization_bindings(bridge_info["br"])
-        num_chunks, num_val_chunks, seq_len = build_sampler_counts(g4_config, trainer, bridge_info["br"], cfg)
-        schedule = simulate_schedule(cfg, num_chunks, num_val_chunks, seq_len)
+        num_chunks, num_val_chunks, seq_len, sampler_version = build_sampler_counts(
+            g4_config, trainer, bridge_info["br"], cfg
+        )
+        schedule = simulate_schedule(cfg, num_chunks, num_val_chunks, seq_len, sampler_version)
         initial_eta = eta_from_schedule(schedule, timings)
         atomic_write_json(state_dir / "authorization_bindings.json", {
             "profile": cfg["profile"],
@@ -1587,10 +1657,12 @@ def main_impl(args):
             "files": bridge_info["files"],
             "g2_mode": bridge_info["g2_mode"],
             "identity_sha256": bridge_info["identity_sha256"],
+            "sampler_version": sampler_version,
             "schedule": schedule,
             "initial_eta": initial_eta,
         })
-        progress.log("eta", f"real chunks={num_chunks} steps/epoch={schedule['steps_per_epoch']} "
+        progress.log("eta", f"sampler={sampler_version} real chunks={num_chunks} "
+                            f"steps/epoch={schedule['steps_per_epoch']} "
                             f"total_steps={schedule['total_steps']} "
                             f"initial_ETA={initial_eta['remaining_seconds']:.1f}s")
         progress.log("bridge", f"bridge_receipt_sha256={bridge_info['receipt_sha256']}")
@@ -1657,10 +1729,12 @@ def main_impl(args):
         check(bool(HEX64_RE.fullmatch(args.bridge_sha256)), "--bridge-sha256 must be 64-hex")
         check(bridge_info["receipt_sha256"] == args.bridge_sha256, "bridge SHA pin mismatch")
     identity = bridge_info["identity_sha256"]
-    num_chunks, num_val_chunks, seq_len = build_sampler_counts(g4_config, trainer, bridge_info["br"], cfg)
-    schedule = simulate_schedule(cfg, num_chunks, num_val_chunks, seq_len)
+    num_chunks, num_val_chunks, seq_len, sampler_version = build_sampler_counts(
+        g4_config, trainer, bridge_info["br"], cfg
+    )
+    schedule = simulate_schedule(cfg, num_chunks, num_val_chunks, seq_len, sampler_version)
     initial_eta = eta_from_schedule(schedule, timings)
-    progress.log("eta", f"real chunks={num_chunks} val_chunks={num_val_chunks} "
+    progress.log("eta", f"sampler={sampler_version} real chunks={num_chunks} val_chunks={num_val_chunks} "
                         f"steps/epoch={schedule['steps_per_epoch']} total_steps={schedule['total_steps']} "
                         f"ordinary={schedule['ordinary_steps']} qat={schedule['qat_steps']} "
                         f"eval_events={len(schedule['evaluation_event_steps'])} "
@@ -1675,6 +1749,7 @@ def main_impl(args):
         "bridge_receipt_sha256": bridge_info["receipt_sha256"],
         "owner_authorization_sha256": auth_info["sha256"],
         "identity_sha256": identity,
+        "sampler_version": sampler_version,
         "output_dir": expected_out,
     }
     if args.command == "export-only":
@@ -1685,13 +1760,13 @@ def main_impl(args):
             progress.log("preflight", "WARNING: " + str(preflight["ram_warning"]))
         return run_export_only_remediation(
             args, repo, cfg_path, cfg_rel, config_sha, commit, cfg,
-            bridge_dir, bridge_info, auth_info, identity, schedule, initial_eta,
-            preflight, output_dir, state_dir, progress, env, trainer, pins,
+            bridge_dir, bridge_info, auth_info, identity, sampler_version, schedule,
+            initial_eta, preflight, output_dir, state_dir, progress, env, trainer, pins,
         )
     if existing_state:
         old_pins = existing_state.get("pins") or {}
         for k in ("checkout_commit", "config_sha256", "bridge_receipt_sha256",
-                  "owner_authorization_sha256", "identity_sha256", "output_dir"):
+                  "owner_authorization_sha256", "identity_sha256", "sampler_version", "output_dir"):
             check(old_pins.get(k) == pins[k],
                   f"resume pin mismatch for {k}; refusing to mix outputs/checkpoints")
     if output_exists and not existing_state:
@@ -1708,7 +1783,8 @@ def main_impl(args):
             "checkout_commit": commit, "config_sha256": config_sha,
             "bridge_receipt_sha256": bridge_info["receipt_sha256"],
             "owner_authorization_sha256": auth_info["sha256"],
-            "identity_sha256": identity, "output_dir": expected_out,
+            "identity_sha256": identity, "sampler_version": sampler_version,
+            "output_dir": expected_out,
         }
         if final_pins == want_pins:
             progress.log("resume", "final manifest already complete; verifying output and parity")
@@ -1743,6 +1819,7 @@ def main_impl(args):
         "pins": pins,
         "bridge_receipt_sha256": bridge_info["receipt_sha256"],
         "identity_sha256": identity,
+        "sampler_version": sampler_version,
         "schedule": schedule,
         "initial_eta": initial_eta,
         "preflight": preflight,
@@ -1753,7 +1830,7 @@ def main_impl(args):
         "commit": commit, "config_rel": cfg_rel, "config_sha256": config_sha,
         "cfg": cfg, "bridge": bridge_info, "auth": auth_info, "identity": identity,
         "schedule": schedule, "initial_eta": initial_eta, "preflight": preflight,
-        "progress": progress,
+        "progress": progress, "sampler_version": sampler_version,
     }
     resume_used = False
     reset_before_first_ckpt = False
@@ -1850,6 +1927,7 @@ def main_impl(args):
         "status": "launcher_complete",
         "profile": cfg["profile"],
         "output_dir": str(output_dir),
+        "sampler_version": sampler_version,
         "identity_sha256": identity,
         "model_sha256": receipt["model_output"]["sha256"],
         "manifest_sha256": sha256_file(state_dir / "final_manifest.json"),

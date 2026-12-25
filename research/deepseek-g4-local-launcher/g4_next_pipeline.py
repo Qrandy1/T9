@@ -126,6 +126,9 @@ def cmd_bridge(args):
     check(cp.returncode == 0, f"launcher bridge refused (exit {cp.returncode}): {cp.stderr[-1000:]}")
     status = parse_last_status_json(cp.stdout)
     check(status.get("status") == "bridge_ready", "bridge did not reach bridge_ready")
+    sampler_version = (status.get("schedule") or {}).get("sampler_version")
+    check(sampler_version == "clean-short-doc-sampler-v1",
+          f"bridge schedule sampler_version is not clean-short-doc-sampler-v1: {sampler_version!r}")
     auth = read_json(bridge_state / "authorization_bindings.json")
     check(auth["config_sha256"] == profile_sha
           and auth["profile"] == profile_name
@@ -174,6 +177,7 @@ def cmd_bridge(args):
         "profile": profile_name,
         "profile_path": str(profile),
         "config_sha256": profile_sha,
+        "sampler_version": sampler_version,
         "g2_dir": str(g2),
         "g2_mode": rec["input"].get("g2_mode"),
         "g2_receipt_sha256": rec["input"].get("g2_receipt_sha256"),
@@ -312,7 +316,11 @@ def cmd_package(args):
           and final.get("production_replacement_allowed") is False
           and final.get("distribution_allowed") is False,
           "final manifest safety flags invalid")
+    check(final.get("sampler_version") == "clean-short-doc-sampler-v1",
+          f"fresh handoff requires clean-short-doc-sampler-v1, got {final.get('sampler_version')!r}")
     ec = final.get("exact_checks") or {}
+    check(ec.get("sampler_version") == "clean-short-doc-sampler-v1",
+          "final manifest exact_checks sampler_version mismatch")
     profile_sha = sha256_file(profile)
     check(ec.get("config_sha256") == profile_sha, "profile SHA differs from final manifest")
     check(ec.get("profile") == read_json(profile).get("profile"), "profile name mismatch")
@@ -374,6 +382,7 @@ def cmd_package(args):
         "bridge_receipt_sha256": ec["bridge_receipt_sha256"],
         "owner_authorization_sha256": ec["owner_authorization_sha256"],
         "identity_sha256": ec["identity_sha256"],
+        "sampler_version": final.get("sampler_version"),
         "model_sha256": model_sha,
         "parity": final["parity"],
         "files": file_entries,

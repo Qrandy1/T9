@@ -3,10 +3,11 @@
 
 This never reads real corpora, never trains and never writes into a checkout.
 It builds deterministic synthetic token/doc arrays whose chunk density matches
-the completed 2M-lexical reserve bridge (0.0653715 train chunks/lexical token,
-~0.47 validation lexical ratio), runs the checkout's real DocumentChunkSampler,
-then applies the launcher's exact G4 schedule/ETA formulas for 2/5/10/20M total
-train lexical tokens.  Actual future runs must recompute schedule/ETA from the
+the Savant `CleanDocumentChunkSampler` on the completed 2M-lexical reserve
+bridge (260879 train chunks / 2M lexical = 0.1304395; all encoded docs >=2
+tokens included), runs the checkout's real CleanDocumentChunkSampler, then
+applies the launcher's exact G4 schedule/ETA formulas for 2/5/10/20M total
+train lexical tokens.  Actual future runs recompute schedule/ETA from the
 exact G2 bridge; disk input/bridge bytes are estimated using reserve ratios.
 """
 from __future__ import annotations
@@ -23,8 +24,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DEFAULT_PROFILE = HERE / "profiles" / "mixed_scalable_gtx1650_fp32.json"
 REFERENCE = {
-    "source": "completed 2M-lexical reserve run (aggregate ratios only)",
-    "train_chunks_per_lexical": 130_743 / 2_000_000,
+    "source": "completed 2M-lexical reserve run (aggregate ratios only; CleanDocumentChunkSampler)",
+    "train_chunks_per_lexical": 260_879 / 2_000_000,
     "validation_lexical_per_train_lexical": 939_504 / 2_000_000,
     "g2_bytes_per_2m_train_lexical": 147_972_160 + 69_350_184,
     "bridge_files_bytes_per_2m_train_lexical": 11_765_528 + 5_478_759 + 1_102_412 + 11_916,
@@ -77,34 +78,38 @@ def calibrated_timings(receipt_path: Path):
     }
 
 
-def make_split(t9, np, lexical_target: int, content_mask):
-    """Return (chunks, docs, encoded_tokens) from deterministic synthetic docs."""
-    ratio = REFERENCE["train_chunks_per_lexical"]
-    n2 = int(round(lexical_target * ratio))
-    # 4*n1 + 7*n2 == lexical_target; n2 multiple of 4 keeps n1 integral.
-    rem = (lexical_target - 7 * n2) % 4
-    if rem:
-        n2 += 4 - rem if rem <= 2 else -rem
-    assert n2 % 4 == 0
-    n1 = (lexical_target - 7 * n2) // 4
-    assert n1 >= 0 and 4 * n1 + 7 * n2 == lexical_target
-    # short doc: 1 BOS + 4 lexical = 5 encoded (<8 => 0 chunks)
-    # medium doc: 1 BOS + 7 lexical = 8 encoded (=8 => 1 chunk)
-    toks_short = [2, 11, 12, 13, 14]
-    toks_med = [2, 11, 12, 13, 14, 15, 16, 17]
+def make_split(trainer, np, lexical_target: int, content_mask):
+    """Return (chunks, docs, encoded_tokens, sampler_version) via Clean sampler.
+
+    Each synthetic doc has one BOS + 7 or 8 lexical tokens (encoded length 8/9),
+    so CleanDocumentChunkSampler emits exactly one chunk per document.  For
+    target chunks N and target lexical S: n7=8N-S docs with 7 lexical tokens,
+    n8=S-7N docs with 8 lexical tokens, hence 7*n7+8*n8 == S and docs == N.
+    """
+    sampler_cls = getattr(trainer, "CleanDocumentChunkSampler", None)
+    if sampler_cls is None:
+        raise RuntimeError("checkout lacks CleanDocumentChunkSampler")
+    sampler_version = sampler_cls.sampler_version
+    n_chunks = int(round(lexical_target * REFERENCE["train_chunks_per_lexical"]))
+    n7 = 8 * n_chunks - lexical_target
+    n8 = lexical_target - 7 * n_chunks
+    assert n7 >= 0 and n8 >= 0 and 7 * n7 + 8 * n8 == lexical_target
+    toks7 = [2, 11, 12, 13, 14, 15, 16, 17]
+    toks8 = [2, 11, 12, 13, 14, 15, 16, 17, 18]
     tokens = []
-    if n1:
-        tokens.append(np.tile(np.asarray(toks_short, dtype=np.int32), n1))
-    if n2:
-        tokens.append(np.tile(np.asarray(toks_med, dtype=np.int32), n2))
+    if n7:
+        tokens.append(np.tile(np.asarray(toks7, dtype=np.int32), n7))
+    if n8:
+        tokens.append(np.tile(np.asarray(toks8, dtype=np.int32), n8))
     tokens = np.concatenate(tokens) if len(tokens) > 1 else tokens[0]
-    lens = np.concatenate([np.full(n1, 5, dtype=np.int64), np.full(n2, 8, dtype=np.int64)])
+    lens = np.concatenate([np.full(n7, 8, dtype=np.int64), np.full(n8, 9, dtype=np.int64)])
     starts = np.empty(len(lens) + 1, dtype=np.int64)
     starts[0] = 0
     np.cumsum(lens, out=starts[1:])
     langs = np.zeros(len(lens), dtype=np.uint8)
-    sampler = t9.DocumentChunkSampler(tokens, starts, langs, content_mask, seq_len=32, seed=42)
-    return int(sampler.num_chunks), int(len(lens)), int(len(tokens))
+    sampler = sampler_cls(tokens, starts, langs, content_mask, seq_len=32, seed=42)
+    assert int(sampler.num_chunks) == n_chunks
+    return int(sampler.num_chunks), int(len(lens)), int(len(tokens)), sampler_version
 
 
 def disk_estimate(scale_m: int):
@@ -130,7 +135,7 @@ def disk_estimate(scale_m: int):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--repo", required=True, help="clean checkout with Savant bb190b1 G4 modules")
+    ap.add_argument("--repo", required=True, help="clean checkout with Savant G4 modules (commit 2e38a632)")
     ap.add_argument("--config", default=str(DEFAULT_PROFILE))
     ap.add_argument("--torch-site", default="")
     ap.add_argument("--scales-m", default="2,5,10,20")
@@ -171,17 +176,18 @@ def main(argv=None):
         "reference": REFERENCE,
         "timings_default": default_timings,
         "timings_calibrated": cal_timings,
+        "sampler_version": getattr(trainer.CleanDocumentChunkSampler, "sampler_version", None),
         "scales": [],
     }
     for scale_m in [int(x) for x in args.scales_m.split(",") if x.strip()]:
         t0 = time.perf_counter()
         train_lex = scale_m * 1_000_000
         val_lex = int(round(train_lex * REFERENCE["validation_lexical_per_train_lexical"]))
-        ntr, ndocs, ntok = make_split(t9, np, train_lex, content_mask)
+        ntr, ndocs, ntok, sampler_version = make_split(trainer, np, train_lex, content_mask)
         gc.collect()
-        nval, nvdocs, nvtok = make_split(t9, np, val_lex, content_mask)
+        nval, nvdocs, nvtok, _ = make_split(trainer, np, val_lex, content_mask)
         gc.collect()
-        schedule = launcher.simulate_schedule(cfg, ntr, nval, 32)
+        schedule = launcher.simulate_schedule(cfg, ntr, nval, 32, sampler_version)
         eta_default = launcher.eta_from_schedule(schedule, default_timings)
         eta_cal = launcher.eta_from_schedule(schedule, cal_timings) if cal_timings else None
         item = {

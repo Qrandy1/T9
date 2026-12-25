@@ -22,7 +22,7 @@
   "authorization_bindings_canonical_sha256": "1cf5ff18ad3698f714a337a78bf143ac6029d84c0b45099f603b6a2b2347a60f",
   "bridge_receipt_sha256": "45e49dd6f141ea2c309997c96961d2bacdb0fdeeed89fe8c015a5182d446c26e",
   "config_sha256": "d341aef57841b87752cdf3cf175b28f0f1bb7b6237e3a1a3f61684eacc59050b",
-  "identity_sha256": "2ddd3f853efcd41abd8efae90d31fada44f968945eb1d473e93cf29d41a11e49",
+  "identity_sha256": "9dc717adf6c960d2f907e6b961aab77269acc3ed11fcf85398124834caba0859",
   "initial_eta": {
     "basis": {
       "best_checkpoint_s": 0.949737,
@@ -43,30 +43,46 @@
   },
   "launcher_version": "g4-local-launcher-v2.1",
   "note": "Synthetic invented mixed G2 fixture; test-only owner authorization in temp only; no real data and no training.",
+  "parity_policy": {
+    "fp32_reference_preserved": true,
+    "fp32_to_quantized_fidelity_tolerance": 0.25,
+    "fresh_probe_schema_version_required": 2,
+    "old_v1_probe_refused": true,
+    "quantized_python_vs_js_tolerance": 0.0001
+  },
+  "plan_disk_budget": {
+    "bridge_files_bytes": 121151,
+    "fixed_output_checkpoints_handoff_est_bytes": 294051107,
+    "g2_bytes": 780754,
+    "recommended_min_free_disk_mb": 2048,
+    "total_working_est_bytes": 294953012
+  },
   "preflight": {
     "cuda_version": "13.0",
-    "disk_free_mb_output_drive": 97120.1,
-    "effective_free_vram_mb": 2518.0,
+    "disk_free_mb_output_drive": 94566.8,
+    "effective_free_vram_mb": 2497.0,
     "gpu_name": "NVIDIA GeForce GTX 1650",
     "gpu_total_vram_mb": 4095.7,
     "min_free_disk_mb_required": 2048.0,
     "min_free_vram_mb_required": 2000.0,
     "nvidia_smi": [
-      "NVIDIA GeForce GTX 1650, 621.24, 4096, 2518, 25"
+      "NVIDIA GeForce GTX 1650, 621.24, 4096, 2497, 7"
     ],
     "platform": "Windows-11-10.0.26300-SP0",
     "python": "3.14.3",
-    "ram_available_mb": 2512.8,
+    "ram_available_mb": 2477.7,
     "ram_recommended_mb": 4096.0,
     "ram_total_mb": 16215.1,
-    "ram_warning": "free RAM 2513 MiB below recommended 4096 MiB; close heavy apps if training slows/swaps",
+    "ram_warning": "free RAM 2478 MiB below recommended 4096 MiB; close heavy apps if training slows/swaps",
     "torch": "2.14.1+cu130",
     "torch_free_vram_mb": 3288.8
   },
   "preflight_status": "preflight_ok",
   "profile": "mixed_scalable_gtx1650_fp32",
   "real_data_used": false,
-  "repo_commit": "bb190b103cd4894d3e6100cd0566845b56928090",
+  "repo_commit": "2e38a63299d093d0ecad02c83b00bd85a21782b9",
+  "sampler_version": "clean-short-doc-sampler-v1",
+  "sampler_version_in_plan": "clean-short-doc-sampler-v1",
   "schedule": {
     "batch_size": 256,
     "best_checkpoint_worst_steps": [
@@ -99,12 +115,13 @@
     "qat_first_step": 3,
     "qat_start_step_raw": 3,
     "qat_steps": 2,
+    "sampler_version": "clean-short-doc-sampler-v1",
     "seq_len": 32,
     "steps_per_epoch": 1,
     "total_steps": 4,
     "validation_batches_per_event": 1
   },
-  "schema": "t9.g4-scalable-synthetic-dry-run.v1",
+  "schema": "t9.g4-scalable-synthetic-dry-run.v2",
   "synthetic_g2": {
     "mode": "mixed-approved-clean-corpus-v1",
     "train_lexical_tokens": {

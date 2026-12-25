@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import json
 from pathlib import Path
+import tempfile
 import unittest
 
 HERE = Path(__file__).resolve().parent
@@ -84,6 +86,48 @@ class ParityV2ValidationTests(unittest.TestCase):
         bad = copy.deepcopy(VALID)
         bad["model_sha256"] = "b" * 64
         self.assert_refused(bad)
+
+    def _probe(self):
+        return {
+            "schema_version": 2,
+            "fp32_to_quantized": {
+                "fp32_to_quantized_pass": True,
+                "fp32_to_quantized_tolerance": 0.25,
+                "fp32_to_quantized_max_abs_diff": 0.05,
+                "quantized_model_sha256": MODEL_SHA,
+            },
+            "probes": [{
+                "topic_ids": [11],
+                "cands": [{"word": "the", "fp32_logit": 1.0, "quantized_logit": 1.001}],
+            }],
+        }
+
+    def test_fresh_probe_v2_accepted(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            (out / "parity_probe.json").write_text(json.dumps(self._probe()), encoding="utf-8")
+            probe = mod.verify_parity_probe_v2(out, RECEIPT)
+            self.assertEqual(probe["schema_version"], 2)
+
+    def test_old_v1_probe_refused(self):
+        old = {
+            "schema_version": 1,
+            "probes": [{"ctx_ids": [2, 10], "cands": [{"word": "the", "fp32_logit": 1.0}]}],
+        }
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            (out / "parity_probe.json").write_text(json.dumps(old), encoding="utf-8")
+            with self.assertRaises(mod.LauncherError):
+                mod.verify_parity_probe_v2(out, RECEIPT)
+
+    def test_probe_v2_missing_quantized_reference_refused(self):
+        probe = self._probe()
+        del probe["probes"][0]["cands"][0]["quantized_logit"]
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            (out / "parity_probe.json").write_text(json.dumps(probe), encoding="utf-8")
+            with self.assertRaises(mod.LauncherError):
+                mod.verify_parity_probe_v2(out, RECEIPT)
 
 
 if __name__ == "__main__":
