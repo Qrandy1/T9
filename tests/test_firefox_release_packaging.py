@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthetic filesystem/Git/archive tests. External builds and rights subprocesses are mocked."""
+"""Isolated Git/archive tests with pinned artwork. Builds and rights checks are mocked."""
 import json
 from pathlib import Path
 import subprocess
@@ -22,6 +22,10 @@ class FirefoxPackaging(unittest.TestCase):
         self.root.mkdir()
         for name in set(f.SOURCE_FILES) | f.GENERATED | {f.RIGHTS_CHECK, f.RIGHTS_LOCK}:
             self.put(name, b"synthetic " + name.encode())
+        for name in f.ARTWORK_SOURCES:
+            self.put(name, (f.ROOT / name).read_bytes())
+        for name in f.ARTWORK_OUTPUTS:
+            self.put(name, (f.ROOT / "artwork/firefox" / Path(name).name).read_bytes())
         self.put(f.README, b"# @PACKAGING_STATUS@\n")
         for code in (f.PACKAGER_CODE, f.ARCHIVE_HELPER):
             self.put(code, (Path(f.__file__).parent / Path(code).name).read_bytes())
@@ -161,7 +165,64 @@ class FirefoxPackaging(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         self.assertTrue(all("--inventory-only" not in call.args for call in run.call_args_list))
         self.assertEqual(set(result["archives"]["firefox"]["entries"]), set(f.RUNTIME) | set(f.NOTICES))
-        self.assertEqual(set(result["archives"]["source"]["entries"]), set(f.SOURCE_FILES) | set(f.NOTICES) | {"README.md"})
+        self.assertEqual(set(result["archives"]["source"]["entries"]), set(f.SOURCE_FILES) | set(f.ARTWORK_SOURCES) | set(f.NOTICES) | {"README.md"})
+        source = result["archives"]["source"]["entries"]
+        runtime = result["archives"]["firefox"]["entries"]
+        self.assertEqual((len(source), len(runtime)), (70, 28))
+        for name, digest in f.ARTWORK_SOURCES.items():
+            self.assertNotIn(name, runtime)
+            self.assertEqual(source[name]["sha256"], digest)
+        for name, digest in f.ARTWORK_OUTPUTS.items():
+            self.assertEqual(source[name], runtime[name])
+            self.assertEqual(runtime[name]["sha256"], digest)
+
+    def test_release_rejects_mismatched_artwork_before_build(self):
+        self.allow_declaration()
+        for name in [*f.ARTWORK_SOURCES, *f.ARTWORK_OUTPUTS]:
+            with self.subTest(name=name):
+                original = (self.root / name).read_bytes()
+                self.put(name, b"unexpected revision")
+                self.commit("change one asset")
+                with self.mock_build() as builds, self.simulate_rights(strict=0):
+                    with self.assertRaisesRegex(ValueError, "artwork differs"):
+                        self.prepare(release=True, approval=self.approval())
+                    self.assertFalse(builds.called)
+                    self.assertFalse((self.base / "out").exists())
+                self.put(name, original)
+
+    def test_release_rejects_review_copies_even_with_mocked_rights(self):
+        self.allow_declaration()
+        for name in f.NOTICES:
+            with self.subTest(name=name):
+                original = (self.root / name).read_bytes()
+                draft = f.ROOT / "docs/amo-v1-release-prep" / (name + ".template")
+                self.put(name, draft.read_bytes())
+                self.commit("try unapproved notice")
+                with self.mock_build() as builds, self.simulate_rights(strict=0):
+                    with self.assertRaisesRegex(ValueError, "not placeholders"):
+                        self.prepare(release=True, approval=self.approval())
+                    self.assertFalse(builds.called)
+                    self.assertFalse((self.base / "out").exists())
+                self.put(name, original)
+
+    def test_reviewed_declaration_patch_only_changes_gecko_consent(self):
+        raw = (f.ROOT / "manifest.json").read_bytes()
+        digest = "8c9bcba3690b4215191f7088eedc44b0f4e74e29cf5af974252198e2dd9cdd9b"
+        patch_file = f.ROOT / "docs/amo-v1-release-prep/patches/conditional-firefox-local-only-declaration.patch"
+        self.put("manifest.json", raw)
+        if f.sha(raw) == digest:
+            self.git("apply", "--reverse", str(patch_file))
+            raw = (self.root / "manifest.json").read_bytes()
+        self.assertEqual(f.sha(raw), "bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c")
+        self.git("apply", "--check", str(patch_file))
+        self.git("apply", str(patch_file))
+        self.assertEqual(self.git("diff", "--name-only"), "manifest.json")
+        patched = (self.root / "manifest.json").read_bytes()
+        self.assertEqual(f.sha(patched), digest)
+        expected = json.loads(raw)
+        expected["browser_specific_settings"]["gecko"]["data_collection_permissions"] = {"required": ["none"]}
+        self.assertEqual(json.loads(patched), expected)
+        self.assertEqual(f.validate_manifest(patched, release=True)["declaration"], {"required": ["none"]})
 
     def test_dirty_and_wrong_identity(self):
         self.put("unused.txt", b"dirty")

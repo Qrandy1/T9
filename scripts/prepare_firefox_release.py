@@ -40,6 +40,18 @@ ARCHIVE_HELPER = "scripts/prepare_release_rehearsal.py"
 # No Chrome build outputs, research files, raw corpora or test examples are archived.
 SOURCE_FILES = tuple(sorted(set(SOURCE) | {PREFLIGHT}))
 NOTICES = ("LICENSE", "NOTICE")
+# Clean artwork from 2d601bc. Only the three build inputs are extra review
+# files. Keep the runtime, staging SOURCE_FILES and rehearsal inventories fixed.
+ARTWORK_SOURCES = {
+    "artwork/firefox/mark.svg": "ffa7c3415837d545588e4f5adbefa3d61445de9179810d989e4e0fd68f3470f0",
+    "artwork/firefox/words.txt": "154cb9ef1a47c32c70316537fe9c547da5aac523648ef633ab4eeec7a011d075",
+    "artwork/firefox/build.py": "06c6ccda004cabb0b2e57b0666b135c2587ea481a6b4fd7316c366c7b442e697",
+}
+ARTWORK_OUTPUTS = {
+    "emoji.js": "1f64f8d8da37fd2eee8f3274a9b05cee4d3fe966454f2b918357fb708f0a5cdc",
+    "icons/icon-48.png": "ffe4d4220fcfa12fdeb72498fe74966c67baf8fcb9f9b72dd9126a79f477de03",
+    "icons/icon-128.png": "7a052d7b3039bbfd1774a6eaa3bab2bbb1870bea4c1a186d3e009b1f255fa1dd",
+}
 HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 REHEARSAL = "NO_GO_REHEARSAL_ONLY"
 RELEASE = "OWNER_APPROVED_RIGHTS_GATE_PASS_UNSIGNED_SUBMISSION_CANDIDATE"
@@ -210,7 +222,10 @@ def prepare(root: Path, output: Path, *, commit: str, tree: str, release: bool =
     identity = require_identity(root, commit, tree)
     for prefix in ("src", "data", "icons"):
         exact_tree(root, set(SOURCE_FILES), prefix)
-    fixed_files = tuple(sorted(set(SOURCE_FILES) | GENERATED | {README, RIGHTS_CHECK, RIGHTS_LOCK, PACKAGER_CODE, ARCHIVE_HELPER}))
+    source_files = set(SOURCE_FILES)
+    if release:
+        source_files.update(ARTWORK_SOURCES)
+    fixed_files = tuple(sorted(source_files | GENERATED | {README, RIGHTS_CHECK, RIGHTS_LOCK, PACKAGER_CODE, ARCHIVE_HELPER}))
     frozen = committed(root, identity, fixed_files)
     # --root cannot silently combine a different packager/helper revision with
     # a pinned candidate checkout.
@@ -228,7 +243,11 @@ def prepare(root: Path, output: Path, *, commit: str, tree: str, release: bool =
     notices = committed(root, identity, NOTICES) if release else {}
     if release and any(not data.strip() or b"TODO" in data or b"[PENDING" in data for data in notices.values()):
         raise ValueError("release requires complete committed LICENSE/NOTICE, not placeholders")
-    source = {name: frozen[name] for name in SOURCE_FILES}
+    if release:
+        for name, digest in (ARTWORK_SOURCES | ARTWORK_OUTPUTS).items():
+            if sha(frozen[name]) != digest:
+                raise ValueError(f"Firefox artwork differs from reviewed source or output: {name}")
+    source = {name: frozen[name] for name in source_files}
     mode = RELEASE if release else REHEARSAL
     instruction = frozen[README].decode("utf-8")
     if instruction.count("@PACKAGING_STATUS@") != 1:

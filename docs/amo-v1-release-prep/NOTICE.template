@@ -4,8 +4,23 @@ RU/EN T9 Autocomplete 1.0.0 for Firefox • Credits and changes
 [PENDING verified T9 authors, holders, years, public contact, approved
 credits for code, curated rules, UI and build scripts, and any required
 third-party notices. See LICENSE for the terms of each component.]
-[PENDING identify the selected artwork and mapping authors, source, changes
-and terms for icons/icon-48.png, icons/icon-128.png and emoji.js.]
+
+Firefox artwork and word associations
+[PENDING approved author and copyright lines for mark, mapping and generator.]
+Source revision 2d601bcdf6a2b149ccf2d9aefff5b7b82dd326e4
+https://github.com/Qrandy1/T9/tree/2d601bcdf6a2b149ccf2d9aefff5b7b82dd326e4/research/firefox-clean-assets
+The source archive contains mark.svg, words.txt and build.py in artwork/firefox.
+The T9 mark uses geometric shapes without a font. The generator rasterizes
+the mark using 4 × 4 samples per pixel. The bilingual word map associates
+389 normalized keys with 130 emoji symbols. The generator lowercases keys,
+folds Russian ё to е and sorts the mapping. System fonts render the symbols.
+
+icons/icon-48.png • SHA-256
+ffe4d4220fcfa12fdeb72498fe74966c67baf8fcb9f9b72dd9126a79f477de03
+icons/icon-128.png • SHA-256
+7a052d7b3039bbfd1774a6eaa3bab2bbb1870bea4c1a186d3e009b1f255fa1dd
+emoji.js • SHA-256
+1f64f8d8da37fd2eee8f3274a9b05cee4d3fe966454f2b918357fb708f0a5cdc
 
 Corpus credits
 

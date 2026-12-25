@@ -11,8 +11,13 @@ components are listed below. See NOTICE for credits and changes.
 
 2. Separate components and scope of the terms
 
-[PENDING artwork and mapping authors, approved terms and exclusions for
-icons/icon-48.png, icons/icon-128.png and emoji.js.]
+Firefox artwork and word associations (see NOTICE)
+* icons/icon-48.png and icons/icon-128.png, from artwork/firefox/mark.svg
+* emoji.js, from artwork/firefox/words.txt
+* artwork/firefox/build.py, the generator provided for source review
+[PENDING verified creators, holders, years and approved terms for the
+artwork, mapping and generator, including review and redistribution scope.]
+No emoji font or system glyph artwork is included.
 
 Source declarations are listed here to identify the inputs. They do not
 establish a license for the extension, a combined database or trained weights.

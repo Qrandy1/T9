@@ -56,6 +56,50 @@ the approved inputs are in the release NOTICE.
 | ngrams.bin.gz | Binary N-grams and Russian verb-object associations |
 | neural_lm.bin.gz | Local Neural V2 model and vocabulary |
 
+## Artwork in the release source ZIP
+
+The release ZIP includes the geometric mark (mark.svg), bilingual symbol
+associations (words.txt) and the original Python generator (build.py) under
+artwork/firefox/. Only the supplied icons and readable emoji.js are runtime
+inputs. The packager pins the original three sources and all three outputs.
+The source ZIP has 70 members in release mode. Rehearsals omit the three
+artwork sources and both notices.
+
+For an optional source check on Linux, run in a separate scratch directory
+so the reviewed inputs stay unchanged. Python 3.12 with the standard library
+is sufficient to regenerate the word mapping and compare the rendered pixels.
+
+```sh
+set -eu
+art=$(mktemp -d)
+cp artwork/firefox/mark.svg artwork/firefox/words.txt artwork/firefox/build.py "$art/"
+python3 -B "$art/build.py"
+cmp emoji.js "$art/emoji.js"
+python3 - "$art" <<'PY'
+import sys, zlib
+from pathlib import Path
+
+def pixels(png):
+    # This generator writes IHDR, one IDAT and IEND with unfiltered RGBA rows.
+    if png[37:41] != b"IDAT" or int.from_bytes(png[33:37], "big") != len(png) - 57:
+        raise ValueError("Unexpected PNG layout")
+    return png[:33], zlib.decompress(png[41:-16]), png[-12:]
+
+for size in (48, 128):
+    name = f"icon-{size}.png"
+    supplied = (Path("icons") / name).read_bytes()
+    local = (Path(sys.argv[1]) / name).read_bytes()
+    if pixels(supplied) != pixels(local):
+        raise SystemExit("Different image in " + name)
+    print(name, "same pixels", "same bytes" if supplied == local else "different compression")
+PY
+```
+
+The original PNGs were encoded on Windows with CPython 3.14.3 and
+zlib 1.3.1.zlib-ng. On Linux with zlib 1.3.2, the regenerated 128 px
+icon has identical pixels and a different compressed stream. Always use
+the supplied files for byte comparison with the unsigned XPI.
+
 ## Compare with the unsigned XPI
 
 Only for an `OWNER_APPROVED_RIGHTS_GATE_PASS_UNSIGNED_SUBMISSION_CANDIDATE`,

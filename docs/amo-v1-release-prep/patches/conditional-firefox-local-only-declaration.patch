@@ -1,4 +1,5 @@
 diff --git a/manifest.json b/manifest.json
+index bd3b5bd99d1b38a90ee0bc461ec42d31aef2e202..63f737c245c9ebee40d2ee763a5008ac9bea305e 100644
 --- a/manifest.json
 +++ b/manifest.json
 @@ -7,5 +7,8 @@

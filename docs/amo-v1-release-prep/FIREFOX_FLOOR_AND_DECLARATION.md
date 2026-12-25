@@ -2,7 +2,7 @@
 
 24.12.2026 • base `975700cb65f792a47106016727084beac2589749` • version-only commit `336528498386f973017d172baa3f6d555cafe9c7`. Ничего не отправлялось в AMO. Chromium отложен.
 
-> Исторический отчёт отдельной подготовки до C1. В [интеграционной цепочке](../FIREFOX_V1_RELEASE_CHAIN.md) значения версии/ESR/ID/activeTab сохранены, а C1 технически интегрирован: новый выбор и полный сброс возвращают pending (не старый default true). Декларация по-прежнему не применена; владелец должен утвердить финальные формулировки и классификацию.
+> Исторический отчёт отдельной подготовки до C1. В [интеграционной цепочке](../FIREFOX_V1_RELEASE_CHAIN.md) значения версии/ESR/ID/activeTab сохранены, а C1 технически интегрирован: новый выбор и полный сброс возвращают pending (не старый default true). Для 42596f6 ниже приведена отдельная рекомендация с точным патчем. В рабочий manifest он не внесён.
 
 ## Выбор минимальной версии
 
@@ -39,23 +39,44 @@ node research/firefox-v1-release-prep/firefox_install_update.js \
 
 Стенд копирует только version-only dist во временную папку, меняет только manifest floor; в этой матрице исходный `activeTab` оставлен, независимая проверка его минимизации выполняется отдельно. 26/26 checked files; old inventory SHA-256 `51ba3cee303b5c7677437756e398240f9357b97ca7ce352d1168dfacd229e18c`; version-only inventory `569cc233cb122d8cfd68bb3013abd09d4827563402e1e5cfda4faa84b221f54a`; tested candidate + minimum `ef3715b3eb647a06473ab3b8772889f44eb19db1db30faa1083cbc2dd932c83c`. Tested manifest SHA `fa90abb9b9456c2946643adbd49da4e3a6e81799723686749c59cef796ff5469`. До/после все входные и тестовые package bytes идентичны. Только синтетическая disposable profile и deny proxy, внешний endpoint отсутствует; не новый C2 аудит.
 
-## AMO data_collection_permissions: условие, не принятая декларация
+## AMO data_collection_permissions для 42596f6
 
-Актуальные первичные правила, сверено 24.12.2026:
+**Рекомендация для Firefox Desktop 1.0.0 — `required: ["none"]`, без optional.** В проверенных путях расширение не передаёт данные внешнему сервису ни по умолчанию, ни после включения персонализации. Локальная обработка текста и история подробно раскрыты в [политике](PRIVACY_POLICY_RU_EN.md). Отдельный экран T9 управляет обработкой в браузере. Утверждение владельца и проверка соответствия финальной версии остаются открытыми.
 
-- [AMO Add-on Policies §4, §6](https://extensionworkshop.com/documentation/publish/add-on-policies/): минимум разрешений; data transmission определяется обработкой/передачей за пределами дополнения или локального браузера. §6.3 отдельно требует безопасности и защиты от раскрытия данных веб-сайтам.
-- [Firefox built-in consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/): Firefox desktop 140+, для новых extensions с 03.11.2025 обязательна достоверная декларация. Если обрабатываются передаваемые данные, используются фактические категории и требуемое согласие; ниже 140 для передачи нужен свой consent fallback. Выбранный 153.9.0 поддерживает built-in declaration.
-- [MDN manifest schema](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/browser_specific_settings#data_collection_permissions): `required` принимает `none` или перечисление категорий передаваемых необходимых данных, `optional` только фактически передаваемые/необязательные категории; не декларировать несуществующую передачу. [FAQ local backup](https://extensionworkshop.com/documentation/publish/add-on-policies-faq/) отдельно отличает сознательное сохранение локального файла от загрузки его на сервер.
-- [No Surprises / consent policies](https://extensionworkshop.com/documentation/publish/add-on-policies/): ясное описание поведения, scope и пользовательские решения. Не путать отсутствие своего сервера с отсутствием локальной обработки, не выдавать installed default за affirmative consent.
+### Что показал реальный Firefox
 
-По фактам проверенного runtime и принятого владельцем [bounded C2 на 975700c](https://github.com/Qrandy1/T9/blob/1fe6b6604c89573d3d84fb5b426a69482aa8c84a/docs/STAGE18_5_C2_FINAL_CANDIDATE.md): локальная обработка текста/сайтового контекста и профиля, пять прямых fetch к собственным packaged resources, нет подтверждённого внешнего запроса T9; перед вставленной подсказкой защищённый renderer, после вставки данные становятся обычным содержимым поля сайта; сознательный local backup и clipboard отдельны. Сетевой аудит не повторяем и не трактуем PARTIAL как математическую гарантию.
+Проверены [агрегаты 1fe6b66](https://github.com/Qrandy1/T9/tree/1fe6b6604c89573d3d84fb5b426a69482aa8c84a/research/c2-egress-observatory/evidence) и [отчёт](https://github.com/Qrandy1/T9/blob/1fe6b6604c89573d3d84fb5b426a69482aa8c84a/docs/STAGE18_5_C2_FINAL_CANDIDATE.md). Firefox 162.0.1 Linux, runtime `975700cb65f792a47106016727084beac2589749`, стенд `f372b1cc463b27088d0338f824ad00dc9afe1111`. SHA-256 файла `firefox-bound-sanitized.json.gz` — `e2482f44aeaf9603a7e0bc0219c5cd718949a435c18207e0f20e4aea2a9e7200`, `combined-gate.json` — `8a638200b7fc00ee8e495e15204c11bd4fc32bb7a68b1f39d92f7370e03d6bde`. Оба совпали с опубликованными контрольными суммами.
 
-**Условный вариант для нового AMO-листинга**, если владелец подтверждает классификацию именно финального runtime как не передающего данные в смысле AMO и согласует disclosure/first-run consent, ID, privacy policy и отсутствующие owner/store decisions:
+- 12/12 контролей источника и 24/24 сценария. В нативных внешних HTTP-каналах Firefox 0 от расширения, 33 от системного контекста браузера, 0 неизвестных. Совпадений маркеров в наблюдаемом трафике прокси нет.
+- Прокси заблокировал 48 внешних CONNECT. Для 18 установлена связь с системным контекстом браузера, 30 без установленного источника возникли до явной временной установки. Нативные каналы и CONNECT считаются раздельно.
+- Статус Firefox `PARTIAL-UNATTRIBUTED`. Остались 5 нераспознанных локальных маршрутов, пробелы раннего запуска, фонового BiDi, выборки сокетов, DNS и UDP. Нет доказательства для постоянной подписанной установки. Новый сетевой прогон на 42596f6 или девяти замещённых ресурсах не проводился.
+
+### Что изменилось с 975700c
+
+Сверены [изменения до 42596f6](https://github.com/Qrandy1/T9/compare/975700cb65f792a47106016727084beac2589749...42596f647eab2b636c58cf33bdefede69191f4cd) и пути назначения в поставляемом коде. Версия и минимум Firefox изменились, разрешения сохранились. Появились выбор режима, проверка его записи, изоляция приватных запросов и проверка идентичности кэшей. Дополнительного канала передачи в этих изменениях не найдено.
+
+| Поток | Назначение и вывод |
+|---|---|
+| Словари и модель | Все пять мест `fetch` в [загрузчике](../../src/background/04_dictionaries_and_idb.js) и background.js используют `chrome.runtime.getURL`. Один путь для двух starter JSON, ещё два для modern и slang, один для [двух словарей](../../languages.js), один для T9RM, T9NG и T9NL. [Пути](../../src/background/01_state_and_caches.js) заданы в пакете. Ввод и URL сайта не формируют адрес запроса. |
+| Текст, домен, режим, статистика | Внутренние сообщения, storage.local, локальные кэши. [Выбор](../../src/background/05b_disclosure.js) открывает options.html#disclosure. Popup использует текущую вкладку для переключателя сайта. В просмотренных путях нет удалённого вывода модели, аналитического сервиса, storage.sync или внешнего обработчика сообщений. |
+| Страница и ввод | [Защищённый фрейм](../../src/content/05_popup_ui.js) загружается с origin расширения и получает подписи через MessageChannel. [Правки поля](../../src/content/04_caret_and_editing.js), включая автоматические и события редактора, видны сайту. Сайт может сам отправлять содержимое. Доступ к полю не даёт права раскрывать сайту профиль или непринятые подсказки. |
+| Экспорт и копирование | [Действия настроек](../../src/options/05_event_bindings.js) используют Blob, локальный файл и команду записи отмен в буфер. Есть предупреждение и подтверждение для личных данных. Удалённого получателя в коде нет. Синхронизация буфера или каталога другими приложениями возможна. FAQ прямо описывает локальный backup. Для буфера вывод основан на конкретном пользовательском действии и отсутствии сетевой отправки. |
+| Чистое оформление | PNG статичны, emoji.js задаёт замороженную таблицу, глифы выводит система. Генератор и входы находятся только в source ZIP. |
+
+[Политика Mozilla §6 и §6.3](https://extensionworkshop.com/documentation/publish/add-on-policies/) определяет передачу за пределы дополнения или локального браузера и отдельно ограничивает утечки и хранение данных приватного просмотра. [Built-in consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) обязателен для новых расширений с 03.11.2025, поддерживается на Desktop с 140. [FAQ](https://extensionworkshop.com/documentation/publish/add-on-policies-faq/) разбирает локальное сохранение. Проверенная [редакция первоисточников](https://github.com/mozilla/extension-workshop/tree/ea3fd355f2e5efe454ea7a9b55213758864c44f4/src/content/documentation).
+
+### Точная правка
+
+[Патч](patches/conditional-firefox-local-only-declaration.patch) меняет только `browser_specific_settings.gecko.data_collection_permissions` в manifest.json. Значение поля приведено ниже.
 
 ```json
-"data_collection_permissions": {
-  "required": ["none"]
-}
+{"required":["none"]}
 ```
 
-`none` здесь означает отсутствие передачи по определению AMO, а не отсутствие локального чтения или записи текста. Это предложение, не принятое решение. Не включать `optional:[]`/категории наугад. Если новая версия реально передаёт что-либо вне add-on/local browser, классифицировать фактические потоки и выполнить applicable consent before transmission; не применять `none`. **До решения patch не применять; actual manifest declaration отсутствует, upload-ready gate STOP.** [Отдельный условный patch](patches/conditional-firefox-local-only-declaration.patch) только после синхронизации verified minimum, проверить `git apply --check` на окончательных байтах и consent/AMO prompt. Публичный листинг, политика, consent и права — отдельные unresolved gates, никаких аккаунтов/подачи.
+| SHA-256 | Значение |
+|---|---|
+| manifest.json до правки | `bc7796874706dfb433eea21155d7d56a9a7e23306199bbcb2a1b50d0eab4e55c` |
+| manifest.json после, 1382 B | `8c9bcba3690b4215191f7088eedc44b0f4e74e29cf5af974252198e2dd9cdd9b` |
+| manifest.chrome.json без изменений | `9bef3d3be88abea721e663ea102955825ac886e6173011e09bb4b2522b031316` |
+
+Применять по [инструкции сборки](OWNER_CHECKLIST.md) после [решения владельца](OWNER_DECISIONS.md). При новом внешнем получателе, передаче телеметрии, незаявленном раскрытии сайту или сохранении приватного ввода остановить выпуск. Для передачи установить реальные категории, обязательность и механизм согласия до отправки. Для утечки или записи приватного ввода исправить поведение. Замена строки в manifest сама по себе эти вопросы не закрывает.
