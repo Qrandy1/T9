@@ -49,4 +49,29 @@ class MorphologyHandoff(unittest.TestCase):
         self.assertEqual(m.inspect_raw(raw),{"paradigms":1,"nouns":1,"adjectives":1,"verb_stems":1,"exact_verbs":1})
         with self.assertRaises(ValueError):m.inspect_raw(raw[:-1])
         with self.assertRaises(ValueError):m.inspect_raw(b"BAD!"+raw[4:])
+
+
+class AdjectiveFlagDerivation(unittest.TestCase):
+    def test_flags_from_chosen_parse_not_first_homonym(self):
+        try:
+            import pymorphy3
+            import build_ru_morph as bm
+        except ImportError as exc:
+            self.skipTest(str(exc))
+        morph=pymorphy3.MorphAnalyzer()
+        cases={
+            'мамин':8,'буйволов':8,'антонов':8,'абелев':8,'евстахиев':8,'ноев':8,
+            'олений':10,'карий':2,'божий':12,'возничий':12,'третий':8,'господень':8,
+            'пологий':4,'вездесущий':4,'соответствующий':4,'длинношеий':2,'орлий':2,
+            'куцый':0,'некий':4,'свой':1,
+        }
+        for word,expected in cases.items():
+            if word in ('вездесущий','соответствующий'):
+                parse=next(p for p in morph.parse(word) if p.tag.POS=='ADJF' and p.normal_form==word)
+            else:
+                parse=bm.pick_best_parse_for_pos(morph.parse(word),{'ADJF','PRTF'},allow_proper=False)
+            self.assertIsNotNone(parse,word)
+            self.assertEqual(bm.derive_adj_flags(word,parse),expected,word)
+
+
 if __name__=="__main__":unittest.main()

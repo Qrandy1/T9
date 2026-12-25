@@ -440,6 +440,84 @@ async function runTests() {
   );
   console.log('✓ inflectRuAdjToSlot unit tests passed');
 
+  // 4b.1. Possessive, -цый, -ний, irregular and pronominal adjectives
+  // Must not depend on the sparse frequency index or on hidden lemma lists.
+  const makeSyntheticAdjMorph = (entries) => {
+    const adjMap = new Map();
+    const adjFlags = new Uint8Array(entries.length);
+    for (let i = 0; i < entries.length; i += 1) {
+      adjMap.set(entries[i][0], i);
+      adjFlags[i] = entries[i][1];
+    }
+    return {
+      adjMap,
+      adjFlags,
+      nounMap: new Map(),
+      suppletiveFormMap: new Map(),
+      reverseSuffixMap: new Map(),
+      nounStemDeltas: new Uint8Array(0),
+      nounMeta: new Uint8Array(0),
+      nounParadigmIds: new Uint16Array(0),
+      paradigms: []
+    };
+  };
+  const syntheticAdjMorph = makeSyntheticAdjMorph([
+    ['мамин', 8], ['буйволов', 8], ['антонов', 8], ['абелев', 8],
+    ['олений', 10], ['карий', 2], ['божий', 12], ['третий', 8], ['господень', 8],
+    ['пологий', 4], ['куцый', 0], ['длинношеий', 2], ['орлий', 2],
+    ['некий', 4], ['свой', 1], ['мой', 1]
+  ]);
+  const syntheticAdj = (lemma, c, g, n, ctxOverride) =>
+    inflectAdjArr(lemma, slotOf(c, g, n), syntheticAdjMorph, null, foldCfg, { yoMode: 'off' }, ctxOverride || engineCtx);
+  assert(syntheticAdj('мамин', ENG.RU_CASE_DAT, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('маминому'), 'Expected маминому for possessive -ин dative');
+  assert(syntheticAdj('мамин', ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('маминого'), 'Expected маминого for possessive -ин genitive');
+  assert(syntheticAdj('мамин', ENG.RU_CASE_ACC, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('мамину'), 'Expected мамину for possessive -ин accusative f');
+  assert(syntheticAdj('мамин', ENG.RU_CASE_NOM, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('мамина'), 'Expected мамина for possessive -ин nominative f');
+  assert(syntheticAdj('антонов', ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('антонова'), 'Expected антонова for possessive -ов genitive');
+  assert(syntheticAdj('антонов', ENG.RU_CASE_DAT, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('антонову'), 'Expected антонову for possessive -ов dative');
+  assert(syntheticAdj('буйволов', ENG.RU_CASE_DAT, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('буйволову'), 'Expected буйволову for nonstandard possessive -ов');
+  assert(syntheticAdj('абелев', ENG.RU_CASE_GEN, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('абелевой'), 'Expected абелевой for possessive -ев');
+  assert(syntheticAdj('олений', ENG.RU_CASE_NOM, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('оленья'), 'Expected оленья for possessive -ний');
+  assert(syntheticAdj('олений', ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('оленьего'), 'Expected оленьего for possessive -ний');
+  assert(syntheticAdj('олений', ENG.RU_CASE_DAT, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('оленьему'), 'Expected оленьему for possessive -ний');
+  assert(syntheticAdj('олений', ENG.RU_CASE_GEN, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('оленьей'), 'Expected оленьей for possessive -ний');
+  assert(syntheticAdj('божий', ENG.RU_CASE_NOM, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('божья'), 'Expected божья for божий');
+  assert(syntheticAdj('божий', ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('божьего'), 'Expected божьего for божий');
+  assert(syntheticAdj('третий', ENG.RU_CASE_NOM, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('третья'), 'Expected третья for третий');
+  assert(syntheticAdj('третий', ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('третьего'), 'Expected третьего for третий');
+  assert(syntheticAdj('господень', ENG.RU_CASE_NOM, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('господня'), 'Expected господня for господень');
+  assert(syntheticAdj('господень', ENG.RU_CASE_DAT, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('господню'), 'Expected господню for господень');
+  assert(syntheticAdj('куцый', ENG.RU_CASE_NOM, ENG.RU_GENDER_N, ENG.RU_NUM_SG).includes('куцее'), 'Expected куцее for -цый neuter');
+  assert(syntheticAdj('куцый', ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('куцего'), 'Expected куцего for -цый genitive');
+  assert(syntheticAdj('куцый', ENG.RU_CASE_GEN, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('куцей'), 'Expected куцей for -цый feminine');
+  assert(syntheticAdj('карий', ENG.RU_CASE_NOM, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('каряя'), 'Expected каряя for карий soft');
+  assert(syntheticAdj('пологий', ENG.RU_CASE_NOM, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('пологая'), 'Expected пологая for velar hard adjective');
+  assert(syntheticAdj('длинношеий', ENG.RU_CASE_NOM, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('длинношеяя'), 'Expected длинношеяя for soft -еий');
+  assert(syntheticAdj('орлий', ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('орлего'), 'Expected орлего for soft орлий');
+  assert(syntheticAdj('некий', ENG.RU_CASE_DAT, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('некоему'), 'Expected некоему for некий');
+  assert(syntheticAdj('свой', ENG.RU_CASE_NOM, ENG.RU_GENDER_F, ENG.RU_NUM_SG).includes('своя'), 'Expected своя for свой');
+  assert(syntheticAdj('свой', ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('своего'), 'Expected своего for свой');
+  assert(syntheticAdj('мой', ENG.RU_CASE_DAT, ENG.RU_GENDER_M, ENG.RU_NUM_SG).includes('моему'), 'Expected моему for мой');
+  assert.deepStrictEqual(
+    syntheticAdj('мамин', ENG.RU_CASE_DAT, ENG.RU_GENDER_M, ENG.RU_NUM_SG, { ignoredWordsSet: new Set(['маминому']) }),
+    [],
+    'Expected ignored possessive form to be filtered'
+  );
+  const hasAdjReading = (readings, caseMask, genderMask, numMask) =>
+    Array.isArray(readings) && readings.some((r) => r.pos === 'adj' &&
+      (r.caseMask & caseMask) && (r.genderMask & genderMask) && (r.numberMask & numMask));
+  assert(hasAdjReading(ENG.analyzeRuNominalWord('маминого', 'маминого', syntheticAdjMorph), ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG), 'Expected lookup of маминого');
+  assert(hasAdjReading(ENG.analyzeRuNominalWord('маминой', 'маминой', syntheticAdjMorph), ENG.RU_CASE_GEN, ENG.RU_GENDER_F, ENG.RU_NUM_SG), 'Expected lookup of маминой');
+  assert(hasAdjReading(ENG.analyzeRuNominalWord('антонову', 'антонову', syntheticAdjMorph), ENG.RU_CASE_DAT, ENG.RU_GENDER_M, ENG.RU_NUM_SG), 'Expected lookup of антонову');
+  assert(hasAdjReading(ENG.analyzeRuNominalWord('оленьего', 'оленьего', syntheticAdjMorph), ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG), 'Expected lookup of оленьего');
+  assert(hasAdjReading(ENG.analyzeRuNominalWord('третьей', 'третьей', syntheticAdjMorph), ENG.RU_CASE_GEN, ENG.RU_GENDER_F, ENG.RU_NUM_SG), 'Expected lookup of третьей');
+  assert(hasAdjReading(ENG.analyzeRuNominalWord('божьей', 'божьей', syntheticAdjMorph), ENG.RU_CASE_GEN, ENG.RU_GENDER_F, ENG.RU_NUM_SG), 'Expected lookup of божьей');
+  assert(hasAdjReading(ENG.analyzeRuNominalWord('куцего', 'куцего', syntheticAdjMorph), ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG), 'Expected lookup of куцего');
+  assert(hasAdjReading(ENG.analyzeRuNominalWord('господня', 'господня', syntheticAdjMorph), ENG.RU_CASE_NOM, ENG.RU_GENDER_F, ENG.RU_NUM_SG), 'Expected lookup of господня');
+  assert(hasAdjReading(ENG.analyzeRuNominalWord('некоему', 'некоему', syntheticAdjMorph), ENG.RU_CASE_DAT, ENG.RU_GENDER_M, ENG.RU_NUM_SG), 'Expected lookup of некоему');
+  assert(hasAdjReading(ENG.analyzeRuNominalWord('своего', 'своего', syntheticAdjMorph), ENG.RU_CASE_GEN, ENG.RU_GENDER_M, ENG.RU_NUM_SG), 'Expected lookup of своего');
+  console.log('✓ Extended RU adjective inflection and lookup regressions passed');
+
   // 4c. Unit tests for subject-predicate agreement (scoreRuSlotAgreement with source: 'subject')
   const subjPairs = [
     { subj: 'машина', good: ['поехала', 'была', 'готова'], bad: ['поехал', 'поехали', 'был', 'готов'], neutral: ['едет', 'быстро', 'дорога'] },

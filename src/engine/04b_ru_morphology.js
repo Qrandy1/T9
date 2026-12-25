@@ -452,8 +452,8 @@
     ], false);
     addDet('всеми', [mkReading(RU_CASE_INS, RU_GENDER_ALL, RU_NUM_PL, RU_ANIM_ALL)], false);
 
-    // мой / твой / свой
-    for (const stem of ['мо', 'тво', 'сво']) {
+    // мой / твой / свой / кой / никой
+    for (const stem of ['мо', 'тво', 'сво', 'ко', 'нико']) {
       addDet(stem + 'й', [mkReading(RU_CASE_NOM | RU_CASE_ACC, RU_GENDER_M, RU_NUM_SG, RU_ANIM_INAN)], false);
       addDet(stem + 'я', [mkReading(RU_CASE_NOM, RU_GENDER_F, RU_NUM_SG, RU_ANIM_ALL)], false);
       addDet(stem + 'ё', [mkReading(RU_CASE_NOM | RU_CASE_ACC, RU_GENDER_N, RU_NUM_SG, RU_ANIM_ALL)], false);
@@ -477,6 +477,41 @@
         mkReading(RU_CASE_ACC, RU_GENDER_ALL, RU_NUM_PL, RU_ANIM_ANIM)
       ], false);
       addDet(stem + 'ими', [mkReading(RU_CASE_INS, RU_GENDER_ALL, RU_NUM_PL, RU_ANIM_ALL)], false);
+    }
+
+    // некий / некая / некое / некие (допустимы краткие и полные косвенные формы)
+    addDet('некий', [mkReading(RU_CASE_NOM | RU_CASE_ACC, RU_GENDER_M, RU_NUM_SG, RU_ANIM_INAN)], false);
+    addDet('некая', [mkReading(RU_CASE_NOM, RU_GENDER_F, RU_NUM_SG, RU_ANIM_ALL)], false);
+    addDet('некое', [mkReading(RU_CASE_NOM | RU_CASE_ACC, RU_GENDER_N, RU_NUM_SG, RU_ANIM_ALL)], false);
+    addDet('некие', [mkReading(RU_CASE_NOM | RU_CASE_ACC, RU_GENDER_ALL, RU_NUM_PL, RU_ANIM_INAN)], false);
+    for (const w of ['некого', 'некоего']) {
+      addDet(w, [
+        mkReading(RU_CASE_GEN, RU_GENDER_M | RU_GENDER_N, RU_NUM_SG, RU_ANIM_ALL),
+        mkReading(RU_CASE_ACC, RU_GENDER_M, RU_NUM_SG, RU_ANIM_ANIM)
+      ], false);
+    }
+    addDet('некоему', [mkReading(RU_CASE_DAT, RU_GENDER_M | RU_GENDER_N, RU_NUM_SG, RU_ANIM_ALL)], false);
+    for (const w of ['неким', 'некоим']) {
+      addDet(w, [
+        mkReading(RU_CASE_INS, RU_GENDER_M | RU_GENDER_N, RU_NUM_SG, RU_ANIM_ALL),
+        mkReading(RU_CASE_DAT, RU_GENDER_ALL, RU_NUM_PL, RU_ANIM_ALL)
+      ], false);
+    }
+    for (const w of ['неком', 'некоем']) {
+      addDet(w, [mkReading(RU_CASE_PRE, RU_GENDER_M | RU_GENDER_N, RU_NUM_SG, RU_ANIM_ALL)], false);
+    }
+    addDet('некую', [mkReading(RU_CASE_ACC, RU_GENDER_F, RU_NUM_SG, RU_ANIM_ALL)], false);
+    for (const w of ['некой', 'некоей']) {
+      addDet(w, [mkReading(RU_CASE_GEN | RU_CASE_DAT | RU_CASE_INS | RU_CASE_PRE, RU_GENDER_F, RU_NUM_SG, RU_ANIM_ALL)], false);
+    }
+    for (const w of ['неких', 'некоих']) {
+      addDet(w, [
+        mkReading(RU_CASE_GEN | RU_CASE_PRE, RU_GENDER_ALL, RU_NUM_PL, RU_ANIM_ALL),
+        mkReading(RU_CASE_ACC, RU_GENDER_ALL, RU_NUM_PL, RU_ANIM_ANIM)
+      ], false);
+    }
+    for (const w of ['некими', 'некоими']) {
+      addDet(w, [mkReading(RU_CASE_INS, RU_GENDER_ALL, RU_NUM_PL, RU_ANIM_ALL)], false);
     }
 
     // наш / ваш
@@ -506,7 +541,7 @@
 
     // Какой/такой/который/каждый/любой/другой/всякий/некоторый/иной
     const adjLikeProns = [
-      ['как', true], ['так', true], ['котор', false], ['кажд', false], ['люб', false],
+      ['как', true], ['так', true], ['котор', false], ['кажд', false], ['люб', true],
       ['друг', true], ['всяк', false], ['некотор', false], ['ин', true]
     ];
     for (let i = 0; i < adjLikeProns.length; i += 1) {
@@ -756,28 +791,39 @@
   }
 
   const RU_ADJ_SUFFIX_RULES = [
+    ['ьего', 'soft_gen_sg'],
     ['ого', 'hard_gen_sg'],
     ['его', 'soft_gen_sg'],
+    ['ьему', 'soft_dat_sg'],
     ['ому', 'hard_dat_sg'],
     ['ему', 'soft_dat_sg'],
+    ['ьими', 'soft_ins_pl'],
     ['ыми', 'hard_ins_pl'],
     ['ими', 'soft_ins_pl'],
     ['ую', 'hard_acc_f'],
     ['юю', 'soft_acc_f'],
+    ['ьим', 'soft_ym'],
     ['ым', 'hard_ym'],
     ['им', 'soft_ym'],
+    ['ьем', 'soft_pre_sg'],
     ['ом', 'hard_pre_sg'],
     ['ем', 'soft_pre_sg'],
+    ['ьей', 'soft_oj'],
     ['ой', 'hard_oj'],
     ['ей', 'soft_oj'],
+    ['ья', 'soft_nom_f'],
     ['ая', 'hard_nom_f'],
     ['яя', 'soft_nom_f'],
+    ['ье', 'soft_nom_n'],
     ['ое', 'hard_nom_n'],
     ['ее', 'soft_nom_n'],
+    ['ьи', 'soft_nom_pl'],
     ['ые', 'hard_nom_pl'],
     ['ие', 'soft_nom_pl'],
+    ['ьих', 'soft_gen_pl'],
     ['ых', 'hard_gen_pl'],
     ['их', 'soft_gen_pl'],
+    ['ью', 'soft_acc_f'],
     ['ый', 'hard_nom_m'],
     ['ий', 'soft_nom_m']
   ];
@@ -881,6 +927,111 @@
     }
   }
 
+  function isRuPossNonStdLemma(lemma) {
+    return (
+      lemma.endsWith('ов') ||
+      lemma.endsWith('ев') ||
+      lemma.endsWith('ин') ||
+      lemma.endsWith('ын') ||
+      lemma.endsWith('ень')
+    );
+  }
+
+  function buildRuPossReadings(kind) {
+    if (kind === 'poss_a') {
+      return [
+        mkReading(RU_CASE_NOM, RU_GENDER_F, RU_NUM_SG, RU_ANIM_ALL),
+        mkReading(RU_CASE_GEN, RU_GENDER_M | RU_GENDER_N, RU_NUM_SG, RU_ANIM_ALL),
+        mkReading(RU_CASE_ACC, RU_GENDER_M, RU_NUM_SG, RU_ANIM_ANIM)
+      ];
+    }
+    if (kind === 'poss_u') {
+      return [
+        mkReading(RU_CASE_ACC, RU_GENDER_F, RU_NUM_SG, RU_ANIM_ALL),
+        mkReading(RU_CASE_DAT, RU_GENDER_M | RU_GENDER_N, RU_NUM_SG, RU_ANIM_ALL)
+      ];
+    }
+    return buildAdjReadingsFromKind(kind, false);
+  }
+
+  function lookupRuPossessiveReadings(foldedLower, ruMorph) {
+    const directIdx = ruMorph.adjMap.get(foldedLower);
+    if (
+      directIdx !== undefined &&
+      isRuPossNonStdLemma(foldedLower) &&
+      !foldedLower.endsWith('ый') &&
+      !foldedLower.endsWith('ий') &&
+      !foldedLower.endsWith('ой')
+    ) {
+      return {
+        lemma: foldedLower,
+        readings: buildAdjReadingsFromKind('hard_nom_m', false),
+        weakStandalone: false,
+        isPluralAdj: false,
+        source: 'adj'
+      };
+    }
+    if (directIdx !== undefined) return null;
+    const ovRules = [
+      ['ыми', 'soft_ins_pl'],
+      ['ого', 'hard_gen_sg'],
+      ['ому', 'hard_dat_sg'],
+      ['ых', 'hard_gen_pl'],
+      ['ым', 'hard_ym'],
+      ['ом', 'hard_pre_sg'],
+      ['ой', 'soft_oj'],
+      ['у', 'poss_u'],
+      ['а', 'poss_a'],
+      ['о', 'hard_nom_n'],
+      ['ы', 'hard_nom_pl']
+    ];
+    for (let i = 0; i < ovRules.length; i += 1) {
+      const suf = ovRules[i][0];
+      if (!foldedLower.endsWith(suf)) continue;
+      const cand = foldedLower.slice(0, -suf.length);
+      if (cand.length < 3 || !isRuPossNonStdLemma(cand) || cand.endsWith('ень')) continue;
+      if (!ruMorph.adjMap.has(cand)) continue;
+      const kind = ovRules[i][1];
+      const readings = buildRuPossReadings(kind);
+      if (!readings) continue;
+      return {
+        lemma: cand,
+        readings,
+        weakStandalone: false,
+        isPluralAdj: suf === 'ы' || suf === 'ых',
+        source: 'adj'
+      };
+    }
+    const enRules = [
+      ['ними', 'soft_ins_pl'],
+      ['них', 'soft_gen_pl'],
+      ['ним', 'soft_ym'],
+      ['нем', 'soft_pre_sg'],
+      ['ней', 'soft_oj'],
+      ['ню', 'poss_u'],
+      ['ня', 'poss_a'],
+      ['не', 'hard_nom_n'],
+      ['ни', 'hard_nom_pl']
+    ];
+    for (let i = 0; i < enRules.length; i += 1) {
+      const suf = enRules[i][0];
+      if (!foldedLower.endsWith(suf)) continue;
+      const cand = foldedLower.slice(0, -suf.length) + 'ень';
+      if (cand.length < 5 || !ruMorph.adjMap.has(cand)) continue;
+      const kind = enRules[i][1];
+      const readings = buildRuPossReadings(kind);
+      if (!readings) continue;
+      return {
+        lemma: cand,
+        readings,
+        weakStandalone: false,
+        isPluralAdj: suf === 'ни' || suf === 'них',
+        source: 'adj'
+      };
+    }
+    return null;
+  }
+
   function lookupRuModifierReadings(rawLower, foldedLower, ruMorph) {
     const det = RU_MORPH_DETERMINERS[rawLower] || RU_MORPH_DETERMINERS[foldedLower];
     if (det) {
@@ -892,6 +1043,8 @@
       };
     }
     if (!ruMorph || foldedLower.length < 4) return null;
+    const poss = lookupRuPossessiveReadings(foldedLower, ruMorph);
+    if (poss) return poss;
 
     const rules = RU_ADJ_RULES_BY_TAIL2[foldedLower.slice(-2)];
     if (!rules) return null;
@@ -901,6 +1054,16 @@
       const kind = rules[i][1];
       if (foldedLower.length <= suf.length + 1) continue;
       if (!foldedLower.endsWith(suf)) continue;
+      if (kind === 'hard_oj') {
+        const exactIdx = ruMorph.adjMap.get(foldedLower);
+        if (exactIdx !== undefined) {
+          const isOxAdj = (ruMorph.adjFlags[exactIdx] & 1) !== 0 || foldedLower.endsWith('ой');
+          const readings = buildAdjReadingsFromKind(kind, isOxAdj);
+          if (readings) {
+            return { lemma: foldedLower, readings, weakStandalone: false, isPluralAdj: false, source: 'adj' };
+          }
+        }
+      }
       const stem = foldedLower.slice(0, -suf.length);
       const isSoft = kind.startsWith('soft_');
       const candidates = isSoft
@@ -917,7 +1080,7 @@
               kind === 'soft_nom_pl' ||
               kind === 'hard_gen_pl' ||
               kind === 'soft_gen_pl';
-            return { readings, weakStandalone: false, isPluralAdj, source: 'adj' };
+            return { lemma: candidates[c], readings, weakStandalone: false, isPluralAdj, source: 'adj' };
           }
         }
       }
@@ -1980,13 +2143,27 @@
     velarOx: ['ой', 'ая', 'ое', 'ие', 'ого', 'ому', 'им', 'ом', 'ую', 'ой', 'их', 'ими'],
     sibilant: ['ий', 'ая', 'ее', 'ие', 'его', 'ему', 'им', 'ем', 'ую', 'ей', 'их', 'ими'],
     soft: ['ий', 'яя', 'ее', 'ие', 'его', 'ему', 'им', 'ем', 'юю', 'ей', 'их', 'ими'],
-    poss: ['ий', 'ья', 'ье', 'ьи', 'ьего', 'ьему', 'ьим', 'ьем', 'ью', 'ьей', 'ьих', 'ьими']
+    poss: ['ий', 'ья', 'ье', 'ьи', 'ьего', 'ьему', 'ьим', 'ьем', 'ью', 'ьей', 'ьих', 'ьими'],
+    possIn: ['', 'а', 'о', 'ы', 'ого', 'ому', 'ым', 'ом', 'у', 'ой', 'ых', 'ыми'],
+    possOv: ['', 'а', 'о', 'ы', 'а', 'у', 'ым', 'ом', 'у', 'ой', 'ых', 'ыми'],
+    possEn: ['ень', 'ня', 'не', 'ни', 'ня', 'ню', 'ним', 'нем', 'ню', 'ней', 'них', 'ними'],
+    ts: ['ый', 'ая', 'ее', 'ые', 'его', 'ему', 'ым', 'ем', 'ую', 'ей', 'ых', 'ыми'],
+    pronominal: ['ой', 'оя', 'ое', 'ои', 'оего', 'оему', 'оим', 'оем', 'ою', 'оей', 'оих', 'оими'],
+    nekiy: ['ий', 'ая', 'ое', 'ие', 'ого', 'оему', 'им', 'ом', 'ую', 'ой', 'их', 'ими']
   };
+
+  const RU_ADJ_PRONOUN_OJ = new Set(['мой', 'твой', 'свой', 'кой', 'никой']);
+  const RU_ADJ_POSS_IRREGULAR = new Set(['третий', 'божий', 'возничий']);
 
   function resolveRuAdjLemma(folded, ruMorph, allowInflectedInput) {
     let aIdx = ruMorph.adjMap.get(folded);
     if (aIdx !== undefined) return { lemma: folded, aIdx };
     if (!allowInflectedInput || folded.length < 4) return null;
+    const poss = lookupRuPossessiveReadings(folded, ruMorph);
+    if (poss && poss.lemma) {
+      const pIdx = ruMorph.adjMap.get(poss.lemma);
+      if (pIdx !== undefined) return { lemma: poss.lemma, aIdx: pIdx };
+    }
     const rules = RU_ADJ_RULES_BY_TAIL2[folded.slice(-2)];
     if (!rules) return null;
     for (let i = 0; i < rules.length; i += 1) {
@@ -2018,24 +2195,57 @@
     const lemma = resolved.lemma;
     const flags = ruMorph.adjFlags[resolved.aIdx];
     const endsStandard = lemma.endsWith('ый') || lemma.endsWith('ий') || lemma.endsWith('ой');
-    if (!endsStandard || lemma.length < 4) return [];
+    const isNekiy = lemma === 'некий';
+    const isPronounOj = RU_ADJ_PRONOUN_OJ.has(lemma);
+    const isPossNonStd =
+      !endsStandard &&
+      (lemma.endsWith('ов') || lemma.endsWith('ев') || lemma.endsWith('ин') || lemma.endsWith('ын'));
+    const isPossEn = !endsStandard && lemma.endsWith('ень');
+    if ((!endsStandard && !isPossNonStd && !isPossEn && !isNekiy && !isPronounOj) || lemma.length < 3) {
+      return [];
+    }
 
-    const stem = lemma.slice(0, -2);
+    let stem = lemma.slice(0, -2);
     const lastCh = stem[stem.length - 1];
     const isOx = (flags & 1) !== 0 || lemma.endsWith('ой');
-    const isSoft = (flags & 2) !== 0 || lemma.endsWith('ний') || lemma === 'синий' || lemma === 'карий';
+    const isSoft =
+      (flags & 2) !== 0 ||
+      lemma.endsWith('ний') ||
+      lemma.endsWith('еий') ||
+      lemma === 'синий' ||
+      lemma === 'карий' ||
+      lemma === 'орлий';
     const isVelar = lastCh === 'г' || lastCh === 'к' || lastCh === 'х';
     const isSibilant = lastCh === 'ж' || lastCh === 'ш' || lastCh === 'ч' || lastCh === 'щ';
+    const isTs = !isNekiy && !isPronounOj && lemma.endsWith('цый');
     const isPossIj =
-      (flags & 8) !== 0 &&
+      !isNekiy &&
+      !isPronounOj &&
+      !isPossNonStd &&
+      !isPossEn &&
       lemma.endsWith('ий') &&
-      !isSoft &&
       !lemma.endsWith('ский') &&
-      !lemma.endsWith('цкий');
+      !lemma.endsWith('цкий') &&
+      !isVelar &&
+      !lemma.endsWith('щий') &&
+      !(lemma === 'синий' || lemma === 'карий') &&
+      (((flags & 8) !== 0) || RU_ADJ_POSS_IRREGULAR.has(lemma));
 
     let table;
-    if (isPossIj) {
+    if (isNekiy) {
+      table = RU_ADJ_TABLES.nekiy;
+    } else if (isPronounOj) {
+      table = RU_ADJ_TABLES.pronominal;
+    } else if (isPossEn) {
+      table = RU_ADJ_TABLES.possEn;
+      stem = lemma.slice(0, -3);
+    } else if (isPossIj) {
       table = RU_ADJ_TABLES.poss;
+    } else if (isPossNonStd) {
+      table = (lemma.endsWith('ин') || lemma.endsWith('ын')) ? RU_ADJ_TABLES.possIn : RU_ADJ_TABLES.possOv;
+      stem = lemma;
+    } else if (isTs) {
+      table = RU_ADJ_TABLES.ts;
     } else if (isSoft) {
       table = RU_ADJ_TABLES.soft;
     } else if (isSibilant) {
@@ -2095,7 +2305,19 @@
       if (skipExistingSet && skipExistingSet.has(item.form) && !(strictYoMap && strictYoMap.has(item.form))) {
         continue;
       }
-      const ent = validateRuWordEntryInIndex(item.form, index, foldCfg, opts, ctx);
+      let ent = validateRuWordEntryInIndex(item.form, index, foldCfg, opts, ctx);
+      if (!ent && !(opts && opts.requireIndex)) {
+        const ignoredWordsSet = ctx && ctx.ignoredWordsSet;
+        const hyphenSupport = !opts || opts.hyphenSupport !== false;
+        const itemFolded = foldRuYo(item.form);
+        if (
+          (hyphenSupport || item.form.indexOf('-') === -1) &&
+          !isIgnored(item.form, ignoredWordsSet) &&
+          !isIgnored(itemFolded, ignoredWordsSet)
+        ) {
+          ent = { word: item.form, idx: -1, freq: 1 };
+        }
+      }
       if (ent) {
         validated.push({
           word: ent.word,

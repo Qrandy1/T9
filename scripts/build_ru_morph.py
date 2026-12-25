@@ -467,6 +467,31 @@ def fold_yo(s):
     return s.replace('ё', 'е')
 
 
+def adj_parse_fem_nomn_forms(parse):
+    forms = []
+    for form in parse.lexeme:
+        tag = form.tag
+        if tag.POS in ('ADJF', 'PRTF') and tag.case == 'nomn' and tag.number == 'sing' and tag.gender == 'femn':
+            forms.append(fold_yo(form.word.lower()))
+    return forms
+
+
+def derive_adj_flags(a_lem, parse):
+    orig_lem = parse.normal_form.lower()
+    fem_forms = adj_parse_fem_nomn_forms(parse)
+    is_ox = 1 if orig_lem.endswith('ой') else 0
+    is_soft = 2 if (
+        any(form.endswith('яя') for form in fem_forms) or
+        a_lem.endswith('ний') or
+        a_lem in {'карий', 'синий'}
+    ) else 0
+    is_sib_vel = 4 if (len(a_lem) >= 4 and a_lem[-3] in 'гкхжшчщ') else 0
+    is_poss = 8 if (
+        'Poss' in parse.tag or any(form.endswith('ья') for form in fem_forms)
+    ) else 0
+    return is_ox | is_soft | is_sib_vel | is_poss
+
+
 def load_ru_dict():
     dict_freqs = {}
     if os.path.exists(RU_DICT_PATH):
@@ -725,14 +750,9 @@ def collect_data():
                     if freq > prev_s or w == a_lem:
                         adj_lemma_scores[a_lem] = max(prev_s, freq)
                     if a_lem not in adj_flags_map:
-                        # Получаем лемму без фолдинга для точного определения ударного -ой и мягкой основы
-                        lp = morph.parse(ap.normal_form)[0]
-                        orig_lem = lp.normal_form.lower()
-                        is_ox = 1 if a_lem.endswith('ой') else 0
-                        is_soft = 2 if (a_lem.endswith('ний') or a_lem in {'карий', 'синий'}) else 0
-                        is_sib_vel = 4 if (len(a_lem) >= 4 and a_lem[-3] in 'гкхжшчщ') else 0
-                        is_poss = 8 if ('Poss' in lp.tag or not orig_lem.endswith(('ый', 'ий', 'ой'))) else 0
-                        adj_flags_map[a_lem] = is_ox | is_soft | is_sib_vel | is_poss
+                        # Derive declension flags from the actual adjectival parse
+                        # rather than the first homonymous parse of the lemma.
+                        adj_flags_map[a_lem] = derive_adj_flags(a_lem, ap)
 
         # Глагол / инфинитив
         vp = pick_best_parse_for_pos(parses, {'INFN', 'VERB'}, allow_proper=False)
