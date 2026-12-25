@@ -54,11 +54,11 @@ def bridge_schedule(bridge_dir, config_path, max_steps_override=0):
     tr = cfg["training"]
     words = br["words"]
     content_mask = t9.build_content_mask(words)
-    sampler = t9.DocumentChunkSampler(
+    sampler = trainer.CleanDocumentChunkSampler(
         br["train"]["tokens"], br["train"]["doc_starts"], br["train"]["doc_langs"],
         content_mask, seq_len=trainer.SEQ_LEN, seed=int(tr["seed"]),
     )
-    val_sampler = t9.DocumentChunkSampler(
+    val_sampler = trainer.CleanDocumentChunkSampler(
         br["validation"]["tokens"], br["validation"]["doc_starts"], br["validation"]["doc_langs"],
         content_mask, seq_len=trainer.SEQ_LEN, seed=int(tr["seed"]),
     )

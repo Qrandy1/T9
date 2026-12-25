@@ -30,6 +30,7 @@ import intake as native_intake
 import large_fixture
 import large_pilot
 
+import numpy as np
 import torch
 
 RU_RE = __import__("re").compile(adapter.RU_WORD)
@@ -801,6 +802,35 @@ class G4BridgeTests(unittest.TestCase):
         with self.assertRaisesRegex(G4Error, "leakage detected in exact_hashes"):
             adapter.adapt(bad_exact, self._fresh_dir("out_exact_leak"),
                            MIXED_PILOT_CONFIG, verbose=False)
+
+    def test_clean_sampler_includes_short_documents_and_keeps_legacy_long_path(self):
+        docs = [
+            [2, 10, 11, 12],                 # encoded len 4 (legacy skipped)
+            [2, 10, 11, 12, 13],             # 5
+            [2, 10, 11, 12, 13, 14],         # 6
+            [2, 10, 11, 12, 13, 14, 15],     # 7
+            [2] + list(range(10, 17)),       # 8
+            [2] + list(range(10, 42)),       # 33
+        ]
+        tokens = np.asarray([t for d in docs for t in d], dtype=np.int32)
+        starts = np.asarray([0] + list(np.cumsum([len(d) for d in docs])), dtype=np.int64)
+        langs = np.zeros(len(docs), dtype=np.uint8)
+        content_mask = np.ones(100, dtype=np.bool_)
+        t9 = self.reference
+        baseline = t9.DocumentChunkSampler(tokens, starts, langs, content_mask)
+        clean = trainer.CleanDocumentChunkSampler(tokens, starts, langs, content_mask)
+        self.assertEqual(baseline.num_chunks, 2)
+        self.assertEqual(int(baseline.chunks_doc.min()), 4)
+        self.assertEqual(sorted(set(int(x) for x in baseline.chunks_doc)), [4, 5])
+        self.assertEqual(clean.num_chunks, 6)
+        self.assertEqual(sorted(set(int(x) for x in clean.chunks_doc)), [0, 1, 2, 3, 4, 5])
+        x, y, topics, topic_mask = clean.make_batch(np.arange(6), batch_seed=123)
+        self.assertEqual(x.shape, (6, 32))
+        self.assertEqual(y.shape, (6, 32))
+        self.assertEqual(int(x[0, 0]), 2)
+        self.assertEqual(int(np.count_nonzero(y[0])), 3)
+        self.assertEqual(int(np.count_nonzero(y[3])), 6)
+        self.assertEqual(x.shape[1], 32)
 
     def test_trainer_rejects_old_checkpoint_and_foreign_identity(self):
         # An old-style checkpoint from the legacy trainer must never be resumed.

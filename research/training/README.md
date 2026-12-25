@@ -2,7 +2,7 @@
 
 **Ветка:** `feature/savant-clean-v2-training-bridge`
 **База:** `origin/feature/clean-corpus-large-source-adapter` @ `8c1467cc4db3b36622128cb5ec7fe2d55fb3a4b9`
-**Предыдущий коммит:** `f9a84448a6c546632e7f72f12d572bddb35cee8e`
+**Предыдущий коммит:** `bb190b103cd4894d3e6100cd0566845b56928090`
 **Зона изменений:** `research/training/` и `PLAN.md`. Production (`build.js`, `src/`, root bundles, `data/`), словари и веса не изменялись. Реальные корпуса не скачивались, реальные тренировки не запускались.
 
 ## 1. Что реализовано
@@ -12,8 +12,10 @@
    - Новый отдельный режим смешанного корпуса: `mixed-approved-clean-corpus-v1`, policy `t9-mixed-g2-v1`.
    - `revision` источника принимает точную 40-hex Git revision (включая OASST2 `179dd21fc55192153d94adb0e0ce8f69e222bf75`) или 64-hex SHA-256; `artifact_sha256` остаётся отдельным 64-hex SHA-256 списком.
    - Vocab и частоты строятся строго по train (и по выбранным train-семействам); validation не влияет на vocab/частоты.
-   - После кодирования train-only vocab из validation детерминированно исключаются только подтверждённые OOV-induced encoded collisions с train (validation-документ содержит `<unk>`, raw-последовательность не совпадает с train). Train и vocab при этом не меняются; encoded-совпадения без `<unk>`, raw/lexical и family/source-doc leakage остаются fatal.
+   - После кодирования train-only vocab из validation детерминированно исключаются только подтверждённые OOV-induced encoded collisions с train (validation-документ содержит `<unk>`, raw-последовательность не совпадает с train).
+     Train и vocab при этом не меняются; encoded-совпадения без `<unk>`, raw/lexical и family/source-doc leakage остаются fatal.
    - Per-source family counts считаются по глобальным `family_id` на источник; семья, объединённая между источниками, учитывается в каждом, и сумма per-source groups может превышать глобальное число семейств.
+   - Детальный разбор reserve 2M и план следующего mixed G2 — в [`RESERVE_2M_SYSTEMIC_LIMITS.md`](RESERVE_2M_SYSTEMIC_LIMITS.md).
 2. **`train_clean_v2.py`** — отдельный тренер без legacy-датасетов, сетевых загрузок и старого кэша.
    - Реальные/смешанные `train`, `--resume`, `--export-only` требуют отдельную owner authorization с внешне закреплённым SHA-256.
    - Synthetic `synthetic-unpc-large-pilot` остаётся автономным; лишний approval в synthetic отвергается.
@@ -35,7 +37,8 @@
    - **FP32 Python reference → quantized Python reference**: сохранён прежний gate `0.25`, FP32 reference не подменяется. Общий `status=t9nl-js-parity-ok` только если пройдены оба; иначе `t9nl-js-parity-fail` и exit 1.
 9. **`g4_eta.py`** + **`measurements/g4_gtx1650_timings.json`** — schedule-aware ETA, перенесённый из DeepSeek GPU smoke `8e25ce2` (не мой GPU-прогон).
 10. **`run_cpu_smoke.py`** и **`run_mixed_fp32_cpu_smoke.py`** — автономные синтетические CPU smoke.
-11. **`test_g4_training_bridge.py`** — 24 минимальных теста на выдуманных данных.
+11. **`clean_sampler.py`** — `CleanDocumentChunkSampler`: включает короткие G2-документы (min 2 tokens / window 2) вместо жёсткого пропуска `dlen < 8`; sequence length 32, stride и causal-left темы не изменены.
+12. **`test_g4_training_bridge.py`** — 25 минимальных тестов на выдуманных данных.
 
 ## 2. Смешанный G2-контракт (кратко)
 
@@ -203,10 +206,11 @@ python -B -m unittest research/training/test_g4_training_bridge.py -v
 
 Команда: `python -B -m unittest research/training/test_g4_training_bridge.py -v`
 
-Факт: **24 теста, все PASS**, `Ran 24 tests in 15.866s` (Windows, Python 3.14.3, torch 2.16.0+cpu).
+Факт: **25 тестов, все PASS**, `Ran 25 tests in 22.578s` (Windows, Python 3.14.3, torch 2.16.0+cpu).
 
 Покрыто, в том числе:
 - все 23 предыдущие регрессии сохранены (старый и смешанный G2, OASST2 40-hex, per-source family counts, authorization, resume identity, tamper/mode confusion, optional `amp`, CUDA AMP regression, OOV-induced validation exclusion);
+- **short-document sampler regression:** 6 синтетических документов длиной 4–33 encoded-токенов дают 2 chunks у legacy `DocumentChunkSampler` и 6 chunks у `CleanDocumentChunkSampler`; короткий batch корректно формируется;
 - **parity probe regression:** на словаре с topic-стоп-словами `write_parity_probe` не пропускает стоп-слова в Python reference; probe v2 содержит `fp32_logit`, `quantized_logit` и `topic_ids`; `check_t9nl_parity.js` раздельно показывает quantized Python↔JS и FP32→quantized fidelity;
 - **gate preservation:** искусственное расхождение FP32 на `0.46` даёт `quantized_python_vs_js.pass=true`, но `fp32_to_quantized_fidelity.pass=false`, `status=t9nl-js-parity-fail` и exit code 1 — FP32 reference не подменяется и не объявляется PASS.
 
@@ -215,43 +219,43 @@ python -B -m unittest research/training/test_g4_training_bridge.py -v
 Команда:
 
 ```powershell
-python -B research/training/run_cpu_smoke.py --work-dir %TEMP%\t9-g4-cpu-smoke-run7
+python -B research/training/run_cpu_smoke.py --work-dir %TEMP%\t9-g4-cpu-smoke-run8
 ```
 
-Выход вне Git: `C:\Users\Aynar\AppData\Local\Temp\t9-g4-cpu-smoke-run7`.
+Выход вне Git: `C:\Users\Aynar\AppData\Local\Temp\t9-g4-cpu-smoke-run8`.
 
 - synthetic G2 mode: `synthetic-unpc-large-pilot`; owner authorization не требуется (`owner_model_training_authorization_required=false`);
 - adapter profile `smoke`: vocab `1 029` (5 + 512 RU + 512 EN), train 106 records / 3 392 lexical tokens (RU 1 632, EN 1 760), validation 201 records / 6 432 lexical tokens (RU 3 328, EN 3 104);
 - `validation_exclusions.applied=false`, `excluded_records=0` (в этом fixture OOV-коллизий нет);
 - 3 optimizer step, loss `5.241122 → 4.852091`;
 - nominal `128` токенов/шаг; loss-bearing targets: шаг 1 = `110`, всего `324/384`;
-- первый шаг: ordinary, `0.23186309996526688 с`, `552.05 nominal ток/с`, `474.42 loss-bearing целей/с`;
-- ordinary 1 шаг `0.231863 с`; QAT 2 шага `0.149731 с`; validation `0.027652 с`; checkpoint 4 сохранения `0.141718 с`; training wall `0.557737 с`;
-- peak RSS `370 286 592` байт;
+- первый шаг: ordinary, `0.10528450005222112 с`, `1215.75 nominal ток/с`, `1044.79 loss-bearing целей/с`;
+- ordinary 1 шаг `0.105285 с`; QAT 2 шага `0.171162 с`; validation `0.03594 с`; checkpoint 4 сохранения `0.179495 с`; training wall `0.498468 с`;
+- peak RSS `369 315 840` байт;
 - precision `fp32`, `amp_enabled=false` (на CPU всегда FP32);
-- JS parser PASS; probe v2: `quantized_python_vs_js.max_abs_diff=2.38e-7` (допуск `1e-4`), `fp32_to_quantized_fidelity.max_abs_diff=0.014721` (допуск `0.25`) — оба PASS;
+- JS parser PASS; probe v2: `quantized_python_vs_js.max_abs_diff=3.58e-7` (допуск `1e-4`), `fp32_to_quantized_fidelity.max_abs_diff=0.014721` (допуск `0.25`) — оба PASS;
 - `quality_claim=false`, `production_replacement_allowed=false`, `distribution_allowed=false`.
 
 **SHA-256 smoke-артефактов (вне Git):**
 - `bridge_receipt.json`: `5210747fb60e5d4832920505e5ce9989a32f1bc08740c21645efede9ecbd24a2`
-- `training_receipt.json`: `19d74f7ab842d1bc8f93a2c16a3fc42bb1c66dc3fa4eed9d4ba21c29db082497`
+- `training_receipt.json`: `233e24e4381412829f205c6582ab4abf443361f10a84475cf8014813542f0f04`
 - `neural_lm.bin.gz`: `cf8577d85e5bcbd4f9a597ee25cc54976979af08e62472ee7692be307ba0862a`
 - `neural_lm.bin.gz.manifest.json`: `4666823b19a5e5c5a1bed9a6cccf3fb0ff9e79df8e71f2803e393aecbcb438f5`
 - `parity_probe.json`: `dbe886ef05162dc4e1055dde3a3e280ffc44dd13bf6bfa9c116cd2fc7abb35fe`
 - `adapter/vocab.json`: `1a9f508ec34f9e91c9c2132b943f66b5cf61d7e70cd2e6a3ba74e3782bd8cca3`
 - `adapter/train.npz`: `21ed42bef03d06a684217417a0f4c4e9692deff5137c3b783b029434c3e36040`
 - `adapter/validation.npz`: `cd2cf20088ea677f0af42fe51166a2e7840131bded3f25819ccc33ce75dae588`
-- `identity_sha256`: `4d0b55620cfb155aa66e6445a828a162e6727045e38071f9d78d26690bdb37fa`
+- `identity_sha256`: `3af71291cc1773e094479b3e8d9fe1e8c39fb140b6d0f5997ccc912edcd27090`
 
 ### 5.3. Новый mixed FP32 CPU smoke (точный профиль GTX 1650)
 
 Команда:
 
 ```powershell
-python -B research/training/run_mixed_fp32_cpu_smoke.py --work-dir %TEMP%\t9-g4-mixed-fp32-cpu-smoke-run4
+python -B research/training/run_mixed_fp32_cpu_smoke.py --work-dir %TEMP%\t9-g4-mixed-fp32-cpu-smoke-run5
 ```
 
-Выход вне Git: `C:\Users\Aynar\AppData\Local\Temp\t9-g4-mixed-fp32-cpu-smoke-run4`.
+Выход вне Git: `C:\Users\Aynar\AppData\Local\Temp\t9-g4-mixed-fp32-cpu-smoke-run5`.
 Это **выдуманный синтетический G2** и **временная test-only authorization**, созданная самим smoke-скриптом только для проверки гейта; это не настоящие данные и не настоящее одобрение.
 
 - Конфиг: `mixed_pilot_balanced_gtx1650_fp32`, SHA-256 конфига `2add3659867b743517f8c3312d02515b44e9ad18b5e6712694e49ad884ea82e6`;
@@ -259,8 +263,8 @@ python -B research/training/run_mixed_fp32_cpu_smoke.py --work-dir %TEMP%\t9-g4-
 - `validation_exclusions.applied=false` на этом synthetic fixture (OOV-коллизий не возникло);
 - adapter bridge receipt: `72b9cabcb54d7bfe429e2cd8d5e299ef540a161a58eb9616248af6e2da02aa3c`;
   corpus identity: `4a403976315497fc7630d99d421f0f49b411302dde4b2478378329e602173c79`;
-- **fresh CPU (1 optimizer step, exact config batch=256):** `precision=fp32`, `amp_enabled=false`, `first_step_seconds=1.7113341999938712`, `first_step_kind=qat` (из-за `--max-steps 1` QAT-порог на этом синтетическом коротком расписании оказался равен 0), `first_step_loss_bearing_targets=8192`, `first_step_loss_bearing_targets_per_second=4786.908366600363`; model SHA-256 `ccc7c5afeb6592b951feb8e1efb1c2a607cdce7cf6aa9d1a3f781c8a393d54dd`;
-- **resume (до шага 2):** `resumed_from_checkpoint="last_clean_v2.pt"`, `identity_sha256=6c17d581da8e7c9166e64f8a05216e9b0fc1232d9c807394a71a2d67db6cc319`, model SHA-256 `3530743f4f4d8f6174f40b2779080911d785668b67e0eeca3d3281e2335209a4`;
+- **fresh CPU (1 optimizer step, exact config batch=256):** `precision=fp32`, `amp_enabled=false`, `first_step_seconds=2.504903299966827`, `first_step_kind=qat` (из-за `--max-steps 1` QAT-порог на этом синтетическом коротком расписании оказался равен 0), `first_step_loss_bearing_targets=8192`, `first_step_loss_bearing_targets_per_second=3270.385727109102`; model SHA-256 `ccc7c5afeb6592b951feb8e1efb1c2a607cdce7cf6aa9d1a3f781c8a393d54dd`;
+- **resume (до шага 2):** `resumed_from_checkpoint="last_clean_v2.pt"`, `identity_sha256=88a4b5539dafec6902699c057db8e9552f3510b0c461a600d56248c29a64aeca`, model SHA-256 `3530743f4f4d8f6174f40b2779080911d785668b67e0eeca3d3281e2335209a4`;
 - **export-only:** `mode=export-only`, identity совпал, model SHA-256 `3530743f4f4d8f6174f40b2779080911d785668b67e0eeca3d3281e2335209a4`;
 - **JS parity:** `t9nl-js-parity-ok`, 2 пробы RU/EN, 8 кандидатов; `quantized_python_vs_js.max_abs_diff=2.09e-7` (допуск `1e-4`), `fp32_to_quantized_fidelity.max_abs_diff=0.00778836` (допуск `0.25`);
 - **подмена precision:** при конфиге с `training.amp=true` и старой авторизацией запуск отвергнут (`returncode=1`, `G4 training refused: G4 bridge receipt was made with a different config/profile`);
@@ -268,7 +272,7 @@ python -B research/training/run_mixed_fp32_cpu_smoke.py --work-dir %TEMP%\t9-g4-
 
 **SHA-256 (вне Git):**
 - `neural_lm.bin.gz`: `3530743f4f4d8f6174f40b2779080911d785668b67e0eeca3d3281e2335209a4`
-- `training_receipt.json`: `801dfcf4b1c344f70f207c32598a94d19f32e65945125ba462a36e89a9ab2010`
+- `training_receipt.json`: `dfdac85e319f3871512da08105b973e3989696ed205dd0a47af0281f1e13447d`
 - `parity_probe.json`: `7dde54084f938d7b1a31835e1f3509485adb0baad5ccb5e151e551350339dea6`
 
 ### 5.4. GPU smoke DeepSeek — отдельные чужие измерения
@@ -292,7 +296,7 @@ python -B research/training/run_mixed_fp32_cpu_smoke.py --work-dir %TEMP%\t9-g4-
 
 - Модель при cap 60 000: **8 629 472** параметра (~34.52 МБ fp32); веса + EMA + AdamW + градиенты ≈ **173 МБ**.
 - **VRAM (измерено DeepSeek на GTX 1650, B256 FP32, полный vocab 60k):** peak allocated `925.45 MiB` (970 409 472 B), peak reserved `1436.0 MiB` (1 505 755 136 B); для B128 AMP — `484.14 MiB` allocated / `706.0 MiB` reserved. У нашей синтетической ветки иной vocab/размер, поэтому для оценки реального пилота используйте эти DeepSeek-значения как ориентир и обязательно смотрите `training_metrics.cuda_max_memory_allocated_bytes` после короткого CUDA smoke.
-- **Время:** первый измеренный CPU-шаг smoke — `0.23186309996526688 с` (batch=4, vocab=1029, k=32); первый шаг mixed FP32 CPU smoke — `1.7113341999938712 с` (batch=256, vocab=1554). Это CPU, не обещание GPU-скорости. На GPU используйте `training_metrics.first_step_seconds`, отдельные `throughput`/`timing_breakdown_seconds` и `g4_eta.py`.
+- **Время:** первый измеренный CPU-шаг smoke — `0.10528450005222112 с` (batch=4, vocab=1029, k=32); первый шаг mixed FP32 CPU smoke — `2.504903299966827 с` (batch=256, vocab=1554). Это CPU, не обещание GPU-скорости. На GPU используйте `training_metrics.first_step_seconds`, отдельные `throughput`/`timing_breakdown_seconds` и `g4_eta.py`.
 - **ETA:** встроенный `g4-step.eta_seconds` считает по среднему измеренному `loss_bearing_targets_per_second` (простое, не учитывает будущие validation/checkpoint/QAT-события); для планирования используйте `g4_eta.py`, который моделирует точное расписание G4 и раздельно оценивает `setup_s`, `training_steps_s`, `validation_s`, `checkpoint_s`, `export_s`.
 - **Масштабирование batch:**
   - `training.batch_size` — растёт память активаций микро-батча;
@@ -313,15 +317,16 @@ python -B research/training/run_mixed_fp32_cpu_smoke.py --work-dir %TEMP%\t9-g4-
 ## 8. SHA-256 файлов `research/training`
 
 - `g2_to_v2_adapter.py`: `f9a7c7e6388290b78fe2ad93ef10c646bf46e3defc0a4e05c1b951b7958fc84b`
-- `train_clean_v2.py`: `b1cb4df7420b109fe5edee09a6758ef57834cec5ce56fa0eade389d6fb1aeb79`
+- `train_clean_v2.py`: `0411371f91c971df18ccd44b5383839262f3196ffb19e16ec66e0f76050dd320`
 - `g4_config.py`: `e562ed3212c5d746daa98868b77289cb7e13211fc9f4bf628c0366f77d133ec0`
+- `clean_sampler.py`: `702f282889229865fa1dd7b24c5fae837dcbc489930bf48106bdc10e93ae95f5`
 - `t9nl_reference.py`: `e19063906a3d9155e2879a657b289c12c64151311ac1ff6ffca4eb1cd8a9a497`
 - `parity_diagnostic.py`: `0ffa9f233251be67e31997408b519152a34c09306a926ef771a1fd8d11be1fa7`
-- `g4_eta.py`: `45addefd37956f8050eee5c096a09ad939d41d2ef0794e9a80ccee9dbc420f7a`
+- `g4_eta.py`: `2d35991001c22b476933a3b8f364abfcceecb4130a57384fe64147f0f005177a`
 - `check_t9nl_parity.js`: `2ea7efeb96c72aff82cb570a81058192956b652abdd4715e7b6c09d2355aebd3`
 - `run_cpu_smoke.py`: `122ca906804e52fc187e62c32736dc5187e3ecbf1628f34380166b054e8eb8b6`
 - `run_mixed_fp32_cpu_smoke.py`: `caf98a4ff654f69b3425902e5c6de92800dd030f11dab82d2f6338d38ade9f1a`
-- `test_g4_training_bridge.py`: `5e9592e8005ce7517234636034126dbba8bc14046fdd38fd665ff76d8560e643`
+- `test_g4_training_bridge.py`: `731067a572c53282045e1ca329768670328ac40a832e02341bffb8097333f764`
 - `configs/mixed_pilot_balanced.json`: `e48dc583d86b74b5082fb9e789bcda3489798b33dcb08e01af7b5f980a4e10fd`
 - `configs/mixed_pilot_balanced_gtx1650_fp32.json`: `2add3659867b743517f8c3312d02515b44e9ad18b5e6712694e49ad884ea82e6`
 - `configs/mixed_scale.json`: `73774c594acd0fcf1e318894348e08c6f8f3991b3472c62b1c6991c117dee990`

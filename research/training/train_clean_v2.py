@@ -65,6 +65,7 @@ from g4_config import (  # noqa: E402
 )
 from g2_to_v2_adapter import private_path_outside_repo, _load_train_module  # noqa: E402
 import t9nl_reference as t9ref  # noqa: E402
+from clean_sampler import CleanDocumentChunkSampler  # noqa: E402
 
 NATIVE_DIR = HERE.parents[1] / "research" / "clean-corpus-native"
 if str(NATIVE_DIR) not in sys.path:
@@ -429,6 +430,7 @@ def expected_identity(br):
     return sha256_bytes(canonical_bytes({
         "checkpoint_family": CHECKPOINT_FAMILY,
         "bridge_version": BRIDGE_VERSION,
+        "sampler_version": CleanDocumentChunkSampler.sampler_version,
         "adapter_receipt_sha256": br["receipt_sha"],
         "corpus_identity_sha256": br["receipt"]["corpus_identity_sha256"],
         "vocab_order_sha256": br["vocab_order_sha"],
@@ -447,6 +449,8 @@ def validate_checkpoint_payload(payload, br, identity):
           "checkpoint is not from the clean G4 V2 bridge; refusing --resume")
     check(payload.get("identity_sha256") == identity,
           "checkpoint corpus/config identity mismatch; refusing --resume from another run/model")
+    check(payload.get("sampler_version") == CleanDocumentChunkSampler.sampler_version,
+          "checkpoint sampler version mismatch; refusing --resume from a different sampler")
     check(payload.get("adapter_receipt_sha256") == br["receipt_sha"]
           and payload.get("corpus_identity_sha256") == br["receipt"]["corpus_identity_sha256"]
           and payload.get("vocab_order_sha256") == br["vocab_order_sha"]
@@ -467,6 +471,7 @@ def _save_checkpoint(path, model, ema, optimizer, scaler, br, identity, *,
         "checkpoint_family": CHECKPOINT_FAMILY,
         "checkpoint_schema_version": CHECKPOINT_SCHEMA_VERSION,
         "bridge_version": BRIDGE_VERSION,
+        "sampler_version": CleanDocumentChunkSampler.sampler_version,
         "identity_sha256": identity,
         "adapter_receipt_sha256": br["receipt_sha"],
         "corpus_identity_sha256": br["receipt"]["corpus_identity_sha256"],
@@ -869,7 +874,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
     val_doc_langs = br["validation"]["doc_langs"]
     words = br["words"]
     content_mask = t9.build_content_mask(words)
-    sampler = t9.DocumentChunkSampler(
+    sampler = CleanDocumentChunkSampler(
         train_tokens, train_doc_starts, train_doc_langs, content_mask, seq_len=SEQ_LEN,
         seed=int(tr["seed"]),
     )
@@ -907,7 +912,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
     p4_gpu = torch.from_numpy(p4_tab).long().to(device)
     p2_exact_gpu = torch.from_numpy(p2_exact_counts).to(device)
 
-    val_sampler = t9.DocumentChunkSampler(
+    val_sampler = CleanDocumentChunkSampler(
         val_tokens, val_doc_starts, val_doc_langs, content_mask, seq_len=SEQ_LEN,
         seed=int(tr["seed"]),
     )
@@ -959,6 +964,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
             "batch_size": batch_size,
             "grad_accum_steps": grad_accum,
             "nominal_tokens_per_step": nominal_tokens_per_step,
+            "sampler_version": CleanDocumentChunkSampler.sampler_version,
             "train_chunks": int(sampler.num_chunks),
             "validation_chunks": int(val_sampler.num_chunks),
         }, ensure_ascii=False, sort_keys=True), flush=True)
@@ -1238,6 +1244,7 @@ def train(bridge_dir, output_dir, config_path, *, resume=False, export_only=Fals
         "device": str(device),
         "amp_enabled": bool(use_amp),
         "precision": precision_name,
+        "sampler_version": CleanDocumentChunkSampler.sampler_version,
         "model_parameters": params_count,
     }
     receipt = _finish_export(
