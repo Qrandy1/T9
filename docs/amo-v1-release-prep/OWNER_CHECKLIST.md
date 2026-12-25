@@ -1,28 +1,68 @@
-# Firefox AMO v1.0 — единственный owner GO/STOP checklist
+# Firefox Desktop 1.0.0 · финальная упаковка резерва G2
 
-**STOP / not for upload.** Версия 1.0.0, текущий Firefox ESR floor 153.9.0, `ru-t9@dev.local`, activeTab и прежние grants сохранены. [Firefox release chain: реальная сборка и 12/12 native smoke](../FIREFOX_V1_RELEASE_CHAIN.md) + [историческая AMO prep](../AMO_FIREFOX_V1_RELEASE_PREP.md). Consent/приватность, настройки и редакторская часть сохранены; неподтверждённая AMO декларация не добавлена. Chromium/CWS отложены. Не повторять принятый bounded C2 аудит без нового риска.
+**STOP / NO-GO.** [Сводка по e50fa3bb](RESOURCE_CREDITS.md) фиксирует 1M RU + 1M EN. Семь файлов проверены на preflight, для Neural V2 есть отдельный независимый PASS исправленного экспорта. Ждём slang и stage девяти замен. Права, качество полной сборки, AMO declaration и одобрение владельца открыты.
 
-| Оставшийся обязательный gate | Критерий GO |
+[Цепочка e7726b9](https://github.com/Qrandy1/T9/tree/e7726b941d6debe83c8d8f0598e2de536bb47951) · [история сборки](../FIREFOX_V1_RELEASE_CHAIN.md) · [packager](../../scripts/prepare_firefox_release.py) · [allowlist](../../scripts/prepare_release_rehearsal.py). Прежние технические результаты относятся к другим байтам. Chromium/CWS отложены.
+
+## 1. Получить замороженный stage
+
+- [ ] Закрыть строку 9 в [реестре](RESOURCE_CREDITS.md) по фактическим файлам, атрибуции и квитанциям. Убедиться, что строки 1–8 совпали по байтам и SHA, выбран только `with_vo`, у модели есть оригинал и native repair. Отклонить legacy, empty, disputed A/B, подмену корпуса и отключение V2.
+- [ ] Сохранить отдельно полные base commit/tree, SHA плана, независимо проверенного манифеста v2, `STAGE.json` и инвентаря runtime. В `STAGE.json` сверить `base`, `manifestSha256`, `manifestKind=pinned-candidate-manifest-v2`, `resources` с парсерами, `modelParityReplay` с обеими границами и SHA отчёта. Для всех 9 путей нужны `replace-local-test-only` и `OPERATOR_APPROVED_LOCAL_TEST_ONLY`.
+- [ ] Проверить 26 файлов, `changedSource` ровно девять data, `changedRuntime` те же девять плюс background.js, новый `fingerprintAfter`. Ожидаемый статус `NO_GO_LOCAL_RESOURCE_STAGING_ONLY`, `notReleaseApproval=true`. Не переносить допуск на локальное тестирование в release lock.
+- [ ] После разрешения на использование конкретных байтов сформировать отдельный кандидат. Убедиться, что разрешено размещение выбранных результатов в целевом Git и обоих архивах. При запрете на размещение STOP. Не копировать закрытый stage, доказательства, исходные корпуса или черновики в пакет.
+
+## 2. Закрыть P0-04 и решения владельца
+
+- [ ] Пройти [проверку авторства и ShareAlike](NOTICE_TEMPLATE.md). Согласовать по каждому пути правообладателя, условия, изменения, источник и версии. Закрыть Tatoeba, права на строки, VO, модель, slang, графику, emoji, код, таблицы и зависимости. Проверить фактически встроенные фрагменты и исходники только из ZIP. Утвердить полные [LICENSE](LICENSE.template) и [NOTICE](NOTICE.template) в корне. Сверить оригинальные тексты и отсутствие незаполненных полей вручную.
+- [ ] В [RELEASE_PROVENANCE_LOCK.json](../RELEASE_PROVENANCE_LOCK.json) обновить по фактам 9 data, 2 PNG и emoji.js, включая SHA, bytes, gitBlob, lastChange, происхождение, ссылки на решения и устаревшие описания входов. [Строгий checker](../../scripts/check_release_provenance.js) требует у каждой записи `rights=cleared` и содержательное `decisionEvidence`. В текущем lock открыты все 12 и пять решений ниже. Значение `cleared` допустимо только при реальном основании.
+
+| requiredDecisions · для каждого status=cleared и evidence | Что должно быть документировано |
 |---|---|
-| **1. P0-04 / права и approved bytes** | Куратор предоставляет утверждённые source/revision, SHA, фактическое происхождение данных, N-грамм, весов и применимые права на все реально распространяемые ресурсы и исходный код. Для [SCOWL](../FIREFOX_EN_DICTIONARY_PILOT.md) сохранить полный upstream Copyright, определить применимость UKACD/других уведомлений. Для [OpenCorpora rev417150](../FIREFOX_RU_DICTIONARY_PILOT.md) подтвердить первичный источник/лицензию, учесть объявленную CC BY-SA3.0 данных mirror; FrequencyWords 2018 publisher CC BY-SA4.0 content/MIT code не закрывает OpenSubtitles. При допустимом объединении — обе атрибуции, изменения и применимый ShareAlike, без заранее утверждённых лицензий. [Morph pilot](../FIREFOX_RU_MORPHOLOGY_PILOT.md) условный; [starter pilot](../CLEAN_STARTER_NGRAMS_PILOT.md) не принят; [OASST2](../CLEAN_CORPUS_OASST2_CONVERSATION_PILOT.md) Apache2.0 publisher declaration в scoped private diagnostic, training/distribution требует отдельного решения по действительному содержимому/правам. [Staged resource check](../FIREFOX_V1_STAGED_RESOURCES.md) использует только private RU/EN/T9RM, сохраняет старые disputed T9NL/T9NG, не release approval и не замена V2. Принять replacement только после оценки по действующим критериям качества, не читать RELEASE_TEST для настройки. Заполнить provenance lock по фактам и полный `LICENSE` + `NOTICE`/Credits, разрешить применимость `noticesInBothPackages` в Firefox-first scope по фактам, не обходить checker. `node scripts/check_release_provenance.js` strict exit0 (inventory12/12 сейчас только целостность). [NOTICE template](NOTICE_TEMPLATE.md). |
-| **2. Final runtime acceptance** | Заморозить exact commit/tree после утверждённых inputs. Перепроверить changed paths, действующие обязательные P0/P1 редакторские/отмена/сохранность/приватность/качество и размер на итоговом Firefox. Механизм fingerprint/IDB invalidation и реальный synthetic upgrade 14/14 подтверждены в [resource-ready](../FIREFOX_RESOURCE_READY.md); на фактических новых approved ресурсах повторить узкий stale-cache update и убедиться в отсутствии возврата blocked bytes. E4 + исправление private lazy isolation перенесены в [resource-ready](../FIREFOX_RESOURCE_READY.md); mandatory safety criteria на финальных approved bytes не менять. Никакого отключения V2 как обхода P0-04. [Clean JSON path](../FIREFOX_CLEAN_JSON_RESOURCES.md): empty modern/slang diagnosis fails FP criteria; independent lexical producer and G2 starter wrapper are implemented and synthetically verified, but quality/source rights still open. Unified nine-resource v2 preflight exact package PASS is not resource acceptance; require actual independently reviewed new lexical inputs, generated train-only starters, clean T9NL/T9NG and full final quality/latency. Isolated empty-pair Predict5.043ms >5ms likewise open. Текущий staged DEV Predict 80.9% соответствует прежнему, но actual avg8.907 ms >5 ms, latency gate открыт; закрыть на финальном approved frozen candidate без изменения порогов. Нативная установка/согласие/отказ/обычный Ghost/коррекция/update/reset на текущей цепочке 12/12, это не подпись AMO и не финальная приёмка новых данных. [Принятый C2 bounded result](https://github.com/Qrandy1/T9/blob/1fe6b6604c89573d3d84fb5b426a69482aa8c84a/docs/STAGE18_5_C2_FINAL_CANDIDATE.md) не повторять без нового риска / запросa рецензента. |
-| **3. Owner privacy + AMO declaration/listing** | Согласовать фактические first-run choices/UI/disclosure, [RU/EN policy](PRIVACY_POLICY_RU_EN.md), публичный HTTPS URL/оператора/контакт/лицензию, [listing и reviewer notes](LISTING_RU_EN.md). Firefox [built-in data consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) требует точной декларации: `required:["none"]` только если владелец подтверждает фактическую классификацию окончательного runtime как не передающего данные в смысле AMO. [Условный patch](patches/conditional-firefox-local-only-declaration.patch) пока не применён; не расширять permissions, не утверждать абсолютную приватность. Решение владельца должно соответствовать действующим [AMO policies](https://extensionworkshop.com/documentation/publish/add-on-policies/). |
-| **4. Final package + separate store approval** | Строгий one-point recipe ниже на чистом точном commit/tree, с actual approved declaration и committed notices: reproducible unsigned XPI + source ZIP из точных allowlist, independent source rebuild and archive SHA/member verification. Затем отдельное разрешение владельца на подписанную AMO-подачу, review/ID/version availability, подписанная установка и upgrade до публичного rollout. Не путать packaging GO, submission GO и distribution GO. |
+| originalCodeAndAssets | Права на код, преобразования, иконки и таблицы |
+| thirdPartyRightsAndLicenseScopes | Применимые лицензии, уведомления, исключения, совместимость и границы SA |
+| actualCorpusAndModelLineage | Реальные входы, квитанции и SHA всех производных, включая V2 и VO |
+| noticesInBothPackages | Владелец подтвердил смысл поля для Firefox-first и основание включения текстов. При неразрешённом требовании второго браузера STOP. После сборки сверить оба архива |
+| releaseOwnerApproval | Документированное решение владельца для данных и условий выпуска. Отдельное разрешение на упаковку привязывается к итоговым commit/tree вне Git |
 
-## Один рецепт после замены ресурсных байтов и закрытия 1–3
+- [ ] Согласовать [первый запуск и политику RU/EN](PRIVACY_POLICY_RU_EN.md), оператора, контакт, публичный HTTPS URL, [listing и reviewer notes](LISTING_RU_EN.md), [разрешения](PERMISSIONS.md), [Firefox floor и declaration](FIREFOX_FLOOR_AND_DECLARATION.md). MV3, 1.0.0 во всех девяти полях, Gecko ID `ru-t9@dev.local`, minimum `153.9.0`, storage, activeTab, `<all_urls>`. В базе отсутствует `browser_specific_settings.gecko.data_collection_permissions`. [Условная правка](patches/conditional-firefox-local-only-declaration.patch) допустима только при подтверждении соответствия `required:["none"]` реальному поведению и [правилам Mozilla](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/). При ином результате STOP и отдельный пересмотр.
+- [ ] Зафиксировать утверждённые входы, manifest, lock, два текста, [README](../AMO_FIREFOX_SOURCE_BUILD.md) и четыре пересобранных bundle в Git. Сверить fingerprint с принятым stage, все различия runtime и итоговую инвентаризацию. При изменениях пересмотреть затронутые решения и доказательства.
 
-В чистом checkout замороженного утверждённого кандидата (дополнительных файлов/новых inputs не подставлять после approval):
+## 3. Принять конкретный кандидат
+
+- [ ] Один итоговый проход по обязательным P0/P1 на замороженных байтах. Подтвердить редакторы, отмену и сохранность, приватность, согласие/отказ/сброс, Ghost, коррекцию, FP, Predict/KSR, latency, размер, установку и обновление на Firefox Stable и ESR. Проверить старый IDB и отсутствие возврата старых ресурсов. Пороги сохранить, RELEASE_TEST не использовать для настройки. У прежнего [DEV](../FIREFOX_V1_STAGED_RESOURCES.md) Predict 8.907 ms при лимите 5 ms. Результаты старой сборки и PASS паритета не закрывают этот пункт. Не повторять [ограниченный C2](https://github.com/Qrandy1/T9/blob/1fe6b6604c89573d3d84fb5b426a69482aa8c84a/docs/STAGE18_5_C2_FINAL_CANDIDATE.md) без нового риска или запроса reviewer.
+- [ ] Получить строгий exit 0, записать полные lowercase commit, tree и SHA-256 manifest.json независимо от упаковочного checkout. Запросить отдельное внешнее решение владельца JSON с `schemaVersion=1`, `target=firefox`, `status=APPROVED_FOR_PACKAGING`, `commit`, `tree`, `version=1.0.0`, `manifestSha256`, непустыми строками `rightsEvidence`, `privacyAndDeclarationEvidence`, `finalCandidateEvidence`. Проверить подлинность и основания вручную. Любое изменение commit/tree требует нового разрешения.
+
+## 4. Строгая сборка после выполнения пунктов 1–3
+
+Linux x86-64, Git, Python 3.12, Bash, GNU sha256sum и [окружение Node/npm](../AMO_FIREFOX_SOURCE_BUILD.md). Задать `REPO` (локальный репозиторий с доступным утверждённым коммитом), `APPROVAL` (обычный внешний файл), `OUT` (новое имя в существующем внешнем каталоге) абсолютными путями без symlinks. `COMMIT`, `TREE` и `MANIFEST_SHA256` взять из проверенной записи. Все входы, включая девять файлов, должны уже быть в коммите. Не подставлять файлы из stage после checkout.
 
 ```bash
-# Exact approval JSON is actual owner record, not a template or assumed signature.
-# output name must not exist and must be outside the checkout.
-python -B scripts/prepare_firefox_release.py \
-  --commit "$(git rev-parse HEAD)" --tree "$(git rev-parse 'HEAD^{tree}')" \
-  --release --approval /absolute/path/to/actual-owner-review.json \
-  --output /absolute/path/to/new-final-output
-(cd /absolute/path/to/new-final-output && sha256sum -c SHA256SUMS)
+set -euo pipefail
+: "${REPO:?}" "${APPROVAL:?}" "${OUT:?}" "${COMMIT:?}" "${TREE:?}" "${MANIFEST_SHA256:?}"
+work=$(mktemp -d)
+git clone --no-local --no-checkout "$REPO" "$work/src"
+cd "$work/src"
+git -c core.autocrlf=false checkout --detach "$COMMIT"
+test "$(git rev-parse HEAD)" = "$COMMIT"
+test "$(git rev-parse 'HEAD^{tree}')" = "$TREE"
+test -z "$(git status --porcelain)"
+printf '%s  manifest.json\n' "$MANIFEST_SHA256" | sha256sum -c -
+node scripts/check_release_provenance.js
+python3.12 -B scripts/prepare_firefox_release.py --release \
+  --commit "$COMMIT" --tree "$TREE" --approval "$APPROVAL" --output "$OUT"
+(cd "$OUT" && sha256sum -c SHA256SUMS)
 ```
 
-Packager fails closed if strict rights, exact reviewed manifest, any committed input, complete LICENSE/NOTICE or owner record does not match. Required approval fields: schemaVersion 1, target firefox, status APPROVED_FOR_PACKAGING, exact commit/tree/version/manifestSha256, genuine `rightsEvidence`, `privacyAndDeclarationEvidence`, `finalCandidateEvidence`. Record consistency is not a signed legal decision. No `--inventory-only` substitution. `--rehearsal` remains useful for local preparation only and is clearly NO_GO_REHEARSAL_ONLY, never upload. The command performs a clean source-only Firefox build and a separate independent rebuild from the exact source ZIP; archived output must match every runtime byte. See [source instructions](../AMO_FIREFOX_SOURCE_BUILD.md) and [AMO source requirements](https://extensionworkshop.com/documentation/publish/source-code-submission/). Source contains no research files, raw corpora/training data, closed tests, profiles or credentials. Signed AMO upload/publication not part of this engineering task.
+При ошибке остановиться. `--inventory-only` и `--rehearsal` не дают разрешения на сборку релиза. Packager дважды выполняет чистую сборку, второй раз из упакованного source ZIP. До добавления уведомлений он сравнивает 26 файлов с коммитом.
 
-**Deferred v1.1:** Chromium/CWS, broader optional network diagnostics, optional locales/editor enhancements; do not defer any mandatory safety, rights or store disclosure criterion for the features actually shipped.
+## 5. Сверить результаты и остановиться до разрешения на подачу
+
+| Артефакт при текущем allowlist | Проверка |
+|---|---|
+| `t9-1.0.0-firefox-UNSIGNED-SUBMISSION-CANDIDATE.xpi` | 28 файлов, 26 runtime + LICENSE и NOTICE |
+| `t9-1.0.0-amo-source-SUBMISSION-CANDIDATE.zip` | 67 файлов, 64 SOURCE_FILES + README.md, LICENSE и NOTICE. Четыре генерируемых корневых bundle исключены |
+| `RECEIPT.json`, `SHA256SUMS`, `README.txt` | Только локальный контроль, не отправлять |
+
+- [ ] В RECEIPT.json сверить `status=OWNER_APPROVED_RIGHTS_GATE_PASS_UNSIGNED_SUBMISSION_CANDIDATE`, checkout, target, version, manifest.manifestSha256, ownerApprovalSha256, packagingInputsSha256, toolchain, `rightsGate.strictExit=0`, `verifiedIndependentSourceRebuild=true`, `unsigned=true`, `uploaded=false`.
+- [ ] Для каждого архива сверить размер (до 200000000 B по проверке упаковщика), SHA-256, точный состав и SHA каждого файла с `archives.*.entries`. Оба текста и 9 ресурсов должны совпасть с коммитом в обоих архивах. У README.md должна быть ровно одна подстановка статуса. Исключить private receipts, attribution JSONL, approvals, исследовательские материалы, закрытые тесты, профили и секреты.
+- [ ] Подготовить для reviewer имена, SHA, инструкции README.md и [заметки](LISTING_RU_EN.md). Проверить доступность ID, версии и slug, категорию, лицензию, языки, контакт и URL политики. Отдельно согласовать подачу двух архивов. Подписанную установку и обновление проверить до отдельного решения о публичном выпуске.

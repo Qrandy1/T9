@@ -1,0 +1,659 @@
+TODO — REVIEW COPY ONLY • NO DISTRIBUTION GRANT • DO NOT PACKAGE
+RU/EN T9 Autocomplete 1.0.0 for Firefox
+
+1. Extension and build source
+
+[PENDING verified years, rightsholders, contributor and third-party notices,
+and the full approved license for the original source and generated bundles.]
+This section covers the extension logic, UI, readable modules and build and
+check scripts to the extent identified by the approved holders. Separate
+components are listed below. See NOTICE for credits and changes.
+
+2. Separate components and scope of the terms
+
+[PENDING artwork and mapping authors, approved terms and exclusions for
+icons/icon-48.png, icons/icon-128.png and emoji.js.]
+
+Source declarations are listed here to identify the inputs. They do not
+establish a license for the extension, a combined database or trained weights.
+The sections below refer to individual files under data/.
+
+* en_dict.txt.gz — SCOWLv2 word lists under Kevin Atkinson's permission
+  notice reproduced in full in NOTICE, plus English training frequencies.
+  [PENDING scope of additional SCOWL notices and combined output terms.]
+* ru_dict.txt.gz and ru_morph.bin.gz — OpenCorpora dictionary data via
+  pymorphy3-dicts-ru, declared CC BY-SA 3.0, and Russian vocabulary
+  ranked from training counts. Morphology includes selected T9 rules.
+  [PENDING confirm original terms, upstream rights, scope of adaptation,
+  attribution and applicable ShareAlike terms for each file.]
+* modern_dict.json — training counts with both dictionaries as exclusion
+  filters. [PENDING scope of those dependencies and output terms.]
+* bigrams.json and starter_trigrams.json — training-derived context and
+  successor tables. [PENDING rights and terms for each selection.]
+* ngrams.bin.gz — training-derived N-grams with Russian verb-object
+  statistics using OpenCorpora POS data. [PENDING separate assessment
+  of the POS contribution, database rights, ShareAlike and output terms.]
+* neural_lm.bin.gz — quantized Neural V2 parameters and vocabulary.
+  [PENDING model and vocabulary rights, including distribution and review.]
+* slang_dict.json — [PENDING verified protective labels, actual source and
+  revision credits, exception review, ShareAlike decision and output terms.]
+
+3. Corpus source terms
+
+A. Tatoeba attributed originals — CC BY 2.0 France (Paternité 2.0).
+https://creativecommons.org/licenses/by/2.0/fr/legalcode.fr
+B. Tatoeba CC0 and Mozilla Common Voice Russian Sentence Collector text —
+CC0 1.0 Universal. https://creativecommons.org/publicdomain/zero/1.0/
+C. OpenAssistant OASST2 — Apache License 2.0.
+https://www.apache.org/licenses/LICENSE-2.0
+See NOTICE for the source and modification credits for each input.
+[PENDING approved attribution form, upstream exceptions, any additional
+notices and applicable terms for each distributed adaptation. Insert approved
+data license texts here. The following texts apply to their named sources.]
+
+A. Tatoeba attributed originals
+
+Paternité - 2.0
+
+Creative Commons n'est pas un cabinet d'avocats et ne fournit pas de
+services de conseil juridique. La distribution de la présente version de ce
+contrat ne crée aucune relation juridique entre les parties au contrat
+présenté ci-après et Creative Commons. Creative Commons fournit cette offre
+de contrat-type en l'état, à seule fin d'information. Creative Commons ne
+saurait être tenu responsable des éventuels préjudices résultant du contenu
+ou de l'utilisation de ce contrat.
+
+Contrat
+
+L'Oeuvre (telle que définie ci-dessous) est mise à disposition selon les
+termes du présent contrat appelé Contrat Public Creative Commons (dénommé
+ici « CPCC » ou « Contrat »). L'Oeuvre est protégée par le droit de la
+propriété littéraire et artistique (droit d'auteur, droits voisins, droits
+des producteurs de bases de données) ou toute autre loi applicable. Toute
+utilisation de l'Oeuvre autrement qu'explicitement autorisée selon ce
+Contrat ou le droit applicable est interdite.
+
+L'exercice sur l'Oeuvre de tout droit proposé par le présent contrat vaut
+acceptation de celui-ci. Selon les termes et les obligations du présent
+contrat, la partie Offrante propose à la partie Acceptante l'exercice de
+certains droits présentés ci-après, et l'Acceptant en approuve les termes et
+conditions d'utilisation.
+
+1. Définitions
+
+a) « Oeuvre » : oeuvre de l'esprit protégeable par le droit de la propriété
+littéraire et artistique ou toute loi applicable et qui est mise à
+disposition selon les termes du présent Contrat.
+
+b) « Oeuvre dite Collective » : une oeuvre dans laquelle l'oeuvre, dans sa
+forme intégrale et non modifiée, est assemblée en un ensemble collectif avec
+d'autres contributions qui constituent en elles-mêmes des oeuvres séparées
+et indépendantes. Constituent notamment des Oeuvres dites Collectives les
+publications périodiques, les anthologies ou les encyclopédies. Aux termes
+de la présente autorisation, une oeuvre qui constitue une Oeuvre dite
+Collective ne sera pas considérée comme une Oeuvre dite Dérivée (telle que
+définie ci-après).
+
+c) « Oeuvre dite Dérivée » : une oeuvre créée soit à partir de l'Oeuvre
+seule, soit à partir de l'Oeuvre et d'autres oeuvres préexistantes.
+Constituent notamment des Oeuvres dites Dérivées les traductions, les
+arrangements musicaux, les adaptations théâtrales, littéraires ou
+cinématographiques, les enregistrements sonores, les reproductions par un
+art ou un procédé quelconque, les résumés, ou toute autre forme sous
+laquelle l'Oeuvre puisse être remaniée, modifiée, transformée ou adaptée, à
+l'exception d'une oeuvre qui constitue une Oeuvre dite Collective. Une
+Oeuvre dite Collective ne sera pas considérée comme une Oeuvre dite Dérivée
+aux termes du présent Contrat. Dans le cas où l'Oeuvre serait une
+composition musicale ou un enregistrement sonore, la synchronisation de
+l'oeuvre avec une image animée sera considérée comme une Oeuvre dite Dérivée
+pour les propos de ce Contrat.
+
+d) « Auteur original » : la ou les personnes physiques qui ont créé
+l'Oeuvre.
+
+e) « Offrant » : la ou les personne(s) physique(s) ou morale(s) qui
+proposent la mise à disposition de l'Oeuvre selon les termes du présent
+Contrat.
+
+f) « Acceptant » : la personne physique ou morale qui accepte le présent
+contrat et exerce des droits sans en avoir violé les termes au préalable ou
+qui a reçu l'autorisation expresse de l'Offrant d'exercer des droits dans le
+cadre du présent contrat malgré une précédente violation de ce contrat.
+
+2. Exceptions aux droits exclusifs. Aucune disposition de ce contrat n'a
+pour intention de réduire, limiter ou restreindre les prérogatives issues
+des exceptions aux droits, de l'épuisement des droits ou d'autres
+limitations aux droits exclusifs des ayants droit selon le droit de la
+propriété littéraire et artistique ou les autres lois applicables.
+
+3. Autorisation. Soumis aux termes et conditions définis dans cette
+autorisation, et ceci pendant toute la durée de protection de l'Oeuvre par
+le droit de la propriété littéraire et artistique ou le droit applicable,
+l'Offrant accorde à l'Acceptant l'autorisation mondiale d'exercer à titre
+gratuit et non exclusif les droits suivants :
+
+a) reproduire l'Oeuvre, incorporer l'Oeuvre dans une ou plusieurs Oeuvres
+dites Collectives et reproduire l'Oeuvre telle qu'incorporée dans lesdites
+Oeuvres dites Collectives;
+
+b) créer et reproduire des Oeuvres dites Dérivées;
+
+c) distribuer des exemplaires ou enregistrements, présenter, représenter ou
+communiquer l'Oeuvre au public par tout procédé technique, y compris
+incorporée dans des Oeuvres Collectives;
+
+d) distribuer des exemplaires ou phonogrammes, présenter, représenter ou
+communiquer au public des Oeuvres dites Dérivées par tout procédé technique;
+
+e) lorsque l'Oeuvre est une base de données, extraire et réutiliser des
+parties substantielles de l'Oeuvre.
+
+Les droits mentionnés ci-dessus peuvent être exercés sur tous les supports,
+médias, procédés techniques et formats. Les droits ci-dessus incluent le
+droit d'effectuer les modifications nécessaires techniquement à l'exercice
+des droits dans d'autres formats et procédés techniques. L'exercice de tous
+les droits qui ne sont pas expressément autorisés par l'Offrant ou dont il
+n'aurait pas la gestion demeure réservé, notamment les mécanismes de gestion
+collective obligatoire applicables décrits à l'article 4(c).
+
+4. Restrictions. L'autorisation accordée par l'article 3 est expressément
+assujettie et limitée par le respect des restrictions suivantes :
+
+a) L'Acceptant peut reproduire, distribuer, représenter ou communiquer au
+public l'Oeuvre y compris par voie numérique uniquement selon les termes de
+ce Contrat. L'Acceptant doit inclure une copie ou l'adresse Internet
+(Identifiant Uniforme de Ressource) du présent Contrat à toute reproduction
+ou enregistrement de l'Oeuvre que l'Acceptant distribue, représente ou
+communique au public y compris par voie numérique. L'Acceptant ne peut pas
+offrir ou imposer de conditions d'utilisation de l'Oeuvre qui altèrent ou
+restreignent les termes du présent Contrat ou l'exercice des droits qui y
+sont accordés au bénéficiaire. L'Acceptant ne peut pas céder de droits sur
+l'Oeuvre. L'Acceptant doit conserver intactes toutes les informations qui
+renvoient à ce Contrat et à l'exonération de responsabilité. L'Acceptant ne
+peut pas reproduire, distribuer, représenter ou communiquer au public
+l'Oeuvre, y compris par voie numérique, en utilisant une mesure technique de
+contrôle d'accès ou de contrôle d'utilisation qui serait contradictoire avec
+les termes de cet Accord contractuel. Les mentions ci-dessus s'appliquent à
+l'Oeuvre telle qu'incorporée dans une Oeuvre dite Collective, mais, en
+dehors de l'Oeuvre en elle-même, ne soumettent pas l'Oeuvre dite Collective,
+aux termes du présent Contrat. Si l'Acceptant crée une Oeuvre dite
+Collective, à la demande de tout Offrant, il devra, dans la mesure du
+possible, retirer de l'Oeuvre dite Collective toute référence au dit
+Offrant, comme demandé. Si l'Acceptant crée une Oeuvre dite Collective, à la
+demande de tout Auteur, il devra, dans la mesure du possible, retirer de
+l'Oeuvre dite Collective toute référence au dit Auteur, comme demandé. Si
+l'Acceptant crée une Oeuvre dite Dérivée, à la demande de tout Offrant, il
+devra, dans la mesure du possible, retirer de l'Oeuvre dite Dérivée toute
+référence au dit Offrant, comme demandé. Si l'Acceptant crée une Oeuvre dite
+Dérivée, à la demande de tout Auteur, il devra, dans la mesure du possible,
+retirer de l'Oeuvre dite Dérivée toute référence au dit Auteur, comme
+demandé.
+
+b) Si l'Acceptant reproduit, distribue, représente ou communique au public,
+y compris par voie numérique, l'Oeuvre ou toute Oeuvre dite Dérivée ou toute
+Oeuvre dite Collective, il doit conserver intactes toutes les informations
+sur le régime des droits et en attribuer la paternité à l'Auteur Original,
+de manière raisonnable au regard au médium ou au moyen utilisé. Il doit
+communiquer le nom de l'Auteur Original ou son éventuel pseudonyme s'il est
+indiqué ; le titre de l'Oeuvre Originale s'il est indiqué ; dans la mesure
+du possible, l'adresse Internet ou Identifiant Uniforme de Ressource (URI),
+s'il existe, spécifié par l'Offrant comme associé à l'Oeuvre, à moins que
+cette adresse ne renvoie pas aux informations légales (paternité et
+conditions d'utilisation de l'Oeuvre). Dans le cas d'une Oeuvre dite
+Dérivée, il doit indiquer les éléments identifiant l'utilisation l'Oeuvre
+dans l'Oeuvre dite Dérivée par exemple « Traduction anglaise de l'Oeuvre par
+l'Auteur Original » ou « Scénario basé sur l'Oeuvre par l'Auteur Original ».
+Ces obligations d'attribution de paternité doivent être exécutées de manière
+raisonnable. Cependant, dans le cas d'une Oeuvre dite Dérivée ou d'une
+Oeuvre dite Collective, ces informations doivent, au minimum, apparaître à
+la place et de manière aussi visible que celles à laquelle apparaissent les
+informations de même nature.
+
+c) Dans le cas où une utilisation de l'Oeuvre serait soumise à un régime
+légal de gestion collective obligatoire, l'Offrant se réserve le droit
+exclusif de collecter ces redevances par l'intermédiaire de la société de
+perception et de répartition des droits compétente. Sont notamment concernés
+la radiodiffusion et la communication dans un lieu public de phonogrammes
+publiés à des fins de commerce, certains cas de retransmission par câble et
+satellite, la copie privée d'Oeuvres fixées sur phonogrammes ou
+vidéogrammes, la reproduction par reprographie.
+
+5. Garantie et exonération de responsabilité
+
+a) En mettant l'Oeuvre à la disposition du public selon les termes de ce
+Contrat, l'Offrant déclare de bonne foi qu'à sa connaissance et dans les
+limites d'une enquête raisonnable :
+
+i) L'Offrant a obtenu tous les droits sur l'Oeuvre nécessaires pour pouvoir
+autoriser l'exercice des droits accordés par le présent Contrat, et
+permettre la jouissance paisible et l'exercice licite de ces droits, ceci
+sans que l'Acceptant n'ait aucune obligation de verser de rémunération ou
+tout autre paiement ou droits, dans la limite des mécanismes de gestion
+collective obligatoire applicables décrits à l'article 4(e);
+
+ii) L'Oeuvre n'est constitutive ni d'une violation des droits de tiers,
+notamment du droit de la propriété littéraire et artistique, du droit des
+marques, du droit de l'information, du droit civil ou de tout autre droit,
+ni de diffamation, de violation de la vie privée ou de tout autre préjudice
+délictuel à l'égard de toute tierce partie.
+
+b) A l'exception des situations expressément mentionnées dans le présent
+Contrat ou dans un autre accord écrit, ou exigées par la loi applicable,
+l'Oeuvre est mise à disposition en l'état sans garantie d'aucune sorte,
+qu'elle soit expresse ou tacite, y compris à l'égard du contenu ou de
+l'exactitude de l'Oeuvre.
+
+6. Limitation de responsabilité. A l'exception des garanties d'ordre public
+imposées par la loi applicable et des réparations imposées par le régime de
+la responsabilité vis-à-vis d'un tiers en raison de la violation des
+garanties prévues par l'article 5 du présent contrat, l'Offrant ne sera en
+aucun cas tenu responsable vis-à-vis de l'Acceptant, sur la base d'aucune
+théorie légale ni en raison d'aucun préjudice direct, indirect, matériel ou
+moral, résultant de l'exécution du présent Contrat ou de l'utilisation de
+l'Oeuvre, y compris dans l'hypothèse où l'Offrant avait connaissance de la
+possible existence d'un tel préjudice.
+
+7. Résiliation
+
+a) Tout manquement aux termes du contrat par l'Acceptant entraîne la
+résiliation automatique du Contrat et la fin des droits qui en découlent.
+Cependant, le contrat conserve ses effets envers les personnes physiques ou
+morales qui ont reçu de la part de l'Acceptant, en exécution du présent
+contrat, la mise à disposition d'Oeuvres dites Dérivées, ou d'Oeuvres dites
+Collectives, ceci tant qu'elles respectent pleinement leurs obligations. Les
+sections 1, 2, 5, 6 et 7 du contrat continuent à s'appliquer après la
+résiliation de celui-ci.
+
+b) Dans les limites indiquées ci-dessus, le présent Contrat s'applique
+pendant toute la durée de protection de l'Oeuvre selon le droit applicable.
+Néanmoins, l'Offrant se réserve à tout moment le droit d'exploiter l'Oeuvre
+sous des conditions contractuelles différentes, ou d'en cesser la diffusion;
+cependant, le recours à cette option ne doit pas conduire à retirer les
+effets du présent Contrat (ou de tout contrat qui a été ou doit être accordé
+selon les termes de ce Contrat), et ce Contrat continuera à s'appliquer dans
+tous ses effets jusqu'à ce que sa résiliation intervienne dans les
+conditions décrites ci-dessus.
+
+8. Divers
+
+a) A chaque reproduction ou communication au public par voie numérique de
+l'Oeuvre ou d'une Oeuvre dite Collective par l'Acceptant, l'Offrant propose
+au bénéficiaire une offre de mise à disposition de l'Oeuvre dans des termes
+et conditions identiques à ceux accordés à la partie Acceptante dans le
+présent Contrat.
+
+b) A chaque reproduction ou communication au public par voie numérique d'une
+Oeuvre dite Dérivée par l'Acceptant, l'Offrant propose au bénéficiaire une
+offre de mise à disposition du bénéficiaire de l'Oeuvre originale dans des
+termes et conditions identiques à ceux accordés à la partie Acceptante dans
+le présent Contrat.
+
+c) La nullité ou l'inapplicabilité d'une quelconque disposition de ce
+Contrat au regard de la loi applicable n'affecte pas celle des autres
+dispositions qui resteront pleinement valides et applicables. Sans action
+additionnelle par les parties à cet accord, lesdites dispositions devront
+être interprétées dans la mesure minimum nécessaire à leur validité et leur
+applicabilité.
+
+d) Aucune limite, renonciation ou modification des termes ou dispositions du
+présent Contrat ne pourra être acceptée sans le consentement écrit et signé
+de la partie compétente.
+
+e) Ce Contrat constitue le seul accord entre les parties à propos de
+l'Oeuvre mise ici à disposition. Il n'existe aucun élément annexe, accord
+supplémentaire ou mandat portant sur cette Oeuvre en dehors des éléments
+mentionnés ici. L'Offrant ne sera tenu par aucune disposition supplémentaire
+qui pourrait apparaître dans une quelconque communication en provenance de
+l'Acceptant. Ce Contrat ne peut être modifié sans l'accord mutuel écrit de
+l'Offrant et de l'Acceptant.
+
+f) Le droit applicable est le droit français.
+
+Creative Commons n'est pas partie à ce Contrat et n'offre aucune forme de
+garantie relative à l'Oeuvre. Creative Commons décline toute responsabilité
+à l'égard de l'Acceptant ou de toute autre partie, quel que soit le
+fondement légal de cette responsabilité et quel que soit le préjudice subi,
+direct, indirect, matériel ou moral, qui surviendrait en rapport avec le
+présent Contrat. Cependant, si Creative Commons s'est expressément identifié
+comme Offrant pour mettre une Oeuvre à disposition selon les termes de ce
+Contrat, Creative Commons jouira de tous les droits et obligations d'un
+Offrant.
+
+A l'exception des fins limitées à informer le public que l'Oeuvre est mise à
+disposition sous CPCC, aucune des parties n'utilisera la marque « Creative
+Commons » ou toute autre indication ou logo afférent sans le consentement
+préalable écrit de Creative Commons. Toute utilisation autorisée devra être
+effectuée en conformité avec les lignes directrices de Creative Commons à
+jour au moment de l'utilisation, telles qu'elles sont disponibles sur son
+site Internet ou sur simple demande.
+
+Creative Commons peut être contacté à https://creativecommons.org/ .
+
+B. Tatoeba CC0 and Mozilla Common Voice text
+
+Creative Commons Legal Code
+
+CC0 1.0 Universal
+
+    CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE
+    LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN
+    ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS
+    INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES
+    REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS
+    PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM
+    THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED
+    HEREUNDER.
+
+Statement of Purpose
+
+The laws of most jurisdictions throughout the world automatically confer
+exclusive Copyright and Related Rights (defined below) upon the creator
+and subsequent owner(s) (each and all, an "owner") of an original work of
+authorship and/or a database (each, a "Work").
+
+Certain owners wish to permanently relinquish those rights to a Work for
+the purpose of contributing to a commons of creative, cultural and
+scientific works ("Commons") that the public can reliably and without fear
+of later claims of infringement build upon, modify, incorporate in other
+works, reuse and redistribute as freely as possible in any form whatsoever
+and for any purposes, including without limitation commercial purposes.
+These owners may contribute to the Commons to promote the ideal of a free
+culture and the further production of creative, cultural and scientific
+works, or to gain reputation or greater distribution for their Work in
+part through the use and efforts of others.
+
+For these and/or other purposes and motivations, and without any
+expectation of additional consideration or compensation, the person
+associating CC0 with a Work (the "Affirmer"), to the extent that he or she
+is an owner of Copyright and Related Rights in the Work, voluntarily
+elects to apply CC0 to the Work and publicly distribute the Work under its
+terms, with knowledge of his or her Copyright and Related Rights in the
+Work and the meaning and intended legal effect of CC0 on those rights.
+
+1. Copyright and Related Rights. A Work made available under CC0 may be
+protected by copyright and related or neighboring rights ("Copyright and
+Related Rights"). Copyright and Related Rights include, but are not
+limited to, the following:
+
+  i. the right to reproduce, adapt, distribute, perform, display,
+     communicate, and translate a Work;
+ ii. moral rights retained by the original author(s) and/or performer(s);
+iii. publicity and privacy rights pertaining to a person's image or
+     likeness depicted in a Work;
+ iv. rights protecting against unfair competition in regards to a Work,
+     subject to the limitations in paragraph 4(a), below;
+  v. rights protecting the extraction, dissemination, use and reuse of data
+     in a Work;
+ vi. database rights (such as those arising under Directive 96/9/EC of the
+     European Parliament and of the Council of 11 March 1996 on the legal
+     protection of databases, and under any national implementation
+     thereof, including any amended or successor version of such
+     directive); and
+vii. other similar, equivalent or corresponding rights throughout the
+     world based on applicable law or treaty, and any national
+     implementations thereof.
+
+2. Waiver. To the greatest extent permitted by, but not in contravention
+of, applicable law, Affirmer hereby overtly, fully, permanently,
+irrevocably and unconditionally waives, abandons, and surrenders all of
+Affirmer's Copyright and Related Rights and associated claims and causes
+of action, whether now known or unknown (including existing as well as
+future claims and causes of action), in the Work (i) in all territories
+worldwide, (ii) for the maximum duration provided by applicable law or
+treaty (including future time extensions), (iii) in any current or future
+medium and for any number of copies, and (iv) for any purpose whatsoever,
+including without limitation commercial, advertising or promotional
+purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each
+member of the public at large and to the detriment of Affirmer's heirs and
+successors, fully intending that such Waiver shall not be subject to
+revocation, rescission, cancellation, termination, or any other legal or
+equitable action to disrupt the quiet enjoyment of the Work by the public
+as contemplated by Affirmer's express Statement of Purpose.
+
+3. Public License Fallback. Should any part of the Waiver for any reason
+be judged legally invalid or ineffective under applicable law, then the
+Waiver shall be preserved to the maximum extent permitted taking into
+account Affirmer's express Statement of Purpose. In addition, to the
+extent the Waiver is so judged Affirmer hereby grants to each affected
+person a royalty-free, non transferable, non sublicensable, non exclusive,
+irrevocable and unconditional license to exercise Affirmer's Copyright and
+Related Rights in the Work (i) in all territories worldwide, (ii) for the
+maximum duration provided by applicable law or treaty (including future
+time extensions), (iii) in any current or future medium and for any number
+of copies, and (iv) for any purpose whatsoever, including without
+limitation commercial, advertising or promotional purposes (the
+"License"). The License shall be deemed effective as of the date CC0 was
+applied by Affirmer to the Work. Should any part of the License for any
+reason be judged legally invalid or ineffective under applicable law, such
+partial invalidity or ineffectiveness shall not invalidate the remainder
+of the License, and in such case Affirmer hereby affirms that he or she
+will not (i) exercise any of his or her remaining Copyright and Related
+Rights in the Work or (ii) assert any associated claims and causes of
+action with respect to the Work, in either case contrary to Affirmer's
+express Statement of Purpose.
+
+4. Limitations and Disclaimers.
+
+ a. No trademark or patent rights held by Affirmer are waived, abandoned,
+    surrendered, licensed or otherwise affected by this document.
+ b. Affirmer offers the Work as-is and makes no representations or
+    warranties of any kind concerning the Work, express, implied,
+    statutory or otherwise, including without limitation warranties of
+    title, merchantability, fitness for a particular purpose, non
+    infringement, or the absence of latent or other defects, accuracy, or
+    the present or absence of errors, whether or not discoverable, all to
+    the greatest extent permissible under applicable law.
+ c. Affirmer disclaims responsibility for clearing rights of other persons
+    that may apply to the Work or any use thereof, including without
+    limitation any person's Copyright and Related Rights in the Work.
+    Further, Affirmer disclaims responsibility for obtaining any necessary
+    consents, permissions or other rights required for any use of the
+    Work.
+ d. Affirmer understands and acknowledges that Creative Commons is not a
+    party to this document and has no duty or obligation with respect to
+    this CC0 or use of the Work.
+
+C. OpenAssistant OASST2
+
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
