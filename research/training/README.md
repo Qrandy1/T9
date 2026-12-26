@@ -18,6 +18,7 @@
    - Детальный разбор reserve 2M и план следующего mixed G2 — в [`RESERVE_2M_SYSTEMIC_LIMITS.md`](RESERVE_2M_SYSTEMIC_LIMITS.md).
    - Разбор NO-GO свежего mixed-кандидата `fe3cc95` (G2 `030e3300…`) — в [`FRESH_MIXED_FE3CC95_NOGO_DIAGNOSIS.md`](FRESH_MIXED_FE3CC95_NOGO_DIAGNOSIS.md).
    - Диагностика parity FAIL `0.269070625` для G4 v2 `ae5a86d` (model `11dc5c74…6331`) — в [`G4_V2_AE5A86D_PARITY_DIAGNOSIS.md`](G4_V2_AE5A86D_PARITY_DIAGNOSIS.md).
+   - Результат разрешённого 2000-шагового bounded QAT continuation: [`G4_V2_QAT_CONTINUATION_RESULT.md`](G4_V2_QAT_CONTINUATION_RESULT.md) (FAIL полного критерия: parity gate пройден на шаге 2000, G2 diagnostic sample — нет; paused at 2000, no further steps).
 2. **`train_clean_v2.py`** — отдельный тренер без legacy-датасетов, сетевых загрузок и старого кэша.
    - Реальные/смешанные `train`, `--resume`, `--export-only` требуют отдельную owner authorization с внешне закреплённым SHA-256.
    - Synthetic `synthetic-unpc-large-pilot` остаётся автономным; лишний approval в synthetic отвергается.
@@ -322,6 +323,7 @@ python -B research/training/run_mixed_fp32_cpu_smoke.py --work-dir %TEMP%\t9-g4-
 - `train_clean_v2.py`: `0411371f91c971df18ccd44b5383839262f3196ffb19e16ec66e0f76050dd320`
 - `g4_config.py`: `e562ed3212c5d746daa98868b77289cb7e13211fc9f4bf628c0366f77d133ec0`
 - `clean_sampler.py`: `702f282889229865fa1dd7b24c5fae837dcbc489930bf48106bdc10e93ae95f5`
+- `continue_qat.py`: `f60bb1b6c01a28be1f67089ebf960a9edcdf6e748d1134a2267ced7d9ce336aa`
 - `t9nl_reference.py`: `e19063906a3d9155e2879a657b289c12c64151311ac1ff6ffca4eb1cd8a9a497`
 - `parity_diagnostic.py`: `0ffa9f233251be67e31997408b519152a34c09306a926ef771a1fd8d11be1fa7`
 - `g4_eta.py`: `2d35991001c22b476933a3b8f364abfcceecb4130a57384fe64147f0f005177a`

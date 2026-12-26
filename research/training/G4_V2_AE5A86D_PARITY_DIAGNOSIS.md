@@ -9,6 +9,7 @@
 **Checkpoint identity:** `1e289eb1a59aec4e8880b5abe3c3588a96f1b3c5d38c213e98ab58e89b630691`  
 **Model:** `neural_lm.bin.gz`, 8 145 680 B, SHA-256 `11dc5c74b7daa07d89f3668fe8894739847d58b0d982f01be8e74e0487366331`  
 **Diagnostic ZIP:** SHA-256 `81a389ad2479a66e65cf25163f9eb069cc6641c552316d27285597736adf576c`
+**Последующий результат:** ограниченный QAT continuation на 2000 шагов выполнен 26.12.2026; полный критерий PASS не выполнен (двухпробный parity gate прошёл на шаге 2000, но фиксированный G2 diagnostic sample p95/share не прошёл). См. [`G4_V2_QAT_CONTINUATION_RESULT.md`](G4_V2_QAT_CONTINUATION_RESULT.md).
 
 ## 1. Вывод
 
