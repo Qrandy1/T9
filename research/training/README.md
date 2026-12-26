@@ -19,6 +19,7 @@
    - Разбор NO-GO свежего mixed-кандидата `fe3cc95` (G2 `030e3300…`) — в [`FRESH_MIXED_FE3CC95_NOGO_DIAGNOSIS.md`](FRESH_MIXED_FE3CC95_NOGO_DIAGNOSIS.md).
    - Диагностика parity FAIL `0.269070625` для G4 v2 `ae5a86d` (model `11dc5c74…6331`) — в [`G4_V2_AE5A86D_PARITY_DIAGNOSIS.md`](G4_V2_AE5A86D_PARITY_DIAGNOSIS.md).
    - Результат разрешённого 2000-шагового bounded QAT continuation: [`G4_V2_QAT_CONTINUATION_RESULT.md`](G4_V2_QAT_CONTINUATION_RESULT.md) (FAIL полного критерия: parity gate пройден на шаге 2000, G2 diagnostic sample — нет; paused at 2000, no further steps).
+   - Упакованный private diagnostic-only G4 handoff для Step 2000 EMA (не release GO, общий fidelity PASS не заявлен): [`G4_V2_QAT_STEP2000_EMA_DIAGNOSTIC_HANDOFF.md`](G4_V2_QAT_STEP2000_EMA_DIAGNOSTIC_HANDOFF.md).
 2. **`train_clean_v2.py`** — отдельный тренер без legacy-датасетов, сетевых загрузок и старого кэша.
    - Реальные/смешанные `train`, `--resume`, `--export-only` требуют отдельную owner authorization с внешне закреплённым SHA-256.
    - Synthetic `synthetic-unpc-large-pilot` остаётся автономным; лишний approval в synthetic отвергается.
